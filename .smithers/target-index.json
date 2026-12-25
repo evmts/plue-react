@@ -66428,6 +66428,11 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/ci/docs/getting-started/quickstart.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/ci/test/replay/*.py",
         "exclude": []
       },

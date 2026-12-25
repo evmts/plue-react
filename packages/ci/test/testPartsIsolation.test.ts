@@ -131,6 +131,7 @@ describe("//packages/ci testParts isolation and root labels", () => {
       "packages/ci/dprint.json",
       "packages/ci/README.md",
       "packages/ci/PACKAGE.ts",
+      "packages/ci/docs/getting-started/quickstart.md",
       "packages/ci/docs/reference/cli.md",
       "packages/ci/docs/splash/index.html",
       "packages/ci/docs/reference/typescript-tools.md",
@@ -283,6 +284,14 @@ describe("//packages/ci testParts isolation and root labels", () => {
       expect(allInputSets.testReplay.has(restOnly), `testReplay omits ${restOnly}`).toBe(false)
       expect(allInputSets.testNative.has(restOnly), `testNative omits ${restOnly}`).toBe(false)
     }
+
+    // History.test.ts verifies the quickstart against a real merge. Replay
+    // needs this guide, but the remaining docs and docFiles.ts stay private.
+    const quickstart = "packages/ci/docs/getting-started/quickstart.md"
+    expect(allInputSets.testReplay.has(quickstart)).toBe(true)
+    expect(allInputSets.testRest.has(quickstart)).toBe(true)
+    expect(allInputSets.testCli.has(quickstart)).toBe(false)
+    expect(allInputSets.testNative.has(quickstart)).toBe(false)
 
     // Runtime-shared scripts/fixtures needed by specific parts remain present.
     expect(allInputSets.testReplay.has("packages/ci/scripts/box-replay.mjs")).toBe(true)

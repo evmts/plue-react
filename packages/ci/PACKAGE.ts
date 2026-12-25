@@ -177,6 +177,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       testData: [
         ...sharedPartData,
         "vitest.part-replay.config.ts",
+        "docs/getting-started/quickstart.md",
         "test/replay/*.py",
         "test/replay/*.sh",
         "test/replay/*.mjs",
