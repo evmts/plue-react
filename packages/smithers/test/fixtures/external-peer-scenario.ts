@@ -14,6 +14,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import * as RunActivity from "../../src/cli/RunActivity.ts"
+import { observerCleanup, releases } from "../support/peer-releases.ts"
 import { host } from "./native-control-external-peer.ts"
 
 const fixture = fileURLToPath(new URL("./native-control-external-peer.ts", import.meta.url))
@@ -92,9 +93,17 @@ const rows = (root: string) => {
   }
 }
 
-const decisions = (root: string) => {
+const readJournal = <A>(root: string, read: (db: DatabaseSync) => A) => {
   const db = new DatabaseSync(join(root, ".flows", "engine.db"), { readOnly: true })
   try {
+    return read(db)
+  } finally {
+    db.close()
+  }
+}
+
+const decisions = (root: string) =>
+  readJournal(root, (db) => {
     return (db.prepare(
       "SELECT run_id, payload_json FROM flows_journal_events WHERE event_type = 'flows.engine.run-decision'"
     )
@@ -102,10 +111,7 @@ const decisions = (root: string) => {
         runId: row.run_id,
         ...JSON.parse(row.payload_json) as { decision: string; detail?: { unconfirmedMs: number } }
       }))
-  } finally {
-    db.close()
-  }
-}
+  })
 
 const mode = process.argv[2]
 // A graceful owner exit must release, not fail, a root that is still running (#3073).
@@ -153,7 +159,9 @@ if (
     )
     try {
       process.stderr.write(
-        `Workers: ${readFileSync(join(root, "spawns"), "utf8")}\nEngine: ${JSON.stringify(rows(root))}\n`
+        `Workers: ${readFileSync(join(root, "spawns"), "utf8")}\nEngine: ${JSON.stringify(rows(root))}\nReleases: ${
+          JSON.stringify(readJournal(root, releases))
+        }\n`
       )
     } catch (error) {
       process.stderr.write(`Diagnostic read failed: ${String(error)}\n`)
@@ -219,6 +227,9 @@ if (
     await poll(() => observer.exitCode !== null || observer.signalCode !== null, "observation host scope closure")
     await observerExited
     assert.equal(observer.exitCode, 0, observerOutput)
+    const beforeStall = mode === "stall" || mode === "detached-stall"
+      ? readJournal(root, (db) => observerCleanup(db, observer.pid!, runId, workerId))
+      : undefined
     await new Promise((resolve) => setTimeout(resolve, 1_000))
     assert.equal(alive(first.pid), true, "Closing an observation host must not terminate the worker")
     assert.deepEqual(await workers(root), [first])
@@ -458,8 +469,10 @@ if (
         const page = yield* control.list({ _tag: "runs", filters: { runId } })
         assert.equal(page._tag === "runs" && page.items[0]?.status, "completed")
         assert.deepEqual(yield* Effect.promise(() => workers(root)), [first])
-        if (mode === "stall" || mode === "detached-stall") {
-          assert.equal(decisions(root).some((entry) => entry.decision === "interrupt-released"), false)
+        if (beforeStall !== undefined) {
+          // No new release anywhere during the stall or settlement, even
+          // for a newly created or subsequently removed execution.
+          assert.deepEqual(readJournal(root, releases), beforeStall)
         }
       }).pipe(Effect.provide(host(root)), Effect.scoped)
     )

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
 import { compareWorkspaceKeys, workspaceResults } from './WorkspaceResults.ts'
-import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, npmRollout, recorded, tlsExpiry } from './Sources.ts'
+import { documentJson, endpoint, githubPushHistory, githubWorkflow, htmlPage, npmCommand, npmManifest, npmRollout, recorded, tlsExpiry } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
 const now = () => epoch
@@ -2370,4 +2370,91 @@ test('certificate evidence uses a verified fixed host and preserves the renewal 
     assert.throws(() => tlsExpiry({ ...info('cert'), url }, async () => epoch))
   }
   assert.throws(() => tlsExpiry(info('cert'), async () => epoch, 0))
+})
+
+const pushWindow = { repository: 'org/product', file: 'ci.yml', branch: 'topic/test' }
+const pushRun = (id, fields = {}) => ({
+  id, repository: { full_name: pushWindow.repository }, head_repository: { full_name: pushWindow.repository },
+  path: '.github/workflows/ci.yml', head_branch: pushWindow.branch, event: 'push', head_sha: 'a'.repeat(40),
+  created_at: '2025-12-31T23:55:00Z', status: 'completed', conclusion: 'cancelled', run_attempt: 1, ...fields
+})
+const historyPage = runs => Response.json({ total_count: runs.length, workflow_runs: runs })
+const pushSource = get => githubPushHistory(info('recent'), get, pushWindow, now)
+
+test('push history accounts for cancellations, retries, open work and unverifiable job pages', async () => {
+  const seen = []
+  let active = 0, peak = 0
+  const source = pushSource(async url => {
+    seen.push(url)
+    if (seen.length === 1) {
+      assert.equal(url, 'https://api.github.com/repos/org/product/actions/workflows/ci.yml/runs?branch=topic%2Ftest&per_page=10&event=push')
+      return historyPage([
+        pushRun(10, { status: 'pending', conclusion: null, name: 'do-not-copy' }),
+        pushRun(9, { run_attempt: 2 }), pushRun(8), pushRun(7), pushRun(6), pushRun(5), pushRun(4),
+        pushRun(3, { conclusion: 'success' }), pushRun(2, { conclusion: 'timed_out' }),
+        pushRun(1, { conclusion: 'skipped' })
+      ])
+    }
+    peak = Math.max(peak, ++active)
+    await Promise.resolve()
+    active--
+    if (url.endsWith('/9/attempts/2/jobs?per_page=1')) return Response.json({ total_count: 0, jobs: [] })
+    if (url.includes('/8/')) return Response.json({ total_count: 2, jobs: [
+      { id: 900, run_id: 8, run_attempt: 1, head_sha: 'a'.repeat(40), name: 'do-not-copy' }
+    ] })
+    if (url.includes('/7/')) throw Error('do-not-copy')
+    if (url.includes('/6/')) return Response.json({ total_count: 0, jobs: [] }, { status: 206 })
+    if (url.includes('/5/')) return Response.json({ total_count: 2, jobs: [] })
+    return Response.json({ total_count: 1, jobs: [{ id: 700, run_id: 4, run_attempt: 2, head_sha: 'a'.repeat(40) }] })
+  })
+  const reader = createReader(options([source]))
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'blocked')
+  const row = result.evidence[0]
+  assert.match(row.detail, /1 successful, 1 failed, 1 open, 1 other/)
+  assert.match(row.detail, /6 cancelled \(1 with no jobs listed, 1 with jobs listed, 4 unknown\)/)
+  assert.match(row.detail, /Oldest open run created 300s ago/)
+  assert.equal(row.references.length, 10)
+  assert.equal(row.references[1].url, 'https://github.com/org/product/actions/runs/9/attempts/2')
+  assert.equal(row.references[3].label, 'Run 7 · aaaaaaaaaa · cancelled · job count unknown')
+  assert.equal(row.subject, undefined)
+  assert.doesNotMatch(JSON.stringify(result), /do-not-copy/)
+  assert.deepEqual(await answer(reader), result)
+  assert.equal(peak, 3)
+  assert.equal(seen.length, 7)
+})
+
+test('push history validates every row before following any attempt, including on failed refresh', async () => {
+  let calls = 0
+  let page = () => historyPage([pushRun(11, { conclusion: 'success' })])
+  let clock = epoch
+  const read = githubPushHistory(info('recent'), async () => { calls++; return page() }, pushWindow, () => clock)
+  const reader = createReader({ ...options([read]), now: () => clock })
+  assert.equal((await answer(reader)).verdict, 'verified')
+  for (const invalid of [
+    { repository: { full_name: 'other/project' } }, { head_repository: {} }, { path: '../ci.yml' },
+    { head_branch: 'wrong' }, { event: 'pull_request' }, { id: 12 }, { head_sha: '../foo' },
+    { created_at: '2026-01-01T00:00:01Z' }, { created_at: '2025-12-31T23:59:00Z' },
+    { status: 'queued' }, { status: 'completed', conclusion: 'private' }, { run_attempt: 0 }
+  ]) {
+    const before = calls
+    page = () => historyPage([pushRun(12), pushRun(13, invalid)])
+    const result = await answer(reader, true)
+    assert.equal(result.verdict, 'unknown')
+    assert.match(result.evidence[0].detail, /^Last known:/)
+    assert.equal(result.evidence[0].references, undefined)
+    assert.equal(calls, before + 1)
+  }
+  page = () => Response.json({ total_count: 9, workflow_runs: [pushRun(12)] })
+  assert.equal((await answer(reader, true)).verdict, 'unknown')
+  clock++
+  page = () => historyPage([])
+  assert.equal((await answer(reader, true)).evidence[0].status, 'partial')
+  clock++
+  page = () => historyPage([pushRun(8, { status: 'queued', conclusion: null })])
+  assert.equal((await answer(reader, true)).evidence[0].status, 'pending')
+  clock++
+  page = () => historyPage([pushRun(4, { conclusion: 'neutral' })])
+  assert.equal((await answer(reader, true)).evidence[0].status, 'partial')
+  assert.throws(() => githubPushHistory(info('recent'), fetch, { ...pushWindow, file: 'bad/ci.yml' }))
 })

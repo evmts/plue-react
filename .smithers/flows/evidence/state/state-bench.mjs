@@ -10,13 +10,14 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 import { createReader } from './State.ts'
-import { githubWorkflow, htmlPage, npmCommand, recorded, tlsExpiry } from './Sources.ts'
+import { githubPushHistory, githubWorkflow, htmlPage, npmCommand, recorded, tlsExpiry } from './Sources.ts'
 
 const at = Date.UTC(2026, 0, 1)
 const ttlMs = 60_000
 const samples = 40
 const budgetMs = { cold: 60_000, warm: 30_000 }
 const cases = [
+  { name: 'cancelled pushes without jobs', verdict: 'blocked', status: 'fail' },
   { name: 'active step beside a failure', verdict: 'unknown', status: 'pending' },
   { name: 'five minute queue', verdict: 'blocked', status: 'fail' },
   { name: 'matching', verdict: 'verified', status: 'pass' },
@@ -74,6 +75,24 @@ function trial(scenario) {
       return Response.json({ name: 'tool', version: '1.0.0', bin: { tool: 'bin.js' } })
     }, 'tool', ['tool', 'tool-cli'], 'latest', () => at)
   }
+  const pushes = scenario.name === 'cancelled pushes without jobs'
+  let jobReads = 0
+  if (pushes) {
+    const repository = { full_name: 'example/team' }
+    const workflow_runs = Array.from({ length: 10 }, (_, i) => ({
+      id: i + 1, run_attempt: 1, repository, head_repository: repository,
+      head_sha: 'a'.repeat(40), event: 'push', path: '.github/workflows/ci.yml', head_branch: 'main',
+      status: 'completed', conclusion: 'cancelled', created_at: new Date(at - i * 1000).toISOString().replace('.000Z', 'Z')
+    }))
+    sources[0] = githubPushHistory({ id: ids[0], label: 'Recent pushes', ttlMs, owner: 'ops' }, async url => {
+      if (url.endsWith('/jobs?per_page=1')) {
+        jobReads++
+        return Response.json({ total_count: 0, jobs: [] })
+      }
+      calls[0]++
+      return Response.json({ total_count: 10, workflow_runs })
+    }, { repository: repository.full_name, file: 'ci.yml', branch: 'main' }, () => at)
+  }
   const observeStep = scenario.name === 'active step beside a failure'
   if (observeStep || scenario.name === 'five minute queue') {
     const revision = 'a'.repeat(40)
@@ -109,7 +128,7 @@ function trial(scenario) {
   const reader = createReader({
     sources, now: () => at, timeoutMs: 10,
     topics: {
-      release: { label: 'Release', required: release, match: scenario.name === 'certificate due' ? undefined : [release] },
+      release: { label: 'Release', required: release, match: pushes || scenario.name === 'certificate due' ? undefined : [release] },
       preview: { label: 'Preview', required: preview }
     },
     overviews: { overview: { label: 'What can ship?', topics: ['preview', 'release'] } }
@@ -132,6 +151,11 @@ function trial(scenario) {
     const order = scenario.name === 'overview' ? [...new Set([...preview, ...release])] : ids
     assert.deepEqual(evidence.map(item => item.id), order, context)
     assert.deepEqual(evidence.map(item => item.status), order.map(id => id === ids[0] ? scenario.status : 'pass'), context)
+    if (pushes) {
+      assert.equal(jobReads, 10)
+      assert.match(evidence[0].detail, /10 cancelled .10 with no jobs listed/)
+      assert.equal(evidence[0].references.length, 10)
+    }
     if (observeStep) {
       assert.equal(evidence[0].references[1].label, 'Running job · Linux · 4 min · Install · 3 min')
       assert.ok(evidence[0].references[1].url.endsWith('/job/3'))

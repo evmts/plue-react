@@ -239,6 +239,29 @@ independent clean-install receipt before claiming that the commands run.
 
 ### Check GitHub Actions
 
+To see how often a push gets a result, add a separate history topic with
+`githubPushHistory` from `Sources.ts`. Give it a host-owned GET and a fixed
+repository, workflow and branch.
+
+```js
+const recent = githubPushHistory(
+  { id: "recent", label: "Recent CI pushes", owner: "Release engineering", ttlMs: 60_000 },
+  get,
+  { repository: "example/team", file: "ci.yml", branch: "main" }
+)
+```
+
+The reader checks the latest attempt of up to ten push runs. Each cancelled
+attempt gets a job lookup with `per_page=1`, at most three in parallel. A
+failed lookup leaves the job count unknown. Zero listed jobs does not
+identify who cancelled the run or why. An open run's age includes queue
+time. Links point to the observed attempts.
+
+Only an all-success window passes. A failure or cancellation blocks the
+history topic. Open runs or other endings alone leave the answer unknown.
+Keep this trend separate from release gates. It checks workflow outcomes,
+not individual required jobs or the qualification of a specific revision.
+
 Use `githubWorkflow` to check a GitHub Actions workflow on one branch. For
 example, supply a host-owned `get` restricted to this repository's GitHub API.
 
