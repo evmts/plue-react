@@ -130,6 +130,13 @@ service instance lazily memoizes the interpreter version probe, including failur
 Every `verify` compares that measurement with the declaration; rebuild the layer
 to measure a changed interpreter.
 
+Within one Linux package graph execution, the CLI can reuse a successful
+`node --version` check for the same requirement. It resolves the search path
+again and checks that the selected file is still the running Node executable
+via `/proc/self/exe`. A wrapper, a different interpreter, an ambiguous path
+or missing procfs takes the normal probe. Failures are never shared across
+targets. Package manager checks and target execution remain independent.
+
 ```ts
 import * as Runtime from "@smthrs/build/Runtime"
 

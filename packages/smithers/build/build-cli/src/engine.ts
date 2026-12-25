@@ -29,6 +29,7 @@ import * as Fs from "node:fs/promises"
 import * as NodePath from "node:path"
 import * as NodeUtil from "node:util/types"
 import * as Environment from "./Environment.ts"
+import * as NodeVerification from "./internal/NodeVerification.ts"
 
 /**
  * Node host services needed by non-interactive smithers-build execution.
@@ -327,10 +328,14 @@ export const verifyTargetToolchain = (
   environment: Readonly<Record<string, string | undefined>>,
   sensitiveEnvironment: ReadonlyArray<string> = []
 ) => {
-  const verifyRuntime = (runtime: TargetRuntime.Runtime) =>
-    Effect.flatMap(Runtime.Runtime, (service) => service.verify).pipe(
+  const verifyRuntime = (runtime: TargetRuntime.Runtime) => {
+    const probe = Effect.flatMap(Runtime.Runtime, (service) => service.verify).pipe(
       Effect.provide(layerRuntime(runtimeToolchain(runtime), environment))
     )
+    return runtime.name === "node" && runtime.executable === "node"
+      ? NodeVerification.verify(probe, runtime.version, environment["PATH"])
+      : probe
+  }
   const verify = Effect.gen(function*() {
     const manager = toolchain.packageManager
     const runtime = toolchain.runtime

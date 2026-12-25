@@ -79,6 +79,7 @@ import * as HeldOutput from "./HeldOutput.ts"
 import * as InstalledTree from "./InstalledTree.ts"
 import * as Machine from "./Machine.ts"
 import * as MissingTool from "./MissingTool.ts"
+import * as NodeVerification from "./NodeVerification.ts"
 import * as ObservedManifest from "./ObservedManifest.ts"
 import * as ObservedOverlay from "./ObservedOverlay.ts"
 import * as ObservedReads from "./ObservedReads.ts"
@@ -934,6 +935,7 @@ const executeWith = (
   parts: Parts.Ledger
 ): Effect.Effect<Executor.Summary, unknown> =>
   Effect.scoped(Effect.gen(function*() {
+    const verifiedNode = NodeVerification.make()
     const services = yield* ExecutionServices
     const index = options.index
     const root = index.root
@@ -7197,6 +7199,7 @@ const executeWith = (
                       searchPath
                     ))
                   ),
+                  Effect.provideService(NodeVerification.Verified, verifiedNode),
                   Effect.ensuring(Effect.sync(output.close))
                 )
               }
