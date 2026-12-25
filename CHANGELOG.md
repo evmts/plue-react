@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-817 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+819 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** ignore passing test titles when retrying write refusals ([38a771d42d](https://github.com/smithersai/smithers/commit/38a771d42dbd0045f3cdc0e8f1689920893c0f63))
 - **ci:** declare the TUI suite workspace fixtures ([60feeafefe](https://github.com/smithersai/smithers/commit/60feeafefec70828e70efa608c5ea5d3667e36f6))
 - **release:** align reviewed declarations for cache, history and tool discovery ([af27385ac9](https://github.com/smithersai/smithers/commit/af27385ac935ad32eb1143aa946bd415c4ba35ba))
 - **ci:** attribute peer releases and report push cancellations with job evidence ([9f17e0d909](https://github.com/smithersai/smithers/commit/9f17e0d909f33d5365e162cb3623a50cd4ec74ad))
@@ -334,6 +335,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** run independent terminal suites in parallel and build each bundle once ([5624c26608](https://github.com/smithersai/smithers/commit/5624c266080ec5fdaac8583bbf7adec1b2b57e00))
 - **ci:** reuse SQL matrix transforms and match Windows launcher sources ([928da5fb11](https://github.com/smithersai/smithers/commit/928da5fb11665ca45c197ea729173ac482aeb188))
 - **build-cli:** load the remote HTTP client only for direct cache connections ([cba1eacd5e](https://github.com/smithersai/smithers/commit/cba1eacd5e296088960ee7ea4b70531a5e2a60bf))
 - **platform-node:** avoid redundant path probes for regular toolchain files ([d5f5fc6986](https://github.com/smithersai/smithers/commit/d5f5fc6986e7627093303709d76e2aff1564f479))
