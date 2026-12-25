@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-810 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+811 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -330,6 +330,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **platform-node:** avoid redundant path probes for regular toolchain files ([d5f5fc6986](https://github.com/smithersai/smithers/commit/d5f5fc6986e7627093303709d76e2aff1564f479))
 - **build-cli:** avoid grouping Vitest suites for documented runtime tools ([7de1e55a23](https://github.com/smithersai/smithers/commit/7de1e55a23be115424933b224ac6054a7cc8cb6d))
 - **ci:** restore incremental Vitest planning and include the site and benchmark tests ([e4b328527f](https://github.com/smithersai/smithers/commit/e4b328527fab872c92a5986c149ab4de2507b4cb))
 - **cli:** classify settled runs before starting replay executors ([eb96b9e493](https://github.com/smithersai/smithers/commit/eb96b9e49330135cc7c5b412588bf0824d1d937f))
