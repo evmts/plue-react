@@ -106,7 +106,8 @@ const rpcCall = async (method, params = {}) => {
   if (res.error) throw Error(res.error.message)
   return res.result
 }
-let ticket = 0, pollTimer
+let ticket = 0,
+  pollTimer
 async function refresh() {
   const n = ++ticket,
     state = await api("state")
@@ -284,6 +285,7 @@ function render() {
   } else if (nav === "Files") {
     actions = btn("export", inline("download", "Export stack"), "outline")
     content =
+      proofSummary(runs[0]?.edition === data.edition ? runs[0].proof : null) +
       '<h3>Output paths</h3><div class="stacklist">' +
       changes
         .map((c) =>
@@ -364,6 +366,29 @@ const sourceCommit = (sha) =>
   "</code>" +
   esc(data.git.find((g) => g.sha === sha)?.title ?? "Source commit") +
   "</div>"
+function proofSummary(proof) {
+  if (!proof) return ""
+  const count = proof.files.reduce((n, f) => n + f.changes.length, 0)
+  return (
+    '<section class="proof"><h3>' +
+    ic("circle-check") +
+    " Git tree reproduced</h3>" +
+    "<p>Factory generated " +
+    count +
+    " declaration " +
+    (count === 1 ? "block" : "blocks") +
+    " across " +
+    proof.files.length +
+    (proof.files.length === 1 ? " file" : " files") +
+    ". All remaining source came from Git.</p><details><summary>Compare tree IDs</summary><pre>Original  " +
+    esc(proof.expected) +
+    "\nRebuilt   " +
+    esc(proof.actual) +
+    "</pre>" +
+    proof.files.map((f) => "<p><code>" + esc(f.path) + "</code> · " + f.bytes + " bytes</p>").join("") +
+    "</details></section>"
+  )
+}
 function change() {
   const c = current(),
     prior = data.revisions.filter((x) => x.id === c.id && x.rev < c.rev).reverse()
@@ -398,6 +423,15 @@ function change() {
           esc(c.body) +
           "</pre>"
         : "<p>Run the factory to produce this revision.</p>")
+    if (c.declaration?.text)
+      body +=
+        "<h3>Rebuilt declaration</h3><p>" +
+        esc(c.declaration.path) +
+        " · Git blob " +
+        esc(short(c.declaration.oid)) +
+        '</p><pre class="added">' +
+        esc(c.declaration.text.trimEnd().slice(1)) +
+        "</pre>"
     if (prior.length)
       body +=
         '<h3>Recipe diff</h3><div class="codeblock"><pre class="removed">− ' +
@@ -414,13 +448,14 @@ function change() {
       c.rev +
       "</h3>" +
       checks.map((t) => '<div class="checkrow row">' + ic("circle-check") + esc(t) + "</div>").join("") +
-      (c.error || (runs[0]?.edition === data.edition && runs[0]?.error)
+      (c.error || (runs[0]?.edition === data.edition && !runs[0].comparison?.mismatches.length && runs[0]?.error)
         ? '<p class="problem">' + esc(c.error ?? runs[0].error) + "</p>"
         : "") +
       (!checks.length && !c.error ? "<p>No passing checks recorded for this revision.</p>" : "") +
       (decision
         ? "<p>Accepted by " + esc(decision.author) + " · " + new Date(decision.at).toLocaleString() + "</p>"
         : "") +
+      (c.declaration?.text && runs[0]?.edition === data.edition ? proofSummary(runs[0]?.proof) : "") +
       (c.seal ? "<h3>Evidence digest</h3><pre>" + c.seal + "</pre>" : "")
   }
   const approve =
@@ -532,7 +567,15 @@ async function runInfo(request) {
           error +
           "<h3>Execution log</h3>" +
           log +
-          status
+          status +
+          proofSummary(r.proof) +
+          (r.comparison
+            ? "<h3>Git tree mismatch</h3><pre>Original  " +
+              esc(r.comparison.expected) +
+              "\nRebuilt   " +
+              esc(r.comparison.actual) +
+              "</pre>"
+            : "")
       ) +
       foot(btn("goto:Runs", "All runs", "outline") + btn("runall", inline("play", "Run current stack"), "primary"))
   )

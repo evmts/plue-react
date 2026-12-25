@@ -27,6 +27,17 @@ function seed(manifest) {
       (c.sources ?? []).some((path) => typeof path !== "string" || !filePath(path)) ||
       !Array.isArray(c.needs ?? []) ||
       (c.needs ?? []).some((id) => !ids.has(id)) ||
+      (c.declaration !== undefined &&
+        (!["paths", "files"].includes(c.declaration) ||
+          !c.spec.startsWith("collect ") ||
+          (c.indent !== undefined && (!Number.isInteger(c.indent) || c.indent < 2 || c.indent > 32)) ||
+          (c.wrapper !== undefined &&
+            (c.declaration !== "files" ||
+              typeof c.wrapper !== "string" ||
+              !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(c.wrapper) ||
+              c.wrapper.length > 80)) ||
+          ![c.witness, c.start, c.end].every((s) => typeof s === "string" && s.length > 0) ||
+          !filePath(c.witness))) ||
       paths.has(filePath(c.output).toLowerCase()) ||
       JSON.stringify(c).length > 16000
     )
@@ -46,6 +57,9 @@ function seed(manifest) {
       "scope",
       "contains",
       "target",
+      "declaration",
+      "indent",
+      "wrapper",
       "witness",
       "start",
       "end",
@@ -120,7 +134,11 @@ export function openStore(repo, stack) {
     return { ...hydrate(JSON.parse(row.info)), changes: JSON.parse(row.recipes) }
   }
   function update(info, pid) {
-    db.prepare("UPDATE builds SET info=?,pid=? WHERE id=? AND pid IS NOT NULL").run(JSON.stringify(info), pid, info.request)
+    db.prepare("UPDATE builds SET info=?,pid=? WHERE id=? AND pid IS NOT NULL").run(
+      JSON.stringify(info),
+      pid,
+      info.request
+    )
   }
   function finish(info) {
     atomic(() => {
@@ -208,7 +226,9 @@ export function openStore(repo, stack) {
       db.prepare("INSERT INTO journal VALUES(?,?)").run(receipt.journalSeq, JSON.stringify(receipt))
       if (tag === "factory/create" || tag === "factory/amend") record(row)
       if (tag === "factory/approve") {
-        const latest = JSON.parse(db.prepare("SELECT info FROM builds ORDER BY rowid DESC LIMIT 1").get()?.info ?? "null")
+        const latest = JSON.parse(
+          db.prepare("SELECT info FROM builds ORDER BY rowid DESC LIMIT 1").get()?.info ?? "null"
+        )
         if (latest?.state !== "Passed" || !latest.rows.some((r) => r.seal === row.seal && r.id === row.id))
           throw new Error("Evidence changed")
         put("reviews", row.id, row)
@@ -229,7 +249,9 @@ export function openStore(repo, stack) {
       return false
     })
     if (job) {
-      const task = build(repo, row, context.changes, (stage, change) => update({ ...row, stage, change, progressAt: Date.now() }, process.pid))
+      const task = build(repo, row, context.changes, (stage, change) =>
+        update({ ...row, stage, change, progressAt: Date.now() }, process.pid)
+      )
         .then(finish)
         .catch((error) => update({ ...row, state: "Failed", error: error.message.slice(0, 800) }, null))
       pending.add(task)

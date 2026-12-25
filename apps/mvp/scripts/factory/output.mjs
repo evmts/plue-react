@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
+import { reconstruct } from "./reconstruct.mjs"
 import { digest, stackPath } from "./repository.mjs"
 
 function approved(app) {
@@ -22,21 +23,29 @@ function approved(app) {
     request: run.request,
     toolchain: run.toolchain,
     ci: run.ci,
+    ...(run.proof ? { proof: run.proof } : {}),
     outputs: artifacts.map(({ id, output, digest, rev, seal }) => ({ id, output, digest, rev, seal }))
   }
-  return { manifest: JSON.stringify(manifest, null, 2) + "\n", evidence, artifacts }
+  const rebuilt = reconstruct(app.repo, app.repo.snapshot(base), changes, artifacts)
+  if (rebuilt?.actual !== run.proof?.actual) throw new Error("Reconstruction evidence changed")
+  return { manifest: JSON.stringify(manifest, null, 2) + "\n", evidence, artifacts, rebuilt }
 }
 
 /** Destination must be new. Never write through an existing user's directory. */
 export function exportStack(app, destination) {
   if (!destination) throw new Error("Choose a new output directory")
-  const { manifest, evidence, artifacts } = approved(app)
+  const { manifest, evidence, artifacts, rebuilt } = approved(app)
   const path = resolve(destination)
   mkdirSync(path, { mode: 0o700 })
   try {
     writeFileSync(join(path, "stack.json"), manifest, { flag: "wx" })
     for (const item of artifacts) {
       const file = join(path, "files", item.output)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, item.body, { flag: "wx" })
+    }
+    for (const item of rebuilt?.files ?? []) {
+      const file = join(path, "reconstructed", item.path)
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, item.body, { flag: "wx" })
     }
@@ -50,6 +59,12 @@ export function exportStack(app, destination) {
 
 /** Construct an unreferenced Git tree. No checkout, commit, branch movement or user index writes. */
 export function tree(app) {
+  const snapshot = app.snapshot()
+  if (snapshot.changes.length === 0) {
+    const base = snapshot.base
+    const tree = execFileSync("git", ["-C", app.repo.root, "rev-parse", base + "^{tree}"], { encoding: "utf8" }).trim()
+    return { tree, base, edition: snapshot.edition, paths: [] }
+  }
   const { manifest, evidence, artifacts } = approved(app)
   const work = mkdtempSync(join(app.repo.dir, "compose-"))
   try {

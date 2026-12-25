@@ -1437,3 +1437,27 @@ textarea {
   margin-left: auto;
   white-space: nowrap;
 }
+.proof {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--side);
+  padding: 16px 18px;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.proof h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--green);
+  margin: 0;
+}
+.proof summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.proof pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}

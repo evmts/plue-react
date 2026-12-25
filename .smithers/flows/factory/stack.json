@@ -17,7 +17,8 @@
       "end": "\"test/replay/*.py\"",
       "commits": [
         "82b63c01230994fdec6764d05a7d795f9470a32f"
-      ]
+      ],
+      "declaration": "paths"
     },
     {
       "id": "onboarding",
@@ -35,7 +36,8 @@
       "end": "\"spec/lean/lifecycle/*\"",
       "commits": [
         "003596d92c54158f60e397ade3b003263c1a4846"
-      ]
+      ],
+      "declaration": "paths"
     },
     {
       "id": "migration",
@@ -54,7 +56,8 @@
       "end": "],\n  reads:",
       "commits": [
         "17f8a5f16b464d8655efa3f5f47f1e3a7e928503"
-      ]
+      ],
+      "declaration": "files"
     },
     {
       "id": "registry",
@@ -72,7 +75,8 @@
       "end": "],\n  // The executable-engine",
       "commits": [
         "f0b0dbca735bdd36b71712b75a6e8bb9f928b43d"
-      ]
+      ],
+      "declaration": "files"
     },
     {
       "id": "impact",

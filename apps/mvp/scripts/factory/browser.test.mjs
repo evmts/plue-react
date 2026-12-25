@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { chromium } from "playwright"
@@ -23,7 +23,7 @@ test(
       rmSync(temp, { recursive: true, force: true })
     })
     const app = service(checkout, new URL("../../../../.smithers/flows/factory/stack.json", import.meta.url))
-    const {server, reviewUrl} = await listen(app, 0)
+    const { server, reviewUrl } = await listen(app, 0)
     const url = "http://127.0.0.1:" + server.address().port
     const browser = await chromium.launch()
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
@@ -65,6 +65,17 @@ test(
       await page.click("#modal [data-do=runall]")
       await visible(".buildstate.Passing")
       assert.equal(app.state().runs[1].state, "Failed")
+      const verified = app.state().runs[0]
+      assert.equal(verified.proof.actual, git("-C", checkout, "rev-parse", "HEAD^{tree}"))
+      assert.equal(verified.ci.count, 8)
+      assert.deepEqual(verified.proof.files[0].changes, ["quickstart", "onboarding"])
+      await click("goto:Files")
+      await page.click(".proof summary")
+      assert.ok((await page.innerText(".proof pre")).includes(verified.proof.actual))
+      await click("file:registry")
+      assert.match(await page.innerText("#modal"), /Smithers.file.*sync-api-docs/)
+      await close()
+      await click("goto:Factory")
       assert.throws(() => tree(app), /accept/)
       const { id, seal } = app.snapshot().artifacts[0]
       const noReviewSession = await fetch(url + "/api/action", {
@@ -101,6 +112,11 @@ test(
       const body = git("-C", checkout, "show", first.tree + ":factory-output/impact.mjs")
       assert.equal(body, app.snapshot().artifacts.at(-1).body.trim())
       assert.equal(files.outputs.length, 5)
+      assert.equal(files.proof.files.length, 3)
+      for (const { path } of files.proof.files) {
+        const expected = execFileSync("git", ["-C", checkout, "show", "HEAD:" + path])
+        assert.deepEqual(readFileSync(join(out, "reconstructed", path)), expected)
+      }
       assert.ok(!JSON.stringify(feed(app)).includes("collect transitive"))
       await click("new")
       await click("example")

@@ -39,7 +39,7 @@ export function repository(cwd) {
     const files = new Map()
     for (const item of git("ls-tree", "-rz", "-l", sha).split("\0")) {
       const m = item.match(/^100(?:644|755) blob (\w+)\s+(\d+)\t(.+)$/)
-      if (m) files.set(m[3], { oid: m[1], size: Number(m[2]) })
+      if (m) files.set(m[3], { oid: m[1], size: Number(m[2]), mode: item.slice(0, 6) })
     }
     const read = (path) => {
       const obj = files.get(filePath(path))

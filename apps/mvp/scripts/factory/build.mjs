@@ -1,3 +1,4 @@
+import { reconstruct } from "./reconstruct.mjs"
 import { gate } from "../../../../.smithers/flows/factory/gate.mjs"
 import { execute, implementation } from "./runtime.mjs"
 import { digest, prepare, verify } from "./repository.mjs"
@@ -7,7 +8,12 @@ const gateFiles = ["gate.mjs", "verify.mjs"].map((f) =>
   readFileSync(new URL("../../../../.smithers/flows/factory/" + f, import.meta.url))
 )
 export const toolchain = digest(
-  Buffer.concat([Buffer.from(implementation + process.version), ...gateFiles, readFileSync(import.meta.filename)])
+  Buffer.concat([
+    Buffer.from(implementation + process.version),
+    ...gateFiles,
+    readFileSync(new URL("./reconstruct.mjs", import.meta.url)),
+    readFileSync(import.meta.filename)
+  ])
 )
 export const editionOf = (base, changes) => digest(JSON.stringify({ base, toolchain, changes }))
 
@@ -16,6 +22,8 @@ export async function build(repo, request, changes, progress) {
   const started = performance.now()
   const rows = []
   let ci
+  let proof
+  let comparison
   let failure
   try {
     const tree = repo.snapshot(request.base)
@@ -46,11 +54,40 @@ export async function build(repo, request, changes, progress) {
       }
     })
     progress("Verify", "")
-    ci = await gate(rows.map((row, i) => ({ ...row, contains: changes[i].contains })))
+    const rebuilt = reconstruct(repo, tree, changes, rows)
+    const sources = (rebuilt?.files ?? []).map(({ path, body, digest }) => ({
+      id: "Reconstructed " + path,
+      output: "tracked:" + path,
+      body,
+      digest
+    }))
+    ci = await gate([...rows.map((row, i) => ({ ...row, contains: changes[i].contains })), ...sources])
+    if (rebuilt) {
+      proof = {
+        ...rebuilt,
+        files: rebuilt.files.map(({ body, regions, ...file }) => ({
+          ...file,
+          changes: regions.map((r) => r.id)
+        }))
+      }
+      for (const file of rebuilt.files) {
+        for (const region of file.regions) {
+          const step = rows.find((row) => row.id === region.id)
+          step.declaration = { path: file.path, oid: file.oid, text: region.text }
+          step.checks.push("Reconstructed " + file.path + " matches Git byte for byte")
+        }
+      }
+    }
     progress("Repository", "")
     if (repo.head() !== request.base) throw new Error("Git HEAD moved during verification. Rebuild on the new commit.")
   } catch (error) {
     failure = rows.at(-1)?.error ?? error.message.slice(0, 1600)
+    if (error.comparison) {
+      comparison = error.comparison
+      for (const mismatch of comparison.mismatches) {
+        rows.find((row) => row.id === mismatch.id).error = mismatch.message
+      }
+    }
   }
   return {
     ...request,
@@ -62,6 +99,8 @@ export async function build(repo, request, changes, progress) {
     state: failure ? "Failed" : "Passed",
     error: failure ?? null,
     ci: ci ?? null,
+    ...(proof && !failure ? { proof } : {}),
+    ...(comparison ? { comparison } : {}),
     rows
   }
 }

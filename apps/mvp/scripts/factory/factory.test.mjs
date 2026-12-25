@@ -337,7 +337,10 @@ test("SQLite recovery: a dead build host becomes Failed instead of remaining Run
     assert.throws(() => process.kill(2147483647, 0), { code: "ESRCH" })
     const info = { request: "interrupted", edition: state.edition, base: state.base, state: "Running", at: Date.now() }
     db.prepare("INSERT INTO builds VALUES(?,?,?,?)").run(
-      "expired", process.pid, JSON.stringify({ ...info, request: "expired", at: Date.now() - 660000 }), "[]"
+      "expired",
+      process.pid,
+      JSON.stringify({ ...info, request: "expired", at: Date.now() - 660000 }),
+      "[]"
     )
     db.prepare("INSERT INTO builds VALUES(?,?,?,?)").run(
       info.request,
@@ -488,13 +491,89 @@ test("a side-effect import brings its transitive inputs into the generated set",
 })
 
 test("CI rejects a syntax error in TypeScript before approval", { timeout: 150000 }, async (t) => {
-  const app = await open(t, fixture(t, [
-    { id: "broken", title: "Invalid syntax", output: "broken.ts", spec: "emit\nexport const value = ;" }
-  ]))
+  const app = await open(
+    t,
+    fixture(t, [{ id: "broken", title: "Invalid syntax", output: "broken.ts", spec: "emit\nexport const value = ;" }])
+  )
   const failed = await build(app, "syntax")
   assert.equal(failed.state, "Failed")
   assert.match(failed.error, /Smithers CI/)
   await assert.rejects(app.gui("approve", { id: "broken", seal: failed.rows[0].seal }))
   await goodCli(app, "amend", { id: "broken", rev: "1", spec: "emit\nexport const value: number = 1" })
   passed(await build(app, "syntax-repaired"))
+})
+
+test("a repository with no managed files retains its original tree", async (t) => {
+  const f = fixture(t, [])
+  const app = await open(t, f)
+  const { tree } = await source("apps/mvp/scripts/factory/output.mjs")
+  const result = tree(app)
+  assert.equal(result.tree, execFileSync("git", ["-C", f.dir, "rev-parse", "HEAD^{tree}"], { encoding: "utf8" }).trim())
+  assert.deepEqual(result.paths, [])
+  assert.equal(app.snapshot().reviews.length, 0)
+})
+
+test("reconstruct disjoint spans, reject overlap, keep local paths first", async () => {
+  const { assemble, declare } = await source("apps/mvp/scripts/factory/reconstruct.mjs")
+  const x = { from: 1, to: 2, text: "A" }
+  const y = { from: 3, to: 5, text: "B" }
+  assert.equal(assemble("12x456", [y, x]), "1AxB6")
+  assert.throws(() => assemble("12x456", [x, x]), /Overlapping/)
+  assert.throws(() => assemble("12x456", [{ ...x, to: 8 }]), /invalid/)
+  assert.equal(declare("files", "pkg/PACKAGE.ts", ["pkg/a"], { indent: 2, wrapper: "S.file" }), '\n  S.file("a")\n')
+  assert.throws(() => declare("unknown", "a/PACKAGE.ts", ["a/b"]), /Unknown/)
+  assert.equal(
+    declare("files", "pkg/PACKAGE.ts", ["app/test.ts", "pkg/doc.md"]),
+    '\n    Smithers.file("doc.md"),\n    Smithers.file("//app/test.ts")\n  '
+  )
+})
+
+test("path parity alone cannot pass reconstruction when the declared bytes differ", async (t) => {
+  const change = {
+    ...manifest.changes[0],
+    declaration: "paths",
+    witness: "src/PACKAGE.ts",
+    start: "inputs = [",
+    end: "]"
+  }
+  const f = fixture(t, [change])
+  writeFileSync(join(f.dir, "src/PACKAGE.ts"), 'const inputs = ["dep.ts"]\n')
+  f.jj("describe", "-m", "Use different formatting with the same paths")
+  f.jj("new")
+  const app = await open(t, f)
+  const run = await build(app, "mismatch")
+  assert.equal(run.state, "Failed")
+  assert.match(run.rows[0].checks[0], /1 inputs match/)
+  assert.match(run.error, /Reconstructed bytes differ/)
+  assert.ok(!run.proof && !run.ci)
+  assert.notEqual(run.comparison.expected, run.comparison.actual)
+  assert.match(run.rows[0].error, /src\/PACKAGE.ts:1 .*inputs/)
+  assert.equal(app.snapshot().artifacts[0].state, "Failed")
+})
+
+test("alternate layout, mismatched region attribution and temporary object cleanup", async (t) => {
+  const a = {
+    ...manifest.changes[0],
+    declaration: "files",
+    wrapper: "S.file",
+    indent: 2,
+    witness: "src/PACKAGE.ts",
+    start: "const a = [",
+    end: "]"
+  }
+  const b = { ...a, id: "second", output: "second.json", start: "const b = [" }
+  const f = fixture(t, [a, b])
+  const original = 'const a = [\n  S.file("dep.ts")\n]\nconst b = [\n   S.file("dep.ts")\n]\n'
+  writeFileSync(join(f.dir, "src/PACKAGE.ts"), original)
+  f.jj("describe", "-m", "Two blocks with one indentation change")
+  f.jj("new")
+  const app = await open(t, f)
+  const run = await build(app, "mixed")
+  assert.equal(run.state, "Failed")
+  assert.notEqual(run.comparison.actual, run.comparison.expected)
+  assert.equal(run.rows[0].error, undefined)
+  assert.equal(run.comparison.mismatches.length, 1)
+  assert.match(run.rows[1].error, /PACKAGE.ts:5 .*second/)
+  assert.throws(() => execFileSync("git", ["-C", f.dir, "cat-file", "-e", run.comparison.actual], { stdio: "ignore" }))
+  assert.equal(readFileSync(join(f.dir, "src/PACKAGE.ts"), "utf8"), original)
 })
