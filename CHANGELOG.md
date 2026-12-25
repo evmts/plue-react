@@ -29,7 +29,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-331 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+333 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -52,6 +52,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **release:** link annotated tags to their commits in the changelog ([2d6e7ba580](https://github.com/smithersai/smithers/commit/2d6e7ba5808ba79780f4168f1b4d8a6e396c6b29))
+- **database:** preserve SQLite failures after automatic rollback (#5524) ([fdaf1e1597](https://github.com/smithersai/smithers/commit/fdaf1e1597f98bced5f61d6b266ab15306cf0c2e))
 - **merge-queue:** retain a partial inbox line until its writer finishes (#5524) ([85fe802066](https://github.com/smithersai/smithers/commit/85fe8020666c68472f7a4b0763e863b2b0008eb9))
 - **ci:** preserve subprocess coverage and register cleanup with keeper startup ([a67f5cfc3e](https://github.com/smithersai/smithers/commit/a67f5cfc3e0bccedc3ed63da72c0873a9e483eaa))
 - **memory:** isolate both memory fixtures from shared migration ledgers (#5513) ([1d4ee3e93c](https://github.com/smithersai/smithers/commit/1d4ee3e93c9916ed151cf44b9fb352f7de244bf1))
