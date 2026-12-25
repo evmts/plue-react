@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-777 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+778 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -121,6 +121,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **cli:** drain queued answers before marking a run settled ([a8aff5e558](https://github.com/smithersai/smithers/commit/a8aff5e55899a37fa8febf64401981e72a97f7be))
 - **ci:** use monotonic replay timings and refresh the target index and API docs ([89da3aaab4](https://github.com/smithersai/smithers/commit/89da3aaab451c70632165bf46fa0633681c69518))
 - **flows:** serve the agent marks notice alongside the studio assets ([2ac2ad7d86](https://github.com/smithersai/smithers/commit/2ac2ad7d86d1bba8353ff54d1d39fac451ad7ac4))
 - **ci:** request all three commits in the fast-mode report regression ([55c93044e8](https://github.com/smithersai/smithers/commit/55c93044e8a0ed17150ded6b9784bb11fbd66e4e))
