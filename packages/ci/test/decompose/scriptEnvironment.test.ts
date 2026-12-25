@@ -18,6 +18,7 @@ import { dirname, join, resolve } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { shell } from "../../src/contract/Inventory.vibe"
 import * as Script from "../../src/decompose/Script.vibe"
+import { quote } from "../../src/decompose/Shell.vibe"
 import { remove, temporary } from "../cli/repo.ts"
 
 const made: Array<string> = []
@@ -215,10 +216,10 @@ const differences = (
     const outer = `${manager.script}:${Buffer.byteLength(cwd)}:${cwd}`
     if (one[chain] === outer + (other[chain] ?? "")) own.push(chain)
   }
+  // Report every changed key without copying runner environment values into CI logs.
   return [...new Set([...Object.keys(one), ...Object.keys(other)])].sort()
     .filter((key) => !own.includes(key))
     .filter((key) => JSON.stringify(settled(one[key])) !== JSON.stringify(settled(other[key])))
-    .map((key) => `${key}: ${JSON.stringify(one[key])} | ${JSON.stringify(other[key])}`)
 }
 
 const everyScript = ["types-a", "types-b", "prelint", "lint", "format"]
@@ -288,11 +289,15 @@ describe("a package that installs its own npm", () => {
   it.skipIf(!installed("npm"))("runs that npm for a link, as the script around the link did", () => {
     const manager = managers[0] as Manager
     const root = packageAt(manager, "")
-    // What an install leaves when a dependency brings an `npm` of its own: it says what it was asked, then runs the
-    // real one.
-    const real = spawnSync("bash", ["-c", "command -v npm"], { encoding: "utf8" }).stdout.trim()
+    // Resolve npm before adding the package shim. A runner such as pnpm exec can prepend a relative
+    // .bin to PATH, so a lookup in the test runner can select a different npm than the CI step.
+    const lookup = join(root, "lookup")
+    expect(runStep("command -v npm > \"$DUMP/real-npm\"", root, lookup, undefined)).toBe(0)
+    const real = readFileSync(join(lookup, "real-npm"), "utf8").trim()
+    expect(real).toMatch(/^\//)
+    // Record what the package's npm was asked, then forward to the same npm as the outer step.
     const own = join(root, "node_modules/.bin/npm")
-    write(root, { "node_modules/.bin/npm": `#!/bin/sh\necho "$*" >> "$DUMP/npm"\nexec ${real} "$@"\n` })
+    write(root, { "node_modules/.bin/npm": `#!/bin/sh\necho "$*" >> "$DUMP/npm"\nexec ${quote(real)} "$@"\n` })
     chmodSync(own, 0o755)
     const links = linksOf(manager, root, "")
     const whole = join(root, "dumps-whole")
