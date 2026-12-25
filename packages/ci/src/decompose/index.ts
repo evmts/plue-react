@@ -8,6 +8,9 @@
  * @since 0.1.0
  */
 
+import { groups } from "../closure/zig/index.ts"
+import { splitWith } from "./Split.vibe"
+
 export { type NxCommand, type NxConfig, type NxTargetDefault, parseNx, readNxConfig, renderNx } from "./Nx.vibe"
 export {
   checkPostInstall,
@@ -24,7 +27,7 @@ export {
   type PostInstallCode,
   priorStepsOf
 } from "./PostInstall.ts"
-export { analyzeTyped, type Options, split, splitStatic, splitWith } from "./Split.vibe"
+export { analyzeTyped, type Options, splitWith } from "./Split.vibe"
 export {
   extractTscInvocation,
   inspectTscStep,
@@ -84,3 +87,21 @@ export {
   type VitestConfigDiagnostic,
   type VitestConfigDiagnosticCode
 } from "./VitestConfig.ts"
+
+/**
+ * Splits the steps of a repository's CI, with the contract 10 type
+ * `Decompose`. A step that is nothing but `zig build <step>` becomes one
+ * step per named step when its build step only groups named steps.
+ *
+ * @category parts
+ * @since 0.1.0
+ */
+export const split = splitWith({ zigGroups: groups })
+
+/**
+ * Splits steps using only static repository data.
+ *
+ * @category parts
+ * @since 0.1.0
+ */
+export const splitStatic = splitWith()

@@ -17,7 +17,7 @@ import * as PostInstall from "./PostInstall.ts"
 import * as Script from "./Script.vibe"
 import { extendsTargetsOf } from "./Tsconfig.ts"
 import { readConfig } from "./Turbo.vibe"
-import type { TypedReport } from "./Typed.ts"
+import type * as Typed from "./Typed.ts"
 import * as Zig from "./Zig.ts"
 import {
   assemble,
@@ -388,7 +388,7 @@ effect function loadTree(root: string): Tree!Failure!(FileSystem.FileSystem | Pa
  *   becomes 2 to 16 observed `--shard=<i>/<n>` steps (`Typed.splitDefaultVitestStep`).
  *   `true` instead makes one observed step per test file (`inOrder: true`),
  *   and also for a step held to its inputs. `false` keeps every Vitest step whole.
- * - `onTyped`: optional observer called with the {@link TypedReport} of
+ * - `onTyped`: optional observer called with the {@link Typed.TypedReport} of
  *   recognized `tsc`/`Vitest` commands and actionable diagnostics.
  *
  * @category models
@@ -402,7 +402,7 @@ export interface Options<R = never> {
   readonly turboWrappers?: ReadonlyArray<string> | undefined
   readonly postInstall?: boolean | undefined
   readonly vitestFileUnits?: boolean | undefined
-  readonly onTyped?: ((report: TypedReport) => void) | undefined
+  readonly onTyped?: ((report: Typed.TypedReport) => void) | undefined
 }
 
 /**
@@ -416,13 +416,13 @@ export interface Options<R = never> {
 export effect function analyzeTyped(
   root: string,
   inventory: Ci
-): TypedReport!Failure!(FileSystem.FileSystem | Path.Path | ChildProcessSpawner) {
+): Typed.TypedReport!Failure!(FileSystem.FileSystem | Path.Path | ChildProcessSpawner) {
   const tree = try loadTree(root)
   const workspace = try readWorkspace(tree)
   const steps = inventory.jobs.flatMap((job) => job.steps)
   const typedFiles = try readTypedFiles(tree, steps, workspace)
-  const Typed = try promise(loadTyped)
-  return Typed.analyzeInventory(inventory, {
+  const typed = try promise(loadTyped)
+  return typed.analyzeInventory(inventory, {
     files: tree.files,
     readFile: (file) => typedFiles.get(file),
     workspace
@@ -524,18 +524,18 @@ export const splitWith = <R = never>(
       }))
     let vitestUnits: ((step: Step) => ReadonlyArray<Step> | undefined) | undefined
     if (options.vitestFileUnits === true || shards || options.onTyped !== undefined) {
-      const Typed = try promise(loadTyped)
+      const typed = try promise(loadTyped)
       const typedFiles = try readTypedFiles(tree, steps, workspace, scripts)
       const readTyped = (file: string) => typedFiles.get(file)
-      const report = Typed.analyzeInventory(inventory, { files: tree.files, readFile: readTyped, workspace })
+      const report = typed.analyzeInventory(inventory, { files: tree.files, readFile: readTyped, workspace })
       const notify = options.onTyped
       if (notify !== undefined) try sync(() => { notify(report) })
       const typedByStep = new Map(steps.map((step, index) => [step, report.steps[index]!]))
       if (options.vitestFileUnits === true) {
-        vitestUnits = (step) => Typed.splitOptInVitestStep(step, typedByStep.get(step)!)
+        vitestUnits = (step) => typed.splitOptInVitestStep(step, typedByStep.get(step)!)
       } else if (shards) {
         vitestUnits = (step) =>
-          Typed.splitDefaultVitestStep(step, typedByStep.get(step)!, {
+          typed.splitDefaultVitestStep(step, typedByStep.get(step)!, {
             readFile: readTyped,
             prior: priors.get(step)!,
             relied: postInstallRelied.has(step)
@@ -571,27 +571,3 @@ export const splitWith = <R = never>(
     }
     return withSteps(inventory, (job) => replacements.get(job)!)
   }
-
-// Only the replay path with a recognized Zig build may ask for repository discovery.
-effect function groups(root: string, steps: ReadonlyArray<string>) {
-  const zig = try promise(() => import("../closure/zig/Strategy.vibe"))
-  return try zig.groups(root, steps)
-}
-
-/**
- * Splits the steps of a repository's CI, with the contract 10 type
- * `Decompose`. A step that is nothing but `zig build <step>` becomes one
- * step per named step when its build step only groups named steps.
- *
- * @category parts
- * @since 0.1.0
- */
-export const split = splitWith({ zigGroups: groups })
-
-/**
- * Splits steps using only static repository data.
- *
- * @category parts
- * @since 0.1.0
- */
-export const splitStatic = splitWith()

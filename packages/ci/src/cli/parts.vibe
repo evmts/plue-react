@@ -6,7 +6,7 @@
  */
 
 import { planned } from "../apply/Planned.vibe"
-import { split, splitWith } from "../decompose/Split.vibe"
+import { splitWith } from "../decompose/Split.vibe"
 import { files } from "../generate/index.vibe"
 import { legsPath, notesPath, packIgnorePath, workflowPath, workspacePath } from "../generate/Render.ts"
 import { read, readHere } from "../inventory/index.vibe"
@@ -16,6 +16,12 @@ import { html, text } from "../report/index.vibe"
 import { asked, rows, score } from "../select/index.vibe"
 import type { Parts } from "./Cli.vibe"
 import type { Host } from "./Host.vibe"
+
+// Only the replay path with a recognized Zig build may ask for repository discovery.
+effect function zigGroups(root: string, steps: ReadonlyArray<string>) {
+  const zig = try promise(() => import("../closure/zig/Strategy.vibe"))
+  return try zig.groups(root, steps)
+}
 
 /**
  * Every part, as the program calls them. `planned` asks Smithers build to
@@ -28,7 +34,7 @@ import type { Host } from "./Host.vibe"
 export const parts: Parts<Host> = {
   read,
   readHere,
-  decompose: split,
+  decompose: splitWith({ zigGroups }),
   decomposeStatic: splitWith({ generatedPaths: [workflowPath, workspacePath, packIgnorePath, legsPath, notesPath] }),
   files,
   run: Native.run<Host>(run),

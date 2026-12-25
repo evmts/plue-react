@@ -202,7 +202,7 @@ describe("decomposition rule loading", () => {
     const { default: vibelang } = await import("vibelang-unplugin/esbuild")
     const { metafile } = await build({
       absWorkingDir: packageRoot,
-      entryPoints: ["src/decompose/Split.vibe"],
+      entryPoints: ["src/cli/parts.vibe"],
       packages: "external",
       bundle: true,
       splitting: true,
@@ -216,7 +216,7 @@ describe("decomposition rule loading", () => {
     })
 
     const outputs = Object.entries(metafile.outputs)
-    const entry = outputs.find(([, file]) => file.entryPoint?.endsWith("decompose/Split.vibe"))
+    const entry = outputs.find(([, file]) => file.entryPoint?.endsWith("cli/parts.vibe"))
     assert.ok(entry, "expected the CLI planner entry")
     const eager = new Set([entry[0]])
     for (const path of eager) {
