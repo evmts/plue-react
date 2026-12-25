@@ -23,6 +23,13 @@ a Mac inspecting an Ubuntu job includes Linux-only tests. The inventory passes
 `--skip-other-hosts` flag from the workflow. Unknown runner labels fail the
 inventory. A real execution always checks the host where it runs.
 
+A single credential-free worker measures each installed dependency tree once
+across the serial selections. Before accepting the inventory, it checks the
+workspace declarations again, resolves every dependency directory again
+(including missing ones) and measures the trees without cached fingerprints.
+A change invalidates the batch. Each command still reads its own source inputs,
+and the worker never passes a plan to execution.
+
 Each row's `platform` identifies the workflow runner. The report's top-level
 `platform` identifies the machine that measured the checkout. Compare action
 keys within that report to check that two commands select the same work.

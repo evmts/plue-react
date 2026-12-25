@@ -2,7 +2,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { openPackageIndex } from "../src/Cli.ts"
+import { beginInventory, openPackageIndex } from "../src/Cli.ts"
 import { repositoryPnpmVersion } from "./helpers/RepositoryPnpm.ts"
 import { serve } from "./helpers/ServeCli.ts"
 import { write } from "./helpers/WriteFile.ts"
@@ -41,6 +41,56 @@ const temporaryWorkspace = async (): Promise<string> =>
   tracked(Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-package-cli-"))))
 
 describe("PACKAGE.ts CLI", () => {
+  it("rechecks installed bytes, absent paths and redirected links at the end of a plan inventory", async () => {
+    const root = await temporaryWorkspace()
+    await write(root, "WORKSPACE.ts", workspaceModule(".flows"))
+    await write(root, "package.json", JSON.stringify({ name: "fixture", private: true }))
+    await write(root, "yarn.lock", "")
+    await write(root, "case.test.mjs", "")
+    await write(
+      root,
+      "PACKAGE.ts",
+      `import { Smithers as S } from "@smthrs/targets"
+export const Package = S.Package({ targets: {
+  check: S.NodeTest({ runner: S.testRunner([S.file("case.test.mjs")]), srcs: [S.file("case.test.mjs")] })
+} })
+`
+    )
+    const planIndex = await openPackageIndex({ workspace: root })
+    const plan = async (verb = "test") => {
+      const result = await serve(root, [verb, "//:check", "--plan", "--json"], { planIndex })
+      expect(result.exitCode, result.output + result.logs).toBe(0)
+      return JSON.parse(result.output).targets[0].key
+    }
+    const absent = beginInventory(planIndex)
+    await plan()
+    const modules = NodePath.join(root, "node_modules")
+    const link = async (directory: string) => Fs.symlink(directory, modules, "junction")
+    const first = await temporaryWorkspace()
+    await write(first, "fixture/index.js", "A")
+    await link(first)
+    await expect(absent()).rejects.toThrow(/changed during CI inventory/)
+    const finish = beginInventory(planIndex)
+    expect(() => beginInventory(planIndex)).toThrow(/already active/)
+    const key = await plan()
+    expect(key).toBeTruthy()
+    await write(first, "fixture/index.js", "B")
+    expect(await plan()).toBe(key)
+    await expect(finish()).rejects.toThrow(/changed during CI inventory/)
+    await expect(finish()).rejects.toThrow(/closed/)
+    expect(await plan()).not.toBe(key)
+    const stable = beginInventory(planIndex)
+    await plan()
+    await stable()
+    const redirect = beginInventory(planIndex)
+    await plan("ci")
+    const second = await temporaryWorkspace()
+    await write(second, "fixture/index.js", "B")
+    await Fs.unlink(modules)
+    await link(second)
+    await expect(redirect()).rejects.toThrow(/changed during CI inventory/)
+  })
+
   it("uses an embedded declaration snapshot only for matching root plans", async () => {
     const root = await temporaryWorkspace()
     const other = await temporaryWorkspace()

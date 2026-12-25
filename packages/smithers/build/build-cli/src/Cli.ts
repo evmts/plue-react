@@ -538,6 +538,16 @@ export const openPackageIndex = async (
 ): Promise<PackageIndex.PackageIndex> => (await openWorkspace(flags, runtime)).index
 
 /**
+ * Shares installed dependencies across serial root plans using this exact
+ * `planIndex`. Await the returned check after the last plan and discard the
+ * whole batch on failure. Ordinary inputs are still read for each plan.
+ *
+ * @category querying
+ * @since 1.0.0
+ */
+export const beginInventory: (index: PackageIndex.PackageIndex) => () => Promise<void> = PackagePlanner.beginInventory
+
+/**
  * The package index of the checkout, with the discovery it was loaded from
  * and the boundaries any declaration of this workspace draws under the same
  * flags and host.

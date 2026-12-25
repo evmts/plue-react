@@ -94,6 +94,17 @@ invocation. Every field of `config` replaces something the process would otherwi
 which is what makes an invocation testable. See
 [Embed the CLI in another program](./guides/embed-the-cli.md).
 
+### Planning a read-only inventory
+
+Import `openPackageIndex` and `beginInventory` from `@smthrs/build-cli/Cli`.
+Open one index at the workspace root and call `const verify = beginInventory(index)`.
+Pass that same object as `planIndex` for each serial `--plan` call against the root.
+Await `verify()` once after the last call, before using the results. Discard the
+batch and its index if any call fails. The check measures installed dependencies
+again and checks absent directories and link destinations. It does not freeze
+source files or declarations. Check declaration consistency separately. Execution
+opens a fresh index and never relies on this batch.
+
 ### cli
 
 ```ts

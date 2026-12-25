@@ -98,7 +98,7 @@ export function planned(verb, pattern, workspace = root) {
 /**
  * Run serial inventory selections through the public CLI's real process host.
  * Each invocation parses argv and plans afresh. Only one inventory batch may
- * share immutable declarations, which its worker rechecks before returning.
+ * share declarations and installed trees. The worker rechecks both before returning.
  * Sharing loaded modules in the persistent child avoids CLI startup per row.
  * Its parent enforces the deadline, independent of this host's event loop.
  * The repo-contract test also compares its full output with the executable.

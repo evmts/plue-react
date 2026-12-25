@@ -2320,7 +2320,11 @@ const visit = async (
           real = await context.services.io.realpath(NodePath.join(context.root, ...directory.split("/")))
         } catch (cause) {
           // A transient lookup failure is not evidence that the directory is missing.
-          if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") continue
+          if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") {
+            // An inventory cannot validate a directory it failed to resolve.
+            if (inventories.get(context.index)?.installationPaths === context.installationPaths) throw cause
+            continue
+          }
           real = null
         }
         context.installationPaths.set(directory, real)
@@ -4598,6 +4602,50 @@ export const wildcardOmits = (
 export const attended = (target: Target.AnyTarget): boolean =>
   RulePolicy.of(Target.metadata(target).target).attended === true
 
+// A serial inventory is owned by its exact declaration snapshot. Never
+// share observations by workspace path or with a plan used for execution.
+type Inventory = Pick<PlanContext, "installationPaths" | "installedTrees">
+const inventories = new WeakMap<PackageIndexModule.PackageIndex, Inventory>()
+
+/**
+ * Starts a read-only batch and returns its single-use closing check.
+ *
+ * @category planning
+ * @since 1.0.0
+ */
+export const beginInventory = (index: PackageIndexModule.PackageIndex): () => Promise<void> => {
+  if (inventories.has(index)) throw new Error("An inventory is already active on this index")
+  const batch: Inventory = { installationPaths: new Map(), installedTrees: new Map() }
+  inventories.set(index, batch)
+  return async () => {
+    if (inventories.get(index) !== batch) throw new Error("This inventory is closed")
+    inventories.delete(index)
+    // Re-measure without the persisted fingerprint cache. Compare status
+    // times too, so restoring a unit's bytes does not hide a newer write.
+    for (const [directory, before] of batch.installedTrees) {
+      if (typeof before === "string") throw new Error(`Cannot verify ${directory} during CI inventory: ${before}`)
+      const after = await InstalledTree.identifyAsync(directory)
+      if (
+        before.digest !== after.digest ||
+        [...before.byUnit].some(([name, unit]) => after.byUnit.get(name)?.latest !== unit.latest)
+      ) {
+        throw new Error(`Installed dependencies changed during CI inventory at ${directory}. Run the inventory again.`)
+      }
+    }
+    // Content alone misses a previously absent directory or a symlink
+    // redirected to a different tree while its old destination still exists.
+    for (const [path, before] of batch.installationPaths) {
+      const after = await Fs.realpath(NodePath.join(index.root, ...path.split("/"))).catch((cause: unknown) => {
+        if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return null
+        throw cause
+      })
+      if (before !== after) {
+        throw new Error(`Installed path changed during CI inventory at ${path}. Run the inventory again.`)
+      }
+    }
+  }
+}
+
 /** Resolves the child repositories of a plan's workspace under the variables the plan runs with. */
 const repoResolverOf = (options: RunOptions): RepoResolution.Resolver =>
   RepoResolution.resolver(options.index, options.environment ?? process.env)
@@ -4619,6 +4667,7 @@ const planContext = async (
   }
 ): Promise<PlanContext> => {
   const index = options.index
+  const inventory = options.plan === true ? inventories.get(index) : undefined
   const reporter = Reporter.of(options)
   const log = reporter.note
   const verb = options.verb
@@ -4706,8 +4755,8 @@ const planContext = async (
     storeWarned: false,
     remoteCache: options.remoteCache,
     digests,
-    installationPaths: new Map(),
-    installedTrees: options.installedTrees ?? new Map(plan.installedTrees),
+    installationPaths: inventory?.installationPaths ?? new Map(),
+    installedTrees: inventory?.installedTrees ?? options.installedTrees ?? new Map(plan.installedTrees),
     installedMemory: options.installedMemory ??
       await InstalledTree.load(InstalledTree.path(index.root, options.cacheDirectory)),
     treeInputs: options.treeInputs ?? new Map(),

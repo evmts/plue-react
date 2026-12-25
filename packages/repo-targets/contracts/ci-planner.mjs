@@ -103,6 +103,7 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
   const entry = import("./ci-inventory.mjs")
   const inventoryRoot = process.argv[3]
   let snapshot
+  let verifyInstallations
   process.on("message", async ({ verb, pattern, workspace, metadata, selection }) => {
     try {
       const { inventoryPlan, plannedInProcess, resolveInventory } = await entry
@@ -110,7 +111,7 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
       // Ordinary planning requests, including other workspaces, never borrow it.
       const batch = inventoryRoot !== undefined && inventoryRoot === workspace
       if (batch && (metadata || verb === "verify-inventory")) {
-        const { openPackageIndex } = await import("@smthrs/build-cli/Cli")
+        const { beginInventory, openPackageIndex } = await import("@smthrs/build-cli/Cli")
         if (verb === "verify-inventory") {
           const current = await openPackageIndex({ workspace })
           // PackageLoader interns graphs by the digest of their import closure.
@@ -119,11 +120,16 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
             snapshot.targets().some((row, i) => row.label !== rows[i].label || row.target !== rows[i].target)) {
             throw new Error("Workspace declarations changed during CI inventory. Run the inventory again.")
           }
+          await verifyInstallations()
           snapshot = undefined
+          verifyInstallations = undefined
           process.send({ type: "plan", value: true })
           return
         }
-        snapshot ??= await openPackageIndex({ workspace })
+        if (!snapshot) {
+          snapshot = await openPackageIndex({ workspace })
+          verifyInstallations = beginInventory(snapshot)
+        }
       }
       // The CLI compares --workspace to the canonical index root exactly.
       // Use that spelling only when the caller's path resolves to the same

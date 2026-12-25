@@ -453,7 +453,7 @@ test("CI inventory plans without building packages or the site", async () => {
     plan,
     "the serial CLI host emits the same complete plan as the source executable"
   )
-  const planner = createPlanner()
+  const planner = createPlanner({ inventoryRoot: root })
   try {
     const enriched = await planner.inventoryPlan("test", plan.roots, root)
     assert.deepEqual(enriched.roots, plan.roots)
@@ -463,6 +463,9 @@ test("CI inventory plans without building packages or the site", async () => {
     assert.equal(attrs.cache, false)
     assert.ok(declaredInputs.length > 0)
     assert.deepEqual(reported, plan.targets[0], "the observer cannot change the public plan")
+    assert.equal(enriched.targets.length, plan.targets.length)
+    assert.deepEqual(await planner.inventoryPlan("test", plan.roots, root), enriched)
+    assert.equal(await planner.verifyInventory(), true)
     assert.deepEqual(
       await planner.plan("test", "//packages/repo-targets:ciInventory", root),
       plan,
