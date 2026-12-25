@@ -14,6 +14,13 @@ import { createHash } from "node:crypto"
 export const omittedPrefix = "… failed test files in omitted output: "
 
 /**
+ * Marker for the observer's single location after its validated file list.
+ * @category diagnostics
+ * @since 1.0.0
+ */
+export const framePrefix = "… first omitted test frame: "
+
+/**
  * Keep relative test paths from redacted Vitest rows. Never copy an
  * assertion, title or entire discarded line into a diagnostic.
  * @category diagnostics
@@ -61,21 +68,41 @@ export const make = () => {
  */
 export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stderr", string]>) => {
   const files = make()
-  for (const [, line] of output) {
+  // The portable key still names the first file across both pipes. A location
+  // must match a failure on its own pipe, including after output folding.
+  const pipes = { stdout: make(), stderr: make() }
+  let frame: string | undefined
+  for (const [stream, line] of output) {
     const row = line.trim()
     const matrix = /^(?:AggregateError: )?Storage matrix failed \((?:postgres|sqlite)\) — /.exec(row)
     const start = matrix?.[0] ?? (row.startsWith(omittedPrefix) ? omittedPrefix : undefined)
     if (start === undefined) {
       files.add(line)
+      if (frame === undefined) {
+        const pipe = pipes[stream]
+        if (row.startsWith(framePrefix)) {
+          // A tool can imitate the prefix. Never let its payload introduce a
+          // new failing file through the Vitest suite-header parser.
+          const location = row.slice(framePrefix.length)
+          if (!/\s/.test(location)) pipe.add("❯ " + location)
+        } else {
+          pipe.add(line)
+        }
+        frame = pipe.frame()
+      }
       continue
     }
     const list = row.slice(start.length).split(" · ", 1)[0]!.replace(/ \(\+\d+ more\)$/, "")
-    for (const name of list.split(", ")) files.addPath(name)
+    for (const name of list.split(", ")) {
+      files.addPath(name)
+      if (frame === undefined) pipes[stream].addPath(name)
+    }
   }
   // Never put a tool-provided path or test title in a portable receipt.
   const first = files.first()
   return {
     summary: files.summary(),
+    ...(frame === undefined ? {} : { frame }),
     key: first === undefined ? undefined : createHash("sha256").update(first).digest("hex")
   }
 }

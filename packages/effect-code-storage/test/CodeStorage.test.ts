@@ -711,11 +711,9 @@ describe("layers", () => {
     await Effect.runPromise(
       CodeStorage.CodeStorage.use((client) => client.createRepo({ name: "r" })).pipe(
         Effect.provide(
-          CodeStorage.CodeStorage.layer({
-            org: ORG,
-            key: Redacted.make(pem),
-            apiUrl: `${BASE}/`
-          }).pipe(Layer.provide(httpClient(service.fetch)))
+          CodeStorage.CodeStorage.layer({ org: ORG, key: Redacted.make(pem), apiUrl: `${BASE}/` }).pipe(
+            Layer.provide(httpClient(service.fetch))
+          )
         )
       )
     )

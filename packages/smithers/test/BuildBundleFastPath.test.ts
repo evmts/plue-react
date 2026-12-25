@@ -94,6 +94,16 @@ describe("fast build command routing", () => {
     expect(isFastBuildCommand(["affected", "ci", "//...", "--base", "origin/main"], nodeCapabilities)).toBe(true)
   })
 
+  it("routes explicit target writes through the build CLI and keeps unified invocation handling", () => {
+    const args = ["target", "//:targetIndex", "--write"]
+    expect(selectRuntime({ ...installedDefaults, checkout: true, args })).toBe("source-fast")
+    expect(selectRuntime({ ...installedDefaults, args })).toBe("build-bundle")
+    for (const extra of [["--root", "."], ["--help"], ["--mcp"], ["--json", "false"], ["--", "arg"]]) {
+      expect(selectRuntime({ ...installedDefaults, args: [...args, ...extra] })).toBe("full-bundle")
+    }
+    expect(isFastBuildCommand(["target"], nodeCapabilities)).toBe(false)
+  })
+
   it("rejects non-build commands, leading flags, unified-only flags, and ambiguous boolean literals", () => {
     expect(isFastBuildCommand([], nodeCapabilities)).toBe(false)
     expect(isFastBuildCommand(["ci"], nodeCapabilities)).toBe(false)
@@ -358,6 +368,15 @@ describe("staged packaged launcher fast path and fallbacks", processBudget, () =
       expect(parsed.inner).toBe("the importer's own inner")
       expect(parsed.compileCache).toBe(true)
       expect(readdirSync(join(root, "compile-cache")).length).toBeGreaterThan(0)
+
+      const targetArgs = ["target", "//:targetIndex", "--write"]
+      const target = runStaged(root, targetArgs)
+      expect(target.status, target.stderr).toBe(0)
+      expect(JSON.parse(target.stdout)).toMatchObject({
+        entry: "build-bundle",
+        args: targetArgs,
+        approvalsUrl: parsed.approvalsUrl
+      })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -732,6 +751,19 @@ describe.skipIf(!hasRealBundles)("real precompiled build bundle packaged path", 
       }
       expect(secondReport.results.map((row) => row.status)).toEqual(["hit", "hit"])
       expect(secondReport.results.map((row) => row.key)).toEqual(firstReport.results.map((row) => row.key))
+
+      // Running one of the same tests by label should consume the result from ci.
+      const byLabel = spawnSync(process.execPath, [shim, "target", "//:one", "--json"], {
+        cwd: workspace,
+        encoding: "utf8",
+        timeout: 180_000,
+        env: realEnv(stage)
+      })
+      expect(byLabel.status, byLabel.stdout + byLabel.stderr).toBe(0)
+      const selected = JSON.parse(byLabel.stdout) as typeof firstReport
+      const original = firstReport.results.find((row) => row.label === "//:one")
+      expect(original?.key).toBeTruthy()
+      expect(selected.results).toMatchObject([{ label: "//:one", status: "hit", key: original?.key }])
 
       // 3. Cache keys stay distinct across fast bundle, full bundle, and unbundled dist/esm.
       const fullRun = spawnSync(process.execPath, [shim, "ci", "//...", "--json"], {

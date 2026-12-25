@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-803 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+805 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** keep validated test locations after a passing retry ([8856717c3a](https://github.com/smithersai/smithers/commit/8856717c3a781e7cfe477427a4cca2131ef313e5))
 - **land:** include the release process module in projection drift checks ([f6fc0f8970](https://github.com/smithersai/smithers/commit/f6fc0f8970d4287a14569b89dd39af499d491144))
 - **registry:** time out the stuck import without racing healthy module loads ([9fedfd25fd](https://github.com/smithersai/smithers/commit/9fedfd25fdd0433eda03975a4f8c7116b22f615e))
 - **ci:** exercise sandbox marker retry and surface omitted coverage gaps ([77eaf54ef1](https://github.com/smithersai/smithers/commit/77eaf54ef1a02ae869b1068c8d02a89babe6a5de))
@@ -327,6 +328,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** reuse the build executor for explicit target commands ([1970f431a5](https://github.com/smithersai/smithers/commit/1970f431a5ecec3d0dd30e349184cf7912bb2732))
 - **tui:** load interactive flow controls only for terminal sessions ([732db75c05](https://github.com/smithersai/smithers/commit/732db75c059b3ec4d5c6b08ff2f8348c64d8b7f1))
 - **cli:** reuse restart fixture compilation and time cleanup from signal receipt ([6bdd53c669](https://github.com/smithersai/smithers/commit/6bdd53c669a21e8fe7133a39a810433b80e2ef0b))
 - **database:** avoid transaction setup for isolated PostgreSQL note reads ([5c79a1bac8](https://github.com/smithersai/smithers/commit/5c79a1bac8c595951471a69ac894072b047a56d8))

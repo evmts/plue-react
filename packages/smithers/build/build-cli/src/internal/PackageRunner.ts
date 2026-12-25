@@ -2745,7 +2745,7 @@ const executeWith = (
           // the line limit of the live view, with the sandbox's reading of it.
           const failure = Executor.describeFailure(Cause.squash(attempt.cause))
           const denied = CacheEvidence.deniedLines(failure)
-          const { key, summary: files } = FailedTestFiles.attemptDetails(buffered)
+          const { frame, key, summary: files } = FailedTestFiles.attemptDetails(buffered)
           if (key !== undefined) discardedTests.set(node.label, key)
           yield* joined(() =>
             CacheEvidence.rememberFailedAttempt(root, cacheDirectory, identity, writer, {
@@ -2759,6 +2759,7 @@ const executeWith = (
             failedConfined,
             (denied.length === 0 ? "" : `: ${denied.join("; ")}`) +
               (files ? `; failed test files in discarded attempt: ${files}` : "") +
+              (frame ? `; first discarded test frame: ${frame}` : "") +
               `; the confined run's output is in ${evidencePath}`
           )
         }
