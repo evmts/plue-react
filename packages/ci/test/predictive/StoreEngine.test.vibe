@@ -402,4 +402,80 @@ describe("PredictiveStore and Engine durable flows", () => {
       })
     }
   })
+
+  it.live("restores the check order on a machine given a copy of the store", () => effect {
+    const failing = (c: number) => c % 3 === 0
+    const history = Array.from({ length: 24 }, (_, c) => ["alpha", "beta", "gamma"].map((name) => ({
+      ...sampleObs(c, name === "gamma" && failing(c)),
+      target: `//pkg/${name}:unit`,
+      project: `pkg/${name}`,
+      files: ["shared/config.ts"],
+      runId: `run-${c}`,
+      completedAt: sampleObs(c, false).at + 5000
+    }))).flat()
+    // The path names no check, so only history can tell them apart.
+    const change = {
+      commit: "next",
+      at: sampleObs(24, false).at,
+      files: ["shared/config.ts"],
+      candidates: ["alpha", "beta", "gamma"].map((name) => ({
+        target: `//pkg/${name}:unit`,
+        project: `pkg/${name}`,
+        graphDistance: 0
+      }))
+    }
+    const planned = effect (directory: string) => {
+      provide Predictive.Store.layerFile(directory) {
+        return try Predictive.Engine.planFromStore(change, { stage: "pr", mode: "prioritize" })
+      }
+    }
+    const trainedIn = effect (directory: string) => {
+      provide Predictive.Store.layerFile(directory) {
+        return try Predictive.Engine.trainFromStore({ numTrees: 6, seed: 42 })
+      }
+    }
+    provide NodeServices.layer {
+      const fs = try FileSystem.FileSystem
+      const path = try Path.Path
+      const root = try fs.makeTempDirectory({ prefix: "predictive-portable-" })
+      const work = effect {
+        const machine = (name: string) => path.join(root, name)
+        provide Predictive.Store.layerFile(machine("first")) {
+          const store = try Predictive.Store.PredictiveStore
+          // The last run finished after training, so only the observations hold it.
+          try store.appendObservations(history.slice(0, -3))
+          try Predictive.Engine.trainFromStore({ numTrees: 6, seed: 42 })
+          try store.appendObservations(history.slice(-3))
+        }
+        const give = effect (name: string, files: ReadonlyArray<string>) => {
+          try fs.makeDirectory(machine(name))
+          for (const file of files) try fs.copyFile(path.join(machine("first"), file), path.join(machine(name), file))
+        }
+        try give("restored", ["observations.jsonl", "model.json"])
+        try give("fresh", [])
+        try give("observations", ["observations.jsonl"])
+
+        const first = try planned(machine("first"))
+        const restored = try planned(machine("restored"))
+        const fresh = try planned(machine("fresh"))
+        const observations = try planned(machine("observations"))
+        const here = try trainedIn(machine("first"))
+        const there = try trainedIn(machine("observations"))
+        try Effect.try(() => {
+          expect(first.priorityOrder[0]).toBe("//pkg/gamma:unit")
+          expect(restored.priorityOrder).toEqual(first.priorityOrder)
+          expect(restored.decisions).toEqual(first.decisions)
+          expect(restored.modelDigest).toBe(first.modelDigest)
+          expect(fresh.priorityOrder[0]).not.toBe("//pkg/gamma:unit")
+          expect(observations.priorityOrder[0]).toBe("//pkg/gamma:unit")
+          expect(there.receipt.modelDigest).toBe(here.receipt.modelDigest)
+          for (const plan of [first, restored, fresh, observations]) {
+            expect(plan.skippedTargets).toEqual([])
+            expect(plan.priorityOrder).toHaveLength(3)
+          }
+        })
+      }
+      try Effect.ensuring(work, Effect.ignore(fs.remove(root, { recursive: true })))
+    }
+  })
 })
