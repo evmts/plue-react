@@ -3,13 +3,15 @@ title: "Test units"
 description: "One test file as the unit of work: how a unit is named, what it depends on, which units a change reruns, how each appears in a run record, and how coverage thresholds hold when only some files run."
 ---
 
-A test target reruns whole when any of its inputs changes. For a large suite
+By default a test target reruns whole when any of its inputs changes. For a large suite
 that is the wrong unit: `//packages/smithers/build/build-cli:test` has 250 test
 files and took 36.6 minutes in the rc.18 rehearsal, and one edited file reruns
 all of them.
 
-A `Vitest` target that declares `units: "file"` is read as one unit per test
-file. A change reruns only the units that read a changed file.
+Set `units: "file"` on a cacheable `Vitest` target to let `test` and `ci` reuse
+results for individual files. Declare every test and every input the suite reads.
+When a test reads files at runtime, Smithers may need the full set of declared
+inputs to decide whether it can reuse that result.
 
 ```ts
 const test = Smithers.Vitest({
@@ -28,8 +30,8 @@ smithers-build units //packages/greeter:test --files src/Label.ts --list
 smithers-build units //packages/greeter:test --all
 ```
 
-This page is the design. The [CLI reference](../reference/cli.md#units) has the
-command's options.
+Use the separate [units command](../reference/cli.md#units) to list selected
+files or run them directly. Build the target’s dependencies first.
 
 ## The label
 
@@ -336,8 +338,12 @@ decided with the [cache contract](../workspace/caching.md).
   `coverage: false` batch deterministically into bounded Vitest invocations.
 - **A blob holds the coverage of every included source file.** For the build
   CLI that is 5 MB per unit.
-- **`units` is its own command.** `test`, `ci` and `affected` still run the
-  target whole. Putting units in their plans is the next step.
+- **Some tests run together.** In a coverage plan, `test` and `ci` group files
+  that need all declared inputs. For example, a runtime filesystem lookup can
+  observe a file that no static import mentions. A documentation comment about
+  that lookup before a top-level statement does not by itself force grouping.
+  If the shared config has unresolved imports or unbounded runtime reads, the
+  planner keeps the entire target together. Windows also runs the target whole.
 
 ## Measured
 

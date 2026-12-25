@@ -423,6 +423,32 @@ describe("open runtime path probe detection", () => {
     expect(probe(`export const f = __filename`)).toBe(true)
   })
 
+  it("distinguishes documented tools from runtime access, even after another comment", async () => {
+    const files: Record<string, string> = {
+      "inventory.vibe":
+        "export const name = '🛠'\r\n/** The `glob` patterns a runner reads. */\r\nexport type Row = string",
+      "runner.ts": "// Deno and Bun both support this option.\nexport const enabled = true",
+      "plain.ts": "export const enabled = true",
+      "actual.ts": "/** Bun */\nimport { existsSync as check } from 'node:fs'\ncheck('unlisted')",
+      "child.ts": "import { spawn as run } from 'node:child_process'",
+      "before.ts": "Bun.file('data')\n/** Deno */\nexport const value = 1",
+      "after.ts": "// Bun\nexport const a = 1\nDeno.readFile('data')\n/** Bun */\nexport const b = 2",
+      "template.ts": "const source = `\n// Bun\n`",
+      "paths.ts": "/** Deno */\nexport const root = import.meta.dirname",
+      "runtime.ts": "const url = 'https://example.org/'\nreadFileSync('data')"
+    }
+    const open = await classifyOpenProbeFiles(Object.keys(files), { readText: async (name) => files[name]! })
+    expect([...open].sort()).toEqual([
+      "actual.ts",
+      "after.ts",
+      "before.ts",
+      "child.ts",
+      "paths.ts",
+      "runtime.ts",
+      "template.ts"
+    ])
+  })
+
   it("fails closed when reading or parsing a candidate source throws", async () => {
     const readFailed = await classifyOpenProbeFiles(["src/a.ts", "src/a.d.ts", "data/x.json"], {
       readText: async () => {
@@ -520,7 +546,7 @@ describe.skipIf(process.platform === "win32")("PackageExec.plan Vitest file unit
       hosts: ["linux", "darwin", "win32"],
       extraFiles: {
         // Reached by vitest.config.ts even though outside declared `sources`, exercising missingToDigest.
-        "pkg/outside-helper.ts": "export const helper = 42\n"
+        "pkg/outside-helper.ts": "/** A helper for Bun and Deno. */\nexport const helper = 42\n"
       },
       configText:
         `import "./outside-helper.ts"\nexport default { test: { setupFiles: [new URL("./setup.ts", import.meta.url).pathname] } }\n`

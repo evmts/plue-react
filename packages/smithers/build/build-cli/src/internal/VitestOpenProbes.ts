@@ -13,6 +13,27 @@ const declarationPattern = /\.d\.(?:vibe\.)?(?:ts|mts|cts)$/i
 const openProbeHint =
   /\b(?:setupFiles|globalSetup)\b|import\s*\.\s*meta|\b__dirname\b|\b__filename\b|process\s*\.\s*cwd\b/
 
+// These operations can read files absent from the import graph, including
+// negative lookups. Keep strings (even generated scripts) conservative.
+const runtimeHint =
+  /["'\x60](?:node:)?(?:fs(?:\/promises)?|child_process|module|worker_threads|fs-extra|glob|fast-glob)["'\x60]|\b(?:Bun|Deno|existsSync|readFileSync|readdirSync|statSync)\b/
+
+// Only the parser can distinguish an actual comment from comment-shaped
+// text in a string or template. Skip just the comments leading top-level
+// statements. Check every intervening span and the remaining source.
+const runtimeAccess = (source: ts.SourceFile): boolean => {
+  const text = source.text
+  if (!runtimeHint.test(text)) return false
+  let start = 0
+  for (const statement of source.statements) {
+    for (const range of ts.getLeadingCommentRanges(text, statement.pos) ?? []) {
+      if (runtimeHint.test(text.slice(start, range.pos))) return true
+      start = range.end
+    }
+  }
+  return runtimeHint.test(text.slice(start))
+}
+
 const isImportMeta = (node: ts.Node): boolean =>
   ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword && node.name.text === "meta"
 
@@ -152,22 +173,21 @@ export const classifyOpenProbeFiles = async (
       openFiles.add(path)
       continue
     }
-    // Access through fs (including aliased imports), subprocesses and Bun
-    // can depend on the presence of files not named by a static import.
-    // Keep the entire declaration for these units, including negative reads.
-    if (
-      /["'\x60](?:node:)?(?:fs(?:\/promises)?|child_process|module|worker_threads|fs-extra|glob|fast-glob)["'\x60]|\b(?:Bun|Deno|existsSync|readFileSync|readdirSync|statSync)\b/
-        .test(text)
-    ) {
-      openFiles.add(path)
-    } else if (openProbeHint.test(text)) pending.push({ path, text })
+    // Most real imports can be decided without starting the parser. Only
+    // a possible comment before the first match warrants a closer look.
+    const first = text.search(runtimeHint)
+    if (first >= 0 && !/\/[/*]/.test(text.slice(0, first))) openFiles.add(path)
+    else if (first >= 0 || openProbeHint.test(text)) pending.push({ path, text })
   }
   if (pending.length > 0) {
     const parse = options.parse ?? parseModules
     try {
       const trees = parse(pending)
       for (let index = 0; index < pending.length; index += 1) {
-        if (hasOpenRuntimePathProbe(trees[index]!, options.sharedSetup)) openFiles.add(pending[index]!.path)
+        const source = trees[index]!
+        if (runtimeAccess(source) || hasOpenRuntimePathProbe(source, options.sharedSetup)) {
+          openFiles.add(pending[index]!.path)
+        }
       }
     } catch {
       for (const item of pending) openFiles.add(item.path)

@@ -57,7 +57,7 @@ export const Package = Smithers.Package({
 | `bail`            | `number`                        | none     | Stop once this many cases have failed, as `--bail`. The executor sets 1 on a confined attempt whose failure it discards.                                        |
 | `cache`           | `false`                         | none     | `false` never reuses the result and runs the target as the workspace declares, with no confined attempt. Set it when the run must leave a report behind.                                                                                                              |
 | `tools` | `Array<Reference.HostBin>` | none | The host programs the suite starts by name that its packages do not install, such as `S.Host.bin("zig")`. Each is keyed by the bytes it runs. See [Programs the suite starts](#programs-the-suite-starts). |
-| `units` | `"target" \| "file"` | `"target"` | The unit of work. `"file"` makes each test file a unit that `smithers-build units` runs on its own. See [test units](../../concepts/test-units.md). |
+| `units` | `"target" \| "file"` | `"target"` | `"file"` enables incremental planning in `test` and `ci` for eligible targets. See [test units](../../concepts/test-units.md). |
 | `cwd`             | `string`                        | `"."`    | Workspace-relative directory the runner starts in.                                                                                                              |
 
 ## Command
@@ -69,18 +69,19 @@ pnpm declaration:
 pnpm exec vitest run [--config <config.path>] --environment <environment> [--coverage.enabled=false] [--bail=<bail>] [--passWithNoTests]
 ```
 
-The target passes no file arguments. Vitest discovers test files itself; the
-declared `tests` control the cache key.
+When the target runs as a whole, Vitest discovers the files. The declared
+`tests` contribute to the cache key. With `units: "file"`, declare the complete
+test set because `test` and `ci` can pass explicit file arguments. The planner
+can group tests that need the full set of inputs or keep the target whole.
 
-With `units: "file"`, `smithers-build units` runs one test file per process and
-adds to the same arguments:
+For a single file with coverage, `smithers-build units` adds these arguments
 
 ```text
 <test file> --reporter=default --reporter=blob --outputFile=<blob> [--coverage.thresholds=false --coverage.reporter=text-summary --coverage.reportsDirectory=<directory>]
 ```
 
-and merges every unit with `--merge-reports=<blobs>`, which judges the coverage
-thresholds. `test` and `ci` still run the target whole.
+The merge step uses `--merge-reports=<blobs>` to enforce the target’s coverage
+thresholds across the combined results.
 
 ## Programs the suite starts
 
