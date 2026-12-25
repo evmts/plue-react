@@ -2,6 +2,7 @@ import { openPackageIndex } from "@smthrs/build-cli/Cli"
 import * as PackageExec from "@smthrs/build-cli/PackageExec"
 import * as RepoResolution from "@smthrs/build-cli/RepoResolution"
 import * as Exec from "@smthrs/targets/Exec"
+import * as Input from "@smthrs/targets/Input"
 import * as Target from "@smthrs/targets/Target"
 import assert from "node:assert/strict"
 import { fork, spawn, spawnSync } from "node:child_process"
@@ -46,6 +47,41 @@ test("the main CLI stops on failure and keeps the full coverage gate", async () 
   assert.ok(args.includes("--bail=1"))
   assert.ok(args.includes("--coverage.enabled=true"))
   assert.ok(!args.includes("--coverage.enabled=false"))
+})
+
+test("CLI tests keep fixtures without depending on the homepage or release log", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const files = new Set()
+  const seen = new Set()
+  const visit = async (target) => {
+    if (seen.has(target)) return
+    seen.add(target)
+    const { attrs, dependencies, inputs } = Target.metadata(target)
+    const cwd = attrs.cwd ?? ""
+    for (const input of inputs) {
+      if (input._tag === "File") files.add(Input.resolvePath(cwd, input.path))
+      if (input._tag === "Glob" && (cwd === "./" || cwd.startsWith("apps/"))) {
+        for (const file of await Input.expandGlob(root, cwd, input)) files.add(file)
+      }
+    }
+    for (const dependency of dependencies) await visit(dependency)
+  }
+  await visit(targets.get("//packages/smithers:test"))
+  for (const path of [
+    "README.md",
+    ".smithers/WORKSPACE.ts",
+    "apps/tui/test/fixtures/pong.jsonl",
+    "apps/mvp/infra/WorkerBuild.ts",
+    "apps/site/scripts/generate-project-copy.mjs",
+    "apps/site/scripts/gen-cli-data.mjs",
+    "apps/site/scripts/migration-guide.mjs",
+    "apps/site/src/data/help/api.txt",
+    "apps/site/src/pages/migration/1.0.md"
+  ]) assert.ok(files.has(path), path)
+  assert.ok(!files.has("CHANGELOG.md"))
+  assert.ok(!files.has("apps/site/src/pages/index.astro"))
+  assert.ok(!seen.has(targets.get("//packages/repo-targets:repositoryInputs")))
 })
 
 test("build CLI stops at the first failure without disabling coverage or changing the observer suite", async () => {

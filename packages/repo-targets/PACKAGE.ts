@@ -64,7 +64,7 @@ const test = Smithers.Vitest({
 }).provide(testSupport)
 
 /** The whole checkout is the subject of repository-wide engineering gates. */
-const repositoryPackages = Object.fromEntries(
+const groupsByDirectory = Object.fromEntries(
   [
     ...new Set([
       "",
@@ -74,12 +74,34 @@ const repositoryPackages = Object.fromEntries(
     ])
   ]
     .sort()
-    .map((directory) => [
-      `repositoryInputs_${Buffer.from(directory).toString("hex") || "root"}`,
-      Smithers.Filegroup({ cwd: directory === "" ? "./" : directory, srcs: [Smithers.glob("**/*")] })
-    ])
+    .map((directory) =>
+      [
+        directory,
+        Smithers.Filegroup({ cwd: directory === "" ? "./" : directory, srcs: [Smithers.glob("**/*")] })
+      ] as const
+    )
+)
+const repositoryPackages = Object.fromEntries(
+  Object.entries(groupsByDirectory).map(([directory, group]) => [
+    `repositoryInputs_${Buffer.from(directory).toString("hex") || "root"}`,
+    group
+  ])
 )
 const repositoryInputs = Smithers.Filegroup({ srcs: Object.values(repositoryPackages) })
+
+// The CLI exercises the real TUI and checks the tracked repository inventory.
+// Other app fixtures are declared at their use site in packages/smithers.
+const cliRepositoryInputs = Smithers.Filegroup({
+  cwd: "./",
+  srcs: [
+    // The release gate checks the generated root changelog. The CLI's
+    // suggestion cases create their own changelogs in disposable projects.
+    Smithers.glob("**/*", { exclude: ["CHANGELOG.md"] }),
+    ...Object.entries(groupsByDirectory)
+      .filter(([directory]) => directory !== "" && (!directory.startsWith("apps/") || directory === "apps/tui"))
+      .map(([, group]) => group)
+  ]
+})
 const workflowSources = Smithers.Filegroup({ cwd: ".github", srcs: [Smithers.glob("workflows/*.yml")] })
 
 /**
@@ -978,6 +1000,7 @@ export const Package = Smithers.Package({
     ...workspaceSources,
     bench,
     repositoryInputs,
+    cliRepositoryInputs,
     registryTestInputs,
     testSupport,
     workflowSources,

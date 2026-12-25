@@ -70392,6 +70392,142 @@
     }
   },
   {
+    "label": "//packages/repo-targets:cliRepositoryInputs",
+    "package": "packages/repo-targets",
+    "name": "cliRepositoryInputs",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "**/*",
+        "exclude": [
+          "CHANGELOG.md"
+        ]
+      }
+    ],
+    "outputs": [],
+    "dependencies": [
+      "//packages/repo-targets:repositoryInputs_2e736d6974686572732f666c6f7773",
+      "//packages/repo-targets:repositoryInputs_2e736d6974686572732f666c6f77732f726576696577",
+      "//packages/repo-targets:repositoryInputs_2e736d6974686572732f666c6f77732f7265766965772f7365656465642d62756773",
+      "//packages/repo-targets:repositoryInputs_2e736d6974686572732f666c6f77732f77696b69",
+      "//packages/repo-targets:repositoryInputs_617070732f747569",
+      "//packages/repo-targets:repositoryInputs_64656d6f73",
+      "//packages/repo-targets:repositoryInputs_6576616c732f617574686f72696e67",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f6369",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f6566666563742d636f64652d73746f72616765",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f6566666563742d656c656374726963",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f6566666563742d74616e737461636b2d6462",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f6572726f7273",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f66757a7a",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f7265706f2d74617267657473",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f727063",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d697468657273",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e74",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f636861696e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6576616c73",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6673",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6861726e657373",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6861726e6573732d646574656374",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6861726e6573732f62656e63686d61726b732f616c65",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6861726e6573732f62656e63686d61726b732f63656c6c2d636f6d70617269736f6e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6861726e6573732f62656e63686d61726b732f686172626f72",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6861726e6573732f62656e63686d61726b732f73776562656e6368",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f696e746567726174696f6e73",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6d656d6f7279",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6d6f64656c",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f6d6f64656c2d686f7374",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f706c7567696e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f7265676973747279",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f72656772657373696f6e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f73636f72657273",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f737464",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6167656e742f7472696767657273",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6170702d636f7265",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6170702d7374617465",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c64",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c69",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f636861696e2d65786563",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d73706563",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f2e676974687562",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f2e73746f7279626f6f6b",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f64617461",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f70617463686573",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f706c6179777269676874",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f737263",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f7372632f417070732f41756374696f6e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f7372632f417070732f4f7264657232",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f7372632f417070732f53657474696e6773",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f7372632f536572766572",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f776f726b666c6f77732f616464696e672d612d6e65772d6170702d726f757465",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f776f726b666c6f77732f62656570",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f666f7263652d737065632f776f726b666c6f77732f6669782d73656e7472792d6973737565",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f6d756c74692d7265706f",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f6d756c74692d7265706f2d63726564656e7469616c73",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f6d756c74692d7265706f2d63726564656e7469616c732f6368696c64",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f6d756c74692d7265706f2f62726f6b656e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f6d756c74692d7265706f2f6368696c64",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f73746570732d666f726d",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f73746570732d666f726d2f2e676974687562",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f7461726765742d626f6479",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f7669656d2d6e6f64652d737065632f656e7669726f6e6d656e7473",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f7669656d2d6e6f64652d737065632f6578616d706c6573",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f7669656d2d6e6f64652d737065632f73697465",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f7669656d2d6e6f64652d737065632f737263",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f6275696c642d636c692f746573742f66697874757265732f7669656d2d6e6f64652d737065632f766563746f7273",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f696e667261",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6275696c642f74617267657473",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f636f6e74726f6c",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f7773",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f617274696661637473",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f63616e6f6e6963616c",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6361706162696c697479",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f636f7265",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f63727970746f",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6461746162617365",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f656e67696e65",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f656e67696e652d73746f7265",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f666c6f77",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6a6a",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6a6a2d7761736d",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6a6f75726e616c",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6b65726e656c",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6b657973",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6d657267652d7175657565",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f6f62736572766162696c697479",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f7061747465726e73",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f706c616e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f706c616e2d73746f7265",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f706c6174666f726d2d62726f77736572",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f706c6174666f726d2d62756e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f706c6174666f726d2d636c6f7564666c617265",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f706c6174666f726d2d6e6f6465",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f72756e2d73746f7265",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f73616e64626f78",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f73656372657473",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f737465702d6361636865",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f73796e63",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f666c6f77732f74696d652d74726176656c",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f67617465776179",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6d6370",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6d696772617465",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f6e6f74696669636174696f6e73",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f7569",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f75692f7265706f2d76696577",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f75692f7465726d696e616c2d6672616d65",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f75692f75692d637373",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f75692f75692d7374796c656775696465",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d6974686572732f75692f7669657773",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f736d746872732d6465707265636174696f6e",
+      "//packages/repo-targets:repositoryInputs_7061636b616765732f74657374696e67"
+    ],
+    "source": {
+      "file": "packages/repo-targets/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//packages/repo-targets:cliVerbs",
     "package": "packages/repo-targets",
     "name": "cliVerbs",
@@ -155013,6 +155149,59 @@
     }
   },
   {
+    "label": "//packages/smithers:cliSiteInputs",
+    "package": "packages/smithers",
+    "name": "cliSiteInputs",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "apps/site/scripts/gen-cli-data.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/scripts/migration-guide.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/scripts/generate-project-copy.mjs"
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/site/src/data/help/**/*.txt",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/src/data/versions.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/src/data/cli-commands.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/src/data/removed-commands.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/src/data/cli-reference-extra.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/site/src/{pages/migration/1.0.md,content/docs/docs/migration/1.0.mdx,content/docs/docs/reference/cli/**/*}",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//packages/smithers:commonJsBuild",
     "package": "packages/smithers",
     "name": "commonJsBuild",
@@ -157383,12 +157572,17 @@
       },
       {
         "kind": "file",
+        "path": "apps/mvp/infra/WorkerBuild.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/test/fixtures/product-api-operations.json"
       }
     ],
     "outputs": [],
     "dependencies": [
-      "//packages/repo-targets:repositoryInputs",
+      "//packages/repo-targets:cliRepositoryInputs",
+      "//packages/smithers:cliSiteInputs",
       "//packages/smithers:historyPostgresDatabase",
       "//packages/smithers:lib"
     ],
