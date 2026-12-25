@@ -2,8 +2,8 @@
 
 ## Current boundary
 
-The CLI imports the [runtime entry](../../packages/ci/src/decompose/Runtime.vibe).
-[Split](../../packages/ci/src/decompose/Split.vibe) loads the typed command
+The CLI imports [Split](../../packages/ci/src/decompose/Split.vibe) directly.
+It loads the typed command
 analyzers when a caller requests diagnostics or per-file analysis, or when
 the existing Vitest shard check fires. That check looks for at least 16 files
 in the tree and a mention of Vitest in a step or a package script.
@@ -86,6 +86,29 @@ A shared fixture edit invalidates every shard that reads it. Test discovery
 changes must also invalidate stale assignments, even when a previous run
 never opened a newly added file. Keep discovery inputs and membership in
 the execution contract. A passing verdict alone cannot establish coverage.
+
+## Second prototype for mixed repositories
+
+Use Go to test whether the interface generalizes. Go has no Vitest-style
+shard flag. A future contract would distinguish native indexed shards from
+explicit package sets. The common check is that each unit belongs to exactly
+one partition and all original units remain covered. A rule proposes a
+partition. The host owns validation, flags and cache policy.
+
+For a single-module `go test ./...`, first try this in shadow mode.
+Propose a root package and disjoint subtrees using the known file names.
+In the sandbox, verify the exact package sets with the pinned toolchain and
+the same build tags, environment and platform as the whole command. File
+names alone cannot establish package membership. Include root tests, newly
+created packages, generated sources, test data, embeds and changes to the
+module graph in the controls. Keep ambiguous commands, nested modules,
+workspaces, coverage, shared side effects and unresolved flags whole.
+
+Measure against Go's existing test cache and internal parallelism. Do not
+silently force a cache bypass or assume the location of a shared cache.
+Compare test identities, outputs, wall time and duplicated compilation.
+Drop the proposal when those checks fail. This experiment can exercise the
+same admission rules as Vitest without adding Go to the common startup path.
 
 ## Selection, delivery and reproducibility
 

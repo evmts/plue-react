@@ -24,8 +24,7 @@ export {
   type PostInstallCode,
   priorStepsOf
 } from "./PostInstall.ts"
-export { split, splitStatic } from "./Runtime.vibe"
-export { analyzeTyped, type Options, splitWith } from "./Split.vibe"
+export { analyzeTyped, type Options, split, splitStatic, splitWith } from "./Split.vibe"
 export {
   extractTscInvocation,
   inspectTscStep,
