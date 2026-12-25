@@ -13,7 +13,7 @@
  * @category models
  * @since 1.0.0
  */
-export const releaseVersion = "1.0.0-rc.29"
+export const releaseVersion = "1.0.0-rc.30"
 
 /**
  * The Node.js floor, mirroring `engines.node` in this package's manifest.

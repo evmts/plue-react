@@ -47,8 +47,8 @@ the `next` tag.
 ```json
 {
   "devDependencies": {
-    "@smthrs/build-cli": "1.0.0-rc.29",
-    "@smthrs/targets": "1.0.0-rc.29",
+    "@smthrs/build-cli": "1.0.0-rc.30",
+    "@smthrs/targets": "1.0.0-rc.30",
     "effect": "4.1.1"
   }
 }

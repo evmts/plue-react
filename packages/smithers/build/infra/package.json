@@ -26,7 +26,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261210.1",
-    "@smthrs/build-cli": "1.0.0-rc.29",
+    "@smthrs/build-cli": "1.0.0-rc.30",
     "@smthrs/fuzz": "workspace:*",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
@@ -42,12 +42,12 @@
     "aws4fetch": "1.0.20",
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
     "@effect/platform-node": "4.1.1",
-    "@smthrs/step-cache": "1.0.0-rc.29"
+    "@smthrs/step-cache": "1.0.0-rc.30"
   },
   "dependencies": {
     "@cloudflare/sandbox": "0.12.14",
-    "@smthrs/canonical": "1.0.0-rc.29",
-    "@smthrs/sandbox": "1.0.0-rc.29",
-    "@smthrs/targets": "1.0.0-rc.29"
+    "@smthrs/canonical": "1.0.0-rc.30",
+    "@smthrs/sandbox": "1.0.0-rc.30",
+    "@smthrs/targets": "1.0.0-rc.30"
   }
 }
