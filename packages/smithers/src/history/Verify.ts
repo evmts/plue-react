@@ -252,15 +252,26 @@ const unverified = (runId: string, error: unknown): Unverified => {
 }
 
 /**
+ * Store operations for a single verification. The same service owns both
+ * creation and cleanup, including cleanup after a failed replay.
+ *
+ * @since 1.0.0
+ * @category services
+ */
+export const Copies = Context.Reference<Pick<typeof StoreCopy, "copy" | "discard">>("/cli/history/Verify/Copies", {
+  defaultValue: () => StoreCopy
+})
+
+/**
  * Removes every copy that exists, each attempt independent of the others, and
  * refuses when one could not be removed: a leaked scratch schema is named, not
  * silently kept.
  */
-const discardAll = (copies: ReadonlyArray<string>) =>
+const discardAll = (copies: ReadonlyArray<string>, discard: typeof StoreCopy.discard) =>
   Effect.gen(function*() {
     const left: Array<string> = []
     for (const copy of copies) {
-      const exit = yield* Effect.exit(StoreCopy.discard(copy))
+      const exit = yield* Effect.exit(discard(copy))
       if (exit._tag === "Failure") left.push(StoreCopy.postgres(copy)?.schema ?? copy)
     }
     if (left.length > 0) {
@@ -284,6 +295,7 @@ const one = (
   all: boolean
 ): Effect.Effect<Outcome, unknown> =>
   Effect.gen(function*() {
+    const service = yield* Copies
     const scratch = mkdtempSync(join(tmpdir(), "smthrs-verify-"))
     // Named apart from the originals, and short: an environment-selected
     // PostgreSQL schema is its prefix plus the file's basename, so `engine.db`
@@ -308,7 +320,7 @@ const one = (
         }
       }
       for (const [from, to] of [[stores.engine, copies.engine], [stores.control, copies.control]] as const) {
-        yield* StoreCopy.copy(from, to)
+        yield* service.copy(from, to)
         made.push(to)
       }
       const steps = yield* recordedSteps(copies.engine, runId)
@@ -381,7 +393,7 @@ const one = (
     }).pipe(
       // Only copies this verification made are removed: a copy that failed
       // rolled its own schema back, and nothing else is ever dropped.
-      Effect.ensuring(Effect.suspend(() => discardAll(made))),
+      Effect.ensuring(Effect.suspend(() => discardAll(made, service.discard))),
       Effect.ensuring(Effect.sync(() => rmSync(scratch, { recursive: true, force: true })))
     )
   })
@@ -451,33 +463,39 @@ export const verify = async (
  * @since 1.0.0
  * @category constructors
  */
-export const verifyAll = async (root: string, options: Options = {}, signal?: AbortSignal): Promise<Summary> => {
-  const stores = existing(root, options)
-  return Effect.runPromise(
-    Effect.gen(function*() {
-      const reports: Array<Report> = []
-      const done: Array<Settled> = []
-      const skipped: Array<Unverified> = []
-      for (const runId of yield* storedRuns(stores.control)) {
-        const outcome = yield* Effect.result(one(root, stores, runId, options, true))
-        if (outcome._tag === "Failure") skipped.push(unverified(runId, outcome.failure))
-        else if (outcome.success._tag === "Report") reports.push(outcome.success.report)
-        else done.push(outcome.success.settled)
-      }
-      return {
-        verdict: reports.some((each) => each.verdict === "divergent")
-          ? "divergent"
-          : skipped.length > 0
-          ? "unverified"
-          : "consistent",
-        reports,
-        settled: done,
-        unverified: skipped
-      } satisfies Summary
-    }),
-    { signal }
-  )
-}
+export const verifyAllEffect = (root: string, options: Options): Effect.Effect<Summary, unknown> =>
+  Effect.gen(function*() {
+    const stores = existing(root, options)
+    const reports: Array<Report> = []
+    const done: Array<Settled> = []
+    const skipped: Array<Unverified> = []
+    for (const runId of yield* storedRuns(stores.control)) {
+      const outcome = yield* Effect.result(one(root, stores, runId, options, true))
+      if (outcome._tag === "Failure") skipped.push(unverified(runId, outcome.failure))
+      else if (outcome.success._tag === "Report") reports.push(outcome.success.report)
+      else done.push(outcome.success.settled)
+    }
+    return {
+      verdict: reports.some((each) => each.verdict === "divergent")
+        ? "divergent"
+        : skipped.length > 0
+        ? "unverified"
+        : "consistent",
+      reports,
+      settled: done,
+      unverified: skipped
+    } satisfies Summary
+  })
+
+/**
+ * Runs {@link verifyAllEffect} with the project's store operations and
+ * propagates cancellation from the caller.
+ *
+ * @since 1.0.0
+ * @category constructors
+ */
+export const verifyAll = async (root: string, options: Options = {}, signal?: AbortSignal): Promise<Summary> =>
+  Effect.runPromise(verifyAllEffect(root, options), { signal })
 
 /**
  * The refusal a divergent report exits with: the step that would run again
