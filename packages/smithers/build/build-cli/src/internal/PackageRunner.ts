@@ -2727,7 +2727,7 @@ const executeWith = (
         const attemptStarted = performance.now()
         const attempt = yield* run(scratch, (stream, text) => {
           buffered.push([stream, text])
-        }, node.rule === "Vitest" ? { ...(node.attrs as object), bail: 1 } : node.attrs)
+        }, CacheEvidence.attemptAttrs(node.rule, node.attrs))
         if (Exit.isSuccess(attempt)) {
           for (const [stream, text] of buffered) live(stream, text)
           return { exit: attempt, evidenced: true }

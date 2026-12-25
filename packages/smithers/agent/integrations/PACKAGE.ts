@@ -19,6 +19,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   testData: ["README.md", "docs/guides/webhook-ingress.md"],
+  testEnv: { SMITHERS_TEST_BAIL: "0" },
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   reads: [...Object.values(workspaceSources)],
   // Examples are linted and type-checked with the sources and run by the suite.

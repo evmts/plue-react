@@ -271,6 +271,15 @@ fixes the confinement is not kept waiting. A `Vitest` attempt runs with
 `--bail=1`: an attempt that is going to be discarded stops at its first
 failure.
 
+A `NodeTest` entry point can opt in by declaring
+`env: { SMITHERS_TEST_BAIL: "0" }`. The runner sets this to `"1"` only for
+the disposable attempt. An entry point must consume the flag itself, return
+a failure on the first failed check and keep every check on a passing path.
+For example, the storage matrix still requires SQLite, PostgreSQL and merged
+coverage to pass. If the attempt fails, the deciding run gets the original
+`"0"` and reports all failures. A workspace requiring confinement always
+runs with the original declaration.
+
 A host with no scratch-capable mechanism (macOS, or Linux without `bwrap`) stores
 nothing and still answers hits a capable host stored.
 

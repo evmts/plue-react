@@ -151,7 +151,13 @@ try {
     await run(pg("pg_ctl"), ["-D", data, "-l", join(directory, "server.log"), "-o", `-h 127.0.0.1 -p ${listeningPort}${socket}`, "-w", "start"])
     url = `postgres://${encodeURIComponent(userInfo().username)}:${password}@127.0.0.1:${listeningPort}/postgres?sslmode=disable`
   }
-  const { SMITHERS_TEST_PG_URL: ignored, SMITHERS_POSTGRES_URL: ignoredUrl, DATABASE_URL: ignoredDatabase, ...inheritedEnvironment } = process.env
+  // Only an opted-in evidence attempt may abandon a failing matrix. The
+  // runner invokes the complete matrix again to decide any such failure.
+  const {
+    SMITHERS_TEST_BAIL: stopOnFailure, SMITHERS_TEST_PG_URL: ignored, SMITHERS_POSTGRES_URL: ignoredUrl,
+    DATABASE_URL: ignoredDatabase, ...inheritedEnvironment
+  } = process.env
+  const attempt = stopOnFailure === "1"
   scratch = await mkdtemp(join(tmpdir(), "ms-"))
   const environment = { ...inheritedEnvironment, TMPDIR: scratch, TEMP: scratch, TMP: scratch, NODE_COMPILE_CACHE: join(scratch, "node-compile-cache") }
   const coverageParts = ["lines", "functions", "branches", "statements"]
@@ -173,6 +179,7 @@ try {
     if (option.startsWith("--coverage.") && key !== "--coverage.reportsDirectory" && key !== "--coverage.enabled") coverageOptions.push(...group)
     if (key === "--coverage.reportsDirectory") publishedReports = value
   }
+  if (attempt) laneOptions.push("--bail=1")
   const args = [join(process.cwd(), "node_modules/vitest/vitest.mjs"), "run", ...laneOptions]
   const failures = []
   const coverage = !process.argv.includes("--coverage.enabled=false")
@@ -197,6 +204,7 @@ try {
     } catch (error) {
       failures.push(error)
       summary.push(`Storage matrix failed (${backend})${await summarizeReport(backend, report)}`)
+      if (attempt) throw new AggregateError(failures, summary.join("\n"))
       continue
     }
     await summarizeReport(backend, report)

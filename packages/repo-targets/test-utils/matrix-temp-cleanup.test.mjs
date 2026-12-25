@@ -258,3 +258,57 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     }
   })
 }
+
+test("a discarded matrix stops on failure and the deciding run keeps every case, backend and coverage merge", () => {
+  const root = mkdtempSync(join(tmpdir(), "m-"))
+  const scratch = join(root, "tmp")
+  mkdirSync(scratch)
+  try {
+    linkTools(root)
+    writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }))
+    writeFileSync(join(root, "value.js"), "export const value = 1;")
+    writeFileSync(join(root, "vitest.config.js"), `
+      import {tmpdir} from 'node:os'
+      import {join} from 'node:path'
+      export default {cacheDir:join(tmpdir(), 'vite'),test:{
+        include:['case.test.js'], coverage:{enabled:true,provider:'v8',include:['value.js'],reporter:['json']}
+      }}
+    `)
+    writeFileSync(join(root, "case.test.js"), `
+      import {test,expect} from 'vitest'
+      import {appendFileSync} from 'node:fs'
+      import {value} from './value.js'
+      const backend = process.env.SMITHERS_TEST_PG_URL ? 'postgres' : 'sqlite'
+      for (const n of [1,2]) test('case '+n, () => {
+        appendFileSync('seen', backend + n + ' ')
+        expect(process.env.SMITHERS_TEST_BAIL).toBeUndefined()
+        expect(value).toBe(process.env.FAIL_BACKEND === backend && n === 1 ? 2 : 1)
+      })
+    `)
+    const run = (bail, fail, expected) => {
+      writeFileSync(join(root, "seen"), "")
+      const env = {
+        ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch,
+        SMITHERS_TEST_BAIL: bail, FAIL_BACKEND: fail
+      }
+      delete env.SMITHERS_TEST_PG_URL
+      const result = spawnSync(process.execPath, [resolve("../smithers/flows/database/scripts/test-matrix.mjs")], {
+        cwd: root,
+        env,
+        encoding: "utf8", timeout: 30_000
+      })
+      const output = result.stdout + result.stderr
+      assert.equal(result.status, fail ? 1 : 0, output)
+      assert.equal(readFileSync(join(root, "seen"), "utf8").trim(), expected, output)
+      assert.equal(output.includes("Storage matrix merge started"), !fail || bail === "0", output)
+      if (fail) assert.ok(output.includes("Storage matrix failed (" + fail + ")"), output)
+      assert.deepEqual(readdirSync(scratch), [])
+    }
+    run("1", "sqlite", "sqlite1")
+    run("0", "sqlite", "sqlite1 sqlite2 postgres1 postgres2")
+    run("1", "postgres", "sqlite1 sqlite2 postgres1")
+    run("1", "", "sqlite1 sqlite2 postgres1 postgres2")
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -13,6 +13,7 @@
  */
 
 import type * as ExecSandbox from "@smthrs/targets/ExecSandbox"
+import type * as NodeTest from "@smthrs/targets/NodeTest"
 import type * as WorkspaceDeclaration from "@smthrs/targets/WorkspaceDeclaration"
 import { createHash, randomBytes } from "node:crypto"
 import * as Fs from "node:fs/promises"
@@ -35,6 +36,23 @@ export const rules: ReadonlySet<string> = new Set([
   "TsBuild",
   "DtsBuild"
 ])
+
+/**
+ * Only a failed attempt that will be discarded may stop early. A NodeTest
+ * entry point opts in by declaring SMITHERS_TEST_BAIL=0, promising that 1
+ * stops after failure but leaves every passing run and its coverage intact.
+ * Never mutate the attributes reused for the deciding run.
+ *
+ * @category policies
+ * @since 1.0.0
+ */
+export const attemptAttrs = (rule: string, attrs: unknown): unknown => {
+  if (rule === "Vitest") return { ...(attrs as object), bail: 1 }
+  if (rule !== "NodeTest") return attrs
+  const test = attrs as NodeTest.Attrs
+  if (test.runner.name !== "entrypoint" || test.env["SMITHERS_TEST_BAIL"] !== "0") return attrs
+  return { ...test, env: { ...test.env, SMITHERS_TEST_BAIL: "1" } }
+}
 
 /**
  * How a run gets its evidence.

@@ -93,7 +93,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
     Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
   ],
   // The matrix reads the lib dependency. Neither backend may overwrite its output.
-  testEnv: { SMITHERS_TEST_BUILT_PACKAGE: "engine-store", ...postgresEnvironment },
+  testEnv: { SMITHERS_TEST_BAIL: "0", SMITHERS_TEST_BUILT_PACKAGE: "engine-store", ...postgresEnvironment },
   // One process runs the SQLite and PostgreSQL suites in sequence, then
   // merges coverage. The single-suite deadline can cut off PostgreSQL.
   testTimeoutMs: 2_400_000,

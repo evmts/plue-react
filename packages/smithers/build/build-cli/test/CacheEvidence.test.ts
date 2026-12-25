@@ -384,3 +384,24 @@ describe("a stored result with its evidence", () => {
     expect(CacheEvidence.decode(output)).toBeUndefined()
   })
 })
+
+it("only opts declared entry points into stopping on failure during a disposable attempt", () => {
+  const runner = { name: "entrypoint" }
+  const env = { SMITHERS_TEST_BAIL: "0", KEEP: "value" }
+  const target = { runner, env }
+  expect(CacheEvidence.attemptAttrs("NodeTest", target)).toEqual({
+    runner,
+    env: { SMITHERS_TEST_BAIL: "1", KEEP: "value" }
+  })
+  expect(env.SMITHERS_TEST_BAIL).toBe("0")
+  expect(CacheEvidence.attemptAttrs("Vitest", target)).toEqual({ ...target, bail: 1 })
+  expect(CacheEvidence.attemptAttrs("NodeBench", target)).toBe(target)
+  for (
+    const other of [
+      { runner, env: {} },
+      { runner, env: { SMITHERS_TEST_BAIL: "custom" } },
+      { runner: { name: "suite" }, env },
+      { runner: { name: "test-runner" }, env }
+    ]
+  ) expect(CacheEvidence.attemptAttrs("NodeTest", other)).toBe(other)
+})

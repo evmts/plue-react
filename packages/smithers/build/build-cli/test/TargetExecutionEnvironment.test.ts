@@ -14,6 +14,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as Path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
+import { attemptAttrs } from "../src/internal/CacheEvidence.ts"
 import { runTarget } from "../src/TargetExecution.ts"
 
 const roots = new Set<string>()
@@ -50,6 +51,27 @@ const readPaths = async (root: string, name: string): Promise<ReadonlyArray<stri
   (await Fs.readFile(Path.join(root, `${name}.paths`), "utf8")).trim().split("\n").map((line) => JSON.parse(line))
 
 describe.skipIf(process.platform === "win32")("target tool environment", () => {
+  it("gives only the disposable NodeTest process the stop-on-failure setting", async () => {
+    const root = await workspace()
+    const output = Path.join(root, "seen")
+    await Fs.writeFile(
+      Path.join(root, "entry.cjs"),
+      `require('node:fs').appendFileSync(${JSON.stringify(output)}, process.env.SMITHERS_TEST_BAIL)\n`
+    )
+    const target = S.NodeTest({
+      runtime: node(),
+      runner: S.entrypoint(S.file("entry.cjs")),
+      env: { SMITHERS_TEST_BAIL: "0" },
+      srcs: []
+    })
+    const attrs = Target.metadata(target).attrs
+    for (const [index, input] of [attemptAttrs("NodeTest", attrs), attrs].entries()) {
+      const exit = await Effect.runPromiseExit(runTarget(root, ".flows", target, input, "entry-" + index, []))
+      expect(exit).toMatchObject({ _tag: "Success", value: { exitCode: 0 } })
+    }
+    expect(await Fs.readFile(output, "utf8")).toBe("10")
+  })
+
   it("runs a non-pnpm tool under the planned Nix closure's PATH and variables", async () => {
     const root = await workspace()
     const output = Path.join(root, "seen.json")

@@ -95,7 +95,9 @@ function verify(Package) {
   assert.equal(environment.MATRIX_UNRELATED_CREDENTIAL, undefined)
   for (const name of ["PGPASSWORD", "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE"]) assert.equal(environment[name], undefined)
   assert.equal(environment.SMITHERS_TEST_BUILT_PACKAGE, "engine-store")
+  assert.equal(environment.SMITHERS_TEST_BAIL, "0")
   assert.deepEqual(Object.keys(call.payload.env), [
+    "SMITHERS_TEST_BAIL",
     "SMITHERS_TEST_BUILT_PACKAGE",
     ...names.filter((name) => process.env[name] !== undefined)
   ])
