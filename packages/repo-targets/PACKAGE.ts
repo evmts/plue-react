@@ -29,6 +29,8 @@ const testSupport = Smithers.Filegroup({
   srcs: [
     Smithers.file("//packages/smithers/build/targets/test-support/plan.ts"),
     Smithers.file("//packages/smithers/build/build-cli/src/internal/InputPackage.ts"),
+    Smithers.file("//packages/smithers/agent/harness/PACKAGE.ts"),
+    Smithers.file("//packages/smithers/agent/harness/README.md"),
     Smithers.file("//packages/smithers/agent/model/PACKAGE.ts"),
     Smithers.file("//packages/smithers/flows/engine-store/PACKAGE.ts"),
     ...["database", "journal", "observability", "step-cache"].flatMap((name) => [

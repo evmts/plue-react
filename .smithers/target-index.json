@@ -75770,6 +75770,14 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/harness/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/harness/README.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/agent/model/PACKAGE.ts"
       },
       {
@@ -85183,6 +85191,18 @@
         "kind": "glob",
         "pattern": "packages/smithers/agent/harness/docs/**/*.md",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "RELEASE_SUPPORT.md"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/test/fixtures/scripted-judge.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/README.md"
       },
       {
         "kind": "glob",
