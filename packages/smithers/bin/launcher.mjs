@@ -8,7 +8,7 @@ import * as Module from "node:module"
 import { fileURLToPath } from "node:url"
 
 /** Build execution verbs that live wholly in `@smthrs/build-cli` and need no durable engine at startup. */
-export const buildOnlyVerbs = new Set(["ci", "build", "test", "lint", "docs", "bench", "affected"])
+export const buildOnlyVerbs = new Set(["ci", "build", "test", "lint", "docs", "bench", "affected", "target"])
 
 /** Flags that need unified help/discovery, compatibility normalization, or protocol transports. */
 export const unifiedOnlyFlags = new Set([
