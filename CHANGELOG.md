@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-749 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+753 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -442,6 +442,10 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(release):** check each packed CLI and its aliases in isolation ([5c03226200](https://github.com/smithersai/smithers/commit/5c03226200d41c5d4a9553821fcac39a145b2b89))
+- Record reviewed CI graph and cache declaration changes for the next release ([b11cfdbb23](https://github.com/smithersai/smithers/commit/b11cfdbb23988f64ec49e8b4a860390cbc2340c5))
+- Time graph preparation and the first verified pair before extending customer evaluations ([e1513ca45e](https://github.com/smithersai/smithers/commit/e1513ca45ef555098c59c506c67ae380dc35c47c))
+- Default local, saved and MCP benchmarks to one measured pilot after warmup ([c445d8f6bc](https://github.com/smithersai/smithers/commit/c445d8f6bc9f97b58802fab37e7f6ce0bad83a98))
 - **test(ci):** isolate guided preview checks from the standard Quickstart ([bcce30e12e](https://github.com/smithersai/smithers/commit/bcce30e12edbe0e3ae5ecb70170e9bdb29053a98))
 - Shard eligible Vitest suites in generated CI and verify graph-first installation ([7f90020879](https://github.com/smithersai/smithers/commit/7f90020879ee796f5e70b00f409a536a3f55dae2))
 - Verify and retain existing compressed observation records on cache updates ([f691fa8ee8](https://github.com/smithersai/smithers/commit/f691fa8ee8746765d939922e660026d0bff09528))
