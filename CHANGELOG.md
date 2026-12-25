@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-754 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+755 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -431,6 +431,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🧹 Chores
 
+- **cli:** format flow startup and index FlowProject for documentation checks ([02fa02840b](https://github.com/smithersai/smithers/commit/02fa02840b73c2fb3cede2bee3e16ae85f125bf0))
 - **build-cli:** record reviewed internal declarations for CI reuse ([a607e65776](https://github.com/smithersai/smithers/commit/a607e65776ac6e9cc7c5692c855f5318344214a3))
 - **flows:** index engineering and film workflow inputs ([f34114de2e](https://github.com/smithersai/smithers/commit/f34114de2e45bb5172cd7a87bdcf416d33f5f751))
 - **ci:** format checks and record reviewed build CLI declarations ([8b810ddad4](https://github.com/smithersai/smithers/commit/8b810ddad42c5283f65973252026caadf0fef19a))
