@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-759 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+761 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -313,6 +313,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **registry:** overlap bounded compiler config reads during discovery ([77d3f7222a](https://github.com/smithersai/smithers/commit/77d3f7222a088e09e33df5d0022e30414abdf6aa))
 - **cli:** report missing local flow projects before loading the command registry ([66300f9974](https://github.com/smithersai/smithers/commit/66300f997449798067c8783a2048d248aeae434d))
 - **cli:** defer GitHub clients until stack operations or integration probes ([0ddb9de0dd](https://github.com/smithersai/smithers/commit/0ddb9de0dd805080d294043f6c8249433dbc4b26))
 - **build:** avoid redundant removals on cached CI restores ([36810e638f](https://github.com/smithersai/smithers/commit/36810e638ff73639805d279cc3ee38d2469cf945))
@@ -445,6 +446,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- Keep hand-written workspace targets intact during box replay preflight ([75f3d9722a](https://github.com/smithersai/smithers/commit/75f3d9722adf6c221e206e1e2ab20af2b0c85fad))
 - Preview the box replay graph and measure onboarding before expanding history ([f5aa66d2e1](https://github.com/smithersai/smithers/commit/f5aa66d2e11824732b9493ed136ed1d5fa37b9d3))
 - Keep unread installer outputs out of source environment analysis ([dfb03b07a7](https://github.com/smithersai/smithers/commit/dfb03b07a76869d230d97c4057a278b38d8acaaa))
 - **test(testing):** verify both output streams survive immediate process exit ([64807d9667](https://github.com/smithersai/smithers/commit/64807d966724207c8925b2c2e7e00894e732f6fb))
