@@ -3,6 +3,7 @@ import type { Step } from "../../src/contract/Inventory.vibe"
 import {
   discoverTestFiles,
   extractVitestInvocation,
+  inspectStep,
   inspectVitestConfig,
   inspectVitestStep,
   inspectVitestWords,
@@ -20,6 +21,41 @@ const step = (command: string, extra: Partial<Step> = {}): Step => ({
   env: {},
   secrets: [],
   ...extra
+})
+
+describe("inspectStep", () => {
+  it("only walks the workspace for commands that need upstream packages", () => {
+    let reads = 0
+    const inspect = (command: string) =>
+      inspectStep(step(command, { cwd: "app" }), {
+        jobId: "ci",
+        prior: [],
+        relied: false,
+        files: new Set(["app/example.test.ts", "app/tsconfig.json"]),
+        readFile: readerOf({ "app/tsconfig.json": "{}" }),
+        workspace: {
+          manager: "pnpm",
+          rootName: undefined,
+          rootScripts: {},
+          orchestrated: false,
+          get packages() {
+            reads++
+            return [
+              { name: "app", directory: "app", scripts: {}, dependencies: ["lib"] },
+              { name: "lib", directory: "lib", scripts: {}, dependencies: [] }
+            ]
+          }
+        }
+      })
+
+    expect(inspect("echo ready").recognized).toBeUndefined()
+    expect(reads).toBe(0)
+    expect(inspect("vitest run").recognized).toMatchObject({ kind: "vitest", runtimeDependencies: ["lib"] })
+    expect(reads).toBeGreaterThan(0)
+    reads = 0
+    expect(inspect("tsc --noEmit").recognized?.kind).toBe("tsc")
+    expect(reads).toBeGreaterThan(0)
+  })
 })
 
 describe("extractVitestInvocation", () => {

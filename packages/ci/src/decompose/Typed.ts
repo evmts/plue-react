@@ -18,9 +18,10 @@ import {
 } from "./PostInstall.ts"
 import { runOf } from "./Script.vibe"
 import { type Command, commands } from "./Shell.vibe"
-import { inspectTscStep, inspectTscWords, type RecognizedTsc } from "./Tsc.ts"
+import { extractTscInvocation, inspectTscStep, inspectTscWords, type RecognizedTsc } from "./Tsc.ts"
 import type { ReadRepoFile } from "./Tsconfig.ts"
 import {
+  extractVitestInvocation,
   inspectVitestStep,
   inspectVitestWords,
   type RecognizedVitest,
@@ -177,11 +178,8 @@ const scriptRunOf = (
 ): { readonly manager: Manager; readonly script: string; readonly rest: ReadonlyArray<string> } | undefined =>
   runOf(words) ?? nubRunOf(words)
 
-const unwrapScript = (
-  step: Pick<Step, "command" | "env">,
-  scripts: Readonly<Record<string, string>>
-): UnwrappedScript | undefined => {
-  if (step.command.includes(">") || Object.keys(step.env).some((name) => pmSettingEnv.test(name))) return undefined
+const plainWords = (step: Step): ReadonlyArray<string> | undefined => {
+  if (step.command.includes(">")) return undefined
   const parsed = commands(step.command)
   if (parsed === undefined) return undefined
   const active = parsed.filter((command) => !isInertLine(command))
@@ -193,7 +191,14 @@ const unwrapScript = (
     only.assignments.length === 0 &&
     only.words.every((word) => word.literal)
   if (!plain) return undefined
-  const initial = scriptRunOf(only.words.map((word) => word.text))
+  return only.words.map((word) => word.text)
+}
+
+const unwrapScript = (
+  words: ReadonlyArray<string>,
+  scripts: Readonly<Record<string, string>>
+): UnwrappedScript | undefined => {
+  const initial = scriptRunOf(words)
   if (initial === undefined || !Object.hasOwn(scripts, initial.script)) return undefined
 
   let currentName = initial.script
@@ -238,8 +243,7 @@ const transitiveUpstream = (workspace: Workspace | undefined, cwd: string): Read
   const seen = new Set<string>([owner.name])
   const queue: Array<Package> = [owner]
   const upstream: Array<Package> = []
-  while (queue.length > 0) {
-    const next = queue.shift()!
+  for (const next of queue) {
     for (const depName of next.dependencies) {
       if (seen.has(depName)) continue
       seen.add(depName)
@@ -275,10 +279,20 @@ export const inspectStep = (step: Step, context: StepContext): TypedStepAnalysis
   const normalizedCwd = normalizeCwd(step.cwd)
   const scripts = normalizedCwd === undefined ? {} : readScripts(normalizedCwd, context.readFile)
   const scriptNames = new Set(Object.keys(scripts))
-  const upstream = normalizedCwd === undefined ? [] : transitiveUpstream(context.workspace, normalizedCwd)
-  const runtimeDeps = upstream.map((pkg) => pkg.name)
-  const unwrapped = normalizedCwd === undefined ? undefined : unwrapScript(step, scripts)
+  // Share the shell parse across both recognizers. Complex commands still need their rejection diagnostics.
+  const direct = plainWords(step)
+  const unwrapped = direct === undefined || normalizedCwd === undefined ||
+      Object.keys(step.env).some((name) => pmSettingEnv.test(name))
+    ? undefined
+    : unwrapScript(direct, scripts)
+  const words = unwrapped?.words ?? direct
 
+  // Avoid walking the workspace for ordinary shell steps. Keep the original checks for complex commands.
+  const upstream = normalizedCwd === undefined ||
+      (words !== undefined && extractTscInvocation(words, scriptNames) === undefined &&
+        extractVitestInvocation(words, scriptNames) === undefined)
+    ? []
+    : transitiveUpstream(context.workspace, normalizedCwd)
   const tscContext = {
     readFile: context.readFile,
     upstreamPackages: upstream,
@@ -288,15 +302,15 @@ export const inspectStep = (step: Step, context: StepContext): TypedStepAnalysis
   const vitestContext = {
     files: context.files,
     readFile: context.readFile,
-    runtimeDependencies: runtimeDeps,
+    runtimeDependencies: upstream.map((pkg) => pkg.name),
     precededByWrites,
     followed: context.relied,
     packageScripts: scriptNames
   }
 
-  const tsc = unwrapped === undefined
+  const tsc = words === undefined
     ? inspectTscStep(step, tscContext)
-    : inspectTscWords(unwrapped.words, step.cwd, tscContext, step.runner)
+    : inspectTscWords(words, step.cwd, tscContext, step.runner)
   if (tsc.kind === "recognized") {
     for (const item of tsc.target.blockingDiagnostics) {
       diagnostics.push({ source: "tsc", code: item.code, message: item.message })
@@ -333,9 +347,9 @@ export const inspectStep = (step: Step, context: StepContext): TypedStepAnalysis
     }
   }
 
-  const vitest = unwrapped === undefined
+  const vitest = words === undefined
     ? inspectVitestStep(step, vitestContext)
-    : inspectVitestWords(unwrapped.words, step.cwd, vitestContext, step.runner)
+    : inspectVitestWords(words, step.cwd, vitestContext, step.runner)
   if (vitest.kind === "recognized") {
     for (const item of vitest.target.typedTargetBlockers) {
       diagnostics.push({ source: "vitest", code: item.code, message: item.message })
