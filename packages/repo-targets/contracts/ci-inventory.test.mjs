@@ -2,6 +2,7 @@ import { openPackageIndex } from "@smthrs/build-cli/Cli"
 import * as PackageExec from "@smthrs/build-cli/PackageExec"
 import * as RepoResolution from "@smthrs/build-cli/RepoResolution"
 import * as Exec from "@smthrs/targets/Exec"
+import * as Input from "@smthrs/targets/Input"
 import * as Target from "@smthrs/targets/Target"
 import assert from "node:assert/strict"
 import { fork, spawn, spawnSync } from "node:child_process"
@@ -48,6 +49,41 @@ test("the main CLI stops on failure and keeps the full coverage gate", async () 
   assert.ok(!args.includes("--coverage.enabled=false"))
 })
 
+test("CLI tests keep fixtures without depending on the homepage or release log", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const files = new Set()
+  const seen = new Set()
+  const visit = async (target) => {
+    if (seen.has(target)) return
+    seen.add(target)
+    const { attrs, dependencies, inputs } = Target.metadata(target)
+    const cwd = attrs.cwd ?? ""
+    for (const input of inputs) {
+      if (input._tag === "File") files.add(Input.resolvePath(cwd, input.path))
+      if (input._tag === "Glob" && (cwd === "./" || cwd.startsWith("apps/"))) {
+        for (const file of await Input.expandGlob(root, cwd, input)) files.add(file)
+      }
+    }
+    for (const dependency of dependencies) await visit(dependency)
+  }
+  await visit(targets.get("//packages/smithers:test"))
+  for (const path of [
+    "README.md",
+    ".smithers/WORKSPACE.ts",
+    "apps/tui/test/fixtures/pong.jsonl",
+    "apps/mvp/infra/WorkerBuild.ts",
+    "apps/site/scripts/generate-project-copy.mjs",
+    "apps/site/scripts/gen-cli-data.mjs",
+    "apps/site/scripts/migration-guide.mjs",
+    "apps/site/src/data/help/api.txt",
+    "apps/site/src/pages/migration/1.0.md"
+  ]) assert.ok(files.has(path), path)
+  assert.ok(!files.has("CHANGELOG.md"))
+  assert.ok(!files.has("apps/site/src/pages/index.astro"))
+  assert.ok(!seen.has(targets.get("//packages/repo-targets:repositoryInputs")))
+})
+
 test("build CLI stops at the first failure without disabling coverage or changing the observer suite", async () => {
   const index = await packageIndex()
   const args = (name) => {
@@ -63,6 +99,26 @@ test("build CLI stops at the first failure without disabling coverage or changin
   assert.deepEqual(args("testObserve"), [
     "vitest", "run", "--config", "vitest.observe.config.ts", "--environment", "node", "--coverage.enabled=false"
   ])
+})
+
+test("Build CLI file units include the nested fixture and share the observer suite’s setup inputs", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const dir = "//packages/smithers/build/build-cli:"
+  const suite = Target.metadata(targets.get(dir + "test"))
+  const observer = Target.metadata(targets.get(dir + "testObserve"))
+  assert.equal(suite.attrs.units, "file")
+  assert.ok(suite.attrs.tests.some((input) =>
+    input._tag === "File" && input.path === "test/fixtures/target-body/test/value.test.ts"
+  ))
+  for (const target of [suite, observer]) {
+    for (const path of [
+      "test/helpers/HostSdkEnvironment.ts",
+      "//packages/repo-targets/test-utils/coverage-teardown.mjs",
+      "//packages/repo-targets/test-utils/test-process-environment.mjs",
+      "//packages/repo-targets/test-utils/vitest-root-temp.mjs"
+    ]) assert.ok(target.inputs.some((input) => input._tag === "File" && input.path === path), path)
+  }
 })
 
 test("terminal unit tests select their directory rather than matching browser test filenames", async () => {
