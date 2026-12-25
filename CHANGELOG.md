@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-802 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+803 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **land:** include the release process module in projection drift checks ([f6fc0f8970](https://github.com/smithersai/smithers/commit/f6fc0f8970d4287a14569b89dd39af499d491144))
 - **registry:** time out the stuck import without racing healthy module loads ([9fedfd25fd](https://github.com/smithersai/smithers/commit/9fedfd25fdd0433eda03975a4f8c7116b22f615e))
 - **ci:** exercise sandbox marker retry and surface omitted coverage gaps ([77eaf54ef1](https://github.com/smithersai/smithers/commit/77eaf54ef1a02ae869b1068c8d02a89babe6a5de))
 - **build-cli:** distinguish inventory refusals without raw errors ([938b700f9b](https://github.com/smithersai/smithers/commit/938b700f9becbe922457fb1f9adf3654482cb539))

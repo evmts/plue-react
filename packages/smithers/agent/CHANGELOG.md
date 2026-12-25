@@ -63,6 +63,11 @@
   longer resolves, the step fails with `SeatUnresolved`.
   `seat-failed-over` and `model-parked` now carry the refused seat's own error
   code instead of `unknown` when a later seat could not be selected (#5473).
+- `AgentSession` and markdown children resolve their fallback seats on demand
+  too. A launch checks only the first seat of the list, so a backup with no
+  credential no longer refuses a run whose primary works, and a child no
+  longer fails with `flow_failed` over a backup it never needed. A run that
+  needed the backup reports it as `AgentAction` does (#5473).
 - A scoped `StandardFlows.memory` binding no longer hashes its handler's
   source text into the key of its `remember` and `recall` calls. The scope's
   body digest took `Function.prototype.toString` of the handler beside the

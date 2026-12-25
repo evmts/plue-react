@@ -964,7 +964,9 @@ export const implement = <
               FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | EffectDigest.Digest | SecureRandom.SecureRandom
             >()
           )
-          const fallbackSeats = ids.slice(1).map((id) => OnDemandSeat.make(seats, id, declaredRole, unavailable, services))
+          const fallbackSeats = ids.slice(1).map((id) =>
+            OnDemandSeat.make(seats, id, declaredRole, unavailable, services)
+          )
 
           /**
            * One whole cell run, under its own session and prompt.

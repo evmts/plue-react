@@ -189,9 +189,7 @@ export const runner = (input: {
           ? [input.parent.seat, ...(input.parent.fallbackSeats ?? [])]
           : [
             yield* input.children.seats.resolve(primary, primary),
-            ...backups.map((id) =>
-              OnDemandSeat.make(input.children.seats, id, primary, unavailable, input.services)
-            )
+            ...backups.map((id) => OnDemandSeat.make(input.children.seats, id, primary, unavailable, input.services))
           ]
         return yield* OnDemandSeat.outcome(
           input.run(childOptions(input.parent, input.children, child, prompt, seats)),
