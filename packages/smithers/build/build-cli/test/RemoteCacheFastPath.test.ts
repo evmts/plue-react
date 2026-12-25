@@ -20,6 +20,7 @@ import {
   type CachedResult,
   type CacheStore,
   type CacheTelemetryEvent,
+  type CacheTelemetrySnapshot,
   openCache,
   remoteTransferConcurrency
 } from "../src/Cache.ts"
@@ -1092,6 +1093,19 @@ describe("opt-in granular telemetry and option validation", () => {
     expect(snap?.phases.metadataLookupMs).toBeGreaterThanOrEqual(0)
     expect(snap?.phases.downloadMs).toBeGreaterThanOrEqual(0)
     expect(snap?.phases.verificationAndWriteMs).toBeGreaterThanOrEqual(0)
+    // Snapshots returned by existing third-party stores remain assignable.
+    const legacy: CacheTelemetrySnapshot["phases"] = {
+      localReadMs: 0,
+      metadataLookupMs: 0,
+      downloadMs: 0,
+      verificationAndWriteMs: 0,
+      localWriteMs: 0,
+      prepareMs: 0,
+      findMissingMs: 0,
+      uploadMs: 0,
+      observedExecutionMs: 0
+    }
+    for (const phase of Object.keys(legacy)) expect(snap?.phases).toHaveProperty(phase, expect.any(Number))
     const operations = Object.entries(snap!.phases).filter(([key]) => key.startsWith("blob"))
     expect(operations).toHaveLength(6)
     const measured = operations.reduce((sum, [, ms]) => sum + ms, 0)

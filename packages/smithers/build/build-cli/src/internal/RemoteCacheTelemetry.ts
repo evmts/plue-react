@@ -95,12 +95,13 @@ export interface CacheTelemetrySnapshot {
     readonly metadataLookupMs: number
     readonly downloadMs: number
     readonly verificationAndWriteMs: number
-    readonly blobDigestMs: number
-    readonly blobOpenMs: number
-    readonly blobWriteMs: number
-    readonly blobSyncMs: number
-    readonly blobCloseMs: number
-    readonly blobPublishMs: number
+    // Older cache stores can supply a snapshot with only the combined timer.
+    readonly blobDigestMs?: number
+    readonly blobOpenMs?: number
+    readonly blobWriteMs?: number
+    readonly blobSyncMs?: number
+    readonly blobCloseMs?: number
+    readonly blobPublishMs?: number
     readonly localWriteMs: number
     readonly prepareMs: number
     readonly findMissingMs: number
