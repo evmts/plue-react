@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-807 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+808 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -329,6 +329,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** restore incremental Vitest planning and include the site and benchmark tests ([e4b328527f](https://github.com/smithersai/smithers/commit/e4b328527fab872c92a5986c149ab4de2507b4cb))
 - **cli:** classify settled runs before starting replay executors ([eb96b9e493](https://github.com/smithersai/smithers/commit/eb96b9e49330135cc7c5b412588bf0824d1d937f))
 - **cli:** reuse the build executor for explicit target commands ([1970f431a5](https://github.com/smithersai/smithers/commit/1970f431a5ecec3d0dd30e349184cf7912bb2732))
 - **tui:** load interactive flow controls only for terminal sessions ([732db75c05](https://github.com/smithersai/smithers/commit/732db75c059b3ec4d5c6b08ff2f8348c64d8b7f1))
