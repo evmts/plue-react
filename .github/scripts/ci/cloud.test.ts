@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url"
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const shell = readFileSync(new URL("cloud.sh", import.meta.url), "utf8")
 const github = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8")
+const platform = readFileSync(new URL("../../../.github/workflows/platform.yml", import.meta.url), "utf8")
 // The per-commit drift workflow GitHub keeps beside ci.yml (#2484).
 const drift = readFileSync(new URL("../../../.github/workflows/drift.yml", import.meta.url), "utf8")
 type Job = { steps?: Array<{ run?: string }>; strategy?: { matrix?: { shard?: number[] } } }
@@ -29,9 +30,9 @@ const gates = Array.from(dispatch.matchAll(/^ {4}([a-z][a-z0-9-]*)\)\n([\s\S]*?)
 describe("Local CI gate runner", () => {
   test("every gate declares its toolchains and retains its exact GitHub CI command", () => {
     expect(Array.from(tools.keys()).sort()).toEqual(gates.map(({ name }) => name).sort())
-    // Parsed once: ci.yml carries every shard, and parsing it per gate passed
+    // Parse each workflow once. Parsing every shard per gate passed
     // bun's 5 s test deadline on a loaded runner.
-    const workflowCommands = [...runs(github), ...runs(drift)]
+    const workflowCommands = [...runs(github), ...runs(platform), ...runs(drift)]
     for (const { name, body } of gates) {
       // Bootstrap lives in bootstrap_for now, keyed off gate_tools.
       expect(tools.get(name)).toContain("js")
@@ -67,7 +68,7 @@ describe("Local CI gate runner", () => {
       "pnpm exec smthrs review '//...' --known-red '.github/ci-known-red.json' --verbose",
       "pnpm exec smthrs test '//packages/smithers/flows/jj-wasm:wasmReproducibility' --known-red '.github/ci-known-red.json' --verbose"
     ])
-    const commands = [...runs(github), ...runs(drift)]
+    const commands = [...runs(github), ...runs(platform), ...runs(drift)]
     for (const command of new Set(commands)) {
       if (!excluded.has(command)) expect(dispatch).toContain(command)
     }
@@ -168,8 +169,10 @@ describe("Local CI gate runner", () => {
     test("the generated workflow names no Node release of its own", () => {
       // Three files used to spell this fact three ways: package.json >=22.19.0,
       // ci.yml 22.19.0, and this script 24.21.0. The workflow now reads the file.
-      expect(github).not.toMatch(/"?node-version"?:/)
-      expect(github).toContain('"node-version-file": ".node-version"')
+      for (const workflow of [github, platform]) {
+        expect(workflow).not.toMatch(/"?node-version"?:/)
+        expect(workflow).toContain('"node-version-file": ".node-version"')
+      }
     })
 
     test("a version the digest table does not cover fails instead of downloading", () => {

@@ -239,6 +239,29 @@ independent clean-install receipt before claiming that the commands run.
 
 ### Check GitHub Actions
 
+To see how often a push gets a result, add a separate history topic with
+`githubPushHistory` from `Sources.ts`. Give it a host-owned GET and a fixed
+repository, workflow and branch.
+
+```js
+const recent = githubPushHistory(
+  { id: "recent", label: "Recent CI pushes", owner: "Release engineering", ttlMs: 60_000 },
+  get,
+  { repository: "example/team", file: "ci.yml", branch: "main" }
+)
+```
+
+The reader checks the latest attempt of up to ten push runs. Each cancelled
+attempt gets a job lookup with `per_page=1`, at most three in parallel. A
+failed lookup leaves the job count unknown. Zero listed jobs does not
+identify who cancelled the run or why. An open run's age includes queue
+time. Links point to the observed attempts.
+
+Only an all-success window passes. A failure or cancellation blocks the
+history topic. Open runs or other endings alone leave the answer unknown.
+Keep this trend separate from release gates. It checks workflow outcomes,
+not individual required jobs or the qualification of a specific revision.
+
 Use `githubWorkflow` to check a GitHub Actions workflow on one branch. For
 example, supply a host-owned `get` restricted to this repository's GitHub API.
 
@@ -603,3 +626,27 @@ When the bounds straddle the deadline the result stays uncertain. A pass
 requires the exact roster, every job successful and the update strictly
 before the deadline. A rerun, cancellation, truncated job list or missing
 clock cannot certify speed. A failing workflow cannot earn a speed pass.
+
+### Did the selected job pass on every commit?
+
+For a single job without prerequisite jobs, pass the JSON report from
+`smithers-ci --job ci.yml:build --commits 10 --json` to the host adapter.
+Supply the expected repository, job and revision list independently. Reverse
+the lines from `git rev-list --first-parent --max-count=11 HEAD` and require
+11 revisions for a ten-commit trial.
+
+```ts
+import { replayResults } from "./WorkspaceResults.ts"
+const sample = replayResults({ repository: "example/project", job: "ci.yml:build", history }, report)
+```
+
+An undefined result means the evidence is missing, inconsistent or outside
+this scope. A stopped run can still explain a prefix. Read **pairs** as the
+number measured after warmup. **passed** counts complete pairs where both
+modes passed. **bothFailed** counts failures in both modes with no reported
+disagreement. **disputed** includes conflicting outcomes and reported
+mismatches. Skipped steps or omissions can leave pairs unclassified.
+**headPassed** describes the last requested pair alone. Check **incomplete**,
+**flaky** and **otherJobs** separately. Hits, executed successes and skipped
+steps count normal mode only. The adapter does not return raw commands,
+failure text, repository names or a speed estimate.

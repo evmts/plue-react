@@ -29,6 +29,9 @@ interface CiJob {
 }
 const readCi = (): { readonly on: Readonly<Record<string, unknown>>; readonly jobs: Readonly<Record<string, CiJob>> } => {
   const ci = Yaml.parse(readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8"))
+  const platform = Yaml.parse(readFileSync(new URL("../../../.github/workflows/platform.yml", import.meta.url), "utf8"))
+  assert.deepEqual(platform.on, ci.on)
+  Object.assign(ci.jobs, platform.jobs)
   for (const job of Object.values(ci.jobs) as Array<{ steps: Array<{ run?: string }> }>) {
     for (const step of job.steps) if (step.run) step.run = step.run.replace(/ --results-file "[^"]+"/g, "")
   }

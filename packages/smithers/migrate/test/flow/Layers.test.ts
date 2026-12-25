@@ -29,7 +29,16 @@ import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import * as ChildProcess from "effect/process/ChildProcess"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -752,7 +761,10 @@ describe("Layers.layerVerificationConfinement", () => {
             attempt(".smithers-migrate/pending-unit.json"),
             "fs.writeFileSync('inside-the-project', 'written')",
             "console.log('operator value: ' + process.env.MIGRATE_OPERATOR_VALUE)",
-            "console.log('home=' + process.env.HOME)"
+            "console.log('home=' + process.env.HOME)",
+            "const home = fs.statSync(process.env.HOME, { bigint: true })",
+            "if (!home.isDirectory()) throw new Error('expected a private home directory')",
+            "console.log('home-id=' + home.dev + ':' + home.ino)"
           ].join("; ")
           writeFileSync(
             join(project, "package.json"),
@@ -793,7 +805,15 @@ describe("Layers.layerVerificationConfinement", () => {
           expect(result.install?.stdoutTail).toContain("refused .smithers-migrate/pending-unit.json")
           // It saw neither the operator's environment nor the operator's home.
           expect(result.install?.stdoutTail).toContain("operator value: undefined")
-          expect(result.install?.stdoutTail).not.toContain(`home=${homedir()}`)
+          // Nested bubblewrap runs both name their private mount /smthrs/home.
+          // Compare live directory identities so a bind mount at an alias also fails.
+          const operatorHome = statSync(homedir(), { bigint: true })
+          const home = result.install?.stdoutTail.match(/^home-id=(\d+:\d+)$/m)
+          expect(home).toBeTruthy()
+          expect(home?.[1]).not.toBe(`${operatorHome.dev}:${operatorHome.ino}`)
+          if (process.platform !== "linux" || homedir() !== "/smthrs/home") {
+            expect(result.install?.stdoutTail).not.toContain(`home=${homedir()}`)
+          }
         } finally {
           rmSync(base, { recursive: true, force: true })
         }

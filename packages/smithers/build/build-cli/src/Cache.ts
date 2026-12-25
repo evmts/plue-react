@@ -2234,12 +2234,21 @@ class RemoteStore {
               releaseTransfer()
               releaseWork()
             })
-            const write = OutputCas.writeBlob(cas, digest, bytes, signal, undefined, () => {
-              // Count the backing allocation, not just a slice of a larger response.
-              if (!handOff || bytes.buffer.byteLength > 64 * 1024) return
-              if (this.publishingSmall < remoteTransferConcurrency) handOff()
-              else this.waitingSmall.add(handOff)
-            }, this.beforeBlobSync)
+            const write = OutputCas.writeBlob(
+              cas,
+              digest,
+              bytes,
+              signal,
+              undefined,
+              () => {
+                // Count the backing allocation, not just a slice of a larger response.
+                if (!handOff || bytes.buffer.byteLength > 64 * 1024) return
+                if (this.publishingSmall < remoteTransferConcurrency) handOff()
+                else this.waitingSmall.add(handOff)
+              },
+              this.beforeBlobSync,
+              this.telemetry.enabled ? this.telemetry.addPhaseMs : undefined
+            )
             this.blobWrites.set(groupSignal, write)
             try {
               await write
@@ -2936,7 +2945,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
   const cacheBase = NodePath.dirname(cacheRoot)
   const transport = options.endpoint === undefined
     ? null
-    : createEndpointTransport({
+    : await createEndpointTransport({
       endpoint: options.endpoint,
       customFetch: options.customFetch,
       connections: remoteTransferConcurrency

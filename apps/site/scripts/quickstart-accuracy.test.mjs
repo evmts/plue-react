@@ -10,7 +10,13 @@ test("the CI guides start with free Linux replay and keep Cloud access invitatio
   const guide = page("quickstart")
   const inventory = `npx --yes smithers-ci@${installedPin()} inventory`
   const replay = `npx --yes smithers-ci@${installedPin()} --commits 10`
-  const steps = ["bwrap --ro-bind / / true", "git rev-list --first-parent --count --max-count=11 HEAD", inventory, replay]
+  const steps = [
+    "bwrap --ro-bind / / true",
+    "bwrap --ro-bind / / --dev /dev --unshare-pid --proc /proc -- true",
+    "git rev-list --first-parent --count --max-count=11 HEAD",
+    inventory,
+    replay
+  ]
   const benchmark = read("../../../packages/ci/docs/getting-started/quickstart.md")
   for (const [i, step] of steps.entries()) {
     assert.ok(benchmark.includes(step), step)

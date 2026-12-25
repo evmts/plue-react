@@ -106,7 +106,7 @@ describe("CI concurrency", () => {
     // group holds one running and one pending run; each push replaces the
     // pending one, and only PR runs cancel the one in progress.
     expect(workflow).toContain(
-      "concurrency:\n  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"
+      "concurrency:\n  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"
     )
     expect(workflow).not.toContain("github.sha)")
     expect(render({ ...goldenAttrs, cancelInProgress: false })).toContain("cancel-in-progress: false")
@@ -334,7 +334,7 @@ on:
   pull_request:
   workflow_dispatch:
 concurrency:
-  group: ci-\${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: ci-\${{ github.workflow }}-\${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: \${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read

@@ -3,7 +3,7 @@
  * (vitest.config.ts). A part once excluded what the earlier parts named, which no later part included: a list that
  * did nothing and read as a hand-off (R1-Fable-D3-058). The hand-off that matters is checked here instead.
  */
-import { readdirSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { held, heldBy } from "../vitest.config.ts"
@@ -25,6 +25,19 @@ const names = (pattern: string, file: string): boolean =>
 
 describe("the four parts of //packages/ci:test", () => {
   const parts = Object.keys(held) as Array<keyof typeof held>
+
+  it("keep the package root traceable for file-level reuse without relaxing merged coverage", () => {
+    // The planner treats an open directory probe in shared configuration as a reason to run every part whole.
+    const shared = readFileSync(join(root, "vitest.config.ts"), "utf8")
+    expect(shared).not.toMatch(/\bimport\.meta\.(?:dirname|filename)\b/)
+    for (const config of [cli, replay, native, rest]) {
+      expect(config.root).toBe(root)
+      expect(config.test?.coverage).toMatchObject({
+        enabled: true,
+        thresholds: { branches: 100, functions: 100, lines: 100, statements: 100 }
+      })
+    }
+  })
 
   it("hold every source between them, each source in exactly one part", () => {
     expect(sources.length).toBeGreaterThan(100)

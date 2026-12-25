@@ -160,6 +160,14 @@ Check bytes and request counts alongside hits. A hit on a persistent machine
 may need only the action record. For a declared result whose files are already
 present, the runner checks their contents before downloading replacements.
 
+When `phases.verificationAndWriteMs` dominates a restore, inspect the completed
+operations within that total. `blobDigestMs` measures content verification.
+`blobOpenMs`, `blobWriteMs`, `blobSyncMs` and `blobCloseMs` measure temporary
+file creation, writing, flushing and closing. `blobPublishMs` covers the atomic
+rename, including verification of a competing writer when needed. Each value
+sums elapsed time across downloads, including filesystem queueing. Compare
+them with `phases.downloadMs` to separate disk delays from network waits.
+
 The cache uses observed execution times to bound remote waits. An abandoned
 restore or a prediction that running locally would finish sooner is a miss.
 The target still needs a successful execution or verified result. A later

@@ -5,12 +5,42 @@ import { tmpdir } from "node:os"
 import { dirname, isAbsolute, join, matchesGlob, relative, resolve, sep, win32 } from "node:path"
 import { describe, it } from "node:test"
 import { pathToFileURL } from "node:url"
+import * as ts from "typescript"
 import { readWorkspaceInventory } from "./readWorkspaceInventory.ts"
+
+// Check the runtime binding, including both sides of a renamed import.
+// A helper can share its import declaration with unrelated config utilities.
+const coverageHelpers = (source: string) => {
+  const file = ts.createSourceFile("vitest.config.ts", source, ts.ScriptTarget.Latest)
+  return (module: string, name: string) => file.statements.some((statement) => {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== module || statement.importClause?.isTypeOnly) return false
+    const bindings = statement.importClause?.namedBindings
+    return bindings !== undefined && ts.isNamedImports(bindings) && bindings.elements.some((item) =>
+      !item.isTypeOnly && item.name.text === name && (item.propertyName ?? item.name).text === name
+    )
+  })
+}
 
 describe("coverage conformance", () => {
   const { packagesDir, packages, configs } = readWorkspaceInventory()
   const repositoryPath = (directory: string, file: string, paths = { relative, sep }) =>
     paths.relative(directory, file).split(paths.sep).join("/")
+
+  it("requires real, locally bound coverage helpers even in grouped imports", () => {
+    const usesJoin = (source: string) => coverageHelpers(source)("node:path", "join")
+    assert.ok(usesJoin('import { dirname, join } from "node:path"'))
+    assert.ok(usesJoin("import { join, type ParsedPath } from 'node:path'"))
+    for (const invalid of [
+      'import type { join } from "node:path"',
+      'import { type join } from "node:path"',
+      'import { join as combine } from "node:path"',
+      'import { resolve as join } from "node:path"',
+      'import { join } from "./node:path"',
+      '// import { join } from "node:path"',
+      `const example = 'import { join } from "node:path"'`
+    ]) assert.equal(usesJoin(invalid), false, invalid)
+  })
 
   it("compares Windows coverage paths with manifest and allowlist names", () => {
     const root = "D:/checkout/packages"
@@ -113,10 +143,11 @@ describe("coverage conformance", () => {
       )
       // The derivation only isolates if the real node:os/node:path (and node:crypto when using randomUUID) helpers
       // are in scope.
-      assert.ok(source.includes(`import { tmpdir } from "node:os"`))
-      assert.ok(source.includes(`import { join } from "node:path"`))
+      const imports = coverageHelpers(source)
+      assert.ok(imports("node:os", "tmpdir"))
+      assert.ok(imports("node:path", "join"))
       if (source.includes("${randomUUID()}")) {
-        assert.ok(source.includes(`import { randomUUID } from "node:crypto"`))
+        assert.ok(imports("node:crypto", "randomUUID"))
       }
       // The slug is the package's own directory name. A nested package
       // (`flows/canonical`) is named by its path here, and a report directory

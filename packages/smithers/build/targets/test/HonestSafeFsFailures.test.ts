@@ -1,4 +1,3 @@
-import { constants } from "node:fs"
 import * as Fs from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -320,9 +319,40 @@ it("refuses a file changed into a symbolic link immediately before open", async 
       return base.open(candidate)
     }
   }
-  // Without O_NOFOLLOW, Windows opens the renamed file and the descriptor status check rejects it.
-  const refusal = constants.O_NOFOLLOW ? /became a symbolic link/ : /file changed while it was being opened/
-  await expect(SafeFs.digestEntry(entry!, { root, io })).rejects.toThrow(refusal)
+  await expect(SafeFs.digestEntry(entry!, { root, io })).rejects.toThrow(/became a symbolic link/)
+})
+
+it.each([true, false])("rejects a following open to the same inode before reading (confined: %s)", async (confined) => {
+  const options = confined ? { root } : {}
+  const original = path + ".original"
+  // Keep a second name so the descriptor still matches even where rename updates ctime.
+  await Fs.link(path, original)
+  const entry = await SafeFs.resolveFile(path, options)
+  let reads = 0
+  let closes = 0
+  const io: SafeFs.Io = {
+    ...base,
+    open: async (candidate) => {
+      await Fs.unlink(candidate)
+      await Fs.symlink(original, candidate)
+      // Use an ordinary following open even on systems that support O_NOFOLLOW.
+      const file = await Fs.open(candidate, "r")
+      return {
+        stat: () => file.stat({ bigint: true }),
+        read: async (into) => {
+          reads++
+          return (await file.read(into)).bytesRead
+        },
+        close: () => {
+          closes++
+          return file.close()
+        }
+      }
+    }
+  }
+  await expect(SafeFs.digestEntry(entry!, { ...options, io })).rejects.toThrow(/became a symbolic link/)
+  expect(reads).toBe(0)
+  expect(closes).toBe(1)
 })
 
 it("hashes one real input consistently with or without a workspace confinement", async () => {

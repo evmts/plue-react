@@ -1844,8 +1844,9 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
 
     // A rights exclusion is the only reason to roll back. In a standalone job with no matrix it removes
     // the whole job. A dependency at either revision can leave other work to retry.
+    // Checking the generated files reruns passing labels of that same job, so it adds no retryable work.
     const single = request.only?.length === 1 && request.modes.length === 1 && request.modes[0] === "normal" &&
-      request.variant === undefined && request.targets === undefined && request.cache === undefined && !request.applied
+      request.variant === undefined && request.targets === undefined && request.cache === undefined
       ? request.only[0]
       : undefined
 

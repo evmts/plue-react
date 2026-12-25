@@ -1963,7 +1963,8 @@ export const render = (attrs: Attrs): string => {
     "on:",
     ...triggers,
     "concurrency:",
-    // One group per PR and one per pushed branch. GitHub keeps at most one
+    // Scope each branch or PR to its workflow so independent pipelines do
+    // not replace each other in the queue. GitHub keeps at most one
     // running and one pending run in a group and replaces the pending one
     // with each new push, so a busy branch always has one full run in flight
     // and the newest commit next, and a verdict lands every run length. A
@@ -1972,7 +1973,7 @@ export const render = (attrs: Attrs): string => {
     // a branch's in-progress run always finishes.
     attrs.concurrency === "commit"
       ? "  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}"
-      : "  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}",
+      : "  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}",
     `  cancel-in-progress: ${
       attrs.concurrency !== "commit" && attrs.cancelInProgress ? "${{ github.event_name == 'pull_request' }}" : "false"
     }`,

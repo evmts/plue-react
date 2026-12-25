@@ -54,10 +54,12 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-807 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+835 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **cache:** explain time spent restoring verified files ([a1cc23d5be](https://github.com/smithersai/smithers/commit/a1cc23d5be8a55e1f17d9f93f9c060179caddcab))
+- **evidence:** separate replay agreement from passing checks ([26735d6f8d](https://github.com/smithersai/smithers/commit/26735d6f8d4b5c335a7fffcab32d7384ad9f6f3d))
 - **evidence:** identify failing tests in discarded CI attempts without copying logs ([f747415816](https://github.com/smithersai/smithers/commit/f747415816dd93bd153982e2a4aba7d41a049932))
 - **evidence:** report verified TLS expiry separately from API health ([a97c0d0529](https://github.com/smithersai/smithers/commit/a97c0d0529921057d0854c866d9f7303ae086557))
 - **evidence:** compare registry integrity and promotion across a release ([2932d8bf11](https://github.com/smithersai/smithers/commit/2932d8bf112df80ab2981d311583e6d16e657ddf))
@@ -120,6 +122,18 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **release:** preserve legacy cache snapshots and review checkpoint declarations ([d21ce4ba5a](https://github.com/smithersai/smithers/commit/d21ce4ba5a1668d8f54ed888add9b2e4d48a698f))
+- **std:** enforce checkpoint deadlines when timeout is unavailable ([f27f5630db](https://github.com/smithersai/smithers/commit/f27f5630dbe45b631fceb34fc4ac87c600b95336))
+- **release:** align reviewed build CLI diagnostics declarations ([5cef43888d](https://github.com/smithersai/smithers/commit/5cef43888dd70c9299cd9b2c8d2ad663b0480c46))
+- **ci:** check private proc mounts before installing replay tools ([0acd0dcb96](https://github.com/smithersai/smithers/commit/0acd0dcb96c13e11965f5193ed49a6d83c175217))
+- **build-cli:** retain the first omitted location for each failed test file ([ec3b157194](https://github.com/smithersai/smithers/commit/ec3b1571946ac01b726da8edb7c692c74c262683))
+- **targets:** reject a link to the original file after a following open ([d1ce351561](https://github.com/smithersai/smithers/commit/d1ce3515613bdc08ac77104d769ec0d0f1325a9d))
+- **build-cli:** ignore passing test titles when retrying write refusals ([38a771d42d](https://github.com/smithersai/smithers/commit/38a771d42dbd0045f3cdc0e8f1689920893c0f63))
+- **ci:** declare the TUI suite workspace fixtures ([60feeafefe](https://github.com/smithersai/smithers/commit/60feeafefec70828e70efa608c5ea5d3667e36f6))
+- **release:** align reviewed declarations for cache, history and tool discovery ([af27385ac9](https://github.com/smithersai/smithers/commit/af27385ac935ad32eb1143aa946bd415c4ba35ba))
+- **ci:** attribute peer releases and report push cancellations with job evidence ([9f17e0d909](https://github.com/smithersai/smithers/commit/9f17e0d909f33d5365e162cb3623a50cd4ec74ad))
+- **ci:** inject history copy failures and verify coverage imports by binding ([09da73ae3a](https://github.com/smithersai/smithers/commit/09da73ae3a8be0b0e82b42485f2af1eec2581246))
+- **build-cli:** never retry timed out commands as write refusals ([570127ecc1](https://github.com/smithersai/smithers/commit/570127ecc19647477f566c25e42830bd9a14b9c5))
 - **ci:** resolve the npm fixture with the same PATH as the CI step ([3b3c4b0860](https://github.com/smithersai/smithers/commit/3b3c4b0860b179f89d93360a40185b9be874323c))
 - **build-cli:** keep validated test locations after a passing retry ([8856717c3a](https://github.com/smithersai/smithers/commit/8856717c3a781e7cfe477427a4cca2131ef313e5))
 - **land:** include the release process module in projection drift checks ([f6fc0f8970](https://github.com/smithersai/smithers/commit/f6fc0f8970d4287a14569b89dd39af499d491144))
@@ -329,6 +343,16 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** schedule advisory platforms independently of required Linux checks ([747f210cae](https://github.com/smithersai/smithers/commit/747f210caee28d1d624613ae44e64681233aa18d))
+- **ci:** avoid rollback copies for standalone jobs during generated file checks ([2cd9416795](https://github.com/smithersai/smithers/commit/2cd9416795a7bb8cb4e282baea679cd943e1a73a))
+- **build-cli:** use four Linux test workers after checking git process reaping ([bc1dd90434](https://github.com/smithersai/smithers/commit/bc1dd90434f7865352f3ed850e7a9d7fce36ea89))
+- **build-cli:** bound Vitest coverage retries to eight files per batch ([575e53b556](https://github.com/smithersai/smithers/commit/575e53b5561684d413799002af0a925225968d6b))
+- **ci:** run independent terminal suites in parallel and build each bundle once ([5624c26608](https://github.com/smithersai/smithers/commit/5624c266080ec5fdaac8583bbf7adec1b2b57e00))
+- **ci:** reuse SQL matrix transforms and match Windows launcher sources ([928da5fb11](https://github.com/smithersai/smithers/commit/928da5fb11665ca45c197ea729173ac482aeb188))
+- **build-cli:** load the remote HTTP client only for direct cache connections ([cba1eacd5e](https://github.com/smithersai/smithers/commit/cba1eacd5e296088960ee7ea4b70531a5e2a60bf))
+- **platform-node:** avoid redundant path probes for regular toolchain files ([d5f5fc6986](https://github.com/smithersai/smithers/commit/d5f5fc6986e7627093303709d76e2aff1564f479))
+- **build-cli:** avoid grouping Vitest suites for documented runtime tools ([7de1e55a23](https://github.com/smithersai/smithers/commit/7de1e55a23be115424933b224ac6054a7cc8cb6d))
+- **ci:** restore incremental Vitest planning and include the site and benchmark tests ([e4b328527f](https://github.com/smithersai/smithers/commit/e4b328527fab872c92a5986c149ab4de2507b4cb))
 - **cli:** classify settled runs before starting replay executors ([eb96b9e493](https://github.com/smithersai/smithers/commit/eb96b9e49330135cc7c5b412588bf0824d1d937f))
 - **cli:** reuse the build executor for explicit target commands ([1970f431a5](https://github.com/smithersai/smithers/commit/1970f431a5ecec3d0dd30e349184cf7912bb2732))
 - **tui:** load interactive flow controls only for terminal sessions ([732db75c05](https://github.com/smithersai/smithers/commit/732db75c059b3ec4d5c6b08ff2f8348c64d8b7f1))
@@ -481,6 +505,10 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(build-cli):** check exit before waiting for Linux to reap watch descendants ([dd340dd114](https://github.com/smithersai/smithers/commit/dd340dd114d2a9f68cf078c91e8f15bd1a590dbb))
+- **test(cli):** catch early native host exits and time cancellation stages ([d67ac96071](https://github.com/smithersai/smithers/commit/d67ac9607169dd48a048ad379e287daaa92c276d))
+- **test(ci):** resolve replay helper paths through macOS temp aliases ([5121bacea5](https://github.com/smithersai/smithers/commit/5121bacea5c7ca23d161a660af72218054717bd7))
+- **test(migrate):** distinguish private home mounts in nested sandboxes ([0e50f72e4a](https://github.com/smithersai/smithers/commit/0e50f72e4aae66d4a5f1fa5b24acafc9fce8d935))
 - **ci:** preserve the planner API and check lazy loading from the CLI entry ([3427aefe8a](https://github.com/smithersai/smithers/commit/3427aefe8ae8d92d41dc270614951eb0eecc1b1d))
 - **ci:** keep lazy rule entry in the indexed planner and specify package coverage checks ([5e88e7594b](https://github.com/smithersai/smithers/commit/5e88e7594b4948416e1e8f4fc92a957bc972fb60))
 - **test(ci):** exercise package boundaries for automatic Vitest shards ([f107211262](https://github.com/smithersai/smithers/commit/f1072112625b6e4dadf05aabd3cbbbccefe693ac))

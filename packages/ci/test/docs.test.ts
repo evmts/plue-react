@@ -393,6 +393,9 @@ describe("every docs page", () => {
       expect(copy).toContain("Use the actual Node binary ahead of version-manager shims.")
       expect(copy).toContain("node -p 'process.execPath'")
       expect(copy).toContain("bwrap --ro-bind / / true")
+      expect(copy.slice(0, copy.indexOf("npm view"))).toContain(
+        "bwrap --ro-bind / / --dev /dev --unshare-pid --proc /proc -- true"
+      )
       expect(copy).toContain("SMITHERS_CI_REQUIRE_JAIL=1")
       expect(copy).toMatch(/`?toolchains`? with a matching `?job`?/)
       expect(copy).toContain("runsOn")

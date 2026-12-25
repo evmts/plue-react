@@ -205,7 +205,9 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
     },
     testRest: {
       config: Smithers.file("vitest.part-rest.config.ts"),
+      // Vitest also discovers JavaScript tests outside test/. In file mode only the declared tests run.
       tests: [
+        Smithers.glob("{benchmarks,scripts}/**/*.test.mjs"),
         Smithers.glob("test/**/*.test.{ts,vibe}", {
           exclude: ["test/cli/**", "test/apply/**", "test/replay/**", "test/native/**", "test/**/*.benchmark.test.ts"]
         })
@@ -232,7 +234,33 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
         "scripts/box-replay.mjs",
         "scripts/box-replay.sh",
         "scripts/npm-readme.md",
-        "scripts/site/onboarding-prompt.md",
+        "scripts/build.mjs",
+        "scripts/build-native.mjs",
+        "benchmarks/wevm/replay.mjs",
+        // The offer and theme tests render the site, including the bundled viewer and benchmark tables.
+        "scripts/site/**",
+        "benchmarks/results/2026-12-15/*.json",
+        ...[
+          "apps/ci-site/checks.ts",
+          "apps/ci-site/status.ts",
+          "apps/site/src/data/project.json",
+          "apps/sh/test/ci/example.ts",
+          "apps/sh/src/protocol/CiRun.ts",
+          "apps/sh/src/protocol/CloudAccess.ts",
+          "apps/sh/src/repoAdvice.ts",
+          "apps/sh/src/ui/CiPage.ts",
+          "apps/sh/src/ui/CiFiles.ts",
+          "apps/sh/src/ui/CiLayout.ts",
+          "apps/sh/src/ui/LandingView.ts",
+          "apps/sh/src/ui/RepoPrompt.ts",
+          "apps/sh/src/ui/ci.css",
+          "apps/sh/src/ui/repoPrompt.css",
+          "docs/blog/smithers-ci-launch.md",
+          "nix/whatsabi/results.jsonl",
+          "packages/smithers/ui/design/paper.css",
+          "packages/repo-targets/scripts/build-library.mjs",
+          "packages/repo-targets/scripts/private-effect-adapters.mjs"
+        ].map((file) => Smithers.file(`//${file}`)),
         "test/cli/restarted.mjs",
         "test/package/*.mjs",
         "test/fixtures/*.json",

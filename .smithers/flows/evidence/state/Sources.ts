@@ -611,6 +611,122 @@ function jobSummary(
   }
 }
 
+const workflowLocation = (repository: string, file: string, branch: string) =>
+  typeof repository === "string" && typeof file === "string" && typeof branch === "string" &&
+  /^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) && /^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) &&
+  /^[\w-][\w./-]{0,149}$/.test(branch)
+
+/**
+ * Do recent pushes get a result? This is a workflow trend, never a
+ * qualification receipt. GitHub's run_started_at can precede any job.
+ * Verify cancelled jobs against their exact attempt, even for a rerun.
+ */
+export function githubPushHistory(
+  info: Omit<About, "url">,
+  get: Get,
+  config: Pick<Workflow, "repository" | "file" | "branch">,
+  now = Date.now
+): Source {
+  const { repository, file, branch } = config
+  if (!workflowLocation(repository, file, branch)) throw new TypeError("Invalid workflow selector")
+  const api = "https://api.github.com/repos/" + repository + "/actions"
+  const route = "/workflows/" + file
+  const url = api + route + "/runs?branch=" + encodeURIComponent(branch) + "&per_page=10&event=push"
+  return recorded({ ...info, url: "https://github.com/" + repository + "/actions" + route }, async (signal) => {
+    const page = await documentJson(await get(url, signal), 200)
+    const at = now()
+    if (
+      !object(page) || !Array.isArray(page.workflow_runs) ||
+      (page.total_count !== 0 && !positive(page.total_count)) ||
+      page.workflow_runs.length !== Math.min(10, page.total_count)
+    ) return
+    if (!page.workflow_runs.length) return { at, status: "partial", detail: "No push runs reported" }
+
+    const seen = new Set<number>()
+    const runs = []
+    let previous = at
+    for (const row of page.workflow_runs) {
+      if (
+        !object(row) || !object(row.repository) || row.repository.full_name !== repository ||
+        !object(row.head_repository) || row.head_repository.full_name !== repository ||
+        row.path !== ".github/workflows/" + file || row.head_branch !== branch || row.event !== "push" ||
+        !positive(row.id) || seen.has(row.id) || !positive(row.run_attempt) ||
+        typeof row.head_sha !== "string" || !/^[a-f0-9]{40}$/.test(row.head_sha)
+      ) return
+      const created = workflowTime(row.created_at, at)
+      if (created === undefined || created > previous) return
+      previous = created
+      seen.add(row.id)
+      const done = row.status === "completed"
+      const outcome = done ? row.conclusion : row.status
+      if (
+        typeof outcome !== "string" || (done
+          ? outcome !== "success" && !failed(outcome) && !otherResults.includes(outcome)
+          : !openStates.includes(outcome) || row.conclusion !== null)
+      ) return
+      runs.push({ id: row.id, attempt: row.run_attempt, sha: row.head_sha, created, outcome, done, jobs: "" })
+    }
+
+    const cancelled = runs.filter((r) => r.outcome === "cancelled")
+    // Validate the entire window before constructing any secondary URL.
+    // Bound fan-out, preserve order, and never infer zero from a failed read.
+    let cursor = 0
+    const inspect = async () => {
+      while (!signal.aborted && cursor < cancelled.length) {
+        const run = cancelled[cursor++]!
+        run.jobs = "job count unknown"
+        try {
+          const path = "/runs/" + run.id + "/attempts/" + run.attempt + "/jobs?per_page=1"
+          const data = await documentJson(await get(api + path, signal), 200)
+          if (!object(data) || !Array.isArray(data.jobs)) continue
+          if (data.total_count === 0 && !data.jobs.length) run.jobs = "no jobs listed"
+          const job = data.jobs[0]
+          if (
+            positive(data.total_count) && data.jobs.length === 1 && object(job) &&
+            positive(job.id) && job.run_id === run.id && job.run_attempt === run.attempt && job.head_sha === run.sha
+          ) {
+            run.jobs = "jobs listed"
+          }
+        } catch {
+          // Preserve the observed cancellation without disclosing provider errors.
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(3, cancelled.length) }, inspect))
+    if (signal.aborted) return
+    const successes = runs.filter((r) => r.outcome === "success").length
+    const failures = runs.filter((r) => failed(r.outcome)).length
+    const open = runs.filter((r) => !r.done)
+    const other = runs.length - successes - failures - cancelled.length - open.length
+    const age = (created: number) => Math.floor((at - created) / 1000)
+    const count = (jobs: string) => cancelled.filter((r) => r.jobs === jobs).length
+    const detail = [
+      runs.length + " push runs · latest attempt per run",
+      successes + " successful, " + failures + " failed, " + open.length + " open, " + other + " other",
+      cancelled.length + " cancelled" + (cancelled.length
+        ? " (" + count("no jobs listed") + " with no jobs listed, " + count("jobs listed") +
+          " with jobs listed, " + count("job count unknown") + " unknown)" :
+        ""),
+      ...open.length ? ["Oldest open run created " + age(open[open.length - 1]!.created) + "s ago"] : []
+    ].join(" · ")
+    return {
+      at,
+      status: successes === runs.length
+        ? "pass"
+        : failures || cancelled.length
+        ? "fail"
+        : other
+        ? "partial"
+        : "pending",
+      detail,
+      references: runs.map((r) => ({
+        label: "Run " + r.id + " · " + r.sha.slice(0, 10) + " · " + r.outcome + (r.jobs ? " · " + r.jobs : ""),
+        path: "/" + repository + "/actions/runs/" + r.id + "/attempts/" + r.attempt
+      }))
+    }
+  })
+}
+
 /**
  * Observe one workflow. Job evidence can reveal failure while the overall
  * run is queued. Only a completed successful workflow can pass a release gate.
@@ -643,8 +759,7 @@ export function githubWorkflow(
   }
   const required = new Set(config.requiredJobs)
   if (
-    !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
-    !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
+    !workflowLocation(repository, file, branch) || !["push", "workflow_dispatch"].includes(event) ||
     (activity !== undefined && activity !== "queued" && activity !== "in_progress" && activity !== "completed") ||
     (timeoutStep !== undefined && (activity !== "completed" || !steps.includes(timeoutStep))) ||
     !positive(activityLimit) || activityLimit > 5 || (!activity && activityLimit !== 1) ||

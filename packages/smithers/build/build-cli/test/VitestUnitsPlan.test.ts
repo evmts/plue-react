@@ -423,6 +423,32 @@ describe("open runtime path probe detection", () => {
     expect(probe(`export const f = __filename`)).toBe(true)
   })
 
+  it("distinguishes documented tools from runtime access, even after another comment", async () => {
+    const files: Record<string, string> = {
+      "inventory.vibe":
+        "export const name = '🛠'\r\n/** The `glob` patterns a runner reads. */\r\nexport type Row = string",
+      "runner.ts": "// Deno and Bun both support this option.\nexport const enabled = true",
+      "plain.ts": "export const enabled = true",
+      "actual.ts": "/** Bun */\nimport { existsSync as check } from 'node:fs'\ncheck('unlisted')",
+      "child.ts": "import { spawn as run } from 'node:child_process'",
+      "before.ts": "Bun.file('data')\n/** Deno */\nexport const value = 1",
+      "after.ts": "// Bun\nexport const a = 1\nDeno.readFile('data')\n/** Bun */\nexport const b = 2",
+      "template.ts": "const source = `\n// Bun\n`",
+      "paths.ts": "/** Deno */\nexport const root = import.meta.dirname",
+      "runtime.ts": "const url = 'https://example.org/'\nreadFileSync('data')"
+    }
+    const open = await classifyOpenProbeFiles(Object.keys(files), { readText: async (name) => files[name]! })
+    expect([...open].sort()).toEqual([
+      "actual.ts",
+      "after.ts",
+      "before.ts",
+      "child.ts",
+      "paths.ts",
+      "runtime.ts",
+      "template.ts"
+    ])
+  })
+
   it("fails closed when reading or parsing a candidate source throws", async () => {
     const readFailed = await classifyOpenProbeFiles(["src/a.ts", "src/a.d.ts", "data/x.json"], {
       readText: async () => {
@@ -520,7 +546,7 @@ describe.skipIf(process.platform === "win32")("PackageExec.plan Vitest file unit
       hosts: ["linux", "darwin", "win32"],
       extraFiles: {
         // Reached by vitest.config.ts even though outside declared `sources`, exercising missingToDigest.
-        "pkg/outside-helper.ts": "export const helper = 42\n"
+        "pkg/outside-helper.ts": "/** A helper for Bun and Deno. */\nexport const helper = 42\n"
       },
       configText:
         `import "./outside-helper.ts"\nexport default { test: { setupFiles: [new URL("./setup.ts", import.meta.url).pathname] } }\n`
@@ -649,7 +675,7 @@ describe.skipIf(process.platform === "win32")("PackageExec.plan Vitest file unit
     expect(after.nodes.get("//pkg:test#test/bundle.test.ts")!.keyPreview).not.toBe(
       before.nodes.get("//pkg:test#test/bundle.test.ts")!.keyPreview
     )
-    // Exactly one invocation runs every file invalidated by any input.
+    // A small set of files invalidated by any input still shares one invocation.
     expect(after.nodes.get("//pkg:test#test/bundle.test.ts")!.attrs).toMatchObject({
       additionalFiles: [
         "pkg/test/dyn.test.ts",
@@ -659,6 +685,43 @@ describe.skipIf(process.platform === "win32")("PackageExec.plan Vitest file unit
       ]
     })
     expect([...after.nodes.keys()].filter((label) => label.includes("#"))).toHaveLength(4)
+  })
+
+  it("bounds coverage retries while every open file still depends on all declared inputs", async () => {
+    const files = Array.from({ length: 17 }, (_, i) => `pkg/test/open-${i}.test.ts`)
+    const fx = await makeFixture({
+      tests: [S.glob("test/open-*.test.ts")],
+      extraFiles: Object.fromEntries(files.map((file) => [file, "export const dir = process.cwd()\n"]))
+    })
+    const inspect = async () => {
+      const graph = await plan({
+        environment,
+        index: fx.index,
+        cacheDirectory: ".flows",
+        verb: "test",
+        patterns: ["//pkg:test"]
+      })
+      const merge = graph.nodes.get("//pkg:test")!
+      const batches = merge.dependencies.filter((label) => label.includes("#")).map((label) => {
+        const unit = graph.nodes.get(label)!
+        const attrs = unit.attrs as { unitFile: string; additionalFiles: ReadonlyArray<string>; blobPath: string }
+        return { files: [attrs.unitFile, ...attrs.additionalFiles], key: unit.keyPreview, blob: attrs.blobPath }
+      })
+      expect(batches).toHaveLength(3)
+      expect(batches.flatMap((batch) => batch.files).sort()).toEqual([...files].sort())
+      expect(Math.max(...batches.map((batch) => batch.files.length))).toBeLessThanOrEqual(8)
+      expect(new Set(batches.map((batch) => batch.blob)).size).toBe(batches.length)
+      expect(merge.attrs).toMatchObject({ blobPaths: expect.arrayContaining(batches.map((batch) => batch.blob)) })
+      return batches
+    }
+    const before = await inspect()
+    expect(await inspect()).toEqual(before)
+    await write(fx.root, "pkg/src/c.ts", "export const c = 999\n")
+    const after = await inspect()
+    for (const [i, batch] of after.entries()) {
+      expect(batch.files).toEqual(before[i]!.files)
+      expect(batch.key).not.toBe(before[i]!.key)
+    }
   })
 
   it("expands coverage: false into plain units plus a Suite root with no merge step", async () => {
@@ -727,7 +790,7 @@ describe.skipIf(process.platform === "win32")("PackageExec.plan Vitest file unit
     }
   })
 
-  it("uses a single ordinary suite when no file can be reused independently", async () => {
+  it("uses a single ordinary suite when all files fit one group and none can be reused independently", async () => {
     const fx = await makeFixture({
       extraFiles: {
         "pkg/src/shared.ts": "export const shared = process.cwd()\n",
@@ -946,6 +1009,25 @@ else {
         readCache: false,
         reporter: capturingReporter(chunks)
       })
+    expect((await run()).ok, chunks.join("").slice(-3000)).toBe(true)
+    // Put the two branch witnesses in different batches. Neither batch
+    // reaches the threshold alone. Only the merged result can pass.
+    for (let i = 0; i < 7; i++) {
+      await write(
+        fx.root,
+        `pkg/test/aux-${i}.test.ts`,
+        "import { it } from \"vitest\"; process.cwd(); it(\"aux\", () => {})\n"
+      )
+    }
+    const split = await plan({
+      environment,
+      index: fx.index,
+      cacheDirectory: ".flows",
+      verb: "test",
+      patterns: ["//pkg:test"]
+    })
+    expect(split.nodes.get("//pkg:test")!.dependencies).toContain("//pkg:test#test/b.test.ts")
+    chunks.length = 0
     expect((await run()).ok, chunks.join("").slice(-3000)).toBe(true)
     chunks.length = 0
     await Fs.unlink(NodePath.join(fx.root, "pkg/test/b.test.ts"))

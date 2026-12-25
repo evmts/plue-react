@@ -14,7 +14,7 @@ import { createHash } from "node:crypto"
 export const omittedPrefix = "… failed test files in omitted output: "
 
 /**
- * Marker for the observer's single location after its validated file list.
+ * Marker for the first omitted location for each validated failing file.
  * @category diagnostics
  * @since 1.0.0
  */
@@ -30,7 +30,8 @@ export const make = () => {
   const names = new Set<string>()
   let size = 0
   let full = false
-  let firstFrame: string | undefined
+  // Bounded by the same 32 names and 1500 path characters as the file list.
+  const frames = new Map<string, string>()
   const addPath = (path: string) => {
     if (full) return
     const name = path.replaceAll("\\", "/")
@@ -42,11 +43,11 @@ export const make = () => {
   }
   const add = (line: string) => {
     const row = line.trimStart()
-    if (firstFrame === undefined) {
+    if (frames.size < names.size) {
       const frame = /^❯ +([^\s:]+):([1-9]\d{0,7}):([1-9]\d{0,7})\s*$/.exec(row)
       if (frame) {
         const name = frame[1]!.replaceAll("\\", "/")
-        if (names.has(name)) firstFrame = name + ":" + frame[2] + ":" + frame[3]
+        if (names.has(name) && !frames.has(name)) frames.set(name, name + ":" + frame[2] + ":" + frame[3])
         return
       }
     }
@@ -56,7 +57,7 @@ export const make = () => {
     addPath(match[2]!)
   }
   const summary = () => [...names, ...(full ? ["…"] : [])].join(", ")
-  return { add, addPath, first: () => names.values().next().value, frame: () => firstFrame, summary }
+  return { add, addPath, first: () => names.values().next().value, frames: () => frames.values(), summary }
 }
 
 /**
@@ -88,7 +89,7 @@ export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stder
         } else {
           pipe.add(line)
         }
-        frame = pipe.frame()
+        frame = pipe.frames().next().value
       }
       continue
     }

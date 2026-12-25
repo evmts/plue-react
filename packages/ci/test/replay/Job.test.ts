@@ -11,7 +11,16 @@ import * as PlatformError from "effect/PlatformError"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import type * as Scope from "effect/Scope"
 import { spawnSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -143,7 +152,8 @@ describe("the program a step runs under where nothing keeps what it leaves runni
   })
 
   it("is found beside the smthrs this program runs, on Linux for x86_64 and aarch64", () => {
-    const root = work()
+    // Node resolves the package through symlinks, including macOS /var and /tmp.
+    const root = realpathSync(work())
     // An installation as npm lays it out: @smthrs/cli, and the @smthrs/build-cli it depends on.
     const cli = join(root, "node_modules", "@smthrs", "cli")
     const build = join(root, "node_modules", "@smthrs", "build-cli")
@@ -157,6 +167,10 @@ describe("the program a step runs under where nothing keeps what it leaves runni
     }
     expect(reaperProgram(resolve, "linux", "x64")).toBe(built)
     expect(reaperProgram(resolve, "linux", "arm64")).toBeUndefined()
+    const arm = join(build, "native", "out", "linux-arm64")
+    mkdirSync(arm)
+    const armProgram = program(join(arm, "smthrs-observe"), "exit 0")
+    expect(reaperProgram(resolve, "linux", "arm64")).toBe(armProgram)
     expect(reaperProgram(resolve, "linux", "ia32")).toBeUndefined()
     expect(reaperProgram(resolve, "darwin", "arm64")).toBeUndefined()
     expect(reaperProgram(

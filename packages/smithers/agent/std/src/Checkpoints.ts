@@ -73,6 +73,7 @@
 import { ChildProcessSpawner } from "@smthrs/kernel/ChildProcessSpawner"
 import { Context, Effect, type Exit, Layer, Schema } from "effect"
 import * as Container from "./Container.ts"
+import { commandDeadline } from "./internal/CommandDeadline.ts"
 import * as Exec from "./internal/Exec.ts"
 import { GitWorktree, type Repository } from "./internal/GitWorktree.ts"
 import { withoutTrailingSlash } from "./internal/Paths.ts"
@@ -538,13 +539,17 @@ const containerGitTimeoutMs = 600_000
  * Runs the script `$2` with the arguments after it under a deadline of `$1`
  * seconds, enforced where the script runs. Killing the host's transport
  * process stops nothing inside the container, so a git that hung there would
- * run on beside every later call. A container without a `timeout` that takes
- * `-k` runs the script unbounded, and the host's clock is the only bound.
+ * run on beside every later call. With no compatible timeout, use the same
+ * shell watchdog as container test runs. Refuse to run without either timer.
  */
 const deadlineScript = [
-  "d=$1; s=$2; shift 2",
-  "if timeout -k 1 1 true >/dev/null 2>&1; then exec timeout -k 5 \"$d\" sh -c \"$s\" sh \"$@\"; fi",
-  "exec sh -c \"$s\" sh \"$@\""
+  "__smithers_d=$1; s=$2; shift 2",
+  `set -- sh -c "$s" sh "$@"`,
+  `if timeout -k 1 1 true >/dev/null 2>&1; then exec timeout -k 5 "$__smithers_d" "$@"; fi`,
+  "command -v sleep >/dev/null 2>&1 || { echo 'git deadline requires timeout or sleep' >&2; exit 125; }",
+  ...commandDeadline(5),
+  `if [ "$__smithers_e" = deadline ]; then exit 124; fi`,
+  `exit "$__smithers_c"`
 ].join("\n")
 
 /** The status `timeout` exits with when it stopped its command. */

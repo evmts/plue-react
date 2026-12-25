@@ -93,7 +93,7 @@ export const Workspace = S.Workspace("landing", {
     `import { Smithers as S } from "@smthrs/targets"
 const workflow = (output) => S.GithubCiGen({ workflowName: "Fixture", output, mode: "check", concurrency: "commit", workflowDispatch: false,
   jobs: [{ id: "check", runsOn: "ubuntu-latest", toolchain: S.CiToolchain.Needs({ install: true }), steps: [{ verb: S.Verb.Lint, pattern: "//:targetIndex" }] }] })
-export const Package = S.Package({ targets: { driftCi: workflow(".github/workflows/drift.yml"), targetIndex: S.TargetIndex({}), ci: workflow(".github/workflows/ci.yml") } })
+export const Package = S.Package({ targets: { driftCi: workflow(".github/workflows/drift.yml"), platformCi: workflow(".github/workflows/platform.yml"), targetIndex: S.TargetIndex({}), ci: workflow(".github/workflows/ci.yml") } })
 `
   )
   writeFileSync(
@@ -132,7 +132,7 @@ export const Package = S.Package({ targets: {
     `        run: "pnpm exec smthrs lint '//:targetIndex' --verbose"`,
     ""
   ].join("\n")
-  for (const file of ["drift.yml", "ci.yml"]) writeFileSync(join(directory, ".github/workflows", file), workflowBytes)
+  for (const file of ["drift.yml", "platform.yml", "ci.yml"]) writeFileSync(join(directory, ".github/workflows", file), workflowBytes)
   if (initialIndex === undefined) initialIndex = generateIndex(directory)
   else writeFileSync(join(directory, ".smithers/target-index.json"), initialIndex)
 }
@@ -669,7 +669,7 @@ ${scenario === "rejected" ? "exit 1" : ""}
 
 for (const vcs of ["git", "jj"]) {
   for (const mode of ["test", "no-test"]) {
-    for (const gate of ["driftCi", "targetIndex", "ci", "trackedHygiene", "conflictMarkers", "workflowInput"]) {
+    for (const gate of ["driftCi", "platformCi", "targetIndex", "ci", "trackedHygiene", "conflictMarkers", "workflowInput"]) {
       test(`${vcs}: mandatory ${gate} refuses --${mode} before publication`, () => {
         const directory = mkdtempSync(join(tmpdir(), "smithers-drift-refusal-"))
         const remote = mkdtempSync(join(tmpdir(), "smithers-drift-remote-"))
@@ -708,7 +708,7 @@ for (const vcs of ["git", "jj"]) {
             writeFileSync(join(directory, "leak.ts"), `export const leak = 'scratchpad/${"lanes"}/a'\n`)
           } else if (gate === "conflictMarkers") writeFileSync(join(directory, "marker.txt"), "<<<<<<< broken\n")
           else {writeFileSync(
-              join(directory, ".github/workflows", gate === "driftCi" ? "drift.yml" : "ci.yml"),
+              join(directory, ".github/workflows", gate === "driftCi" ? "drift.yml" : gate === "platformCi" ? "platform.yml" : "ci.yml"),
               "name: Stale\n"
             )}
           // Exercise the actual label separately: the early hygiene preflight must

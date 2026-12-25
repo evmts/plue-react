@@ -41,6 +41,7 @@ import * as Fs from "node:fs/promises"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import { performance } from "node:perf_hooks"
+import { stripVTControlCharacters, types as NodeTypes } from "node:util"
 import * as AgentFake from "../AgentFake.ts"
 import * as AgentSession from "../AgentSession.ts"
 import * as AnvilExec from "../AnvilExec.ts"
@@ -680,19 +681,46 @@ export const protectedEntries = (root: string, directories: ReadonlyArray<string
   return entries
 }
 
+const protectionComplaint =
+  /read-only file system|\bEROFS\b|\bEXDEV\b|cross-device link|no new privileges|(?:^|\n|\\n|")bwrap: /i
+
+// A successful Vitest case can name the very refusal it exercises. Treat
+// only the timed pass row as a title. Keep errors on either side of it.
+const toolDiagnostics = (text: string): string =>
+  stripVTControlCharacters(text).split(/\r?\n/).filter((line) => !/^[ \t]*✓[ \t].* \d+(?:\.\d+)?ms[ \t]*$/.test(line))
+    .join("\n")
+
 /**
  * Whether a failed run's output reads like the write protection's own doing:
  * a write refused by a read-only file system, a hard link refused across the
  * mount a protected entry becomes, a program refused new privileges, or the
- * mechanism's own complaint at the start of a line. The tool's text is the
- * only witness, so this is a reading of it, in any letter case, as plain
- * text or as it sits inside a rendered failure.
+ * mechanism's own complaint at the start of a line. A structured timeout
+ * takes precedence over text captured from the command. Otherwise inspect
+ * the tool's output as plain text or inside the rendered failure.
  *
  * @category internal
  * @since 1.0.0
  */
-export const refusedByProtection = (output: string): boolean =>
-  /read-only file system|\bEROFS\b|\bEXDEV\b|cross-device link|no new privileges|(?:^|\n|\\n|")bwrap: /i.test(output)
+export const refusedByProtection = (failure: unknown): boolean => {
+  // A long suite can mention EROFS in passing tests. Replaying it with
+  // writable dependencies cannot recover an expired command budget.
+  if (
+    typeof failure === "object" && failure !== null && !NodeTypes.isProxy(failure) &&
+    Object.getOwnPropertyDescriptor(failure, "_tag")?.value === "smithers-build/ExecError"
+  ) {
+    const code = Object.getOwnPropertyDescriptor(failure, "code")?.value
+    if (code === "timed_out" || code === "start_timed_out") return false
+    if (code === "exit_status") {
+      const stdout = Object.getOwnPropertyDescriptor(failure, "stdout")?.value
+      const stderr = Object.getOwnPropertyDescriptor(failure, "stderr")?.value
+      if (typeof stdout === "string" && typeof stderr === "string") {
+        return protectionComplaint.test(toolDiagnostics(stderr)) || protectionComplaint.test(toolDiagnostics(stdout))
+      }
+    }
+  }
+  const output = typeof failure === "string" ? failure : Executor.describeFailure(failure)
+  return protectionComplaint.test(output)
+}
 
 /**
  * The inputs, as written, of every file group a node reads through, directly
@@ -1781,7 +1809,7 @@ const executeWith = (
         const exit = yield* run(declared, write)
         if (
           declared.writeProtected === undefined || Exit.isSuccess(exit) ||
-          !refusedByProtection(Executor.describeFailure(Cause.squash(exit.cause)))
+          !refusedByProtection(Cause.squash(exit.cause))
         ) return exit
         log(
           `${node.label}  ran again with its installed trees writable: ` +

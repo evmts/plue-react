@@ -187,6 +187,7 @@ try {
     const result = spawnSync("smthrs", [
       "lint",
       "//:driftCi",
+      "//:platformCi",
       "//:targetIndex",
       "//:ci",
       "//packages/repo-targets:trackedHygiene",

@@ -295,12 +295,20 @@ export const expandVitestNode = async (
     return { file, reached, complete }
   })
   const broad = coverage ? closures.filter((item) => !item.complete).map((item) => item.file) : []
-  // Keep ordinary Vitest when splitting gains nothing or a filter list
-  // would be too large for a single portable command line.
-  if (broad.length === tests.length || Buffer.byteLength(JSON.stringify(broad)) > 16_384) return parentNode
+  // A failed confined run discards the entire report. Bound the retry without
+  // narrowing any file's inputs. A 66-file replay group took 18 minutes in CI.
+  const maxGroupSize = 8
+  if (
+    (broad.length === tests.length && broad.length <= maxGroupSize) ||
+    Buffer.byteLength(JSON.stringify(broad)) > 16_384
+  ) return parentNode
+  const siblings = new Map<string, ReadonlyArray<string>>()
+  for (let start = 0; start < broad.length; start += maxGroupSize) {
+    siblings.set(broad[start]!, broad.slice(start + 1, start + maxGroupSize))
+  }
   for (const { file: unitFile, reached, complete: unitComplete } of closures) {
-    if (!unitComplete && coverage && unitFile !== broad[0]) continue
-    const additionalFiles = unitComplete ? [] : broad.slice(1)
+    const additionalFiles = unitComplete || !coverage ? [] : siblings.get(unitFile)
+    if (additionalFiles === undefined) continue
     const unitLabel = labelForFile(parentNode.label, parentNode.packagePath, unitFile)
     unitLabels.push(unitLabel)
     const blobPath = blobBase === undefined ? undefined : unitBlobPath(blobBase, parentNode.label, unitFile)

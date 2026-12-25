@@ -42,7 +42,13 @@ const replay = `      - name: Install replay isolation
           ${bubblewrapScript.trimEnd().replaceAll("\n", "\n          ")}
       - name: Verify replay isolation
         shell: bash
-        run: bwrap --ro-bind / / true
+        run: |
+          set -euo pipefail
+          bwrap --ro-bind / / true
+          bwrap --ro-bind / / --dev /dev --unshare-pid --proc /proc -- true || {
+            echo "::error::Smithers CI needs a private process namespace with /proc. Use a Linux runner that allows both." >&2
+            exit 1
+          }
       - name: Install the CLI outside the checkout
         id: launcher
         shell: bash

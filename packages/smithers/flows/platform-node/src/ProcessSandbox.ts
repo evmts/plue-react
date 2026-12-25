@@ -159,8 +159,7 @@ export interface Host {
   readonly isSymbolicLink?: ((path: string) => boolean) | undefined
   /**
    * The names of a directory's direct children, or undefined when the host
-   * cannot list it. Only the hidden-entry search uses it; read grants never
-   * depend on a listing.
+   * cannot list it. Used for hidden entries and tool discovery on PATH.
    */
   readonly entries?: ((directory: string) => ReadonlyArray<string> | undefined) | undefined
   /**
@@ -416,6 +415,30 @@ const pathSeparator = (platform: NodeJS.Platform): string => platform === "win32
 /** Ambient host environment for runtime lookup and cache locations. */
 const ambientEnvironment = (): Readonly<Record<string, string | undefined>> => process.env
 
+const nativeDirectory = (path: string): boolean => {
+  try {
+    return NodeFs.statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+const nativeEntries = (directory: string): ReadonlyArray<string> | undefined => {
+  try {
+    return NodeFs.readdirSync(directory)
+  } catch {
+    return undefined
+  }
+}
+
+const nativeRealpath = (path: string): string | undefined => {
+  try {
+    return NodeFs.realpathSync(path)
+  } catch {
+    return undefined
+  }
+}
+
 let ambientHost: Host | undefined
 
 /**
@@ -467,27 +490,9 @@ export const host = (env?: Readonly<Record<string, string | undefined>>): Host =
       }
     },
     isSymbolicLink,
-    isDirectory: (path) => {
-      try {
-        return NodeFs.statSync(path).isDirectory()
-      } catch {
-        return false
-      }
-    },
-    entries: (directory) => {
-      try {
-        return NodeFs.readdirSync(directory)
-      } catch {
-        return undefined
-      }
-    },
-    realpath: (path) => {
-      try {
-        return NodeFs.realpathSync(path)
-      } catch {
-        return undefined
-      }
-    },
+    isDirectory: nativeDirectory,
+    entries: nativeEntries,
+    realpath: nativeRealpath,
     readlink,
     shimTarget,
     scriptText,
@@ -1491,16 +1496,39 @@ export const toolchain = (
     // WSL appends the Windows `PATH`; listing it over the drive mount took
     // minutes, for programs the run could not start.
     if (entry === "" || !api.isAbsolute(entry) || onDrive(entry) || !hostFacts.isDirectory(entry)) continue
-    const directory = real(entry)
+    const canonical = hostFacts.realpath?.(entry)
+    const directory = canonical ?? entry
     if (visited.has(directory) || onDrive(directory) || !admissible(entry) || !admissible(directory)) continue
     visited.add(directory)
     const open = !covered(directory)
     if (open) reads.push(directory, rootOf(directory))
     if (directory !== entry) note(entry)
-    for (const name of [...(hostFacts.entries?.(directory) ?? [])].sort()) {
+    // In a canonical POSIX directory the directory entry already tells us
+    // a regular file is neither a directory nor a link. Keep the per-path
+    // checks for links, non-roundtripping names and custom filesystem probes.
+    // Discard the listing after this scan so the next plan sees new links.
+    const regular = new Set<string>()
+    let listing: ReadonlyArray<string> | undefined
+    if (
+      canonical !== undefined && api === NodePath.posix && hostFacts.entries === nativeEntries &&
+      hostFacts.isDirectory === nativeDirectory && hostFacts.realpath === nativeRealpath
+    ) {
+      try {
+        listing = NodeFs.readdirSync(directory, { withFileTypes: true }).map((child) => {
+          if (child.isFile() && !child.name.includes("\ufffd")) regular.add(child.name)
+          return child.name
+        })
+      } catch {
+        // A filesystem without entry types may need an extra stat on a
+        // vanished child. Retry the names-only listing for surviving tools.
+        regular.clear()
+      }
+    }
+    for (const name of [...(listing ?? hostFacts.entries?.(directory) ?? [])].sort()) {
       const path = api.join(directory, name)
-      if (!hostFacts.exists(path) || hostFacts.isDirectory(path)) continue
-      const file = real(path)
+      const plain = regular.has(name)
+      if (!hostFacts.exists(path) || (!plain && hostFacts.isDirectory(path))) continue
+      const file = plain ? path : real(path)
       names.add(name)
       if (file !== path) note(path)
       // A shim script is read to find its program; a system directory holds none.

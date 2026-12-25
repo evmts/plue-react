@@ -26,7 +26,14 @@ import { inspectPush, pushChecks, summary } from "./push-ci.mjs"
 
 const workflow = (name) => readFileSync(join(repoRoot, ".github", "workflows", name), "utf8")
 const release = workflow("release.yml")
-const ci = workflow("ci.yml")
+// The release inventory covers both schedules. Push verification below must
+// still find every required step in the Linux workflow alone.
+const requiredCi = workflow("ci.yml")
+const linux = parse(requiredCi)
+const platform = parse(workflow("platform.yml"))
+assert.deepEqual(platform.on, linux.on)
+for (const id of Object.keys(platform.jobs)) assert.ok(!Object.hasOwn(linux.jobs, id))
+const ci = stringify({ ...linux, jobs: { ...linux.jobs, ...platform.jobs } }, { lineWidth: 0 })
 
 test("PRs and release rehearsals require the CI, billing, gift and session proofs", () => {
   const workflow = parse(ci)
@@ -586,11 +593,11 @@ test("each host partitions every gate into exactly one run or justified exceptio
 })
 
 test("every shared check maps to one exact command, including the complete workspace matrix", () => {
-  const checks = pushChecks(ci, { entries: [] })
+  const checks = pushChecks(requiredCi, { entries: [] })
   assert.deepEqual(new Set(checks.map((row) => row.gate)), new Set(releaseGates.filter((g) => !g.releaseOnly).map((g) => g.name)))
   const workspace = checks.filter((row) => row.gate === "Workspace targets")
   assert.equal(new Set(workspace.map((row) => row.job)).size, 9)
-  assert.throws(() => pushChecks(ci, { entries: [{}] }), /exceptions/)
+  assert.throws(() => pushChecks(requiredCi, { entries: [{}] }), /exceptions/)
   for (const change of [
     (jobs) => jobs.test.strategy.matrix.shard.pop(),
     (jobs) => jobs.test.steps.find((s) => s.name === "Workspace targets").run += " --dry-run",
@@ -605,7 +612,7 @@ test("every shared check maps to one exact command, including the complete works
 })
 
 test("only a complete main push on the source commit proves shared work", () => {
-  const checks = pushChecks(ci, { entries: [] })
+  const checks = pushChecks(requiredCi, { entries: [] })
   const repository = "example/tool"
   const sha = "a".repeat(40)
   const run = {

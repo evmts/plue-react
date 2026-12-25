@@ -1618,6 +1618,7 @@ const releaseRehearsal = Smithers.NodeTest({
     Smithers.file("//packages/ci/package.json"),
     Smithers.file("//.pnpmfile.mjs"),
     Smithers.file("//.github/workflows/release.yml"),
+    Smithers.file("//.github/workflows/platform.yml"),
     Smithers.file("//.github/workflows/ci.yml")
   ],
   cwd

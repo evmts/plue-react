@@ -17,6 +17,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import * as Session from "../src/session.ts"
+import { exercisePackagedRuntime } from "./packaged-runtime.ts"
 import { drawn, key, Tui } from "./tmux.ts"
 
 const app = resolve(import.meta.dir, "..")
@@ -43,12 +44,27 @@ const run = (runtime: "node" | "bun", args: string[], cwd: string, env = process
     maxBuffer: 16 * 1024 * 1024
   })
 
+// Both suites read the same dist/ and out/ paths. Keep a single writer in
+// one Bun worker and test the exact same artifacts in both installations.
+const buildMs = { node: 0, compiled: 0 }
 beforeAll(() => {
+  const started = Date.now()
   const nodeBuild = run("node", [join(cli, "scripts/build-tui.mjs")], cli)
   expect(nodeBuild.status, nodeBuild.stderr).toBe(0)
+  const bundled = Date.now()
+  buildMs.node = bundled - started
   const compiledBuild = run("bun", [join(cli, "scripts/build-tui-binaries.mjs"), "--single"], cli)
   expect(compiledBuild.status, compiledBuild.stderr).toBe(0)
+  buildMs.compiled = Date.now() - bundled
 }, 180_000)
+
+for (const runtime of ["node", "compiled"] as const) {
+  it(
+    `runs packaged ${runtime}: draw, external editor, chat, leaf and composed flows`,
+    () => exercisePackagedRuntime(runtime, buildMs[runtime]),
+    90_000
+  )
+}
 
 const installation = (root: string, dependencies: boolean) => {
   const directory = join(root, "installation")

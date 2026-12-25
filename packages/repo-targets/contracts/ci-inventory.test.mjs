@@ -79,8 +79,13 @@ test("terminal unit tests select their directory rather than matching browser te
   ])
 })
 
+const allCiJobs = () => ({
+  ...workflowJobs(".github/workflows/ci.yml"),
+  ...workflowJobs(".github/workflows/platform.yml")
+})
+
 test("jobs selecting UI browser probes install the packages' pinned Chromium", () => {
-  const ciJobs = workflowJobs(".github/workflows/ci.yml")
+  const ciJobs = allCiJobs()
   const jobs = {
     ...ciJobs,
     release: workflowJobs(".github/workflows/release.yml").publish
@@ -119,7 +124,7 @@ test("jobs selecting UI browser probes install the packages' pinned Chromium", (
 })
 
 test("CI collects packaged terminal failure artifacts even when a test fails", () => {
-  const steps = workflowJobs(".github/workflows/ci.yml")["apps-e2e"].steps
+  const steps = allCiJobs()["apps-e2e"].steps
   const collect = steps.find((step) => step.name === "Collect apps-e2e-artifacts")
   const upload = steps.find((step) => step.name === "Upload apps-e2e-artifacts")
   assert.equal(collect?.if, "always()")
@@ -256,6 +261,50 @@ for (const label of browserProbes.keys()) {
     })
   })
 }
+
+test("TUI unit tests declare their workspace fixtures and keep reuse conditional on confinement", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const suite = Target.metadata(targets.get("//apps/tui:unitTests"))
+  assert.equal(suite.attrs.cache, undefined)
+  for (const path of [
+    "//package.json",
+    "//bun.lock",
+    "//apps/tui/package.json",
+    "//packages/smithers/scripts/tui-native-helper.mjs",
+    "//packages/smithers/test/fixtures/module-layer/flows/fixture/flow.ts",
+    "//packages/smithers/agent/src/internal/memory/repo.ts"
+  ]) {
+    assert.ok(suite.inputs.some((input) => input._tag === "File" && input.path === path), path)
+  }
+  for (const label of ["//packages/smithers:nativeSources", "//.smithers/flows/review:reviewSources"]) {
+    assert.ok(suite.dependencies.includes(targets.get(label)), label)
+  }
+})
+
+test("the terminal suite runs isolated files and keys both bundle builders and their helper modules", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const suite = Target.metadata(targets.get("//apps/tui:e2eTests"))
+  assert.equal(suite.attrs.exclusive, true)
+  assert.equal(suite.attrs.cache, undefined)
+  assert.deepEqual(runnerFor(suite, index.workspace, "test"), ["bun", "test", "--parallel=4", "./e2e"])
+  for (const path of [
+    "//apps/tui/package.json",
+    "//packages/smithers/package.json",
+    "//packages/smithers/LICENSE",
+    "//packages/repo-targets/scripts/private-effect-adapters.mjs",
+    "//packages/smithers/scripts/build-tui.mjs",
+    "//packages/smithers/scripts/build-tui-binaries.mjs",
+    "//packages/smithers/scripts/compiled-effect-runtime.mjs",
+    "//packages/smithers/scripts/tui-native-editor.mjs",
+    "//packages/smithers/scripts/tui-native-helper.mjs",
+    "//packages/smithers/scripts/tui-zembed-wasm.mjs"
+  ]) {
+    assert.ok(suite.inputs.some((input) => input._tag === "File" && input.path === path), path)
+  }
+  assert.ok(suite.dependencies.includes(targets.get("//packages/smithers:nativeSources")))
+})
 
 test("confined suites declare the fixtures, manifests and documentation their cases read", async () => {
   // These paths were denied in Linux CI, forcing a second run without a reusable result.
@@ -830,7 +879,7 @@ test("required CI resolves package, app, script and evaluation suites to real ru
   assert.equal(native[0].cwd, ".")
   assert.ok(native[0].inputs.some((input) => input.path === "//Cargo.lock"))
   const nodeRelease = readFileSync(join(root, ".node-version"), "utf8").trim()
-  const jobs = workflowJobs(".github/workflows/ci.yml")
+  const jobs = allCiJobs()
   for (const row of inventory.rows) {
     if (jobs[row.job].steps.some((step) => step.with?.["node-version-file"] === ".node-version")) {
       assert.ok(row.runtimes.includes(`Node ${nodeRelease}`), row.job + " must report the pinned Node release")
@@ -845,14 +894,15 @@ test("required CI resolves package, app, script and evaluation suites to real ru
     if (row.label === "//apps/tui:e2eTests") {
       // The terminal tier types raw keys into the production entry inside a private tmux server.
       assert.equal(row.rule, "NodeTest")
-      assert.deepEqual(row.runner, ["bun", "test", "./e2e"])
+      assert.deepEqual(row.runner, ["bun", "test", "--parallel=4", "./e2e"])
       const driver = readFileSync(join(root, row.cwd, "e2e/tmux.ts"), "utf8")
       assert.match(driver, /process\.env\.TMUX_BIN \?\? "tmux"/)
       assert.match(driver, /spawnSync\(binary\(\), \["-S", this\.socket/)
-      assert.match(
-        readFileSync(join(root, row.cwd, "e2e/tui.test.ts"), "utf8"),
-        /Tui\.start\(\{[^}]*command: `(?:bun|\$\{bunCommand\}) \$\{join\(app, "src", "main\.tsx"\)\}/
-      )
+      const fixture = readFileSync(join(root, row.cwd, "e2e/tui-fixture.ts"), "utf8")
+      assert.match(fixture, /await Tui\.start\(options\)/)
+      assert.match(fixture, /openTerminal\(\{[^}]*command: `\$\{bunCommand\} \$\{join\(app, "src", "main\.tsx"\)\}/)
+      const startup = readFileSync(join(root, row.cwd, "e2e/tui.test.ts"), "utf8")
+      assert.match(startup, /names no mode by default/)
     }
     // General NodeTest/Vitest runners must never opt into unverified `cache: true`.
     // On hosts with declared-input confinement (CacheEvidence), `cacheable` may be
@@ -946,7 +996,7 @@ const workflowJobs = (workflow) => {
 }
 
 test("every CI job and the release publish job bound their runtime below GitHub's six-hour default", () => {
-  const jobs = [...Object.entries(workflowJobs(".github/workflows/ci.yml")), [
+  const jobs = [...Object.entries(allCiJobs()), [
     "release.publish",
     workflowJobs(".github/workflows/release.yml").publish
   ]]
@@ -960,7 +1010,7 @@ test("every CI job and the release publish job bound their runtime below GitHub'
 })
 
 test("jobs that install the workspace restore the pnpm store", () => {
-  for (const [id, job] of Object.entries(workflowJobs(".github/workflows/ci.yml"))) {
+  for (const [id, job] of Object.entries(allCiJobs())) {
     if (job.steps.some((step) => step.run?.includes("pnpm install --frozen-lockfile"))) {
       const setup = job.steps.find((step) => step.uses?.startsWith("actions/setup-node@"))
       assert.ok(setup, id + " must set up Node before installing the workspace")

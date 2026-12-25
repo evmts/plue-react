@@ -10,7 +10,7 @@
  */
 
 import * as Data from "effect/Data"
-import { fetch as undiciFetch, Pool, type RequestInit as UndiciRequestInit } from "undici"
+import type { Pool, RequestInit as UndiciRequestInit } from "undici"
 import * as CacheEvidence from "./CacheEvidence.ts"
 
 /**
@@ -118,12 +118,12 @@ const toUndiciHeaders = (headers: RequestInit["headers"]): Array<[string, string
  * @private
  * @since 1.0.0
  */
-export const createEndpointTransport = (options: {
+export const createEndpointTransport = async (options: {
   readonly endpoint: string
   readonly customFetch: typeof globalThis.fetch | undefined
   readonly connections: number
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
-}): EndpointTransport => {
+}): Promise<EndpointTransport> => {
   const env = options.env ?? process.env
   const parsed = new URL(options.endpoint)
   if (options.customFetch !== undefined || hasActiveProxyFor(parsed, env)) {
@@ -134,6 +134,9 @@ export const createEndpointTransport = (options: {
       close: async () => {}
     }
   }
+  // Local plans and custom transports never need the remote client. Resolve
+  // it before returning so the first fetch and close cannot race initialization.
+  const { fetch: undiciFetch, Pool } = await import("undici")
   let pool: Pool | undefined
   const getPool = (): Pool => {
     if (pool === undefined) {

@@ -161,7 +161,7 @@ try {
   scratch = await mkdtemp(join(tmpdir(), "ms-"))
   const environment = { ...inheritedEnvironment, TMPDIR: scratch, TEMP: scratch, TMP: scratch, NODE_COMPILE_CACHE: join(scratch, "node-compile-cache") }
   const coverageParts = ["lines", "functions", "branches", "statements"]
-  const laneOverrides = new Set(["--coverage.reportsDirectory", ...coverageParts.map((part) => `--coverage.thresholds.${part}`)])
+  const laneOverrides = new Set(["--coverage.reportsDirectory", "--coverage.reporter", ...coverageParts.map((part) => `--coverage.thresholds.${part}`)])
   const coverageOptions = []
   const laneOptions = []
   let publishedReports
@@ -180,6 +180,12 @@ try {
     if (key === "--coverage.reportsDirectory") publishedReports = value
   }
   if (attempt) laneOptions.push("--bail=1")
+  // Within one invocation both processes test the same checkout. Reuse
+  // eligible Vitest transforms, never worker state or results. Keep the
+  // cache out of node_modules and honor explicit choices (including opt-out).
+  if (!options.some((option) => /^--(?:no-)?(?:fsModuleCache|fs-module-cache)(?:Path|-path)?(?:=|$)/.test(option))) {
+    laneOptions.push("--fsModuleCache", `--fsModuleCachePath=${join(scratch, "transforms")}`)
+  }
   const args = [join(process.cwd(), "node_modules/vitest/vitest.mjs"), "run", ...laneOptions]
   const failures = []
   const coverage = !process.argv.includes("--coverage.enabled=false")
@@ -192,7 +198,9 @@ try {
     console.log(`\nStorage matrix: ${backend}\n`)
     try {
       await runPhase(backend, coverage ? [...args,
-        "--reporter=json", `--outputFile.json=${report}`,
+        // Only the merge publishes coverage. The two blobs still carry the
+        // full coverage maps, without writing duplicate HTML trees to scratch.
+        "--coverage.reporter=text-summary", "--reporter=json", `--outputFile.json=${report}`,
         "--reporter=default", "--reporter=blob", `--outputFile.blob=${join(reports, "blobs", backend + ".json")}`,
         `--coverage.reportsDirectory=${join(reports, "coverage-" + backend)}`,
         ...coverageParts.map((part) => `--coverage.thresholds.${part}=0`)

@@ -359,39 +359,52 @@ it("reports copy failures in run order and never tries to discard a copy it did 
   } finally {
     control.close()
   }
-  const copy = vi.spyOn(StoreCopy, "copy")
-    .mockReturnValueOnce(Effect.fail({ _tag: "StoreBusy", message: "retry later" }))
-    .mockReturnValueOnce(Effect.fail("unavailable"))
-  const discard = vi.spyOn(StoreCopy, "discard")
-  try {
-    expect(await Verify.verifyAll(root, { against: engine })).toEqual({
-      verdict: "unverified",
-      reports: [],
-      settled: [],
-      unverified: [
-        { runId: "first", code: "StoreBusy", message: "retry later" },
-        { runId: "second", code: "verify_failed", message: "unavailable" }
-      ]
-    })
-    expect(discard).not.toHaveBeenCalled()
-  } finally {
-    discard.mockRestore()
-    copy.mockRestore()
-  }
+  const attempted: Array<string> = []
+  const discarded: Array<string> = []
+  const result = await Effect.runPromise(
+    Verify.verifyAllEffect(root, { against: engine }).pipe(
+      Effect.provideService(Verify.Copies, {
+        copy: (from) => {
+          attempted.push(from)
+          return attempted.length === 1
+            ? Effect.fail({ _tag: "StoreBusy", message: "retry later" })
+            : Effect.fail("unavailable")
+        },
+        discard: (path) => Effect.sync(() => void discarded.push(path))
+      })
+    )
+  )
+  expect(result).toEqual({
+    verdict: "unverified",
+    reports: [],
+    settled: [],
+    unverified: [
+      { runId: "first", code: "StoreBusy", message: "retry later" },
+      { runId: "second", code: "verify_failed", message: "unavailable" }
+    ]
+  })
+  expect(attempted).toEqual([engine, engine])
+  expect(discarded).toEqual([])
 })
 
 it("still discards the second copy when cleanup of the first fails", async () => {
   const { root } = await parkedProject(0, 1)
   const expectUnchanged = checkStores(root)
-  const discard = vi.spyOn(StoreCopy, "discard").mockReturnValueOnce(Effect.fail("busy"))
-  try {
-    await expect(Verify.verifyAll(root)).rejects.toMatchObject({ code: "verify_cleanup_failed" })
-    expect(discard).toHaveBeenCalledTimes(2)
-    for (const [copy] of discard.mock.calls) expect(existsSync(copy)).toBe(false)
-    expectUnchanged()
-  } finally {
-    discard.mockRestore()
-  }
+  const discarded: Array<string> = []
+  const verification = Verify.verifyAllEffect(root, {}).pipe(
+    Effect.provideService(Verify.Copies, {
+      copy: StoreCopy.copy,
+      discard: (path) => {
+        discarded.push(path)
+        return discarded.length === 1 ? Effect.fail("busy") : StoreCopy.discard(path)
+      }
+    })
+  )
+  await expect(Effect.runPromise(verification)).rejects.toMatchObject({ code: "verify_cleanup_failed" })
+  expect(discarded).toHaveLength(2)
+  expect(discarded[0]).not.toBe(discarded[1])
+  for (const copy of discarded) expect(existsSync(copy)).toBe(false)
+  expectUnchanged()
 })
 
 it("verifies every run a store holds and lists the settled ones apart", async () => {

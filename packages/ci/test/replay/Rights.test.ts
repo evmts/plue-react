@@ -186,6 +186,36 @@ describe("rollback copies for a single requested job", () => {
     expect(snapshots).toEqual([false, false])
   }, 300_000)
 
+  it("checks the generated files without copying the cache for a standalone job", async () => {
+    const jobs = [job("plain", "true"), job("other", "exit 1")]
+    const { root } = repository([{ jobs, files: {} }, { jobs, files: { "README.md": "new docs\n" } }])
+    const { report, snapshots, said } = await replay(root, {
+      commits: 2,
+      modes: ["normal"],
+      only: ["plain"],
+      applied: true
+    }, {})
+    expect(report.commits, report.stopped).toHaveLength(2)
+    expect(report.mismatches).toBe(0)
+    expect(report.commits[1]?.normal.counts.hit).toBe(1)
+    expect(said.filter((line) => line.endsWith("with files generated for replay"))).toHaveLength(1)
+    expect(snapshots).toEqual([false, false])
+  }, 300_000)
+
+  it("still saves a dependency before checking generated files", async () => {
+    const jobs = [job("base", "true"), job("plain", "true", { needs: ["base"] })]
+    const { root } = repository([{ jobs, files: {} }])
+    const { report, snapshots } = await replay(root, {
+      commits: 1,
+      modes: ["normal"],
+      only: ["plain"],
+      applied: true
+    }, {})
+    expect(report.commits, report.stopped).toHaveLength(1)
+    expect(report.mismatches).toBe(0)
+    expect(snapshots).toEqual([true])
+  }, 300_000)
+
   it("retains a rollback copy until the last dependency disappears", async () => {
     const before = [job("base", "true"), job("plain", "true", { needs: ["base"] })]
     const after = [job("plain", "true")]

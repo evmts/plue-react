@@ -226,7 +226,15 @@ export async function resolveInventory() {
       await planner.close()
     }
   }
-  const workflow = parseWorkflow(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"))
+  const workflows = ["ci.yml", "platform.yml"].map((name) =>
+    parseWorkflow(readFileSync(resolve(root, ".github/workflows", name), "utf8")))
+  const jobs = new Map()
+  for (const workflow of workflows) {
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      if (jobs.has(id)) throw new Error("Ambiguous CI job " + id)
+      jobs.set(id, { job, trigger: Object.keys(workflow.on) })
+    }
+  }
   const index = await openPackageIndex({ workspace: root })
   const selections = new Map()
   const selectionErrors = []
@@ -234,7 +242,7 @@ export async function resolveInventory() {
   const planner = createPlanner({ inventoryRoot: root })
   try {
     // Every real command is planned, including aggregate CI, build, test, docs and lint.
-    for (const [jobId, job] of Object.entries(workflow.jobs)) {
+    for (const [jobId, { job, trigger }] of jobs) {
       for (const step of job.steps ?? []) {
         const invocation = targetInvocation(step.run)
         if (!invocation) continue
@@ -288,7 +296,7 @@ export async function resolveInventory() {
             rows.push({
               job: jobId,
               step: step.name,
-              trigger: Object.keys(workflow.on),
+              trigger,
               verb,
               pattern,
               ...(additionalPatterns.length ? { additionalPatterns } : {}),

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import vibelang from "vibelang-vite"
 import { configDefaults, coverageConfigDefaults, defineConfig } from "vitest/config"
 import { shortfall } from "./vitest.shortfall.ts"
 
-const packageRoot = import.meta.dirname
+// Name a file the Smithers planner can trace. A directory probe here forces every test part to run whole.
+const packageRoot = dirname(fileURLToPath(new URL("./vitest.config.ts", import.meta.url)))
 
 /**
  * The sources each part of //packages/ci:test holds to 100% coverage: what its own cases cover in full. A file the

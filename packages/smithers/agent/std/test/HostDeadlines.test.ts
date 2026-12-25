@@ -16,7 +16,7 @@ import type * as ChildProcess from "effect/process/ChildProcess"
 import { ExitCode, makeHandle, ProcessId } from "effect/process/ChildProcessSpawner"
 import { TestClock } from "effect/testing"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -239,6 +239,39 @@ describe.skipIf(process.platform === "win32")("deadlines enforced where a contai
     const pid = Number(readFileSync(pidFile, "utf8").trim())
     expect(() => process.kill(pid, 0)).toThrow()
   }, 30_000)
+
+  const minimalGit = (app: string, script: string, names: ReadonlyArray<string>) => {
+    const tools = mkdtempSync(join(scratch, "tools-"))
+    for (const name of names) symlinkSync(join("/bin", name), join(tools, name))
+    const container = task(app, (request) => ({
+      ...request,
+      env: { ...request.env, PATH: tools },
+      args: request.args.map((arg, index) => index === 4 ? script : arg)
+    }))
+    return Effect.runPromiseExit(
+      Effect.flatMap(
+        Checkpoints.makeContainer({ container: "task", gitTimeoutMs: 1_000 }),
+        (store) => store.capture("cp-1-1")
+      ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, Layer.succeed(Container.Container)(container))))
+    )
+  }
+
+  it("stops git inside a minimal container without timeout or setsid", async () => {
+    const app = mkdtempSync(join(scratch, "app-"))
+    const exit = await minimalGit(app, "echo $$ > git.pid; exec sleep 3", ["sh", "sleep"])
+    expect(failureOf(exit)).toMatchObject({ code: "timeout", limitMillis: 1_000 })
+    const pid = Number(readFileSync(join(app, "git.pid"), "utf8").trim())
+    expect(() => process.kill(pid, 0)).toThrow()
+  }, 10_000)
+
+  it("preserves git errors under the watchdog and refuses to run without a timer", async () => {
+    const app = mkdtempSync(join(scratch, "app-"))
+    const script = "echo failed-early >&2; exit 17"
+    const failed = await minimalGit(app, script, ["sh", "sleep"])
+    expect(failureOf(failed)?.message).toBe("git in container task failed: failed-early")
+    const refused = await minimalGit(app, script, ["sh"])
+    expect(failureOf(refused)?.message).toContain("git deadline requires timeout or sleep")
+  })
 
   it("runs a container's git script to its end when it finishes inside the limit", async () => {
     const app = mkdtempSync(join(scratch, "app-"))

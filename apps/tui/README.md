@@ -724,6 +724,17 @@ site. `src/debug.ts` owns it.
 | `bun test ./test` | Transcript fold over a recorded run, and the pure modules and tmux driver |
 | `bun test ./e2e`  | The TUI in isolated tmux panes: keys in, screen out                       |
 
+To reproduce the Smithers CI terminal target from this directory, run
+`bun test --parallel=4 ./e2e`. Bun distributes files across workers. Each
+worker runs its cases in order with private tmux sockets. The native packaging
+suite builds the Node bundle and compiled executable once and tests both
+installations against those artifacts.
+
+For the main view screenshots, set `CHROME_BIN` to a Chrome or Chrome Headless
+Shell executable on a headless machine. On macOS the tests also detect Chrome
+in Applications. Each capture uses a temporary profile. An explicitly selected
+browser must produce a PNG and exit successfully.
+
 Use the repository's pinned Node, Bun 1.4 or later, tmux (`PATH` or `TMUX_BIN`), Git, jj, ripgrep, and the native workspace helper. Build the helper with `cargo build --locked --release -p smithers-ffi --bin smithers-jj-export` from the repository root. Run both test commands above from `apps/tui`. Vim enables the real external-editor cases. Each suite uses private temporary directories and tmux sockets, cleans up its children, and recovers leftovers from killed runs. Packaged-runtime cases build and exercise the Node bundle and this platform's compiled binary.
 
 See [the verification guide](docs/testing.md) for coverage and limits.
