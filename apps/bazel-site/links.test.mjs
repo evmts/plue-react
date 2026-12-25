@@ -33,8 +33,9 @@ test("the CLI copy button measures ten commits after a separate warmup", () => {
   const commands = /<pre id="cli-code"><code>([\s\S]*?)<\/code>/.exec(html)[1]
   assert.match(commands, /11 first-parent commits.*warmup/)
   const intro = readFileSync(join(root, "packages/ci/README.md"), "utf8")
-  const replay = /^bunx smithers-ci@\S+ --commits 10$/m.exec(intro)[0]
-  assert.equal(commands.trim().split("\n").at(-1), replay)
+  const replay = /^npx --yes (smithers-ci@\S+ --commits 10)$/m.exec(intro)
+  assert.ok(replay, "expected the pinned ten-commit replay in the CI README")
+  assert.equal(commands.trim().split("\n").at(-1), `bunx ${replay[1]}`)
 })
 
 test("prose avoids em dashes, en dashes, and banned filler phrases", () => {
