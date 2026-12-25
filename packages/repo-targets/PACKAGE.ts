@@ -30,7 +30,7 @@ const testSupport = Smithers.Filegroup({
     Smithers.file("//packages/smithers/build/targets/test-support/plan.ts"),
     Smithers.file("//packages/smithers/build/build-cli/src/internal/InputPackage.ts"),
     Smithers.file("//packages/smithers/flows/engine-store/PACKAGE.ts"),
-    ...["database", "observability", "step-cache"].flatMap((name) => [
+    ...["database", "journal", "observability", "step-cache"].flatMap((name) => [
       Smithers.file(`//packages/smithers/flows/${name}/PACKAGE.ts`),
       Smithers.file(`//packages/smithers/flows/${name}/test/fixtures/artifact-esm.mjs`),
       Smithers.file(`//packages/smithers/flows/${name}/test/fixtures/artifact-cjs.cjs`)

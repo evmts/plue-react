@@ -20,6 +20,7 @@ import { Package as RegistryPackage } from "../../smithers/agent/registry/PACKAG
 import * as Discovery from "../../smithers/agent/registry/src/Discovery.ts"
 import { inputPackage } from "../../smithers/build/build-cli/src/internal/InputPackage.ts"
 import { Package as DatabasePackage } from "../../smithers/flows/database/PACKAGE.ts"
+import { Package as JournalPackage } from "../../smithers/flows/journal/PACKAGE.ts"
 import { Package as ObservabilityPackage } from "../../smithers/flows/observability/PACKAGE.ts"
 import { Package as StepCachePackage } from "../../smithers/flows/step-cache/PACKAGE.ts"
 import { BuildAndCheckTypeScriptPackage } from "../src/BuildAndCheckTypeScriptPackage.ts"
@@ -348,12 +349,15 @@ describe("BuildAndCheckTypeScriptPackage test data", () => {
       Target.metadata(target).target === "NodeTest"
     )
     expect(matrix).toBeDefined()
-    for (const [suite, lib, name] of [
-      [matrix!, DatabasePackage.lib, "database"],
-      [DatabasePackage.test, DatabasePackage.lib, "database"],
-      [ObservabilityPackage.test, ObservabilityPackage.lib, "observability"],
-      [StepCachePackage.test, StepCachePackage.lib, "step-cache"]
-    ] as const) {
+    for (
+      const [suite, lib, name] of [
+        [matrix!, DatabasePackage.lib, "database"],
+        [DatabasePackage.test, DatabasePackage.lib, "database"],
+        [JournalPackage.test, JournalPackage.lib, "journal"],
+        [ObservabilityPackage.test, ObservabilityPackage.lib, "observability"],
+        [StepCachePackage.test, StepCachePackage.lib, "step-cache"]
+      ] as const
+    ) {
       expect(Target.metadata(suite).dependencies, name).toContain(lib)
       expect(attrsOf<{ readonly env: Record<string, string> }>(suite).env, name).toMatchObject({
         SMITHERS_TEST_BUILT_PACKAGE: name
