@@ -2086,6 +2086,31 @@ test('only measured failed bodies contribute discarded time, never the fallback 
   assert.equal(read(), undefined)
 })
 
+test('discarded test names come only from the recorded package and measured retry', () => {
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const key = 'b'.repeat(64)
+  const row = { label: '//pkg:test', durationMs: 100, status: 'ran', notStored: reason,
+    discardedTestKey: key, parts: { ms: { failedConfinement: 40 } } }
+  const part = shard(0, { results: [row], counts: { ran: 1, failed: 0, skipped: 0, hit: 0 },
+    notStored: [{ reason, count: 1 }] })
+  const files = new Map([[key, 'test/cli/Saved.test.ts']])
+  const testFiles = new Map([['pkg', files]])
+  const read = () => workspaceResults(2, [part], new Map([['//pkg:test', 'CLI']]), { testFiles })
+  assert.deepEqual(read().discardedTests, [{ name: 'CLI', ms: 40, shard: 0, file: 'pkg/test/cli/Saved.test.ts' }])
+  assert.deepEqual(workspaceResults(2, [part]).discardedTests, [])
+  row.label = '//different:test'
+  assert.deepEqual(read().discardedTests, [])
+  row.label = '//pkg:test'
+  files.set(key, 'test/../outside.test.ts')
+  assert.deepEqual(read().discardedTests, [])
+  files.set(key, 'test/cli/Saved.test.ts')
+  row.discardedTestKey = 'test/raw.test.ts'
+  assert.doesNotMatch(JSON.stringify(read()), /raw|Saved/)
+  row.discardedTestKey = key
+  delete row.parts
+  assert.deepEqual(read().discardedTests, [])
+})
+
 test('failing shards retain bounded names and exact counts even outside the global four', () => {
   const failed = (index, n) => ({
     index, report: {

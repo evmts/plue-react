@@ -169,6 +169,12 @@ When the discarded run reports failed suites, the current `not cached`
 line lists recognized relative test paths from Vitest and storage matrix
 summaries. It omits test titles and assertions. The fallback still determines
 the verdict. A remembered failure has no new test output to report.
+If a path was recognized, `discardedTestKey` is the lowercase hex SHA-256
+of the first such package-relative path (UTF-8 with forward slashes).
+Match it only against tests in the target package at the recorded revision.
+This diagnostic identifies a reported file. It does not establish a cause
+or change the verdict. No path, assertion or title is copied into this field.
+
 The record carries `recorder`, `{ name, why? }`, when the run had a target
 that asks to be observed: what recorded the files it read (`smthrs-observe`,
 `strace`, or `none`), and why when it is not `smthrs-observe` on x86_64 or

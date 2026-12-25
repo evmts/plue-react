@@ -23,6 +23,9 @@ const reasons = new Map([
  * time separately and count rows including source groups, never a test pass rate.
  * Failures and confinement retries each include up to four longest examples
  * with host-approved names and zero-based shard indices for evidence links.
+ * For a measured retry only, testFiles can identify the first failing file.
+ * The host supplies a map per package directory at this revision, keyed by
+ * SHA-256 of the package-relative test path. Never echo a path from a receipt.
  * An optional strict budget counts executions taking at least budgetMs.
  * Successful and failed executions are separate. Queueing is outside this measure.
  * failedShards also keeps counts and four examples per failing shard so that
@@ -32,7 +35,10 @@ export function workspaceResults(
   expected: number,
   shards: ReadonlyArray<WorkspaceShard>,
   labels: ReadonlyMap<string, string> = new Map(),
-  { budgetMs }: { readonly budgetMs?: number } = {}
+  { budgetMs, testFiles }: {
+    readonly budgetMs?: number
+    readonly testFiles?: ReadonlyMap<string, ReadonlyMap<string, string>>
+  } = {}
 ) {
   if (budgetMs !== undefined && (!Number.isSafeInteger(budgetMs) || budgetMs <= 0)) return undefined
   if (!Number.isInteger(expected) || expected < 1 || expected > 64 || !shards.length || shards.length > expected) {
@@ -52,10 +58,11 @@ export function workspaceResults(
   const failures: Array<Sample> = []
   const failedShards: Array<{ shard: number; count: number; examples: Array<Sample> }> = []
   const failedAttempts: Array<Sample> = []
+  const discardedTests: Array<Sample & { file: string }> = []
   const compare = (a: Sample, b: Sample) =>
     b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
   // Bound the examples during ingestion. Totals still include every row.
-  const rank = (examples: Array<Sample>, sample: Sample) => {
+  const rank = <T extends Sample>(examples: Array<T>, sample: T) => {
     examples.push(sample)
     examples.sort(compare)
     if (examples.length > 4) examples.pop()
@@ -132,7 +139,17 @@ export function workspaceResults(
           const ms = Math.min(timing, row.durationMs)
           measured++
           failedMs += ms
-          rank(failedAttempts, { name: displayName(row.label), ms, shard: index })
+          const sample = { name: displayName(row.label), ms, shard: index }
+          rank(failedAttempts, sample)
+          const key = row.discardedTestKey
+          if (testFiles && typeof key === "string" && /^[a-f0-9]{64}$/.test(key)) {
+            const pkg = /^\/\/([\w./-]*):[\w.-]+$/.exec(row.label)?.[1]
+            const file = pkg === undefined ? undefined : testFiles.get(pkg)?.get(key)
+            if (file && file.length <= 180 && !file.includes("..") &&
+                /^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(file)) {
+              rank(discardedTests, { ...sample, file: pkg ? pkg + "/" + file : file })
+            }
+          }
         }
         confined++
         retries++
@@ -277,6 +294,7 @@ export function workspaceResults(
     repeated,
     confinement,
     failedAttempts,
+    discardedTests,
     failedShards: failedShards.sort((a, b) => a.shard - b.shard),
     failures
   }

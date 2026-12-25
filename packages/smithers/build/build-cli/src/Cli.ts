@@ -1530,7 +1530,20 @@ export const receiptOf = (
   const { cancelled, ...counts } = summary.counts
   const { shard } = summary as ShardedSummary
   const results = summary.results.map((
-    { durationMs, key, label, status, blocking, failureDigest, notStored, notReused, parts, rights, benchmarks }
+    {
+      durationMs,
+      key,
+      label,
+      status,
+      blocking,
+      failureDigest,
+      notStored,
+      discardedTestKey,
+      notReused,
+      parts,
+      rights,
+      benchmarks
+    }
   ) => ({
     label,
     status,
@@ -1540,6 +1553,7 @@ export const receiptOf = (
     ...(failureDigest === undefined ? {} : { failureDigest }),
     // Absent from the record when the result was stored, or reused: JSON drops an undefined member.
     ...(notStored === undefined ? {} : { notStored }),
+    ...(discardedTestKey === undefined ? {} : { discardedTestKey }),
     ...(notReused === undefined ? {} : { notReused }),
     ...(parts === undefined ? {} : { parts: timing(parts) }),
     ...(rights === undefined ? {} : { rights }),

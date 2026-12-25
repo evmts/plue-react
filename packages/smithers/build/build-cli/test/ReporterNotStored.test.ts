@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest"
 import * as Ansi from "../src/Ansi.ts"
 import * as Audience from "../src/Audience.ts"
+import { receiptOf } from "../src/Cli.ts"
 import * as Executor from "../src/Executor.ts"
 import * as Reporter from "../src/Reporter.ts"
 
@@ -42,6 +43,19 @@ const unstored: Executor.Summary = {
 const line = `3 results not stored: 2 ${changed}; 1 Dprint results are not reused`
 
 describe("the count of results not stored", () => {
+  it("preserves the discarded test key only on the row that supplied it", () => {
+    const discardedTestKey = "a".repeat(64)
+    const row = {
+      ...stored.results[0]!,
+      notStored: "it passed, but failed when confined to its declared inputs",
+      parts: { ms: { failedConfinement: 2 } },
+      discardedTestKey
+    }
+    const receipt = receiptOf({ ...stored, results: [row, ...stored.results.slice(1)] })
+    expect(receipt.results[0]?.discardedTestKey).toBe(discardedTestKey)
+    expect(receipt.results[1]).not.toHaveProperty("discardedTestKey")
+  })
+
   it("puts the most common reason first, and equal counts in reason order", () => {
     expect(Executor.notStoredCounts(["b", "c", "a", "c", "b", "c"])).toEqual([
       { reason: "c", count: 3 },

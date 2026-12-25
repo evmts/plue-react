@@ -65,6 +65,8 @@ export interface TargetReport {
    * no result; the summary counts those.
    */
   readonly notStored?: string | undefined
+  /** SHA-256 of the first recognized test path in a failed confined attempt before a passing fallback. */
+  readonly discardedTestKey?: string | undefined
   /**
    * The programs this target's run started whose file asks for rights
    * (set-user-id, set-group-id, file capabilities) that its jail and its

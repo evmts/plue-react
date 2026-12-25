@@ -4,6 +4,8 @@
  * @since 1.0.0
  */
 
+import { createHash } from "node:crypto"
+
 /**
  * Prefix used by the observer for failures outside its retained lines.
  * @category diagnostics
@@ -47,7 +49,7 @@ export const make = () => {
     addPath(match[2]!)
   }
   const summary = () => [...names, ...(full ? ["…"] : [])].join(", ")
-  return { add, addPath, frame: () => firstFrame, summary }
+  return { add, addPath, first: () => names.values().next().value, frame: () => firstFrame, summary }
 }
 
 /**
@@ -57,7 +59,7 @@ export const make = () => {
  * @category diagnostics
  * @since 1.0.0
  */
-export const fromAttempt = (output: ReadonlyArray<readonly ["stdout" | "stderr", string]>): string => {
+export const fromAttempt = (output: ReadonlyArray<readonly ["stdout" | "stderr", string]>) => {
   const files = make()
   for (const [, line] of output) {
     const row = line.trim()
@@ -70,5 +72,10 @@ export const fromAttempt = (output: ReadonlyArray<readonly ["stdout" | "stderr",
     const list = row.slice(start.length).split(" · ", 1)[0]!.replace(/ \(\+\d+ more\)$/, "")
     for (const name of list.split(", ")) files.addPath(name)
   }
-  return files.summary()
+  // Never put a tool-provided path or test title in a portable receipt.
+  const first = files.first()
+  return {
+    summary: files.summary(),
+    key: first === undefined ? undefined : createHash("sha256").update(first).digest("hex")
+  }
 }

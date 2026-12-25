@@ -735,14 +735,18 @@ describe("a confined run", () => {
   })
 
   confinedIt("keeps the failing test path when only the fallback succeeds", async () => {
-    const { run, logs } = await fixture({
+    const { report, logs } = await fixture({
       behaviour: "if ! /bin/cat data.txt > /dev/null; then echo ' FAIL test/input.test.ts > private title'; exit 1; fi"
     })
-    expect(await run("test")).toEqual({ test: "ran" })
+    const first = (await report("test")).results.find((row) => row.label === "//pkg:test")!
+    expect(first.status).toBe("ran")
+    expect(first.discardedTestKey).toBe(createHash("sha256").update("test/input.test.ts").digest("hex"))
     expect(logs.join("\n")).toContain("failed test files in discarded attempt: test/input.test.ts")
     expect(logs.join("\n")).not.toContain("private title")
     const before = logs.length
-    expect(await run("test")).toEqual({ test: "ran" })
+    const again = (await report("test")).results.find((row) => row.label === "//pkg:test")!
+    expect(again.status).toBe("ran")
+    expect(again.discardedTestKey).toBeUndefined()
     expect(logs.slice(before).join("\n")).not.toContain("test/input.test.ts")
   })
 

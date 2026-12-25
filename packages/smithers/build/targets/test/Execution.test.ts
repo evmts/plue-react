@@ -8,6 +8,9 @@ it("reads legacy results, preserves cancelled outcomes and omits diagnostics", (
   expect(counts).toEqual({ hit: 0, ran: 1, failed: 0, skipped: 0 })
   const decode = Schema.decodeUnknownSync(Execution.Receipt)
   expect(decode({ ok: true, counts, results: [{ ...row, error: "private" }] }).results).toEqual([row])
+  const keyed = { ...row, discardedTestKey: "b".repeat(64) }
+  expect(decode({ ok: true, counts, results: [keyed] }).results).toEqual([keyed])
+  expect(Schema.is(Execution.Result)({ ...row, discardedTestKey: "test/raw.test.ts" })).toBe(false)
   const results = [{ ...row, status: "cancelled" }] as const
   const receipt = { ok: false, counts: Execution.countsOf(results), results, version: 1 }
   expect(decode(receipt)).toEqual(receipt)
