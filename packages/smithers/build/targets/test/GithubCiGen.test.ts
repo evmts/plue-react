@@ -2129,9 +2129,13 @@ describe("a shard matrix", () => {
     expect(extra[3]!.with).not.toHaveProperty("restore-keys")
     after.jobs.test.steps = steps.filter((step) => !extra.includes(step))
     expect(after).toEqual(before)
-    expect(() => render(withShardedJob({ ...job, runsOn: "macos-latest" }))).toThrow(/rememberAttempts/)
+    const invalidTiming = expect.objectContaining({
+      _tag: "smithers-build/InvalidShardTimings",
+      message: "GithubCiGen: rememberAttempts requires a sharded ubuntu-latest job"
+    })
+    expect(() => render(withShardedJob({ ...job, runsOn: "macos-latest" }))).toThrow(invalidTiming)
     const { shards: _shards, ...unsharded } = job
-    expect(() => render(withShardedJob(unsharded))).toThrow(/rememberAttempts/)
+    expect(() => render(withShardedJob(unsharded))).toThrow(invalidTiming)
   })
 
   it.skipIf(process.platform === "win32")(

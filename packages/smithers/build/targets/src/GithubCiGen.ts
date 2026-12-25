@@ -648,7 +648,7 @@ const scalar = (value: string): string => {
   return JSON.stringify(value)
 }
 
-/** Shard durations require a sharded CI job and a workspace-relative timings file. */
+/** Invalid shard timing inputs or attempt history configuration. */
 class InvalidShardTimings extends Schema.TaggedError<InvalidShardTimings>()("smithers-build/InvalidShardTimings", {
   message: Schema.String
 }) {}
@@ -1755,7 +1755,9 @@ const validateJobs = (attrs: Attrs): void => {
       )
     }
     if (job.rememberAttempts && (job.runsOn !== "ubuntu-latest" || job.shards === undefined)) {
-      throw new Error("GithubCiGen: rememberAttempts requires a sharded ubuntu-latest job")
+      throw new InvalidShardTimings({
+        message: "GithubCiGen: rememberAttempts requires a sharded ubuntu-latest job"
+      })
     }
     if (job.shardTimings !== undefined) {
       if (job.shards === undefined) {
