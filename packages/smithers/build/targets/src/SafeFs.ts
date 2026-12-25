@@ -137,7 +137,7 @@ export const defaultReadlink = (path: string): Promise<string> => Fs.readlink(pa
  * followed. `O_NONBLOCK` keeps the open from blocking forever on a FIFO or a
  * slow device swapped in the same way; the descriptor is then rejected by its
  * own `fstat`. Neither constant exists on Windows, where both degrade to zero
- * and the `fstat` check remains the guard.
+ * and we check the final path component again alongside the descriptor.
  */
 const openFlags = NodeFs.constants.O_RDONLY |
   NodeFs.constants.O_NOFOLLOW |
@@ -632,6 +632,9 @@ export const listDirectory = async (
   return entries
 }
 
+const linkDuringOpen = (what: string, path: string): Error =>
+  new Error(`${what} became a symbolic link while it was being opened: ${path}`)
+
 /**
  * Opens an admitted entry, re-checks it through its own descriptor, and hands
  * the descriptor to `use`.
@@ -654,7 +657,7 @@ const withOpen = async <A>(
     handle = await io.open(entry.path)
   } catch (cause) {
     if (errorCode(cause) === "ELOOP") {
-      throw new Error(`${what} became a symbolic link while it was being opened: ${entry.path}`)
+      throw linkDuringOpen(what, entry.path)
     }
     throw cause
   }
@@ -665,6 +668,11 @@ const withOpen = async <A>(
     checkCancelled(options)
     const before = await handle.stat()
     checkCancelled(options)
+    // A following open can reach the original inode through a newly installed link.
+    // Only the native no-follow open already checked the last component for us.
+    if ((!NodeFs.constants.O_NOFOLLOW || io.open !== defaultIo.open) && (await io.lstat(entry.path)).isSymbolicLink()) {
+      throw linkDuringOpen(what, entry.path)
+    }
     if (!before.isFile()) throw new Error(`${what} is not a regular file: ${entry.path}`)
     if (identity(before) !== identity(entry.stats)) {
       throw new Error(`${what} was replaced while it was being opened: ${entry.path}`)
