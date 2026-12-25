@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-799 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+800 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -325,6 +325,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** reuse restart fixture compilation and time cleanup from signal receipt ([6bdd53c669](https://github.com/smithersai/smithers/commit/6bdd53c669a21e8fe7133a39a810433b80e2ef0b))
 - **database:** avoid transaction setup for isolated PostgreSQL note reads ([5c79a1bac8](https://github.com/smithersai/smithers/commit/5c79a1bac8c595951471a69ac894072b047a56d8))
 - **ci:** retain validated retry times when an unrelated target fails ([a5d78762c4](https://github.com/smithersai/smithers/commit/a5d78762c4f557610015c88f62af0f0a42840b90))
 - **ci:** share plain command parsing and skip unrelated dependency walks ([de5480d537](https://github.com/smithersai/smithers/commit/de5480d53724ba262edf4daf5fb5848d4e6bb9bb))
