@@ -337,6 +337,31 @@ describe("a failure the protection caused", () => {
     expect(refusedByProtection({ ...failure, code: "exit_status", stdout: "", stderr: "test failed" })).toBe(false)
   })
 
+  it("keeps passing test names out of the decision to retry with writable installations", () => {
+    const coverage = "ERROR: Coverage for lines (98.1%) does not meet global threshold (100%)"
+    const failure = {
+      _tag: "smithers-build/ExecError",
+      code: "exit_status",
+      argv: ["pnpm", "exec", "vitest", "run"],
+      cwd: "/ws",
+      exitCode: 1,
+      stdout: "      ✓ fails, and says what to do, where this build itself has no new privileges 980ms\n",
+      stderr: coverage
+    }
+    expect(refusedByProtection(failure)).toBe(false)
+    const title = "\u001b[32m  ✓ refuses EROFS and EXDEV\u001b[39m 310ms"
+    expect(refusedByProtection({ ...failure, stdout: title, stderr: title + "\r\n" + coverage })).toBe(false)
+    for (const stream of ["stdout", "stderr"]) {
+      for (const diagnostic of ["bwrap: mount failed", "Error: EROFS", "sudo: no new privileges"]) {
+        expect(refusedByProtection({ ...failure, [stream]: title + "\n" + diagnostic })).toBe(true)
+      }
+    }
+    expect(refusedByProtection({ ...failure, stdout: "      × failed to write: EROFS 233ms" })).toBe(true)
+    expect(refusedByProtection({ ...failure, argv: ["test", "EXDEV"], stdout: "" })).toBe(false)
+    expect(refusedByProtection({ ...failure, stdout: undefined, stderr: "EROFS" })).toBe(true)
+    expect(refusedByProtection({ ...failure, stdout: "EROFS", stderr: undefined })).toBe(true)
+  })
+
   it("only gives the executor timeout precedence and never calls a failure getter", () => {
     expect(refusedByProtection(null)).toBe(false)
     expect(refusedByProtection({ code: "timed_out", stderr: "EROFS" })).toBe(true)

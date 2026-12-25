@@ -41,7 +41,7 @@ import * as Fs from "node:fs/promises"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
 import { performance } from "node:perf_hooks"
-import { types as NodeTypes } from "node:util"
+import { stripVTControlCharacters, types as NodeTypes } from "node:util"
 import * as AgentFake from "../AgentFake.ts"
 import * as AgentSession from "../AgentSession.ts"
 import * as AnvilExec from "../AnvilExec.ts"
@@ -681,6 +681,15 @@ export const protectedEntries = (root: string, directories: ReadonlyArray<string
   return entries
 }
 
+const protectionComplaint =
+  /read-only file system|\bEROFS\b|\bEXDEV\b|cross-device link|no new privileges|(?:^|\n|\\n|")bwrap: /i
+
+// A successful Vitest case can name the very refusal it exercises. Treat
+// only the timed pass row as a title. Keep errors on either side of it.
+const toolDiagnostics = (text: string): string =>
+  stripVTControlCharacters(text).split(/\r?\n/).filter((line) => !/^[ \t]*✓[ \t].* \d+(?:\.\d+)?ms[ \t]*$/.test(line))
+    .join("\n")
+
 /**
  * Whether a failed run's output reads like the write protection's own doing:
  * a write refused by a read-only file system, a hard link refused across the
@@ -701,11 +710,16 @@ export const refusedByProtection = (failure: unknown): boolean => {
   ) {
     const code = Object.getOwnPropertyDescriptor(failure, "code")?.value
     if (code === "timed_out" || code === "start_timed_out") return false
+    if (code === "exit_status") {
+      const stdout = Object.getOwnPropertyDescriptor(failure, "stdout")?.value
+      const stderr = Object.getOwnPropertyDescriptor(failure, "stderr")?.value
+      if (typeof stdout === "string" && typeof stderr === "string") {
+        return protectionComplaint.test(toolDiagnostics(stderr)) || protectionComplaint.test(toolDiagnostics(stdout))
+      }
+    }
   }
   const output = typeof failure === "string" ? failure : Executor.describeFailure(failure)
-  return /read-only file system|\bEROFS\b|\bEXDEV\b|cross-device link|no new privileges|(?:^|\n|\\n|")bwrap: /i.test(
-    output
-  )
+  return protectionComplaint.test(output)
 }
 
 /**
