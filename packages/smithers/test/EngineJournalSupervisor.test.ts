@@ -115,6 +115,38 @@ const isSettled = (rows: ReadonlyArray<JournalEvent.Entry>) =>
   rows.some((entry) => entry.eventType === Supervisor.settledKind)
 
 describe("private native journal supervision", () => {
+  it("drains the run's queued answer before recording projection settlement", () =>
+    Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+      const f = yield* setup
+      yield* f.create()
+      yield* f.finish()
+      // Model the queued writer being overtaken. Release its answer only
+      // when the supervisor asks this particular run for its pending writes.
+      let pending = true
+      const journal = {
+        ...f.controlJournal,
+        awaitRunDrained: (id: JournalEvent.RunId) =>
+          Effect.gen(function*() {
+            if (id !== "root" || !pending) return
+            pending = false
+            yield* f.controlJournal.emitLossy(
+              new JournalEvent.Input({
+                runId: id,
+                sourceId: "trail" as JournalEvent.SourceId,
+                sourceSeq: 0 as JournalEvent.SourceSeq,
+                eventType: "control.agent.resolved",
+                payload: { text: "answer" }
+              })
+            )
+            yield* f.controlJournal.flush
+          })
+      }
+      const supervisor = yield* f.make({ controlJournal: journal })
+      yield* supervisor.start("root")
+      const rows = yield* until(f.rows(), isSettled)
+      expect(rows.map((row) => row.eventType).slice(-2)).toEqual(["control.agent.resolved", Supervisor.settledKind])
+    }))))
+
   it("releases an admission whose commit callback arrives after host shutdown", () =>
     Effect.runPromise(Effect.scoped(Effect.gen(function*() {
       const f = yield* setup

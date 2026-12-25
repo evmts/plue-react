@@ -6452,7 +6452,7 @@
         "Consensus.d.ts": "03b77167c5145c12197a85fb9d78f72979289e3014dddfb1aa4a53fff0abf3d8",
         "EngineEvent.d.ts": "f1c3ef819966a4856bd777e91ee2f7eebf74646c52c7a74f83223b86e542e7b5",
         "ExecutionFact.d.ts": "1dc910672517f4a0fa3a4ffe7e06c504518979f96441354aa9dc097b658128f8",
-        "Journal.d.ts": "90278f1f2808d565fa992e03d6b7de5d68053d9430be8567bf76f41e6a26f1cd",
+        "Journal.d.ts": "55b5239440c15188ce2976814458acfd9a88f65b52bddbd7b9600ee6232f1663",
         "JournalEvent.d.ts": "0db4150e84977ec45471fb8bc5888e83d427b1d258c06f7d37302ce887e4720b",
         "JournalGeneration.d.ts": "0fa41bfdb3d963b39f89e04136e54b6f7289a3374840bee1bb948769cd748dd7",
         "JournalMetrics.d.ts": "167600558e9c4c16a05fc8aceb7666a80e0597ca6c1ebd6b84757cf7590aa222",

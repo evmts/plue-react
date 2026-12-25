@@ -650,6 +650,13 @@ export interface Service {
     projection: Projection<S, E, R>,
     options: StreamOptions
   ) => Stream.Stream<S, JournalError, R>
+  /**
+   * Wait for this instance's queued and active writes for one run to settle
+   * before writing a durable marker. Call outside a write transaction, after
+   * the producer stops. Does not seal admission, flush deferred entries or
+   * consume the loss report that belongs to `flush`.
+   */
+  readonly awaitRunDrained?: ((runId: RunId) => Effect.Effect<void, JournalError>) | undefined
   readonly flush: Effect.Effect<void, JournalError>
   /**
    * Durably records the state that replays the run from `options.seq`.

@@ -48,6 +48,39 @@ const gateFirstWrite = (reached: Deferred.Deferred<void>, release: Deferred.Defe
 }
 
 describe("mixed-channel followers", () => {
+  it.effect("orders a marker behind a queued answer without waiting on another run", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const reached = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const journal = Context.get(
+        yield* Layer.build(
+          SqlJournal.layer({ capacity: 8, batchSize: 1, overflow: "reject" }).pipe(
+            Layer.provide(gateFirstWrite(reached, release)),
+            Layer.provide(migrated(":memory:"))
+          )
+        ),
+        Journal
+      )
+      const drain = journal.awaitRunDrained
+      if (drain === undefined) return yield* Effect.die("SQL journal must support per-run drain")
+      const queued = yield* journal.emitLossy(input(0))
+      expect(queued._tag).toBe("Accepted")
+      yield* Deferred.await(reached)
+      const marker = yield* drain(runId).pipe(
+        Effect.andThen(journal.emitDurableUnfenced(input(1))),
+        Effect.forkChild({ startImmediately: true })
+      )
+      yield* Effect.gen(function*() {
+        yield* drain("unrelated" as RunId)
+        expect(marker.pollUnsafe()).toBeUndefined()
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)))
+      yield* Fiber.join(marker)
+      const page = yield* journal.entries({ runId, limit: 10 })
+      expect(page.entries.map((entry) => entry.sourceSeq)).toEqual([0, 1])
+      const nested = yield* Effect.result(journal.transact(drain(runId)))
+      expect(nested).toMatchObject({ _tag: "Failure", failure: { code: "sink_failed" } })
+    })))
+
   for (const independent of [false, true]) {
     it.effect(`delivers an overtaken lossy admission with ${independent ? "independent connections" : "one journal"}`, () =>
       Effect.acquireUseRelease(

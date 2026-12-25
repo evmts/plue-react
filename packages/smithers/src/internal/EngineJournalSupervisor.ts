@@ -335,6 +335,13 @@ export const make = (options: Options) =>
                   : Effect.fail(error)
               ))
           })
+          // The agent handed its last answer to the lossy control queue
+          // before the native terminal commit. A durable marker can overtake
+          // that queue. Wait outside the producer's transaction, then recheck
+          // the generation in case a rewind happened during the drain.
+          if (options.controlJournal.awaitRunDrained !== undefined) {
+            yield* options.controlJournal.awaitRunDrained(runId(id))
+          }
           const after = yield* root(id)
           if (after.row === undefined) {
             return yield* gap(id, after.generation, "native-root", "Previously observed native wrapper was removed")

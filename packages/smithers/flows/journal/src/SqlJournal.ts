@@ -3143,6 +3143,11 @@ export const make = (
       entries: readPage,
       changes: PubSub.subscribe(changes),
       project,
+      awaitRunDrained: (runId) =>
+        Effect.flatMap(Effect.serviceOption(sql.transactionService), (transaction) =>
+          Option.isSome(transaction)
+            ? Effect.fail(error("sink_failed", "cannot wait for queued writes inside a journal transaction"))
+            : awaitRunDrained(runId)),
       flush: Effect.fn("Journal.flush")(() =>
         Effect.suspend(() => Effect.annotateCurrentSpan({ pending: state.pending, deferred: deferred.size })).pipe(
           // A failed lossy flush says nothing about the `emitDeferred`
