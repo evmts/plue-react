@@ -2466,6 +2466,7 @@ const readTrace = (
       }
       if (writes && opened !== undefined) {
         const target = spelled(opened)
+        if (how_ === "emptied" && !/O_WRONLY/.test(flags) && missing.has(target)) saw(target)
         if (how_ === "emptied" && !creates && !changed.has(target)) first(required, target, entered)
         if (!creates && how_ === undefined && !reads) foundFirst(target)
         wrote(target, how_ ?? "changed", creates)
@@ -2565,6 +2566,8 @@ const readTrace = (
         }
         if (creates && /O_EXCL/.test(flags)) wrote(path, "made", true)
         else if (/O_TRUNC/.test(flags)) {
+          // O_RDWR can read generated code back without another open.
+          if (ok && path !== undefined && !/O_WRONLY/.test(flags) && missing.has(path)) saw(path)
           if (!creates && ok && path !== undefined && !changed.has(path)) first(required, path, entered)
           wrote(path, "emptied", creates)
         } // Opened to write without reading, and not emptied: what was there stays under what the run writes. Where
@@ -5281,7 +5284,14 @@ export const observe = (
     // installs is fixed by the lockfile the run read, and it writes its cache again when a file of it is missing
     // or other: whatever the install found there first is no input of the run.
     if (fetched.has(path) && !under(path, options.root)) continue
-    const state = measured(path)
+    // An installer probes for an absent name, then creates it with O_TRUNC.
+    // Preserve both absence and the output digest. Parsing an unread output as
+    // input code would make the installer depend on its dependencies' env reads.
+    // Check the original lookups too, including reads of newly created names.
+    const outputOnly = entry.first === "missing" && entry.made && entry.changed &&
+      trace.emptied.has(path) && !trace.made.has(path) && !trace.found.has(path) &&
+      !contentReads.has(path) && under(path, options.root) && EnvironmentReads.isSource(path)
+    const state = outputOnly ? measure(path, io) : measured(path)
     // A path longer than the system takes cannot be looked at, and neither can what a link there leads to: the
     // run's reads cannot all be known, and a state that only says so would match again whatever the run read.
     if (state === "!ENAMETOOLONG") {

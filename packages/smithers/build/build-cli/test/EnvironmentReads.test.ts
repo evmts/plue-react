@@ -30,6 +30,28 @@ const record = (files: Record<string, string>, overrides: Partial<Reads.Variable
 }
 
 describe("environment dependencies in observed source", () => {
+  it.each(["write", "reopen", "read-write"])("tracks environment reads of newly created source (%s)", (mode) => {
+    const root = Fs.realpathSync(Fs.mkdtempSync(join(tmpdir(), "smithers-env-")))
+    roots.push(root)
+    const file = join(root, "bundle.js")
+    Fs.writeFileSync(file, "process.env.SHA")
+    const flags = mode === "read-write" ? "O_RDWR" : "O_WRONLY"
+    const lines = [
+      "10 newfstatat(AT_FDCWD, \"bundle.js\", 0x1, AT_SYMLINK_NOFOLLOW) = -1 ENOENT (No such file or directory)",
+      `10 openat(AT_FDCWD, "bundle.js", ${flags}|O_CREAT|O_TRUNC, 0644) = 3`
+    ]
+    if (mode === "reopen") lines.push("10 openat(AT_FDCWD, \"bundle.js\", O_RDONLY) = 4")
+    const result = Reads.record(Reads.read(() => lines, root), {
+      root,
+      ignore: [],
+      startedMs: Infinity,
+      variables: { values, text: "npm ci", ignored: () => new Set() }
+    })
+    if ("refusal" in result) throw new Error(result.refusal)
+    expect(result.reads).toContainEqual(["bundle.js", Reads.measure(file), "-"])
+    expect(result.variables ?? []).toEqual(mode === "write" ? [] : [["SHA", Reads.heldAs("a")]])
+  })
+
   it("matches complete shell variable names", () => {
     const { result } = record({ "test.js": "noop()" }, { text: "echo \"$SHA_LONG\" \"${MISSING-}\"" })
     expect(result.variables?.map(([name]) => name)).toEqual(["MISSING", "SHA_LONG"])
