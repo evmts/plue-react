@@ -619,19 +619,21 @@ const bareTargets = (
         `"${specifier}", which "${relativePath(path, directory, file)}" may map: ${reason}`
       )
     // A config that is missing, unreadable or not a JSON object is no config.
+    const measureConfig = (file: string) =>
+      Effect.gen(function*() {
+        const bytes = yield* Effect.result(readWithin(fs, file, configByteLimit, reading))
+        configs.set(
+          file,
+          bytes._tag === "Failure"
+            ? undefined
+            : bytes.success === undefined
+            ? "oversized"
+            : parseJsonc(new TextDecoder().decode(bytes.success))
+        )
+      })
     const readConfig = (file: string, failures = problems) =>
       Effect.gen(function*() {
-        if (!configs.has(file)) {
-          const bytes = yield* Effect.result(readWithin(fs, file, configByteLimit, reading))
-          configs.set(
-            file,
-            bytes._tag === "Failure"
-              ? undefined
-              : bytes.success === undefined
-              ? "oversized"
-              : parseJsonc(new TextDecoder().decode(bytes.success))
-          )
-        }
+        if (!configs.has(file)) yield* measureConfig(file)
         const config = configs.get(file)
         if (config !== "oversized") return config
         failures.set(file, `that config is larger than ${configByteLimit} bytes`)
@@ -778,8 +780,17 @@ const bareTargets = (
         return result
       })
 
+    // Every ancestor is consulted for bare imports. Overlap only the bounded
+    // reads. Resolve extends, report refusals and apply paths in the original
+    // order, keeping the nearest package lookup and whole-file reads serial.
+    const configNames = ["tsconfig.json", "jsconfig.json"]
+    if (reading === "bounded") {
+      const cold = ancestors.flatMap((dir) => configNames.map((name) => path.join(dir, name)))
+        .filter((file) => !configs.has(file))
+      if (cold.length) yield* Effect.forEach(cold, measureConfig, { concurrency: 4, discard: true })
+    }
     for (const candidate of ancestors) {
-      for (const configName of ["tsconfig.json", "jsconfig.json"]) {
+      for (const configName of configNames) {
         const file = path.join(candidate, configName)
         const json = yield* readConfig(file)
         if (json === undefined) continue

@@ -1085,6 +1085,43 @@ describe("the walk", () => {
       expect(reads.filter((requested) => requested.endsWith("shared.ts"))).toHaveLength(1)
     }).pipe(Effect.scoped, Effect.provide(platform)))
 
+  it.effect("overlaps bounded config reads once per path without changing resolution order", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const root = yield* tree({
+        "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { local: ["./a.ts"] } } }),
+        "jsconfig.json": JSON.stringify({ compilerOptions: { paths: { local: ["./b.ts"] } } }),
+        "a.ts": "export const value = 1",
+        "b.ts": "export const value = 2",
+        "flow.ts": "import \"local\"; import \"another\"",
+        "second.ts": "import \"another\"; import \"local\""
+      })
+      let active = 0, peak = 0
+      const reads: Array<string> = []
+      const counting = FileSystem.FileSystem.of({
+        ...fs,
+        stream: (file, options) => {
+          const stream = fs.stream(file, options)
+          if (!file.endsWith("config.json")) return stream
+          return Stream.unwrap(Effect.gen(function*() {
+            reads.push(file)
+            peak = Math.max(peak, ++active)
+            yield* Effect.yieldNow
+            active--
+            return stream
+          }))
+        }
+      })
+      const memo = ModuleClosure.cache()
+      for (const entry of ["flow.ts", "second.ts"]) {
+        const found = yield* Effect.provideService(walk(root, entry, memo), FileSystem.FileSystem, counting)
+        expect(found.map(({ path }) => path)).toEqual(["a.ts", "b.ts"])
+      }
+      expect(peak).toBeGreaterThan(1)
+      expect(peak).toBeLessThanOrEqual(4)
+      expect(new Set(reads).size).toBe(reads.length)
+    }).pipe(Effect.scoped, Effect.provide(platform)))
+
   it.effect("shares positive and missing resolution probes while preserving each entry's closure", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
