@@ -161,6 +161,18 @@ describe("isolated real CLI driver", () => {
     expect(result).toEqual({ code: 0, stdout: "x".repeat(100000) + "😀", stderr: "y".repeat(100000) })
   })
 
+  it("keeps every byte of a command that exits as soon as it has written", async () => {
+    await run(Effect.scoped(Effect.gen(function*() {
+      const driver = yield* node(
+        "const fs=require('node:fs'); fs.writeSync(1, JSON.stringify({frames:['a','b']})); fs.writeSync(2, 'done'); process.exit(0)"
+      )
+      for (let attempt = 0; attempt < 8; attempt++) {
+        expect(yield* driver.run([]), `attempt ${attempt}`)
+          .toEqual({ code: 0, stdout: "{\"frames\":[\"a\",\"b\"]}", stderr: "done" })
+      }
+    })))
+  })
+
   it("bounds a stalled command and closes its process scope", async () => {
     const result = await run(Effect.scoped(Effect.gen(function*() {
       const driver = yield* node("setInterval(()=>{},1000)", { timeoutMs: 200 })
