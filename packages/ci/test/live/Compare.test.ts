@@ -123,6 +123,15 @@ it("compares exact passing test sets, suppresses incomplete results and skips st
   )
 })
 
+it("stops before installation when a runner permits binds but refuses a private proc mount", () => {
+  const step = jobs(false).measure.steps.find((item: { name: string }) => item.name === "Verify replay isolation")
+  const check = (body: string) => spawnSync("bash", ["-c", `bwrap() { ${body}; }\n${step.run}`], { encoding: "utf8" })
+  const failed = check("[[ \"$*\" != *--proc* ]]")
+  expect(failed.status).toBe(1)
+  expect(failed.stderr).toContain("private process namespace with /proc")
+  expect(check("return 0").status).toBe(0)
+})
+
 it("installs isolation on hosted runners and verifies it before a strict replay", () => {
   const steps = jobs(false).measure.steps
   expect(steps[0].with["fetch-depth"]).toBe(0)
@@ -132,6 +141,7 @@ it("installs isolation on hosted runners and verifies it before a strict replay"
   expect(jobs(true).measure.steps[1].if).toBeUndefined()
   const check = steps.findIndex((s: { run?: string }) => s.run?.includes("bwrap --ro-bind / / true"))
   expect(check).toBeGreaterThan(0)
+  expect(steps[check].run).toContain("bwrap --ro-bind / / --dev /dev --unshare-pid --proc /proc -- true")
   expect(steps[check - 1].if).toBe("runner.environment == 'github-hosted'")
   expect(steps[check - 1].run).toContain("apt-get install -y -qq --no-install-recommends bubblewrap")
   const install = steps[check + 1]
