@@ -33,6 +33,7 @@ import * as PlatformError from "effect/PlatformError"
 import * as Schema from "effect/Schema"
 import * as TestClock from "effect/testing/TestClock"
 import { execFile } from "node:child_process"
+import { channel } from "node:diagnostics_channel"
 import { basename, dirname, join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import * as Descriptor from "../src/Descriptor.ts"
@@ -973,10 +974,19 @@ export default ({
       )
     }).pipe(Effect.scoped, Effect.provide(registryLayer), Effect.provide(platform)))
 
-  it.live("bounds a stuck top-level await, logs its refusal, and loads the next entry", () =>
+  it.effect("bounds a stuck top-level await, logs its refusal, and loads the next entry", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const root = yield* fs.makeTempDirectoryScoped({ directory: modulesRoot, prefix: ".g4-" })
+      // Trigger the deadline only once the real module has entered its top-level await.
+      // A cold import on a busy runner can itself take longer than the 500 ms under test.
+      const started = channel(root)
+      const entered = yield* Deferred.make<void>()
+      const notify = () => Deferred.doneUnsafe(entered, Effect.void)
+      const stuck = `
+import { channel } from "node:diagnostics_channel"
+await new Promise(() => channel(${JSON.stringify(root)}).publish(undefined))
+`
       for (const name of ["aaa-hung", "healthy"]) {
         const directory = `${root}/.smithers/flows/${name}`
         yield* fs.makeDirectory(directory, { recursive: true })
@@ -984,18 +994,27 @@ export default ({
         yield* fs.writeFileString(
           `${directory}/flow.ts`,
           source(7) +
-            (name === "aaa-hung" ? "\nawait new Promise(() => {})" : "")
+            (name === "aaa-hung" ? stuck : "")
         )
       }
       const logs: Array<string> = []
       const capture = Logger.make((entry) => {
         if (entry.logLevel === "Warn") logs.push(JSON.stringify(entry.message))
       })
-      const built = yield* Executable.catalog(options({ loadTimeoutMs: 500 })).pipe(
-        Effect.provide(Registry.layerProject({ root })),
-        Effect.provide(Logger.layer([capture])),
-        Effect.timeout(5000)
+      started.subscribe(notify)
+      yield* Effect.addFinalizer(() => Effect.sync(() => started.unsubscribe(notify)))
+      const pending = yield* Effect.forkChild(
+        Executable.catalog(options({ loadTimeoutMs: 500 })).pipe(
+          Effect.provide(Registry.layerProject({ root })),
+          Effect.provide(Logger.layer([capture]))
+        )
       )
+      yield* Deferred.await(entered)
+      yield* TestClock.adjust(499)
+      expect(pending.pollUnsafe()).toBeUndefined()
+      expect(logs).toEqual([])
+      yield* TestClock.adjust(1)
+      const built = yield* Fiber.join(pending)
       expect(built.executables.map((entry) => entry.descriptor.name)).toEqual(["healthy"])
       expect(built.refused).toHaveLength(1)
       expect(built.refused[0]).toMatchObject({
@@ -1008,7 +1027,7 @@ export default ({
       expect(logs).toHaveLength(1)
       expect(logs[0]).toContain("aaa-hung")
       expect(yield* fs.readDirectory(`${root}/.smithers/flows/aaa-hung`)).toEqual(["flow.ts", "helper.ts"])
-    }).pipe(Effect.scoped, Effect.provide(platform)))
+    }).pipe(Effect.scoped, Effect.provide(platform)), 5000)
 })
 
 /**
