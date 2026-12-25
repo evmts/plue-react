@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Checks</title>
+<style>
+  body { margin: 0; font: 13px sans-serif; color: #22201b; background: #fffdf8 }
+  header { height: 40px; display: flex; gap: 12px; align-items: center; padding: 0 8px; box-sizing: border-box }
+  #scroller { position: relative; width: 1000px; height: 672px; overflow-y: scroll; overflow-anchor: none; scrollbar-width: none; contain: strict }
+  #table { position: relative; width: 1000px }
+  canvas { position: sticky; top: 0; display: block; width: 1000px; height: 672px; margin-bottom: -672px }
+  .row { position: absolute; left: 0; width: 1000px; height: 24px; line-height: 23px; box-sizing: border-box; border-bottom: 1px solid #e7e2d6; contain: strict }
+  .row[data-selected=true] { background: #dff1ee }
+  .row > span { position: absolute; top: 0; white-space: nowrap }
+  .c-name { left: 90px } .check .c-name { left: 106px } .branch .c-name { font-weight: 600 }
+  .c-status { left: 420px } .c-attempt { left: 520px } .c-duration { left: 600px } .c-detail { left: 690px }
+  .c-action { left: 860px }
+  [data-tone=failed] { color: #b3261e } [data-tone=running] { color: #1f5fa8 } [data-tone=passed] { color: #2c6e49 } [data-tone=requested] { color: #7a5200 }
+  .row button { display: block; width: 90px; height: 19px; margin-top: 2px; padding: 0; border: 0; background: #0f766e; color: #fff; font: inherit }
+  .row button[aria-disabled] { background: none; color: #7a5200 }
+  .row button:focus { outline: 2px solid #111 }
+  .code { position: absolute; left: 4px; top: 4px; width: 70px; height: 16px }
+  /* The layer keeps its boxes and its accessibility nodes; the pixels come from the canvas. */
+  .layer { opacity: 0; pointer-events: none }
+  .marker { position: sticky; top: 0; height: 10px; margin-bottom: -10px; z-index: 1; pointer-events: none }
+  .marker i { position: absolute; top: 0; width: 10px; height: 10px }
+</style>
+<header><button type="button" id="next">Next failed check</button><span role="status" id="status"></span></header>
+<main id="scroller" tabindex="-1"></main>
+<script type="module" src="/src/page.mjs"></script>
+</html>

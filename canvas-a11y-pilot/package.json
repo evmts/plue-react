@@ -1,0 +1,11 @@
+{
+  "name": "canvas-a11y-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/unit.test.mjs",
+    "test:browser": "node --test --test-timeout=300000 test/browser.test.mjs",
+    "bench": "node bench/run.mjs",
+    "analyze": "node bench/analyze.mjs results/raw.json"
+  }
+}

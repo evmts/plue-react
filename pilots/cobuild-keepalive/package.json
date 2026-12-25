@@ -1,0 +1,23 @@
+{
+  "name": "cobuild-keepalive-pilot",
+  "private": true,
+  "type": "module",
+  "description": "Standalone pilot: keep a shared Smithers cobuild alive when its starter is cancelled",
+  "scripts": {
+    "bundle": "node bundle.mjs",
+    "test": "node --test test/pilot.test.mjs",
+    "trials": "node trials.mjs"
+  },
+  "devDependencies": {
+    "@clack/prompts": "1.9.0",
+    "@effect/platform-node": "4.1.1",
+    "effect": "4.1.1",
+    "esbuild": "0.28.2",
+    "ignore": "7.0.18",
+    "jsonc-parser": "3.3.1",
+    "minimatch": "11.0.15",
+    "smol-toml": "1.9.1",
+    "undici": "8.14.1",
+    "yaml": "2.9.1"
+  }
+}

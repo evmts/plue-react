@@ -1,0 +1,270 @@
+{
+  "warning": "Scripted agent, no model calls. The verdict is not evidence about any model.",
+  "runs": 288,
+  "toolFacts": {
+    "rows": [
+      {
+        "case": "stale-value",
+        "group": "opaque",
+        "tool": "refused: no_match",
+        "enoughNow": false,
+        "enoughWithClearerError": true,
+        "enoughWithPreflight": false
+      },
+      {
+        "case": "paraphrased-comment",
+        "group": "opaque",
+        "tool": "refused: no_match",
+        "enoughNow": false,
+        "enoughWithClearerError": true,
+        "enoughWithPreflight": false
+      },
+      {
+        "case": "renamed-context",
+        "group": "opaque",
+        "tool": "refused: no_match",
+        "enoughNow": false,
+        "enoughWithClearerError": true,
+        "enoughWithPreflight": false
+      },
+      {
+        "case": "chunk-order",
+        "group": "opaque",
+        "tool": "refused: no_match",
+        "enoughNow": false,
+        "enoughWithClearerError": true,
+        "enoughWithPreflight": false
+      },
+      {
+        "case": "line-number-header",
+        "group": "opaque",
+        "tool": "refused: no_match",
+        "enoughNow": false,
+        "enoughWithClearerError": true,
+        "enoughWithPreflight": false
+      },
+      {
+        "case": "repeated-anchor",
+        "group": "silent",
+        "tool": "accepted, wrong result",
+        "enoughNow": false,
+        "enoughWithClearerError": false,
+        "enoughWithPreflight": true
+      },
+      {
+        "case": "add-over-existing",
+        "group": "silent",
+        "tool": "accepted, wrong result",
+        "enoughNow": false,
+        "enoughWithClearerError": false,
+        "enoughWithPreflight": true
+      },
+      {
+        "case": "unplaced-insertion",
+        "group": "silent",
+        "tool": "accepted, wrong result",
+        "enoughNow": false,
+        "enoughWithClearerError": false,
+        "enoughWithPreflight": true
+      },
+      {
+        "case": "repeated-context-insertion",
+        "group": "silent",
+        "tool": "accepted, wrong result",
+        "enoughNow": false,
+        "enoughWithClearerError": false,
+        "enoughWithPreflight": true
+      },
+      {
+        "case": "indentation-mismatch",
+        "group": "silent",
+        "tool": "accepted, wrong result",
+        "enoughNow": false,
+        "enoughWithClearerError": false,
+        "enoughWithPreflight": true
+      },
+      {
+        "case": "unprefixed-line",
+        "group": "explained",
+        "tool": "refused: invalid_input",
+        "enoughNow": true,
+        "enoughWithClearerError": true,
+        "enoughWithPreflight": true
+      },
+      {
+        "case": "two-sections",
+        "group": "explained",
+        "tool": "refused: invalid_input",
+        "enoughNow": true,
+        "enoughWithClearerError": true,
+        "enoughWithPreflight": true
+      }
+    ],
+    "controlsStoppedByPreflight": [
+      "wanted-first-repeat",
+      "wanted-append",
+      "wanted-rewrite"
+    ]
+  },
+  "midpoint": {
+    "behavior": {
+      "heed": 0.5,
+      "act": 0.5,
+      "reread": 0.5,
+      "verify": 0.5
+    },
+    "seed": 0,
+    "byArm": {
+      "no_change": {
+        "failuresPassed": 9,
+        "gain": 0,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "skill_lesson": {
+        "failuresPassed": 11,
+        "gain": 2,
+        "controlsPassed": 11,
+        "controlsLost": 1
+      },
+      "tool_error": {
+        "failuresPassed": 9,
+        "gain": 0,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "preflight": {
+        "failuresPassed": 11,
+        "gain": 2,
+        "controlsPassed": 10,
+        "controlsLost": 2
+      }
+    },
+    "verdict": "KILL"
+  },
+  "ceiling": {
+    "byArm": {
+      "no_change": {
+        "failuresPassed": 2,
+        "gain": 0,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "skill_lesson": {
+        "failuresPassed": 12,
+        "gain": 10,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "tool_error": {
+        "failuresPassed": 7,
+        "gain": 5,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "preflight": {
+        "failuresPassed": 7,
+        "gain": 5,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      }
+    },
+    "verdict": "GO"
+  },
+  "selfRecovering": {
+    "byArm": {
+      "no_change": {
+        "failuresPassed": 11,
+        "gain": 0,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "skill_lesson": {
+        "failuresPassed": 12,
+        "gain": 1,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "tool_error": {
+        "failuresPassed": 11,
+        "gain": 0,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      },
+      "preflight": {
+        "failuresPassed": 12,
+        "gain": 1,
+        "controlsPassed": 12,
+        "controlsLost": 0
+      }
+    },
+    "verdict": "KILL"
+  },
+  "sameSettingsOtherSeeds": {
+    "behavior": {
+      "heed": 0.5,
+      "act": 0.5,
+      "reread": 0.5,
+      "verify": 0.5
+    },
+    "seeds": 200,
+    "verdicts": {
+      "GO": 46,
+      "KILL": 46,
+      "NEITHER": 108
+    }
+  },
+  "sweep": {
+    "settings": 625,
+    "seeds": 3,
+    "total": 1875,
+    "verdicts": {
+      "GO": 399,
+      "KILL": 1101,
+      "NEITHER": 375
+    },
+    "armMeetsGo": {
+      "no_change": 0,
+      "skill_lesson": 236,
+      "tool_error": 150,
+      "preflight": 160
+    },
+    "levels": [
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+    ],
+    "goCountByLevel": {
+      "heed": [
+        56,
+        59,
+        71,
+        101,
+        112
+      ],
+      "act": [
+        3,
+        5,
+        43,
+        140,
+        208
+      ],
+      "reread": [
+        131,
+        125,
+        53,
+        45,
+        45
+      ],
+      "verify": [
+        154,
+        93,
+        60,
+        46,
+        46
+      ]
+    }
+  }
+}

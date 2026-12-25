@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "outcome": "Mean, over the scored first-parent commits, of the share of test files whose static inputs did not change since the parent commit.",
+  "window": { "scoredCommits": 30, "priorCommits": 30 },
+  "features": ["blastRadius", "globalChangeShare", "logMedianFilesChanged"],
+  "featureCutoff": "Every feature uses only the 30 commits before the scored window and the tree at its start.",
+  "model": { "kind": "standardized ridge regression, clipped to [0, 1]", "lambda": 1 },
+  "interval": { "kind": "jackknife+", "level": 0.8 },
+  "baseline": "Unweighted mean outcome of the other studied repositories, with the same interval method.",
+  "blastRadiusSample": 200,
+  "decision": {
+    "go": {
+      "minCovered": 13,
+      "minMedianErrorReduction": 0.2,
+      "minSealedCovered": 2
+    },
+    "kill": { "maxCovered": 11, "maxMedianErrorReduction": 0 },
+    "otherwise": "inconclusive"
+  },
+  "secondary": "Persistence: the same measurement on the 30 prior commits. It is reported for context and never enters the decision.",
+  "sealed": ["mswjs/msw", "remeda/remeda", "h3js/h3"],
+  "sealedSelection": "Established TypeScript test suites that the Smithers CI package, docs and evals did not mention at 3427aefe8ae8d92d41dc270614951eb0eecc1b1d. Picked before cloning. Pinned to the default branch when first fetched."
+}

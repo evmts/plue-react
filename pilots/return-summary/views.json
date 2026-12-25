@@ -1,0 +1,220 @@
+{
+  "run-approval": {
+    "digest": {
+      "status": "waiting-approval",
+      "seat": "synthetic:seat",
+      "turns": 2,
+      "calls": 4,
+      "callsFailed": 0,
+      "editsAttempted": 2,
+      "editsSucceeded": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0,
+      "parkedQuestion": "Publish the 2.4.0 notes to the docs branch?",
+      "refusals": [],
+      "startedAt": 1796115600000,
+      "endedAt": 1796115960000,
+      "duplicateCalls": 0,
+      "flows": [
+        [
+          "edit",
+          2
+        ],
+        [
+          "read",
+          1
+        ],
+        [
+          "bash",
+          1
+        ]
+      ],
+      "parkedApproval": "{\"runId\":\"run-approval\",\"action\":\"publish-notes\"}"
+    },
+    "raw": "run-approval · waiting-approval · 6m 00s · 2 turns · 4 calls (0 refused) · 0 in / 0 out tok\n[+00:00] run.running\n\n=== turn 1 · synthetic:seat ===\n[+01:00] call    read {\"path\":\"CHANGELOG.md\"}\n[+01:30]   -> ok {\"content\":\"(synthetic)\",\"totalLines\":1}\n[+02:00] call    edit {\"path\":\"CHANGELOG.md\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+02:30]   -> ok {\"path\":\"CHANGELOG.md\",\"replacements\":1}\n\n=== turn 2 · synthetic:seat ===\n[+03:30] call    edit {\"path\":\"docs/release.md\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+04:00]   -> ok {\"path\":\"docs/release.md\",\"replacements\":1}\n[+04:30] call    bash {\"command\":\"pnpm run docs:check\"}\n[+05:00]   -> ok {\"exitCode\":0,\"stdout\":\"\",\"stderr\":\"\"}\n[+05:30] approval.requested\n[+06:00] run.waiting-approval",
+    "status": "Verdict   waiting-approval: asks: Publish the 2.4.0 notes to the docs branch?\nRun       run-approval · release-notes · synthetic:seat · 6m 00s\nTrace     0c7d5c17f074cbfd5cf813ed3d0ecd65\nActivity  2 turns · 4 calls (0 refused, 0 duplicate) · edits 2/2\nTokens    0 in / 0 out\nUnblock   smthrs approvals approve '{\"runId\":\"run-approval\",\"action\":\"publish-notes\"}' --scope run && smthrs runs resume run-approval\nNext      smthrs runs logs run-approval    # turn-by-turn transcript",
+    "card": "Stopped    waiting for you: Publish the 2.4.0 notes to the docs branch?\nLast seen  2026-12-01 09:06 UTC\nChanged    docs/release.md and 1 more\nCheck      passed: pnpm run docs:check\nNext       approve or deny; command in: smthrs status run-approval"
+  },
+  "run-limit": {
+    "digest": {
+      "status": "parked",
+      "seat": "synthetic:seat",
+      "turns": 2,
+      "calls": 4,
+      "callsFailed": 1,
+      "editsAttempted": 3,
+      "editsSucceeded": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0,
+      "parkedQuestion": "Continue past the token budget?",
+      "refusals": [
+        {
+          "message": "oldString was not found",
+          "count": 1
+        }
+      ],
+      "startedAt": 1796115600000,
+      "endedAt": 1796115960000,
+      "duplicateCalls": 0,
+      "flows": [
+        [
+          "edit",
+          3
+        ],
+        [
+          "bash",
+          1
+        ]
+      ],
+      "parkedApproval": "{\"runId\":\"run-limit\",\"action\":\"raise-budget\"}",
+      "parkedIncident": {
+        "classification": "Runaway",
+        "source": "tokens",
+        "message": "The run spent its token budget",
+        "used": 812000,
+        "max": 800000,
+        "allowance": 400000
+      }
+    },
+    "raw": "run-limit · parked · 6m 00s · 2 turns · 4 calls (1 refused) · 0 in / 0 out tok\n[+00:00] run.running\n\n=== turn 1 · synthetic:seat ===\n[+01:00] call    edit {\"path\":\"src/cache/evict.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+01:30]   -> ok {\"path\":\"src/cache/evict.ts\",\"replacements\":1}\n[+02:00] call    bash {\"command\":\"pnpm test src/cache\"}\n[+02:30]   -> ok {\"exitCode\":0,\"stdout\":\"\",\"stderr\":\"\"}\n\n=== turn 2 · synthetic:seat ===\n[+03:30] call    edit {\"path\":\"src/cache/store.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+04:00]   -> ok {\"path\":\"src/cache/store.ts\",\"replacements\":1}\n[+04:30] call    edit {\"path\":\"src/cache/index.ts\",\"oldString\":\"x\",\"newString\":\"y\"}\n[+05:00]   -> FAIL oldString was not found\n[+05:30] approval.requested\n[+06:00] run.parked",
+    "status": "Verdict   parked\nRun       run-limit · cache-eviction · synthetic:seat · 6m 00s\nTrace     9a23dbabc1bf69ac77252c985a61ab3b\nActivity  2 turns · 4 calls (1 refused, 0 duplicate) · edits 2/3\nTokens    0 in / 0 out\nRefusals  1× oldString was not found\nRunaway   tokens · used 812000 · max 800000 · allowance 400000 · The run spent its token budget\nContinue  smthrs runs continue run-limit\nStop      smthrs runs stop run-limit\nNext      smthrs runs logs run-limit    # turn-by-turn transcript",
+    "card": "Stopped    at a limit: The run spent its token budget\nLast seen  2026-12-01 09:06 UTC\nChanged    src/cache/store.ts and 1 more\nCheck      not run since the last change (passed before it): pnpm test src/cache\nNext       smthrs runs continue run-limit | smthrs runs stop run-limit"
+  },
+  "run-failed": {
+    "digest": {
+      "status": "failed",
+      "cause": "ProviderError: the model provider closed the connection\n  at synthetic",
+      "seat": "synthetic:seat",
+      "turns": 2,
+      "calls": 3,
+      "callsFailed": 0,
+      "editsAttempted": 1,
+      "editsSucceeded": 1,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0,
+      "refusals": [],
+      "startedAt": 1796115600000,
+      "endedAt": 1796115870000,
+      "duplicateCalls": 0,
+      "flows": [
+        [
+          "read",
+          1
+        ],
+        [
+          "edit",
+          1
+        ],
+        [
+          "bash",
+          1
+        ]
+      ]
+    },
+    "raw": "run-failed · failed · 4m 30s · 2 turns · 3 calls (0 refused) · 0 in / 0 out tok\n[+00:00] run.running\n\n=== turn 1 · synthetic:seat ===\n[+01:00] call    read {\"path\":\"src/import/csv.ts\"}\n[+01:30]   -> ok {\"content\":\"(synthetic)\",\"totalLines\":1}\n[+02:00] call    edit {\"path\":\"src/import/csv.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+02:30]   -> ok {\"path\":\"src/import/csv.ts\",\"replacements\":1}\n[+03:00] call    bash {\"command\":\"pnpm exec vitest run test/import\"}\n[+03:30]   -> ok {\"exitCode\":1,\"stdout\":\"\",\"stderr\":\"\"}\n\n=== turn 2 · synthetic:seat ===\n[+04:30] run.failed",
+    "status": "Verdict   failed: ProviderError: the model provider closed the connection\nRun       run-failed · csv-import · synthetic:seat · 4m 30s\nTrace     53a708f16b749ca197d05946aa52cb9c\nActivity  2 turns · 3 calls (0 refused, 0 duplicate) · edits 1/1\nTokens    0 in / 0 out\nCause     ProviderError: the model provider closed the connection\nNext      smthrs runs logs run-failed    # turn-by-turn transcript",
+    "card": "Stopped    failed: ProviderError: the model provider closed the connection\nLast seen  2026-12-01 09:04 UTC\nChanged    src/import/csv.ts\nCheck      failed: pnpm exec vitest run test/import\nNext       smthrs runs retry run-failed"
+  },
+  "run-released": {
+    "digest": {
+      "status": "parked",
+      "seat": "synthetic:seat",
+      "turns": 2,
+      "calls": 4,
+      "callsFailed": 0,
+      "editsAttempted": 2,
+      "editsSucceeded": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0,
+      "refusals": [],
+      "startedAt": 1796115600000,
+      "endedAt": 1796115930000,
+      "duplicateCalls": 0,
+      "flows": [
+        [
+          "edit",
+          2
+        ],
+        [
+          "bash",
+          1
+        ],
+        [
+          "read",
+          1
+        ]
+      ]
+    },
+    "raw": "run-released · parked · 5m 30s · 2 turns · 4 calls (0 refused) · 0 in / 0 out tok\n[+00:00] run.running\n\n=== turn 1 · synthetic:seat ===\n[+01:00] call    edit {\"path\":\"api/limits.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+01:30]   -> ok {\"path\":\"api/limits.ts\",\"replacements\":1}\n[+02:00] call    edit {\"path\":\"test/limits.test.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+02:30]   -> ok {\"path\":\"test/limits.test.ts\",\"replacements\":1}\n[+03:00] call    bash {\"command\":\"pnpm test\"}\n[+03:30]   -> ok {\"exitCode\":0,\"stdout\":\"\",\"stderr\":\"\"}\n\n=== turn 2 · synthetic:seat ===\n[+04:30] call    read {\"path\":\"api/routes.ts\"}\n[+05:00]   -> ok {\"content\":\"(synthetic)\",\"totalLines\":1}\n[+05:30] run.parked",
+    "status": "Verdict   parked\nRun       run-released · rate-limits · synthetic:seat · 5m 30s\nTrace     a37b4210a5a083ff384235cb660184dd\nActivity  2 turns · 4 calls (0 refused, 0 duplicate) · edits 2/2\nTokens    0 in / 0 out\nUnblock   smthrs runs resume run-released    # its owner released executions\nNext      smthrs runs logs run-released    # turn-by-turn transcript",
+    "card": "Stopped    parked: its host released it\nLast seen  2026-12-01 09:05 UTC\nChanged    test/limits.test.ts and 1 more\nCheck      passed: pnpm test\nNext       smthrs runs resume run-released"
+  },
+  "run-overclaim": {
+    "digest": {
+      "status": "completed",
+      "seat": "synthetic:seat",
+      "turns": 2,
+      "calls": 3,
+      "callsFailed": 0,
+      "editsAttempted": 2,
+      "editsSucceeded": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0,
+      "finalOutput": "Added the retry cap. All tests pass.",
+      "refusals": [],
+      "startedAt": 1796115600000,
+      "endedAt": 1796115900000,
+      "duplicateCalls": 0,
+      "flows": [
+        [
+          "edit",
+          2
+        ],
+        [
+          "bash",
+          1
+        ]
+      ]
+    },
+    "raw": "run-overclaim · completed · 5m 00s · 2 turns · 3 calls (0 refused) · 0 in / 0 out tok\n[+00:00] run.running\n\n=== turn 1 · synthetic:seat ===\n[+01:00] call    edit {\"path\":\"src/retry.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+01:30]   -> ok {\"path\":\"src/retry.ts\",\"replacements\":1}\n[+02:00] call    bash {\"command\":\"pnpm test\"}\n[+02:30]   -> ok {\"exitCode\":1,\"stdout\":\"\",\"stderr\":\"\"}\n\n=== turn 2 · synthetic:seat ===\n[+03:30] call    edit {\"path\":\"src/backoff.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+04:00]   -> ok {\"path\":\"src/backoff.ts\",\"replacements\":1}\n[+04:30] control.agent.resolved {\"text\":\"Added the retry cap. All tests pass.\"}\n[+05:00] run.completed",
+    "status": "Verdict   completed: Added the retry cap. All tests pass.\nRun       run-overclaim · retry-cap · synthetic:seat · 5m 00s\nTrace     01b59f2e1837c4306a8e9f49d7ec07e7\nActivity  2 turns · 3 calls (0 refused, 0 duplicate) · edits 2/2\nTokens    0 in / 0 out\nOutput    Added the retry cap. All tests pass.\nNext      smthrs runs logs run-overclaim    # turn-by-turn transcript",
+    "card": "Stopped    completed\nLast seen  2026-12-01 09:05 UTC\nChanged    src/backoff.ts and 1 more\nCheck      not run since the last change (failed before it): pnpm test\nNext       run the check again"
+  },
+  "run-resumed": {
+    "digest": {
+      "status": "running",
+      "seat": "synthetic:seat",
+      "turns": 2,
+      "calls": 3,
+      "callsFailed": 0,
+      "editsAttempted": 2,
+      "editsSucceeded": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "costUsd": 0,
+      "parkedQuestion": "Rebuild the whole search index?",
+      "refusals": [],
+      "startedAt": 1796115600000,
+      "endedAt": 1796115990000,
+      "duplicateCalls": 0,
+      "flows": [
+        [
+          "edit",
+          2
+        ],
+        [
+          "bash",
+          1
+        ]
+      ]
+    },
+    "raw": "run-resumed · running · 6m 30s · 2 turns · 3 calls (0 refused) · 0 in / 0 out tok\n[+00:00] run.running\n\n=== turn 1 · synthetic:seat ===\n[+01:00] call    edit {\"path\":\"src/search/index.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+01:30]   -> ok {\"path\":\"src/search/index.ts\",\"replacements\":1}\n[+02:00] approval.requested\n[+02:30] run.waiting-approval\n[+03:30] run.resumed\n[+04:00] run.running\n\n=== turn 2 · synthetic:seat ===\n[+05:00] call    edit {\"path\":\"src/search/rank.ts\",\"oldString\":\"a\",\"newString\":\"b\"}\n[+05:30]   -> ok {\"path\":\"src/search/rank.ts\",\"replacements\":1}\n[+06:00] call    bash {\"command\":\"pnpm run typecheck && pnpm test\"}\n[+06:30]   -> ok {\"exitCode\":0,\"stdout\":\"\",\"stderr\":\"\"}\n[+07:00] run.failed",
+    "status": "Verdict   running\nRun       run-resumed · search-index · synthetic:seat · 6m 30s\nTrace     22c5509009bab29acb17b3f5ae90ad66\nActivity  2 turns · 3 calls (0 refused, 0 duplicate) · edits 2/2\nTokens    0 in / 0 out\nNext      smthrs runs logs run-resumed    # turn-by-turn transcript",
+    "card": "Stopped    not stopped: last recorded as running\nLast seen  2026-12-01 09:06 UTC\nChanged    src/search/rank.ts and 1 more\nCheck      passed: pnpm test\nNext       smthrs runs monitor run-resumed"
+  }
+}
