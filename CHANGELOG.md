@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-854 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+855 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -350,6 +350,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** avoid saving extra reports for disposable replay builds ([2dbfcc0463](https://github.com/smithersai/smithers/commit/2dbfcc0463f450849514eb430ea5ca162f6665f4))
 - **ci:** send compact aggregate plans to the inventory reader ([118f30e1e3](https://github.com/smithersai/smithers/commit/118f30e1e32ff097c1a35edba57d93c8a64d8aba))
 - **migrate:** declare the validation modules read by isolated dependency tests ([17f8a5f16b](https://github.com/smithersai/smithers/commit/17f8a5f16b464d8655efa3f5f47f1e3a7e928503))
 - **ci:** declare engine and model inputs, reuse the model build and refresh the target index ([471b3d8c9d](https://github.com/smithersai/smithers/commit/471b3d8c9d5509a5884fc9105cb3829888c20ee4))
