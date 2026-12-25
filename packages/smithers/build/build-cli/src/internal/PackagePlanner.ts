@@ -4602,6 +4602,11 @@ export const wildcardOmits = (
 export const attended = (target: Target.AnyTarget): boolean =>
   RulePolicy.of(Target.metadata(target).target).attended === true
 
+class InventoryRefused extends Data.TaggedError("smithers-build/InventoryRefused")<{
+  readonly code: "active" | "closed" | "unverifiable" | "dependencies_changed" | "path_changed"
+  readonly message: string
+}> {}
+
 // A serial inventory is owned by its exact declaration snapshot. Never
 // share observations by workspace path or with a plan used for execution.
 type Inventory = Pick<PlanContext, "installationPaths" | "installedTrees">
@@ -4614,22 +4619,34 @@ const inventories = new WeakMap<PackageIndexModule.PackageIndex, Inventory>()
  * @since 1.0.0
  */
 export const beginInventory = (index: PackageIndexModule.PackageIndex): () => Promise<void> => {
-  if (inventories.has(index)) throw new Error("An inventory is already active on this index")
+  if (inventories.has(index)) {
+    throw new InventoryRefused({ code: "active", message: "An inventory is already active on this index" })
+  }
   const batch: Inventory = { installationPaths: new Map(), installedTrees: new Map() }
   inventories.set(index, batch)
   return async () => {
-    if (inventories.get(index) !== batch) throw new Error("This inventory is closed")
+    if (inventories.get(index) !== batch) {
+      throw new InventoryRefused({ code: "closed", message: "This inventory is closed" })
+    }
     inventories.delete(index)
     // Re-measure without the persisted fingerprint cache. Compare status
     // times too, so restoring a unit's bytes does not hide a newer write.
     for (const [directory, before] of batch.installedTrees) {
-      if (typeof before === "string") throw new Error(`Cannot verify ${directory} during CI inventory: ${before}`)
+      if (typeof before === "string") {
+        throw new InventoryRefused({
+          code: "unverifiable",
+          message: `Cannot verify ${directory} during CI inventory: ${before}`
+        })
+      }
       const after = await InstalledTree.identifyAsync(directory)
       if (
         before.digest !== after.digest ||
         [...before.byUnit].some(([name, unit]) => after.byUnit.get(name)?.latest !== unit.latest)
       ) {
-        throw new Error(`Installed dependencies changed during CI inventory at ${directory}. Run the inventory again.`)
+        throw new InventoryRefused({
+          code: "dependencies_changed",
+          message: `Installed dependencies changed during CI inventory at ${directory}. Run the inventory again.`
+        })
       }
     }
     // Content alone misses a previously absent directory or a symlink
@@ -4640,7 +4657,10 @@ export const beginInventory = (index: PackageIndexModule.PackageIndex): () => Pr
         throw cause
       })
       if (before !== after) {
-        throw new Error(`Installed path changed during CI inventory at ${path}. Run the inventory again.`)
+        throw new InventoryRefused({
+          code: "path_changed",
+          message: `Installed path changed during CI inventory at ${path}. Run the inventory again.`
+        })
       }
     }
   }

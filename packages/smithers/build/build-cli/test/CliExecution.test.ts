@@ -62,6 +62,11 @@ export const Package = S.Package({ targets: {
       expect(result.exitCode, result.output + result.logs).toBe(0)
       return JSON.parse(result.output).targets[0].key
     }
+    const refusal = (code: string, message: RegExp) => ({
+      _tag: "smithers-build/InventoryRefused",
+      code,
+      message: expect.stringMatching(message)
+    })
     const absent = beginInventory(planIndex)
     await plan()
     const modules = NodePath.join(root, "node_modules")
@@ -69,15 +74,15 @@ export const Package = S.Package({ targets: {
     const first = await temporaryWorkspace()
     await write(first, "fixture/index.js", "A")
     await link(first)
-    await expect(absent()).rejects.toThrow(/changed during CI inventory/)
+    await expect(absent()).rejects.toMatchObject(refusal("path_changed", /changed during CI inventory/))
     const finish = beginInventory(planIndex)
-    expect(() => beginInventory(planIndex)).toThrow(/already active/)
+    expect(() => beginInventory(planIndex)).toThrow(expect.objectContaining(refusal("active", /already active/)))
     const key = await plan()
     expect(key).toBeTruthy()
     await write(first, "fixture/index.js", "B")
     expect(await plan()).toBe(key)
-    await expect(finish()).rejects.toThrow(/changed during CI inventory/)
-    await expect(finish()).rejects.toThrow(/closed/)
+    await expect(finish()).rejects.toMatchObject(refusal("dependencies_changed", /changed during CI inventory/))
+    await expect(finish()).rejects.toMatchObject(refusal("closed", /closed/))
     expect(await plan()).not.toBe(key)
     const stable = beginInventory(planIndex)
     await plan()
@@ -88,7 +93,7 @@ export const Package = S.Package({ targets: {
     await write(second, "fixture/index.js", "B")
     await Fs.unlink(modules)
     await link(second)
-    await expect(redirect()).rejects.toThrow(/changed during CI inventory/)
+    await expect(redirect()).rejects.toMatchObject(refusal("path_changed", /changed during CI inventory/))
   })
 
   it("uses an embedded declaration snapshot only for matching root plans", async () => {
