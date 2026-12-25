@@ -7,6 +7,10 @@ the release notes at
 
 ## Unreleased
 
+Smithers CI starts onboarding with a build graph review. Use `apply --check --json` to inspect the generated targets, omissions and planning times without writing files. Local replay, saved benchmarks and MCP now default to one measured commit after warmup. Pass `--commits 10` for a longer comparison. Eligible Vitest suites split into observed shards by default. Set `smithersCi.vitestShards` to `false` in package.json to keep a suite together.
+
+Customer evaluations record time through graph preparation and the first verified CI pair. They report the median of individual repository speedups and count regressions. Re-saving a previously loaded cache record now verifies its stored bytes before reusing them.
+
 Smithers CI avoids asking the file system to remove missing temporary files when restoring a cached step. TypeScript test selection uses its fallback library list directly when the optional compiler package is absent.
 
 Smithers CI starts fewer helper processes around shell steps and saves step outcomes only when another step can use them. It still passes environment changes, paths and outputs to later steps.
