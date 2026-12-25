@@ -23,6 +23,9 @@
  *      the release roster unless the page labels it workspace-private
  *  13. every docs screenshot a page shows (/images/docs/) exists in the app's
  *      image directory, which the build publishes (scripts/app-docs-integration.mjs)
+ *  14. the app docs' toc.ts lists every file in docs/app/pages once
+ *  15. every docs screenshot the build publishes is a whole WebP image, whether
+ *      or not a page shows it yet
  *
  * Usage: node apps/site/scripts/check-docs.mjs
  */
@@ -31,6 +34,7 @@ import { join, dirname, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { catalogPublicationErrors } from "./catalog-publication.mjs"
 import { IMAGE_PREFIX, publishedImages } from "./app-docs-integration.mjs"
+import { appDocsImages, parseToc, screenshotProblem, tocProblems } from "./sync-app-docs.mjs"
 import { publishedPackages } from "../../../.smithers/flows/release/pack-release.mjs"
 
 const siteRoot = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -281,6 +285,19 @@ if (existsSync(unsupportedPath) && migration) {
   for (const a of anchors) {
     if (!migration.headingIds.has(a)) err(migration.path, `CLI anchor #${a} has no heading on the migration page`)
   }
+}
+
+// 14. the app docs' order against their files
+const tocPath = join(siteRoot, "docs/app/toc.ts")
+for (const problem of tocProblems(parseToc(readFileSync(tocPath, "utf8")), readdirSync(join(siteRoot, "docs/app/pages")))) {
+  err(tocPath, problem)
+}
+
+// 15. the published screenshots' bytes
+for (const name of screenshots) {
+  const path = join(appDocsImages, name)
+  const problem = screenshotProblem(readFileSync(path))
+  if (problem) err(path, problem)
 }
 
 if (errors.length > 0) {

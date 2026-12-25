@@ -101,6 +101,28 @@ export function parseToc(text) {
   return sections
 }
 
+/**
+ * What toc.ts gets wrong about the files in pages/, by its own rule: every
+ * page is listed once. projection() refuses a listed page with no file, but
+ * reads only what toc.ts lists, so a page left out would never publish and
+ * one listed twice would repeat in the sidebar, with no drift to report.
+ */
+export function tocProblems(sections, files) {
+  const listed = sections.flatMap(({ pages }) => pages)
+  const count = (slug) => listed.filter((other) => other === slug).length
+  return [
+    ...files.filter((name) => name.endsWith(".md") && count(name.slice(0, -3)) === 0).map((name) => `does not list pages/${name}`),
+    ...[...new Set(listed)].filter((slug) => count(slug) > 1).map((slug) => `lists ${slug} ${count(slug)} times`)
+  ]
+}
+
+/** Why a screenshot file's bytes are not a whole WebP image, read from its RIFF header; undefined when they are. */
+export function screenshotProblem(bytes) {
+  if (!/^RIFF[\s\S]{4}WEBPVP8[ LX]$/.test(bytes.toString("latin1", 0, 16))) return "is not a WebP image"
+  const declared = bytes.readUInt32LE(4) + 8
+  return bytes.length < declared ? `is cut short: ${bytes.length} of ${declared} bytes` : undefined
+}
+
 /** A page file's title, summary and body: `title` and `summary` frontmatter, then Markdown. */
 export function parsePage(text, name) {
   const lines = text.replace(/\r\n/g, "\n").split("\n")

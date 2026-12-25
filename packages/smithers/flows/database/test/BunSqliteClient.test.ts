@@ -280,4 +280,29 @@ describe("Bun SQLite client", () => {
       parents: [{ id: 1 }]
     }))
   })
+
+  it("rolls nothing back when SQLite already ended the transaction, so the failure stays typed", async () => {
+    const exit = await withClient({ filename: ":memory:" }, (sql) =>
+      Effect.gen(function*() {
+        yield* sql`CREATE TABLE t (body BLOB)`
+        yield* sql`PRAGMA max_page_count = 8`
+        // SQLite rolls the whole transaction back itself when the database is full.
+        const fill = Effect.andThen(sql`INSERT INTO t VALUES ('kept?')`, sql`INSERT INTO t VALUES (zeroblob(1000000))`)
+        const full = yield* Effect.exit(sql.withTransaction(fill))
+        const nested = yield* Effect.exit(sql.withTransaction(sql.withTransaction(fill)))
+        yield* sql.withTransaction(sql`INSERT INTO t VALUES ('after')`)
+        return {
+          failed: [full, nested].map((exit) =>
+            Exit.isFailure(exit) ? exit.cause.reasons.map((reason) => reason._tag) : []
+          ),
+          causes: [full, nested].map((exit) => String(reasonOf(exit)?.cause)),
+          rows: yield* sql`SELECT body FROM t`
+        }
+      }))
+    expect(exit).toEqual(Exit.succeed({
+      failed: [["Fail"], ["Fail"]],
+      causes: ["Error: database or disk is full", "Error: database or disk is full"],
+      rows: [{ body: "after" }]
+    }))
+  })
 })

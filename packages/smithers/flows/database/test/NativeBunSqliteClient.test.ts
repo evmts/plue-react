@@ -22,7 +22,9 @@ describe("Bun SQLite client under real Bun", () => {
           afterRejected: [],
           // A nested write is a savepoint, and its raw write still counts rows.
           nested: 1,
-          journal: [{ journal_mode: "wal" }]
+          journal: [{ journal_mode: "wal" }],
+          // SQLite ended the full transaction itself: one attempt, still typed, and nothing kept.
+          full: { attempts: 1, reasons: ["Fail"], rows: [] }
         },
         readOnly: { rows: [{ id: 1 }], writeRefused: true },
         readOnlyUri: { rows: [{ id: 1 }], writeRefused: true },

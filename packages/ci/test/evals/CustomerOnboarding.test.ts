@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { gunzipSync } from "node:zlib"
 import { describe, expect, it } from "vitest"
 import {
   aggregateAllWaves,
@@ -99,6 +100,37 @@ describe("CustomerOnboarding 100-repo corpus", () => {
 
     // Includes all 6 required end-to-end customer journeys
     expect(corpus.userJourneys.map((j) => j.id)).toEqual([...REQUIRED_USER_JOURNEY_IDS])
+  })
+
+  it("lists the pinned benchmark repos with the workflow and package manager of their archived runs", () => {
+    const benchmarks = new URL("../../benchmarks/", import.meta.url)
+    const pins: ReadonlyArray<
+      { readonly repo: string; readonly workflowPath: string; readonly archivedRunsFile: string }
+    > = JSON.parse(readFileSync(new URL("predictive-repos.json", benchmarks), "utf8"))
+    const entries = loadCorpus100().repos.filter((r) => r.sources.includes("benchmark-18"))
+    expect(entries.map((r) => `${r.repo} ${r.workflow}`).sort()).toEqual(
+      pins.map((pin) => `${pin.repo} ${pin.workflowPath}`).sort()
+    )
+
+    const lockfiles = {
+      "bun.lock": "bun",
+      "bun.lockb": "bun",
+      "package-lock.json": "npm",
+      "pnpm-lock.yaml": "pnpm",
+      "yarn.lock": "yarn"
+    }
+    const wrong = pins.flatMap((pin) => {
+      const entry = entries.find((r) => r.repo === pin.repo)!
+      const runs: ReadonlyArray<{ readonly changedFiles?: ReadonlyArray<string> }> = gunzipSync(
+        readFileSync(new URL(pin.archivedRunsFile, benchmarks))
+      ).toString("utf8").trimEnd().split("\n").map((line) => JSON.parse(line))
+      const changed = new Set(runs.flatMap((run) => run.changedFiles ?? []))
+      const shown = Object.entries(lockfiles).flatMap(([file, manager]) => changed.has(file) ? [manager] : [])
+      return shown.includes(entry.packageManager)
+        ? []
+        : [`${pin.repo}: ${entry.packageManager}, not ${shown.join("/")}`]
+    })
+    expect(wrong).toEqual([])
   })
 
   it("rejects corrupted corpus with duplicate repos, eliza entries, or unbalanced tiers", () => {

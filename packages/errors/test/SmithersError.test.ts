@@ -638,10 +638,12 @@ describe("API reference", () => {
 })
 
 describe("published module formats", () => {
-  it("documents the shipped runtime dependency", () => {
+  it("documents the bundled runtime and the dependencies the published package installs", () => {
     const installation = readFileSync(new URL("../docs/installation.md", import.meta.url), "utf8")
     const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
-    expect(installation).not.toContain("no runtime dependencies")
+    // Packing bundles `vibelang-runtime` and drops it from the published dependencies.
+    const installed = Object.keys(manifest.dependencies).filter((name) => name !== "vibelang-runtime")
+    expect(installation.includes("no runtime dependencies")).toBe(installed.length === 0)
     for (const [name, version] of Object.entries(manifest.dependencies)) {
       expect(installation).toContain(`\`${name}\` \`${version}\``)
     }
