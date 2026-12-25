@@ -80,7 +80,8 @@ The API reference is derived from the JSDoc on the exported declarations in
 Run `pnpm install` at the workspace root first; the catalog test loads all workspace declarations.
 
 Run `pnpm run check`, `pnpm run test --run`, and `pnpm run coverage --run`
-under a supported Node version. The suite runs two Vitest workers by default.
+under a supported Node version. The suite uses four Vitest workers on Linux
+when Node reports at least four available CPUs. Elsewhere it uses two.
 The Smithers `test` target stops scheduling tests after the first failure.
 Tests already running can finish. To see all failures, run `pnpm run test --run`
 directly in this package. Append `--fsModuleCache` to reuse transforms between

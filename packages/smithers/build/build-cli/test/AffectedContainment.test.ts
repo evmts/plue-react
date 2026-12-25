@@ -5,19 +5,11 @@ import { setTimeout as delay } from "node:timers/promises"
 import { afterEach, describe, expect, it } from "vitest"
 import * as Affected from "../src/Affected.ts"
 import * as ContainedProcess from "../src/internal/ContainedProcess.ts"
-import { processState } from "./helpers/ProcessState.ts"
+import { alive, expectReaped } from "./helpers/ProcessState.ts"
 
 const roots: Array<string> = []
 const pids: Array<number> = []
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ESRCH") throw cause
-    return false
-  }
-}
+
 afterEach(async () => {
   for (const pid of pids.splice(0)) if (alive(pid)) process.kill(pid, "SIGKILL")
   for (const root of roots.splice(0)) await Fs.rm(root, { recursive: true, force: true })
@@ -88,7 +80,7 @@ setInterval(() => {}, 1000);
     const pid = await waitPid(root, signal)
     pids.push(pid)
     await assertion
-    expect(alive(pid), processState(pid)).toBe(false)
+    await expectReaped(pid)
   })
 
   it("cancels mid-run, preserves the reason, and launches no later git command", async ({ signal }) => {
@@ -109,7 +101,7 @@ setInterval(() => {}, 1000);
     pids.push(pid)
     controller.abort(reason)
     await assertion
-    expect(alive(pid), processState(pid)).toBe(false)
+    await expectReaped(pid)
     expect(await Fs.readFile(join(root, "pid"), "utf8")).toBe(String(pid))
   })
 

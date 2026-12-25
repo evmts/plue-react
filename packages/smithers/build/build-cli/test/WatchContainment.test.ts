@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import { afterEach, describe, expect, it } from "vitest"
 import * as ContainedProcess from "../src/internal/ContainedProcess.ts"
 import * as Watch from "../src/Watch.ts"
-import { processSnapshot, processState } from "./helpers/ProcessState.ts"
+import { alive, expectExited, expectReaped, processState } from "./helpers/ProcessState.ts"
 
 const fixtureEntry = {
   services: Watch.makeServices(),
@@ -22,37 +22,6 @@ const fixtureEntry = {
 }
 const roots: Array<string> = []
 const pids: Array<number> = []
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ESRCH") throw cause
-    return false
-  }
-}
-
-// A dead orphan can still answer signal 0 until PID 1 reaps it. At the
-// handoff, require proof of exit. Never give a live process time to stop.
-const expectExited = (pid: number) => {
-  if (!alive(pid)) return
-  const snapshot = processSnapshot(pid)
-  if (snapshot === undefined) {
-    // The process may have disappeared between the signal and /proc reads.
-    expect(alive(pid), `pid ${pid}: cannot verify exit`).toBe(false)
-    return
-  }
-  expect(snapshot.zombie, snapshot.detail).toBe(true)
-}
-
-const expectReaped = async (...children: Array<number>) => {
-  const deadline = performance.now() + 1_000
-  while (children.some(alive) && performance.now() < deadline) {
-    for (const pid of children) expectExited(pid)
-    await delay(10)
-  }
-  for (const pid of children) expect(alive(pid), processState(pid)).toBe(false)
-}
 
 afterEach(async () => {
   fixtureEntry.drop = false
