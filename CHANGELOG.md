@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-778 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+780 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -121,6 +121,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** type cache inputs consistently for workflow consumers ([a2f7834887](https://github.com/smithersai/smithers/commit/a2f783488785fa1b5068b07a89641cfe2320bc2c))
 - **cli:** drain queued answers before marking a run settled ([a8aff5e558](https://github.com/smithersai/smithers/commit/a8aff5e55899a37fa8febf64401981e72a97f7be))
 - **ci:** use monotonic replay timings and refresh the target index and API docs ([89da3aaab4](https://github.com/smithersai/smithers/commit/89da3aaab451c70632165bf46fa0633681c69518))
 - **flows:** serve the agent marks notice alongside the studio assets ([2ac2ad7d86](https://github.com/smithersai/smithers/commit/2ac2ad7d86d1bba8353ff54d1d39fac451ad7ac4))
@@ -318,6 +319,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** reuse freshly compiled modules in the CLI bundle ([ae8beba57a](https://github.com/smithersai/smithers/commit/ae8beba57ae0597b23c198793f998620f5f05cb1))
 - **ci:** reuse installed tree measurements across verified inventory plans ([e0ca2f0d29](https://github.com/smithersai/smithers/commit/e0ca2f0d2941f2554212858c7b531aa4ca27b5b4))
 - **ci:** carry failed confinement attempt times across trusted pushes ([7ebe687b13](https://github.com/smithersai/smithers/commit/7ebe687b13bc3cb81b6c1728d6d7fc32a7ee2f91))
 - **ci:** reuse verified running Node checks within a Linux graph ([04d69a5ce5](https://github.com/smithersai/smithers/commit/04d69a5ce54ef12592831cfeb89928987d41b486))
