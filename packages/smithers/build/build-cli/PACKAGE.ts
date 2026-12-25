@@ -15,6 +15,15 @@ const workspaceSources = WorkspaceSources({ cwd })
 const sources = Smithers.glob("src/**/*.ts")
 const javascript = Smithers.glob("src/**/*.js")
 const tests = Smithers.glob("test/**/*.test.ts")
+// The glob stops at this fixture's package boundary, but Vitest's discovery includes its test.
+const fixtureTest = Smithers.file("test/fixtures/target-body/test/value.test.ts")
+const testSetup = [
+  // Vitest loads these hooks before every unit. A helper glob alone does not identify a setup file.
+  Smithers.file("test/helpers/HostSdkEnvironment.ts"),
+  Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),
+  Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
+  Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs")
+]
 const helpers = Smithers.glob("test/helpers/**/*.ts")
 /** Runnable examples; `test/examples.test.ts` imports and runs each one. */
 const examples = Smithers.glob("examples/**/*.ts")
@@ -114,7 +123,7 @@ const check = Smithers.Typecheck({
 }).provide(lib, ...Object.values(workspaceSources))
 
 const test = Smithers.Vitest({
-  tests: [tests],
+  tests: [tests, fixtureTest],
   sources: [
     sources,
     javascript,
@@ -122,6 +131,8 @@ const test = Smithers.Vitest({
     helpers,
     fixtures,
     routedFixture,
+    Smithers.file("test/fixtures/target-body/src/value.ts"),
+    ...testSetup,
     prose,
     readme,
     sweep,
@@ -414,7 +425,15 @@ const testObserve = Smithers.Vitest({
     Smithers.file("test/MachineExecution.test.ts"),
     Smithers.file("test/ObserveSupervisor.test.ts")
   ],
-  sources: [sources, javascript, helpers, fixtures, Smithers.file("TestPolicy.ts"), Smithers.file("vitest.config.ts")],
+  sources: [
+    sources,
+    javascript,
+    helpers,
+    fixtures,
+    ...testSetup,
+    Smithers.file("TestPolicy.ts"),
+    Smithers.file("vitest.config.ts")
+  ],
   config: Smithers.file("vitest.observe.config.ts"),
   environment: "node",
   env: { SMTHRS_OBSERVE_WITH: "smthrs-observe" },

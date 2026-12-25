@@ -105049,6 +105049,10 @@
         "exclude": []
       },
       {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/test/value.test.ts"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/smithers/build/build-cli/src/**/*.ts",
         "exclude": []
@@ -105076,6 +105080,26 @@
       {
         "kind": "file",
         "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/.github/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/src/value.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/helpers/HostSdkEnvironment.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/test-utils/coverage-teardown.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/test-utils/test-process-environment.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/test-utils/vitest-root-temp.mjs"
       },
       {
         "kind": "glob",
@@ -105221,6 +105245,22 @@
         "kind": "glob",
         "pattern": "packages/smithers/build/build-cli/test/fixtures/**/*",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/helpers/HostSdkEnvironment.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/test-utils/coverage-teardown.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/test-utils/test-process-environment.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/test-utils/vitest-root-temp.mjs"
       },
       {
         "kind": "file",

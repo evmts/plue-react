@@ -101,6 +101,26 @@ test("build CLI stops at the first failure without disabling coverage or changin
   ])
 })
 
+test("Build CLI file units include the nested fixture and share the observer suite’s setup inputs", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const dir = "//packages/smithers/build/build-cli:"
+  const suite = Target.metadata(targets.get(dir + "test"))
+  const observer = Target.metadata(targets.get(dir + "testObserve"))
+  assert.equal(suite.attrs.units, "file")
+  assert.ok(suite.attrs.tests.some((input) =>
+    input._tag === "File" && input.path === "test/fixtures/target-body/test/value.test.ts"
+  ))
+  for (const target of [suite, observer]) {
+    for (const path of [
+      "test/helpers/HostSdkEnvironment.ts",
+      "//packages/repo-targets/test-utils/coverage-teardown.mjs",
+      "//packages/repo-targets/test-utils/test-process-environment.mjs",
+      "//packages/repo-targets/test-utils/vitest-root-temp.mjs"
+    ]) assert.ok(target.inputs.some((input) => input._tag === "File" && input.path === path), path)
+  }
+})
+
 test("terminal unit tests select their directory rather than matching browser test filenames", async () => {
   const index = await packageIndex()
   const declaration = index.targets().find((target) =>
