@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-785 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+787 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -119,6 +119,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **sandbox:** require an acquired command and interrupted owner in the session check ([a83f2cefec](https://github.com/smithersai/smithers/commit/a83f2cefec68c73736402fe1b96e2cfd7b2e97d2))
 - **ci:** report invalid attempt history with the shard timing error ([f2bd080b66](https://github.com/smithersai/smithers/commit/f2bd080b668fafc8a8bbffa919b9b87f717bb414))
 - **ci:** type cache inputs consistently for workflow consumers ([a2f7834887](https://github.com/smithersai/smithers/commit/a2f783488785fa1b5068b07a89641cfe2320bc2c))
 - **cli:** drain queued answers before marking a run settled ([a8aff5e558](https://github.com/smithersai/smithers/commit/a8aff5e55899a37fa8febf64401981e72a97f7be))
@@ -461,6 +462,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **ci:** keep lazy rule entry in the indexed planner and specify package coverage checks ([5e88e7594b](https://github.com/smithersai/smithers/commit/5e88e7594b4948416e1e8f4fc92a957bc972fb60))
 - **test(ci):** exercise package boundaries for automatic Vitest shards ([f107211262](https://github.com/smithersai/smithers/commit/f1072112625b6e4dadf05aabd3cbbbccefe693ac))
 - **ci:** load typed analysis and Zig discovery on demand and document rule packages ([8c1dda08ee](https://github.com/smithersai/smithers/commit/8c1dda08ee2c95c23c64d57d0c63192ba434d3e0))
 - **test(build-cli):** distinguish remembered and fresh confinement failures ([000be4230f](https://github.com/smithersai/smithers/commit/000be4230f3e41e1e6f4a3c6f31375a27b6ab3f3))
