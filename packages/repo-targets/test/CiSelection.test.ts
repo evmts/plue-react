@@ -12,19 +12,23 @@ import { packageManager } from "./toolchain.ts"
 const root = resolve(import.meta.dirname, "../../..")
 
 it("CI runs the package pattern that holds the coverage-enabled test target and runner", () => {
-  const ci = readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8")
-  const jobs = Yaml.parse(ci).jobs as Record<string, { steps: Array<{ run?: string }> }>
-  // The workspace graph's shards each take their share of the one selection.
+  const jobs = ["ci", "platform"].flatMap((file) => {
+    const source = readFileSync(resolve(root, `.github/workflows/${file}.yml`), "utf8")
+    const workflow = Yaml.parse(source) as { jobs: Record<string, { steps: Array<{ run?: string }> }> }
+    return Object.entries(workflow.jobs).map(([name, job]) => ({ file, name, steps: job.steps }))
+  })
+  // Keep the Linux graph and platform suites in their own workflows. Count across
+  // both files so copying the same job into the other workflow fails this check.
   for (
-    const [id, verb, shard] of [
-      ["test", "ci", " --shard ${{ matrix.shard }}/9 --timings 'packages/repo-targets/ci/timings.json'"],
-      ["packages", "test", ""]
-    ]
+    const [file, id, verb, shard] of [
+      ["ci", "test", "ci", " --shard ${{ matrix.shard }}/9 --timings 'packages/repo-targets/ci/timings.json'"],
+      ["platform", "packages", "test", ""]
+    ] as const
   ) {
-    const matches = Object.entries(jobs).filter(([name]) => name === id || name.startsWith(`${id}-`))
-      .flatMap(([, job]) => job.steps).filter((step) => step.run?.startsWith(`pnpm exec smthrs ${verb} `))
-      .filter((step) => step.run?.includes("'//packages/repo-targets:*'"))
-    expect(matches).toHaveLength(1)
+    const matches = jobs.filter(({ name }) => name === id || name.startsWith(`${id}-`))
+      .flatMap((job) => job.steps.map((step) => ({ file: job.file, run: step.run })))
+      .filter(({ run }) => run?.startsWith(`pnpm exec smthrs ${verb} `) && run.includes("'//packages/repo-targets:*'"))
+    expect(matches.map((match) => match.file)).toEqual([file])
     expect(matches[0]!.run).toContain(`--jobs 2${shard} --known-red '.github/ci-known-red.json' --results-file`)
   }
 

@@ -64392,6 +64392,10 @@
       },
       {
         "kind": "file",
+        "path": ".github/workflows/platform.yml"
+      },
+      {
+        "kind": "file",
         "path": ".github/workflows/recorder.yml"
       },
       {

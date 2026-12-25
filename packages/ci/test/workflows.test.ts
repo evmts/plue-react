@@ -18,6 +18,7 @@ const names = [
   "drift",
   "native-windows",
   "npm-dist-tag",
+  "platform",
   "recorder",
   "release-auth",
   "release",

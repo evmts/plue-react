@@ -69,9 +69,11 @@ it("schedules every default CLI file once in one bounded pool with the configure
   const bothTiers = globSync("test/**/*.test.{ts,vibe}", { cwd, exclude: ["**/node_modules/**"] })
     .map((file) => join(cwd, file))
   const startup = join(cwd, "test/BinFlowStart.test.ts")
+  const guides = join(cwd, "test/QuickstartGuides.test.ts")
   expect(actual.groups[startup]).toBe(1)
+  expect(actual.groups[guides]).toBe(2)
   for (const file of actual.files) {
-    if (file !== startup) expect(actual.groups[file]).toBe(2)
+    if (file !== startup && file !== guides) expect(actual.groups[file]).toBe(3)
   }
   expect(actual.maxWorkers).toBe(6)
   expect(actual.fileParallelism).toBe(true)
