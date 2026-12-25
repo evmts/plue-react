@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-766 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+767 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **flows:** serve the agent marks notice alongside the studio assets ([2ac2ad7d86](https://github.com/smithersai/smithers/commit/2ac2ad7d86d1bba8353ff54d1d39fac451ad7ac4))
 - **ci:** request all three commits in the fast-mode report regression ([55c93044e8](https://github.com/smithersai/smithers/commit/55c93044e8a0ed17150ded6b9784bb11fbd66e4e))
 - **flows:** avoid racing SessionStart verification against a closed pipe ([095f852743](https://github.com/smithersai/smithers/commit/095f852743c10e47e62eaa72fe5069e2044a46e4))
 - **ci:** distinguish overlapping Unix socket startup from a proven external connection ([cf95e6ff5a](https://github.com/smithersai/smithers/commit/cf95e6ff5ad1973d49dcf99eaaffa6c99f2777d8))
