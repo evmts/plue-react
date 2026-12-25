@@ -31,7 +31,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-334 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+336 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -185,6 +185,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** batch Build CLI tests and preserve eligible keys across unrelated edits ([52fa754dca](https://github.com/smithersai/smithers/commit/52fa754dca6c1946324a663d95e366ee73fcaada))
 - **ci:** avoid saving extra reports for disposable replay builds ([2dbfcc0463](https://github.com/smithersai/smithers/commit/2dbfcc0463f450849514eb430ea5ca162f6665f4))
 - **ci:** send compact aggregate plans to the inventory reader ([118f30e1e3](https://github.com/smithersai/smithers/commit/118f30e1e32ff097c1a35edba57d93c8a64d8aba))
 - **migrate:** declare the validation modules read by isolated dependency tests ([17f8a5f16b](https://github.com/smithersai/smithers/commit/17f8a5f16b464d8655efa3f5f47f1e3a7e928503))
@@ -306,6 +307,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- Build, verify and review an executable Factory change stack on pinned Git inputs ([a2557357b1](https://github.com/smithersai/smithers/commit/a2557357b13d2ebc79dcaecda778c4e7c586af43))
 - **test(engine-store):** cover cancellation recovery and CLI retention (#5515) ([775970b9a5](https://github.com/smithersai/smithers/commit/775970b9a55c510ee1c94aa2cb40bea490c5bfd8))
 - **test(cli):** preserve process evidence and stop stalled commands on live run timeouts ([fa946a6b17](https://github.com/smithersai/smithers/commit/fa946a6b1709b7e3597ab59cc5b19163ba747353))
 - **test(ci):** replay predictive check ordering on fresh and restored runners ([3852e2d1f6](https://github.com/smithersai/smithers/commit/3852e2d1f676fe9c47d77d51fd1840682b06a877))
