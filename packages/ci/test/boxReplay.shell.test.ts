@@ -54,6 +54,12 @@ runuser() {
       esac
       [[ "$stage" != mismatch ]] ;;
     */smithers-ci)
+      if [[ $# == 4 && "$2" == apply && "$3" == --check && "$4" == --json ]]; then
+        [[ "$stage" == "bad preview" ]] && { echo '{}'; return 1; }
+        echo '{"targetMap":{"targets":[{"label":"unit"}]},"notReplayed":[]}'
+        [[ "$stage" == "preview failure" ]] && return 2
+        return 1
+      fi
       echo apply-output
       /bin/mkdir -p .smithers/ci
       echo notes > .smithers/ci/NOT-REPRODUCED.txt
@@ -84,6 +90,8 @@ it.skipIf(!available)("exercises box provisioning, replay receipts, and both app
     ["clone", 3],
     ["missing checkout", 3],
     ["checkout", 3],
+    ["preview failure", 4],
+    ["bad preview", 4],
     ["mismatch", 1],
     ["apply failure", 0],
     ["missing report", 0],
@@ -158,8 +166,15 @@ it.skipIf(!available)("exercises box provisioning, replay receipts, and both app
         expect(seen.stdout).toContain("the replay jail could not start for runner")
         expect(existsSync(join(root, "out", "exit"))).toBe(false)
       }
+      if (stage === "preview failure" || stage === "bad preview") {
+        expect(existsSync(join(root, "out", "replay.json"))).toBe(false)
+      }
       if (status >= 3) continue
       const out = join(root, "out")
+      const times = readFileSync(join(out, "box.txt"), "utf8")
+      expect(times).toContain("graph_targets 1 excluded 0")
+      expect(times).toMatch(/install_ms \d+ checkout_ms \d+ plan_ms \d+ manual_targets false/)
+      expect(times).toMatch(/through_replay_ms \d+/)
       expect(readFileSync(join(out, "exit"), "utf8").trim(), stage).toBe(String(status))
       expect(readFileSync(join(out, "replay.json"), "utf8").trim()).toBe("{\"commits\":[]}")
       expect(seen.stderr, stage).toContain("replay-output\n")

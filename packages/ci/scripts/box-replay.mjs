@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Replays a repository we do not trust inside a Cloudflare box, and brings back only text.
 //
-//   node packages/ci/scripts/box-replay.mjs <repository URL> <commit> --packs <dir> [--commits 10] [--cpu 4]
+//   node packages/ci/scripts/box-replay.mjs <repository URL> <commit> --packs <dir> [--commits 1] [--cpu 4]
 //     [--out <dir>] [--job-id <id>] [--job <CI job id>]... [--dry-run] [-- <replay flags>]
 //
 // <dir> holds the release tarballs `node .smithers/flows/release/pack-release.mjs <dir> --built` wrote, and nothing
@@ -74,7 +74,8 @@ const fixed = {
 /** A command line this script will not run, with why. */
 export class Refusal extends Error {}
 
-const defaultCommits = "10"
+// Benchmark a longer history only after checking the generated graph and the pilot pair.
+const defaultCommits = "1"
 
 /** The options of one run, from the command line, or a refusal. */
 export const parse = (argv) => {

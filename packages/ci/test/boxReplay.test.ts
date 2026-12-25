@@ -131,7 +131,7 @@ describe("box-replay dry run", () => {
     expect(result.status).toBe(0)
     expect(result.stdout.trim()).toBe(
       `cfbox run --cpu 4 --image node --job-id test-box-1 --artifact out --output ${out}/result.tgz ${out}/upload -- ` +
-        `bash box-replay.sh ${url} a5a7dc0 10 --jobs 2`
+        `bash box-replay.sh ${url} a5a7dc0 1 --jobs 2`
     )
     expect(existsSync(out)).toBe(false)
   })
@@ -252,9 +252,9 @@ describe("box-replay with a box for each job", () => {
     expect(result.code).toBe(0)
     expect(result.stdout.split("\n")).toEqual([
       `cfbox run --cpu 4 --image node --job-id test-box-1 --artifact out --output ${out}/1/result.tgz ${out}/upload -- ` +
-      `bash box-replay.sh ${url} a5a7dc0 10 --job tests.yml:test`,
+      `bash box-replay.sh ${url} a5a7dc0 1 --job tests.yml:test`,
       `cfbox run --cpu 4 --image node --job-id test-box-2 --artifact out --output ${out}/2/result.tgz ${out}/upload -- ` +
-      `bash box-replay.sh ${url} a5a7dc0 10 --job 'ci.yml:a b'`
+      `bash box-replay.sh ${url} a5a7dc0 1 --job 'ci.yml:a b'`
     ])
   })
 
@@ -291,7 +291,7 @@ describe("box-replay with a box for each job", () => {
     const report = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "replay-report.example.json"), "utf8"))
     const lines = box.table([{ job: "ci.yml:test", exit: 1, report }, { job: "ci.yml:lint", exit: 3 }], "4")
     expect(lines).toHaveLength(4)
-    expect(lines[1]).toMatch(/^ci\.yml:test  1     \d+ s\s+\d+ s\s+\d+ of \d+\s+1\s+2\/10 incomplete$/)
+    expect(lines[1]).toMatch(/^ci\.yml:test  1     \d+ s\s+\d+ s\s+\d+ of \d+\s+1\s+2\/1 incomplete$/)
     expect(lines[2]).toMatch(/^ci\.yml:lint  3\s+-\s+-\s+-\s+-\s+-$/)
     expect(lines[3]).toBe(
       `job seconds, each job alone in a 4 vCPU box: baseline ${Math.round(report.baselineWallMs / 1000)} s, normal ${
@@ -650,8 +650,8 @@ it("relays both transport streams and collects each job's report", async () => {
   stdout.mockRestore()
   expect(outcome.code).toBe(0)
   expect(outcome.stdout).toContain("jobs replayed: 1 of 2")
-  expect(outcome.stdout).toContain("measured commits: 2/10 incomplete")
-  expect(readFileSync(join(result, "jobs.txt"), "utf8")).toContain("2/10 incomplete")
+  expect(outcome.stdout).toContain("measured commits: 2/1 incomplete")
+  expect(readFileSync(join(result, "jobs.txt"), "utf8")).toContain("2/1 incomplete")
   expect(readFileSync(join(result, "1", "box.log"), "utf8")).toContain("progress")
   expect(readFileSync(join(result, "jobs.txt"), "utf8")).toContain("68 of 80")
   // Two distinct pairs and a warmup still fall short if the last pair is for another tip.

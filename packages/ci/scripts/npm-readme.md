@@ -18,7 +18,7 @@ check can take longer to record than to run again.
 
 ```sh
 bunx smithers-ci@1.0.0-rc.28 inventory             # List jobs and unsupported steps.
-bunx smithers-ci@1.0.0-rc.28 replay --commits 10   # The replay alone.
+bunx smithers-ci@1.0.0-rc.28 replay --commits 1    # Check one pair after warmup before extending to ten.
 bunx smithers-ci@1.0.0-rc.28 apply                 # Generate CI files for supported jobs.
 ```
 

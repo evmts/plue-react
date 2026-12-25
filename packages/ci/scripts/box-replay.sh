@@ -49,11 +49,37 @@ const spec = (entry) => "file:/home/runner/packs/" + entry.filename
 const ci = packs.find((entry) => entry.name === "smithers-ci")
 const overrides = Object.fromEntries(packs.filter((entry) => entry !== ci).map((entry) => [entry.name, spec(entry)]))
 fs.writeFileSync("/home/runner/inst/package.json", JSON.stringify({ private: true, dependencies: { "smithers-ci": spec(ci) }, overrides }))' || exit 4
+now_ms() { date +%s%3N; }
+begin=$(now_ms)
 (cd /home/runner/inst && logged install.log run npm install --no-audit --no-fund) || { say "npm install failed"; exit 4; }
+installed=$(now_ms)
 logged clone.log run git clone -q --filter=blob:none --no-checkout "$url" /home/runner/repo || { say "clone failed"; exit 3; }
 cd /home/runner/repo || exit 3
 branch=$(run git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); branch=${branch#origin/}
 logged clone.log run git checkout -q -B "${branch:-main}" "$commit" || { say "no commit $commit"; exit 3; }
+checked=$(now_ms)
+# Inspect generated targets before spending time on history. A nonzero check can
+# mean the generated files have yet to be written. Require a valid preview too.
+# Explicit target lists run an existing workspace, for which apply is unrelated.
+manual=false
+for flag in "$@"; do
+  if [[ "$flag" == --targets || "$flag" == --targets=* ]]; then manual=true; fi
+done
+if ! "$manual"; then
+  run /home/runner/inst/node_modules/.bin/smithers-ci apply --check --json 2> >(append_log setup.log) |
+    run node -e '
+      const plan = JSON.parse(require("fs").readFileSync(0, "utf8"))
+      const targets = plan.targetMap.targets
+      if (!Array.isArray(targets) || !targets.length || !Array.isArray(plan.notReplayed)) process.exit(1)
+      console.log("graph_targets", new Set(targets.map(t => t.label)).size, "excluded", plan.notReplayed.length)
+    ' >> "$out/box.txt"
+  preview=("${PIPESTATUS[@]}")
+  if (( preview[0] > 1 || preview[1] != 0 )); then
+    say "could not inspect generated checks"; exit 4
+  fi
+fi
+ready=$(now_ms)
+echo "install_ms $((installed-begin)) checkout_ms $((checked-installed)) plan_ms $((ready-checked)) manual_targets $manual" >> "$out/box.txt"
 say "replay of ${branch:-main} at $(run git rev-parse --short=12 HEAD), --commits $commits $*"
 start=$(date +%s)
 run env SMITHERS_CI_REQUIRE_JAIL=1 /home/runner/inst/node_modules/.bin/smithers-ci replay --commits "$commits" --json --out /home/runner/report.html "$@" \
@@ -61,6 +87,7 @@ run env SMITHERS_CI_REQUIRE_JAIL=1 /home/runner/inst/node_modules/.bin/smithers-
 code=$?
 wait "$!"
 echo "$code" > "$out/exit"; echo "$(($(date +%s) - start))" > "$out/wall-seconds"
+echo "through_replay_ms $(( $(now_ms) - begin ))" >> "$out/box.txt"
 say "replay exit $code after $(cat "$out/wall-seconds") s"
 # Only runner opens files produced by the repository. The parent owns all result names.
 copy_result() {

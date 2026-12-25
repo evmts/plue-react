@@ -682,7 +682,7 @@ describe("what a box reports", () => {
     }))
     const firstRun = { commit: "f".repeat(40) }
     const report = { ...sound, firstRun, commits }
-    const history = (changes: object) => box.summary({ ...report, ...changes }, "2")[1]
+    const history = (changes: object) => box.summary({ ...report, ...changes }, "2", { commits: "10" })[1]
     expect(history({})).toBe(`measured commits: 10/10, warmup: ${firstRun.commit} (excluded)`)
     expect(history({ firstRun: undefined })).toContain("10/10 incomplete, warmup: missing")
     expect(history({ firstRun: { commit: "bad\nvalue" } })).toContain("incomplete, warmup: invalid")
@@ -702,7 +702,7 @@ describe("what a box reports", () => {
   it("sums a sound report up, and says a report of another shape is none", () => {
     expect(box.summary(sound, "2")).toEqual([
       "box: 2 vCPU",
-      "measured commits: 1/10 incomplete, warmup: missing",
+      "measured commits: 1/1 incomplete, warmup: missing",
       "jobs replayed: -",
       "mismatches: 0",
       "reported totals for replayed work: baseline 30 s, normal 10 s",
