@@ -11,6 +11,8 @@ Smithers CI starts onboarding with a build graph review. Use `apply --check --js
 
 CI reports identify failures from discarded attempts and retain the slowest test timings when logs are truncated.
 
+When a full disk makes SQLite roll back a write automatically, Bun and browser clients preserve the original error.
+
 The two memory fixtures no longer share their migration ledger with another test database.
 
 Customer evaluations record time through graph preparation and the first verified CI pair. They report the median of individual repository speedups and count regressions. Re-saving a previously loaded cache record now verifies its stored bytes before reusing them.
@@ -29,7 +31,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-333 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+334 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -304,6 +306,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(engine-store):** cover cancellation recovery and CLI retention (#5515) ([775970b9a5](https://github.com/smithersai/smithers/commit/775970b9a55c510ee1c94aa2cb40bea490c5bfd8))
 - **test(cli):** preserve process evidence and stop stalled commands on live run timeouts ([fa946a6b17](https://github.com/smithersai/smithers/commit/fa946a6b1709b7e3597ab59cc5b19163ba747353))
 - **test(ci):** replay predictive check ordering on fresh and restored runners ([3852e2d1f6](https://github.com/smithersai/smithers/commit/3852e2d1f676fe9c47d77d51fd1840682b06a877))
 - **test(build-cli):** exercise refused remote reads on a cacheable consumer ([366f995718](https://github.com/smithersai/smithers/commit/366f995718eca3b44aed512d68cde4b8ad94aa6a))
