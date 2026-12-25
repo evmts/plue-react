@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-814 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+815 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -332,6 +332,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** reuse SQL matrix transforms and match Windows launcher sources ([928da5fb11](https://github.com/smithersai/smithers/commit/928da5fb11665ca45c197ea729173ac482aeb188))
 - **build-cli:** load the remote HTTP client only for direct cache connections ([cba1eacd5e](https://github.com/smithersai/smithers/commit/cba1eacd5e296088960ee7ea4b70531a5e2a60bf))
 - **platform-node:** avoid redundant path probes for regular toolchain files ([d5f5fc6986](https://github.com/smithersai/smithers/commit/d5f5fc6986e7627093303709d76e2aff1564f479))
 - **build-cli:** avoid grouping Vitest suites for documented runtime tools ([7de1e55a23](https://github.com/smithersai/smithers/commit/7de1e55a23be115424933b224ac6054a7cc8cb6d))
