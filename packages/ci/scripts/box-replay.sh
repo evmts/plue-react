@@ -49,15 +49,21 @@ const spec = (entry) => "file:/home/runner/packs/" + entry.filename
 const ci = packs.find((entry) => entry.name === "smithers-ci")
 const overrides = Object.fromEntries(packs.filter((entry) => entry !== ci).map((entry) => [entry.name, spec(entry)]))
 fs.writeFileSync("/home/runner/inst/package.json", JSON.stringify({ private: true, dependencies: { "smithers-ci": spec(ci) }, overrides }))' || exit 4
-now_ms() { date +%s%3N; }
-begin=$(now_ms)
+# Linux reports uptime in hundredths of a second. Wall clock adjustments
+# must not change elapsed times or make a phase appear to take negative time.
+now_ms() {
+  local seconds hundredths
+  IFS='. ' read -r seconds hundredths _ < /proc/uptime || return 1
+  echo "$((10#$seconds * 1000 + 10#$hundredths * 10))"
+}
+begin=$(now_ms) || exit 4
 (cd /home/runner/inst && logged install.log run npm install --no-audit --no-fund) || { say "npm install failed"; exit 4; }
-installed=$(now_ms)
+installed=$(now_ms) || exit 4
 logged clone.log run git clone -q --filter=blob:none --no-checkout "$url" /home/runner/repo || { say "clone failed"; exit 3; }
 cd /home/runner/repo || exit 3
 branch=$(run git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); branch=${branch#origin/}
 logged clone.log run git checkout -q -B "${branch:-main}" "$commit" || { say "no commit $commit"; exit 3; }
-checked=$(now_ms)
+checked=$(now_ms) || exit 4
 # Inspect generated targets before spending time on history. A nonzero check can
 # mean the generated files have yet to be written. Require a valid preview too.
 # Explicit target lists run an existing workspace, for which apply is unrelated.
@@ -93,16 +99,18 @@ if ! "$manual"; then
     say "could not inspect generated checks"; exit 4
   fi
 fi
-ready=$(now_ms)
+ready=$(now_ms) || exit 4
 echo "install_ms $((installed-begin)) checkout_ms $((checked-installed)) plan_ms $((ready-checked)) manual_targets $manual" >> "$out/box.txt"
 say "replay of ${branch:-main} at $(run git rev-parse --short=12 HEAD), --commits $commits $*"
-start=$(date +%s)
+start=$(now_ms) || exit 4
 run env SMITHERS_CI_REQUIRE_JAIL=1 /home/runner/inst/node_modules/.bin/smithers-ci replay --commits "$commits" --json --out /home/runner/report.html "$@" \
   > "$out/replay.json" 2> >(replay_log)
 code=$?
 wait "$!"
-echo "$code" > "$out/exit"; echo "$(($(date +%s) - start))" > "$out/wall-seconds"
-echo "through_replay_ms $(( $(now_ms) - begin ))" >> "$out/box.txt"
+finished=$(now_ms) || exit 4
+echo "$code" > "$out/exit"
+echo "$(((finished - start) / 1000))" > "$out/wall-seconds"
+echo "through_replay_ms $((finished - begin))" >> "$out/box.txt"
 say "replay exit $code after $(cat "$out/wall-seconds") s"
 # Only runner opens files produced by the repository. The parent owns all result names.
 copy_result() {

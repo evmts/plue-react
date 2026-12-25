@@ -11,6 +11,13 @@ const available = process.platform === "linux" &&
   spawnSync("bwrap", ["--unshare-all", "--ro-bind", "/", "/", "--", "true"]).status === 0
 
 const provision = String.raw`
+# Simulate a runner correcting its wall clock backwards during a measurement.
+date() {
+  if [[ "$stage" == "ready" && "$1" == +%s* ]]; then
+    if [[ -e "/home/runner/$1" ]]; then echo 1
+    else touch "/home/runner/$1"; echo 1000; fi
+  else /bin/date "$@"; fi
+}
 chown() { [[ "$stage" != "ownership" && ( "$stage" != "packs owner" || "$1" != "-R" ) ]]; }
 chmod() { [[ "$stage" != "permissions" ]]; }
 mkdir() {
@@ -185,6 +192,7 @@ it.skipIf(!available)("exercises box provisioning, replay receipts, and both app
       expect(times).toMatch(/install_ms \d+ checkout_ms \d+ plan_ms \d+ manual_targets /)
       expect(times).toContain("manual_targets " + String(native))
       expect(times).toMatch(/through_replay_ms \d+/)
+      expect(readFileSync(join(out, "wall-seconds"), "utf8").trim()).toMatch(/^\d+$/)
       expect(readFileSync(join(out, "exit"), "utf8").trim(), stage).toBe(String(status))
       expect(readFileSync(join(out, "replay.json"), "utf8").trim()).toBe("{\"commits\":[]}")
       expect(seen.stderr, stage).toContain("replay-output\n")
