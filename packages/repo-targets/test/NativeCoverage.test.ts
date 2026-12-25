@@ -343,3 +343,8 @@ it("calls one function here and another in a native child", () => {
     rmSync(root, { recursive: true, force: true })
   }
 }, 90_000)
+
+it("waits for a subprocess coverage write and rejects persistent truncation without losing inputs", () => {
+  const check = fileURLToPath(new URL("../test-utils/subprocess-coverage.mjs", import.meta.url))
+  execFileSync(process.execPath, [check], { timeout: 15_000 })
+}, 20_000)

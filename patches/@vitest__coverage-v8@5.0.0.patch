@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1a4f7dcf0c89e6f5de8b7a27d2faacb7ffbbd3e8..d89f728ee666e4003f2e359c993bcd0d7a486702 100644
+index 1a4f7dcf0c89e6f5de8b7a27d2faacb7ffbbd3e8..7092da887c33ddfd80d726f1df18812ed16fc4aa 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -4,11 +4,93 @@ import { existsSync } from 'node:fs';
+@@ -4,11 +4,108 @@ import { existsSync } from 'node:fs';
  import { readdir, readFile, rm } from 'node:fs/promises';
  import inspector from 'node:inspector/promises';
  import { resolve } from 'node:path';
@@ -93,10 +93,25 @@ index 1a4f7dcf0c89e6f5de8b7a27d2faacb7ffbbd3e8..d89f728ee666e4003f2e359c993bcd0d
 +	return named ? { url: `${url.href}?loader-source-map`, functions } : undefined;
 +}
 +
++// A child can still be flushing NODE_V8_COVERAGE when its worker finishes.
++// Retry incomplete JSON for at most 1.275s of backoff. Never count a partial
++// record or discard the inputs to a failed collection.
++async function readChildCoverage(path) {
++	for (let delay = 5; ; delay *= 2) {
++		const content = await readFile(path, "utf8");
++		try {
++			return JSON.parse(content);
++		} catch (error) {
++			if (!(error instanceof SyntaxError) || delay > 640) throw error;
++			await new Promise((resolve) => setTimeout(resolve, delay));
++		}
++	}
++}
++
  let enabled = false;
  const mod = {
  	extendedContextCoverageDir: undefined,
-@@ -44,7 +126,14 @@ const mod = {
+@@ -44,32 +141,71 @@ const mod = {
  		// Reduce amount of data sent over rpc by doing some early result filtering
  		for (const entry of coverage.result) {
  			if (filterResult(entry)) {
@@ -112,10 +127,22 @@ index 1a4f7dcf0c89e6f5de8b7a27d2faacb7ffbbd3e8..d89f728ee666e4003f2e359c993bcd0d
  				result.push(entry);
  			}
  		}
-@@ -56,20 +145,53 @@ const mod = {
- 				await rm(path);
- 				return content;
- 			}));
+-		if (this.extendedContextCoverageDir && existsSync(this.extendedContextCoverageDir)) {
+-			const filenames = await readdir(this.extendedContextCoverageDir);
+-			const contents = await Promise.all(filenames.filter((filename) => filename.endsWith(".json")).map(async (filename) => {
+-				const path = `${this.extendedContextCoverageDir}/${filename}`;
+-				const content = await readFile(path, "utf8");
+-				await rm(path);
+-				return content;
+-			}));
+-			for (const content of contents) {
+-				const json = JSON.parse(content);
++		const directory = this.extendedContextCoverageDir;
++		let childFiles = [];
++		if (directory && existsSync(directory)) {
++			const filenames = await readdir(directory);
++			childFiles = filenames.filter((filename) => filename.endsWith(".json")).map((filename) => resolve(directory, filename));
++			const contents = await Promise.all(childFiles.map(readChildCoverage));
 +			// A child's script indexes the file as written, never Vite's transform of it. A loader such as
 +			// `node --import=vibelang/register` runs other code under the same URL, and merging its offsets into a
 +			// worker's script of that URL corrupts both. Keep a child's script when Node ran the file as written:
@@ -132,8 +159,7 @@ index 1a4f7dcf0c89e6f5de8b7a27d2faacb7ffbbd3e8..d89f728ee666e4003f2e359c993bcd0d
 +				return fileTexts.get(path);
 +			};
 +			let loaderScripts = 0;
- 			for (const content of contents) {
- 				const json = JSON.parse(content);
++			for (const json of contents) {
  				for (const entry of json.result) {
  					if (filterResult(entry)) {
 +						const scriptLength = Math.max(0, ...entry.functions.map((fn) => fn.ranges[0]?.endOffset ?? 0));
@@ -163,7 +189,9 @@ index 1a4f7dcf0c89e6f5de8b7a27d2faacb7ffbbd3e8..d89f728ee666e4003f2e359c993bcd0d
  		const coverageFilesDirectory = options?.coverageFilesDirectory;
  		assert(coverageFilesDirectory, "coverageFilesDirectory is required");
 -		return await writeCoverageFile(coverageFilesDirectory, { result });
-+		return await writeCoverageFile(coverageFilesDirectory, { result, loaderScripts: result.loaderScripts ?? 0 });
++		const report = await writeCoverageFile(coverageFilesDirectory, { result, loaderScripts: result.loaderScripts ?? 0 });
++		await Promise.all(childFiles.map((path) => rm(path)));
++		return report;
  	},
  	async stopCoverage({ isolate }) {
  		if (isolate === false) {

@@ -22,3 +22,9 @@ ready keeper's directory on scope exit.
 All 14 job tests passed on Linux. V8 recorded both outcomes of the
 required keeper check. The library and test type checks and test formatting
 passed. The full suite remains responsible for 100% coverage across replay.
+
+The full replay suite then exposed a second missing branch when registering
+cleanup. Start the keeper and register its process count together under the
+same decision. On Linux arm64 all 74 replay files passed with 869 tests,
+one macOS-only case skipped and 100% statements, branches, functions and
+lines. The existing coverage thresholds are unchanged.
