@@ -521,6 +521,7 @@ describe("the declaration surface", () => {
         "matrixNameSuffix",
         "name",
         "publishesToCache",
+        "rememberAttempts",
         "runsOn",
         "shardTimings",
         "shards",
@@ -2074,6 +2075,7 @@ describe("a platform matrix", () => {
         "matrixNameSuffix",
         "name",
         "publishesToCache",
+        "rememberAttempts",
         "runsOn",
         "shardTimings",
         "shards",
@@ -2102,6 +2104,108 @@ describe("a shard matrix", () => {
   }
   const withShardedJob = (job: unknown, extra: Readonly<Record<string, unknown>> = {}): never =>
     attrsOf({ ...goldenAttrs, gates: [], requiredJobs: ["test"], jobs: [job], ...extra })
+
+  it("keeps attempt memory opt-in, restricted to Linux shards and separate from gates", () => {
+    const job = { ...shardedJob, rememberAttempts: true }
+    const before = Yaml.parse(render(withShardedJob(shardedJob)))
+    const after = Yaml.parse(render(withShardedJob(job)))
+    const steps = after.jobs.test.steps as Array<{ name: string; if?: string; with?: Record<string, string> }>
+    const extra = steps.filter((step) => step.name?.endsWith("attempt times"))
+    expect(extra.map((step) => step.name)).toEqual([
+      "Restore attempt times",
+      "Apply attempt times",
+      "Collect attempt times",
+      "Save attempt times"
+    ])
+    expect(extra.every((step) =>
+      step.if ===
+        "${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+    )).toBe(true)
+    const restore = extra[0]!.with!
+    expect(restore["key"]).toBe(extra[3]!.with!["key"])
+    expect(restore["restore-keys"]).toContain("${{ github.job }}-${{ matrix.shard }}-")
+    expect(restore["path"]).toBe("${{ runner.temp }}/confinement-attempts.json")
+    expect(extra[3]!.with!["path"]).toBe(restore["path"])
+    after.jobs.test.steps = steps.filter((step) => !extra.includes(step))
+    expect(after).toEqual(before)
+    expect(() => render(withShardedJob({ ...job, runsOn: "macos-latest" }))).toThrow(/rememberAttempts/)
+    const { shards: _shards, ...unsharded } = job
+    expect(() => render(withShardedJob(unsharded))).toThrow(/rememberAttempts/)
+  })
+
+  it.skipIf(process.platform === "win32")(
+    "round trips only retry identities and original times on fresh runners",
+    async () => {
+      const job = { ...shardedJob, rememberAttempts: true }
+      const steps = Yaml.parse(render(withShardedJob(job))).jobs.test.steps as Array<
+        { name: string; run: string; env: Record<string, string> }
+      >
+      const root = await Fs.mkdtemp(NodePath.join(tmpdir(), "smithers-attempts-"))
+      const evidence = NodePath.join(root, ".flows/evidence")
+      const file = NodePath.join(root, "confinement-attempts.json")
+      const invoke = (verb: string) => {
+        const { run: script, env } = steps.find((step) => step.name === verb + " attempt times")!
+        const result = spawnSync("bash", ["-ec", script], {
+          cwd: root,
+          env: { ...env, PATH: process.env.PATH, RUNNER_TEMP: root },
+          encoding: "utf8"
+        })
+        expect(result.status, result.stderr).toBe(0)
+        expect(result.stdout).not.toContain("do-not-export")
+      }
+      const build = "b".repeat(64), id = "c".repeat(64), at = Date.now() - 1_000
+      const record = {
+        format: "smthrs-confined-attempt/1",
+        at,
+        build,
+        label: "do-not-export",
+        output: ["do-not-export"]
+      }
+      const seed = (name: string, content: unknown) =>
+        Fs.writeFile(NodePath.join(evidence, name + ".json"), JSON.stringify(content))
+      try {
+        invoke("Apply")
+        await Fs.mkdir(evidence, { recursive: true })
+        await seed(id, record)
+        await seed(id + ".rights", record)
+        await seed("a".repeat(64), { ...record, recorder: "strace" })
+        await seed("d".repeat(64), { ...record, at: at - 86_400_000 })
+        await seed("e".repeat(64), { ...record, format: "other" })
+        await Fs.symlink(id + ".json", NodePath.join(evidence, "f".repeat(64) + ".json"))
+        invoke("Collect")
+        expect(JSON.parse(await Fs.readFile(file, "utf8"))).toEqual([[id, build, at]])
+        await Fs.rm(evidence, { recursive: true })
+        await Fs.writeFile(
+          file,
+          JSON.stringify([
+            ["../escape", build, at],
+            null,
+            [id, build, at, "extra"],
+            ["a".repeat(64), build, at - 86_400_000],
+            [id, "invalid", at],
+            [id, build, Date.now() + 86_400_000],
+            [id, build, at]
+          ])
+        )
+        invoke("Apply")
+        expect(await Fs.readdir(evidence)).toEqual([id + ".json"])
+        expect(JSON.parse(await Fs.readFile(NodePath.join(evidence, id + ".json"), "utf8")))
+          .toMatchObject({ format: record.format, build, at })
+        await seed(id, record)
+        invoke("Apply")
+        expect(JSON.parse(await Fs.readFile(NodePath.join(evidence, id + ".json"), "utf8"))).toEqual(record)
+        await Fs.rm(evidence, { recursive: true })
+        await Fs.symlink(root, evidence)
+        invoke("Apply")
+        await expect(Fs.stat(NodePath.join(root, id + ".json"))).rejects.toMatchObject({ code: "ENOENT" })
+        invoke("Collect")
+        expect(await Fs.readFile(file, "utf8")).toBe("[]")
+      } finally {
+        await Fs.rm(root, { force: true, recursive: true })
+      }
+    },
+    30_000
+  )
 
   it("renders one job over every shard, each step running its own shard", () => {
     const rendered = render(withShardedJob(shardedJob))

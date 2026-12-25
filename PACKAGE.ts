@@ -690,6 +690,8 @@ const ci = Smithers.GithubCiGen({
       // shard also runs dependencies other shards own; leave setup headroom.
       shards: workspaceShards,
       shardTimings: workspaceShardTimings,
+      // Retain only retry times. Every uncacheable target still executes.
+      rememberAttempts: true,
       // Runs 50898574165 and 50924812847 cut off several shards at 60 minutes
       // while dependencies and coverage targets were still running.
       timeoutMinutes: 90,

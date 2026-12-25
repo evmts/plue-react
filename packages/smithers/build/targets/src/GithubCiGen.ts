@@ -335,6 +335,8 @@ export const Job = Schema.Struct({
    * untrusted, writers are post-merge trunk jobs only. Absent means false.
    */
   publishesToCache: Schema.optional(Schema.Boolean),
+  /** Retain failed optional confinement attempt times on default-branch Linux shards using .flows. */
+  rememberAttempts: Schema.optional(Schema.Boolean),
   /**
    * How many machines split this job's target steps. The job renders once as
    * a matrix over `shard: [0, …, shards - 1]`, and each target step passes
@@ -535,7 +537,90 @@ export const actions = {
 } as const
 
 // Toolchain implementation detail. Keep the public action catalog stable.
-const zigArchiveCache = "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830" // v4.3.0
+const cacheActionRevision = "0057852bfaa89a56745cba8c7296529d2fc39830" // v4.3.0
+
+const attemptBranch =
+  "${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}" as const
+
+// Share only retry timing for the optional, failed first pass. The normal
+// target still runs and its result cannot be published. Never transfer the
+// evidence directory: diagnostics, rights and recorder entries stay local.
+const attemptSteps = (save: boolean): ReadonlyArray<RenderedStep> => {
+  const prefix = "smthrs-attempts-v1-${{ github.job }}-${{ matrix.shard }}-"
+  const key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}"
+  const path = "${{ runner.temp }}/confinement-attempts.json"
+  const action = {
+    name: save ? "Save attempt times" : "Restore attempt times",
+    condition: attemptBranch,
+    uses: (save ? "actions/cache/save@" : "actions/cache/restore@") + cacheActionRevision,
+    with: save ? { path, key } : { path, key, "restore-keys": prefix }
+  } as const
+  const script = {
+    name: save ? "Collect attempt times" : "Apply attempt times",
+    condition: attemptBranch,
+    shell: "bash",
+    env: { ATTEMPT_FORMAT: "smthrs-confined-attempt/1" },
+    run: [
+      "node --input-type=module <<'NODE'",
+      "import * as fs from 'node:fs'",
+      "import { join, resolve } from 'node:path'",
+      "const file = join(process.env.RUNNER_TEMP, 'confinement-attempts.json')",
+      "const dir = resolve('.flows/evidence')",
+      "const format = process.env.ATTEMPT_FORMAT",
+      "const hex = s => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)",
+      "const now = Date.now()",
+      "const fresh = at => Number.isSafeInteger(at) && at <= now && now - at < 86400000",
+      "function read(path) {",
+      "  try {",
+      "    const st = fs.lstatSync(path)",
+      "    if (st.isFile() && st.size <= 1048576) return JSON.parse(fs.readFileSync(path, 'utf8'))",
+      "  } catch {}",
+      "}",
+      ...(save ?
+        [
+          "const rows = []",
+          "try {",
+          "  if (fs.realpathSync(dir) === dir) for (const name of fs.readdirSync(dir)) {",
+          "    if (rows.length >= 4096) break",
+          "    if (!name.endsWith('.json') || !hex(name.slice(0, -5))) continue",
+          "    const r = read(join(dir, name))",
+          "    if (r?.format === format && r.recorder === undefined && hex(r.build) && fresh(r.at)) {",
+          "      rows.push([name.slice(0, -5), r.build, r.at])",
+          "    }",
+          "  }",
+          "} catch {}",
+          "fs.rmSync(file, { force: true })",
+          "fs.writeFileSync(file, JSON.stringify(rows), { flag: 'wx', mode: 0o600 })",
+          "console.log('Collected attempt times:', rows.length)"
+        ] :
+        [
+          "const rows = read(file)",
+          "let count = 0",
+          "if (Array.isArray(rows) && rows.length <= 4096 && rows.length) {",
+          "  try {",
+          "    fs.mkdirSync('.flows', { recursive: true })",
+          "    if (fs.realpathSync('.flows') !== resolve('.flows')) process.exit(0)",
+          "    fs.mkdirSync(dir, { recursive: true })",
+          "    if (fs.realpathSync(dir) !== dir) process.exit(0)",
+          "  } catch { process.exit(0) }",
+          "  for (const row of rows) {",
+          "    if (!Array.isArray(row) || row.length !== 3) continue",
+          "    const [id, build, at] = row",
+          "    if (!hex(id) || !hex(build) || !fresh(at)) continue",
+          "    const hint = { format, build, at, denied: [], output: ['Prior CI attempt. Output retained only on its runner.'] }",
+          "    try {",
+          "      fs.writeFileSync(join(dir, id + '.json'), JSON.stringify(hint), { flag: 'wx', mode: 0o600 })",
+          "      count++",
+          "    } catch {}",
+          "  }",
+          "}",
+          "console.log('Restored attempt times:', count)"
+        ]),
+      "NODE"
+    ].join("\n")
+  } as const
+  return save ? [script, action] : [action, script]
+}
 
 /**
  * Immutable image manifests for the actionlint releases accepted above.
@@ -695,7 +780,7 @@ interface RenderedStep {
    * The step's `if:`. Diagnostic collection/upload runs `always()`: it must
    * survive a failed required gate. Every gate runs {@link independentGate}.
    */
-  readonly condition?: "always()" | typeof independentGate
+  readonly condition?: "always()" | typeof independentGate | typeof attemptBranch
   readonly uses?: string
   readonly run?: string
   /** The shell that runs `run`. Unset, GitHub picks bash on Linux and macOS and pwsh on Windows. */
@@ -1042,7 +1127,7 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
     const file = `smithers-zig-${release}.tar.xz`
     steps.push({
       name: "Cache Zig archive",
-      uses: zigArchiveCache,
+      uses: "actions/cache@" + cacheActionRevision,
       with: {
         path: `\${{ runner.temp }}/${file}`,
         key: `smithers-zig-v1-\${{ runner.os }}-\${{ runner.arch }}-${release}`
@@ -1669,6 +1754,9 @@ const validateJobs = (attrs: Attrs): void => {
         } declares timeout-minutes ${job.timeoutMinutes}; GitHub Actions supports a whole number from ${minimumTimeoutMinutes} to ${maximumTimeoutMinutes}`
       )
     }
+    if (job.rememberAttempts && (job.runsOn !== "ubuntu-latest" || job.shards === undefined)) {
+      throw new Error("GithubCiGen: rememberAttempts requires a sharded ubuntu-latest job")
+    }
     if (job.shardTimings !== undefined) {
       if (job.shards === undefined) {
         throw new InvalidShardTimings({
@@ -1969,6 +2057,7 @@ export const render = (attrs: Attrs): string => {
     // when every setup step did: gates never run over a failed install. Every
     // job renders the same shape.
     rendered.push({ ...rendered.pop()!, id: "setup" })
+    if (job.rememberAttempts) rendered.push(...attemptSteps(false))
     for (const step of job.steps) {
       rendered.push({
         ...(step.name === undefined ? {} : { name: step.name }),
@@ -1988,6 +2077,7 @@ export const render = (attrs: Attrs): string => {
           : {})
       })
     }
+    if (job.rememberAttempts) rendered.push(...attemptSteps(true))
     if (job.toolchain.artifacts !== undefined) rendered.push(...artifactSteps(job.toolchain.artifacts))
     if (attrs.results === true) {
       rendered.push(resultsUpload(job.id, job.matrix !== undefined || job.shards !== undefined))

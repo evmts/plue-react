@@ -523,6 +523,14 @@ describe("ci conformance", () => {
         const artifact = /^(?:Collect|Upload) (?:ci-test-tier-evidence|apps-e2e-artifacts|apps-browser-[123]-artifacts|smthrs results)$/.test(step.name ?? "")
         // A gate runs after an earlier red gate, never after failed setup (#2071).
         const gate = step.run?.startsWith("pnpm exec smthrs ") === true
+        const attempt = id === "test" && /^(?:Restore|Apply|Collect|Save) attempt times$/.test(step.name ?? "")
+        if (attempt) {
+          assert.equal(step.if, "${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}")
+          assert.equal(gate, false)
+          assert.deepEqual(step.env, step.run ? { ATTEMPT_FORMAT: "smthrs-confined-attempt/1" } : undefined)
+          assert.doesNotMatch(JSON.stringify(step), /secrets\./)
+          continue
+        }
         assert.equal(
           step.if,
           artifact ? "always()" : gate ? "${{ !cancelled() && steps.setup.conclusion == 'success' }}" : undefined
