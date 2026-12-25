@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-768 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+771 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -315,6 +315,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **canonical:** count long unescaped ASCII fields without a per-byte loop ([9ccaf638ed](https://github.com/smithersai/smithers/commit/9ccaf638ed7eb2f417e7d8266b2f2341201dbab2))
 - **cli:** retain compiled checkout modules between CI commands ([f365be20e6](https://github.com/smithersai/smithers/commit/f365be20e6d9f088b4f491dea924ed68a4e731ba))
 - **registry:** overlap bounded compiler config reads during discovery ([77d3f7222a](https://github.com/smithersai/smithers/commit/77d3f7222a088e09e33df5d0022e30414abdf6aa))
 - **cli:** report missing local flow projects before loading the command registry ([66300f9974](https://github.com/smithersai/smithers/commit/66300f997449798067c8783a2048d248aeae434d))
@@ -450,6 +451,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(build-cli):** distinguish remembered and fresh confinement failures ([000be4230f](https://github.com/smithersai/smithers/commit/000be4230f3e41e1e6f4a3c6f31375a27b6ab3f3))
+- Provision and verify the workflow Node and pnpm versions before paired replay ([198d2999c7](https://github.com/smithersai/smithers/commit/198d2999c7f00eeef08458ff36cd74457f10f647))
 - **test(bazel-site):** compare the ten-commit replay across npm and Bun ([76a462fc3b](https://github.com/smithersai/smithers/commit/76a462fc3b9d6da3b6bea6271e44778b3d6f6394))
 - Handle preview releases that do not yet support JSON graph inspection ([ae982d9330](https://github.com/smithersai/smithers/commit/ae982d9330c7f12508087227b37c65e04775b850))
 - Refresh public commands from matching npm packages ([66606b1ebc](https://github.com/smithersai/smithers/commit/66606b1ebc5917275fd2fdd78f6c5d3966215500))
