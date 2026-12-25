@@ -15,7 +15,8 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { childrenOf, endedOrNamed, endOrphans, keeper, processes, socketName } from "@smthrs/targets/JobKeeper"
 import { type Confined, held } from "./Confine.vibe"
 import { launcherEnvironment, nodePath, reaperProgram } from "./Environment.ts"
-import { exec, outputLimit } from "./Process.vibe"
+import { exec, orFail, outputLimit } from "./Process.vibe"
+import { failure } from "./Summary.vibe"
 
 /**
  * A baseline job's keeper: the directory it listens in, and the process
@@ -109,6 +110,24 @@ export effect function keeperIn(
     })
     try sleep("20 millis")
   }
+}
+
+/**
+ * Starts the keeper after replay has selected a shared namespace for the
+ * job. A missing jail here must fail the job before any step can run.
+ *
+ * @category constructors
+ * @since 0.1.0
+ */
+export effect function requiredKeeperIn(
+  place: Confined,
+  writable: ReadonlyArray<string>,
+  parent: string,
+  say: (line: string) => void!!
+) {
+  const job = try orFail(keeperIn(place, writable, parent, say), "could not start the keeper of a job")
+  if (job === undefined) throw failure("command-failed", "the job has no jail for its keeper")
+  return job
 }
 
 /**

@@ -134,7 +134,7 @@ import { recordText } from "./Record.ts"
 import { readableNames, readyHistory } from "./History.vibe"
 import { couldNotStart, fixesOf, homeOf, namedInStepHome, putOnPath } from "./HomeTools.vibe"
 import { backTo, keep, snapshot, viewOf } from "./Kept.vibe"
-import { endLeftIn, keeperIn, keepsPrograms, processesBefore, reapedBy, reaperIn } from "./Job.vibe"
+import { endLeftIn, keepsPrograms, processesBefore, reapedBy, reaperIn, requiredKeeperIn } from "./Job.vibe"
 import { client } from "@smthrs/targets/JobKeeper"
 import { printsNotes, readsListener, recorderStopped } from "./Reads.vibe"
 import { defaultStallMinutes, type StallLimit, type Table, tableFor, type Watch, watchFor } from "./Stall.vibe"
@@ -1446,19 +1446,15 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         // many steps it outlives.
         // A child of the job's scope: a run stopped before its last step ends the job's processes too.
         const keeping = try Scope.fork(own)
-        const job = !keeps ? undefined : try orFail(
-          Scope.provide(
-            keeperIn(
-              place,
-              writable,
-              path.join(work, "jobs", `${path.basename(way.home)}-${name}`),
-              progress.say
-            ),
-            keeping
+        const job = !keeps ? undefined : try Scope.provide(
+          requiredKeeperIn(
+            place,
+            writable,
+            path.join(work, "jobs", `${path.basename(way.home)}-${name}`),
+            progress.say
           ),
-          "could not start the keeper of a job"
+          keeping
         )
-        if (keeps && job === undefined) throw failure("command-failed", "the job has no jail for its keeper")
         if (job !== undefined) try Scope.addFinalizer(keeping, sync(count(job.pid)))
         const results: Array<TargetResult> = []
         let failed: string | undefined = undefined

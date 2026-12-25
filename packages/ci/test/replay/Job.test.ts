@@ -26,7 +26,15 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import type { Confined } from "../../src/replay/Confine.vibe"
 import { reaperProgram } from "../../src/replay/Environment.ts"
-import { endLeftIn, keeperIn, keepsPrograms, processesBefore, reapedBy, reaperIn } from "../../src/replay/Job.vibe"
+import {
+  endLeftIn,
+  keeperIn,
+  keepsPrograms,
+  processesBefore,
+  reapedBy,
+  reaperIn,
+  requiredKeeperIn
+} from "../../src/replay/Job.vibe"
 import { placeIn } from "./place.ts"
 
 const made: Array<string> = []
@@ -72,6 +80,35 @@ describe("a job's keeper where it cannot be had", () => {
     expect(await onNode(keeperIn(place, [], join(root, "jobs"), quiet))).toBeUndefined()
     expect(await onNode(keepsPrograms(place))).toBe(false)
     expect(existsSync(join(root, "jobs"))).toBe(false)
+  })
+
+  it("refuses a required keeper when the job has no jail before creating a directory", async () => {
+    const root = work()
+    const jobs = join(root, "jobs")
+    const result = await onNode(Effect.flip(requiredKeeperIn(placeIn(root, "baseline"), [], jobs, quiet)))
+    expect(result).toEqual({ part: "replay", code: "command-failed", message: "the job has no jail for its keeper" })
+    expect(existsSync(jobs)).toBe(false)
+  })
+
+  it("returns a ready required keeper and removes its directory at scope exit", async () => {
+    const root = work()
+    const script = program(join(root, "bwrap"), ": > keeper.sock; exec /bin/sleep 60")
+    const jobs = join(root, "jobs")
+    const keeper = await onNode(requiredKeeperIn(jailedBy(root, script), [], jobs, quiet))
+    expect(keeper.pid).toBeGreaterThan(1)
+    expect(existsSync(keeper.directory)).toBe(false)
+    expect(readdirSync(jobs)).toEqual([])
+  })
+
+  it("preserves the startup failure when a required keeper exits", async () => {
+    const root = work()
+    const script = program(join(root, "bwrap"), "exit 17")
+    const jobs = join(root, "jobs")
+    const reason = await onNode(Effect.flip(requiredKeeperIn(jailedBy(root, script), [], jobs, quiet)))
+    expect(reason).toMatchObject({ part: "replay", code: "command-failed" })
+    expect(reason.message).toContain("could not start the keeper of a job")
+    expect(reason.message).toContain("exit 17")
+    expect(readdirSync(jobs)).toEqual([])
   })
 
   it("reports the keeper directory when cleanup cannot remove it", async () => {
