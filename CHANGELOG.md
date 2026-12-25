@@ -31,7 +31,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-337 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+338 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -185,6 +185,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **build:** preserve mounted outputs so confined libraries can be cached ([1b1fe39edb](https://github.com/smithersai/smithers/commit/1b1fe39edbbdbfc40a30a3204742d285f9d6c447))
 - **ci:** batch Build CLI tests and preserve eligible keys across unrelated edits ([f97007f807](https://github.com/smithersai/smithers/commit/f97007f807d4ff7b478608d7051db40b7bb9779a))
 - **ci:** avoid saving extra reports for disposable replay builds ([2dbfcc0463](https://github.com/smithersai/smithers/commit/2dbfcc0463f450849514eb430ea5ca162f6665f4))
 - **ci:** send compact aggregate plans to the inventory reader ([118f30e1e3](https://github.com/smithersai/smithers/commit/118f30e1e32ff097c1a35edba57d93c8a64d8aba))
