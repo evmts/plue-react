@@ -6,7 +6,7 @@ import { Terminal } from "@xterm/headless"
 import { spawnSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { stopDaemons } from "../test/scratch.ts"
 
 const quote = (value: string): string => "'" + value.replaceAll("'", "'\\''") + "'"
@@ -136,7 +136,15 @@ export class Tui {
         "set -g status off\nset -g remain-on-exit on\nset -g default-shell /bin/sh\nset -s escape-time 0\n"
       )
       const helper = process.env.SMITHERS_WORKSPACE_JJ_EXPORT_BINARY
+      // Keep env -i. Only forward absolute compiler cache directories,
+      // since relative paths would point into the pane's scratch project.
+      const caches: Record<string, string> = {}
+      for (const key of ["VIBELANG_CACHE_DIR", "NODE_COMPILE_CACHE"]) {
+        const path = process.env[key]
+        if (path !== undefined && isAbsolute(path)) caches[key] = path
+      }
       const env = {
+        ...caches,
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
         TMPDIR: tmpdir(),

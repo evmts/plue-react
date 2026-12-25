@@ -78,6 +78,14 @@ const check = Smithers.Typecheck({
   cwd
 }).provide(cli.nativeSources)
 
+// Bun starts a separate process and private TMPDIR per test file. Keep
+// compiler outputs in Smithers' per-workspace tool cache so each PTY can
+// reuse unchanged projects without sharing sessions or test scratch files.
+const compilerCaches = {
+  VIBELANG_CACHE_DIR: "{smthrs:cache-directory}/tmp/tools/vibelang",
+  NODE_COMPILE_CACHE: "{smthrs:cache-directory}/tmp/tools/node-compile-cache"
+}
+
 /**
  * The transcript suite.
  *
@@ -87,6 +95,7 @@ const check = Smithers.Typecheck({
 // Coverage policy: assertion-only for the Bun suite until a whole-source
 // denominator is measured. See packages/repo-targets/contracts/README.md.
 const unitTests = Smithers.NodeTest({
+  env: compilerCaches,
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   // Each file gets a fresh preload and scratch directory.
   runner: Smithers.testSuite(["./test"], { bunWorkers: 3 }),
@@ -111,6 +120,7 @@ const unitTests = Smithers.NodeTest({
  * apps-e2e job names it by label.
  */
 const e2eTests = Smithers.NodeTest({
+  env: compilerCaches,
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   // Bun isolates files, keeping each case serial within its private tmux server.
   // The two packaged runtimes share a single build fixture in one worker.
