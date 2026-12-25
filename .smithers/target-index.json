@@ -94430,6 +94430,18 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/registry/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/scripts/sync-api-docs.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/src/content/docs/docs/reference/api/registry.mdx"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/agent/registry/vitest.config.ts"
       }
     ],
@@ -119514,9 +119526,26 @@
         "exclude": []
       },
       {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/PACKAGE.ts"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/flow/docs/**/*.md",
+        "exclude": []
+      },
+      {
         "kind": "glob",
         "pattern": "packages/smithers/flows/flow/test/**/*.{ts,vibe}",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/test/corpus/smithers-health-discovery-registration.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/test/fixtures/effect-rc112-schema-identity.json"
       },
       {
         "kind": "file",
@@ -119533,38 +119562,6 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/test-utils/vitest-root-temp.mjs"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/PACKAGE.ts"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/concepts/suspension-and-replay.md"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/concepts/trampoline-rounds.md"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/guides/cancel-and-roll-back.md"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/guides/build-a-body.md"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/testing.md"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/quickstart.md"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/README.md"
       },
       {
         "kind": "file",
@@ -120532,32 +120529,38 @@
         "path": "packages/smithers/flows/flow/PACKAGE.ts"
       },
       {
-        "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/concepts/suspension-and-replay.md"
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/flow/docs/**/*.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/flow/test/**/*.{ts,vibe}",
+        "exclude": []
       },
       {
         "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/concepts/trampoline-rounds.md"
+        "path": "packages/smithers/flows/flow/test/corpus/smithers-health-discovery-registration.json"
       },
       {
         "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/guides/cancel-and-roll-back.md"
+        "path": "packages/smithers/flows/flow/test/fixtures/effect-rc112-schema-identity.json"
       },
       {
         "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/guides/build-a-body.md"
+        "path": "packages/smithers/flows/flow/tsconfig.json"
       },
       {
         "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/testing.md"
+        "path": "packages/smithers/flows/flow/tsconfig.test.json"
       },
       {
         "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/quickstart.md"
+        "path": "packages/repo-targets/test-utils/test-process-environment.mjs"
       },
       {
         "kind": "file",
-        "path": "packages/smithers/flows/flow/docs/README.md"
+        "path": "packages/repo-targets/test-utils/vitest-root-temp.mjs"
       },
       {
         "kind": "file",
