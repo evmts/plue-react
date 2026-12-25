@@ -21,7 +21,7 @@ import * as Box from "./box.ts"
 import type * as Cli from "./cli.ts"
 import * as Debug from "./debug.ts"
 import { tuiRuntime } from "./effect-boundary.ts"
-import * as FlowControl from "./flow-control.ts"
+import type * as FlowControls from "./flow-control.ts"
 import * as Host from "./host.ts"
 import * as Models from "./models.ts"
 import * as Print from "./print.ts"
@@ -86,8 +86,8 @@ export const run = async (parsed: Extract<ReturnType<typeof Cli.configure>, { cw
     process.exit(1)
   }
 
-  // Help and print mode never initialize the terminal's native library.
-  let flows: ReturnType<typeof FlowControl.make> | undefined
+  // Only the interactive UI uses the flow controls and the terminal's native library.
+  let flows: ReturnType<typeof FlowControls.make> | undefined
   try {
     await import("./native.ts")
     const [
@@ -96,14 +96,16 @@ export const run = async (parsed: Extract<ReturnType<typeof Cli.configure>, { cw
       { App },
       { createElement },
       { applyColorMode, colorModeOf },
-      TargetApprovals
+      TargetApprovals,
+      FlowControl
     ] = await Promise.all([
       import("@opentui/core"),
       import("@opentui/react"),
       import("./app.tsx"),
       import("react"),
       import("./theme.ts"),
-      import("./target-approvals.ts")
+      import("./target-approvals.ts"),
+      import("./flow-control.ts")
     ])
     // App warms the host after first draw; discovery alone never imports a flow module.
     flows = FlowControl.make({ cwd, environment: available.environment, approvals: host.approvals! }, tuiRuntime)

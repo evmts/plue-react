@@ -126,13 +126,18 @@ it.each([
 })
 
 it.each([{ args: ["--help"] }, { args: ["--print", "ping"] }])(
-  "does not load terminal libraries for %j",
+  "does not load terminal libraries or interactive flow controls for %j",
   ({ args }) => {
     const app = resolve(import.meta.dir, "../src/main.tsx")
-    const probe =
-      `Bun.plugin({name:"refuse-terminal",setup(build){build.onLoad({filter:/\\/@opentui\\//},()=>{throw new Error("terminal library must not load")})}});process.argv=${
-        JSON.stringify(["bun", app, ...args])
-      };await import(${JSON.stringify(app)})`
+    const probe = `Bun.plugin({
+        name: "refuse-terminal",
+        setup(build) {
+          build.onLoad({ filter: /\\/@opentui\\// }, () => { throw new Error("terminal library must not load") })
+          build.onLoad({ filter: /\\/src\\/flow-control\\.ts$/ }, () => { throw new Error("interactive flow controls loaded") })
+        }
+      })
+      process.argv = ${JSON.stringify(["bun", app, ...args])}
+      await import(${JSON.stringify(app)})`
     const result = spawnSync("bun", ["-e", probe], {
       encoding: "utf8",
       timeout: 10_000,
@@ -174,9 +179,12 @@ it("disables both caps with 0 or none and still answers", () => {
     env: childEnv("pong.jsonl"),
     timeout: 10_000
   })
+  expect(result.error).toBeUndefined()
   expect(result.status, result.stderr).toBe(0)
   expect(result.stdout.trim()).toBe("pong")
-})
+  expect(result.stderr).toBe("")
+  // Keep the real child deadline. Bun's 5s default otherwise races the 10s child on busy runners.
+}, 12_000)
 
 it("takes a Smithers Cloud workspace for worker tools and refuses a malformed one", () => {
   expect(Cli.parse(["--box", "acme/app/ws_01"], "/")).toMatchObject({ values: { box: "acme/app/ws_01" } })
