@@ -122,6 +122,7 @@ const fixture = async () => {
         targets: {
           plain: observed(reads),
           computed: observed(`"${process.execPath}" node_modules/tool/check.cjs`),
+          module: observed(`"${process.execPath}" node_modules/tool/check.mjs`),
           named: observed(`${reads}; test -n "$${commit}"`),
           own: observed("/bin/sh test/own.sh"),
           quiet: observed("/bin/sh node_modules/tool/quiet.sh"),
@@ -283,7 +284,9 @@ describe("an observed test given a variable that differs from run to run", () =>
     `const { env: { ${attempt}: n } } = process`,
     `let { env: vars } = process; function unused() { vars = process }; const n = vars.${attempt}`,
     `var { env: vars } = process; if (false) var { nested: { vars } } = {}; const n = vars.${attempt}`,
-    `let n; try { throw 0 } catch (vars) { var { env: vars } = process; n = vars.${attempt} }`
+    `let n; try { throw 0 } catch (vars) { var { env: vars } = process; n = vars.${attempt} }`,
+    `const { process: runner } = globalThis; const n = runner.env.${attempt}`,
+    `const n = global.process.env.${attempt}`
   ])("rechecks a silent branch after %s", async (read) => {
     const { run, write } = await fixture()
     await write("node_modules/tool/check.cjs", `${read}; if (n === "2") process.exitCode = 1`)
@@ -292,6 +295,46 @@ describe("an observed test given a variable that differs from run to run", () =>
     expect(await check("1", "a")).toEqual({ computed: "ran" })
     expect(await check("1", "b")).toEqual({ computed: "hit" })
     expect(await check("2", "b")).toEqual({ computed: "failed" })
+  })
+
+  tracedIt.each([
+    `import { default as runner } from "node:process"; const n = runner.env.${attempt}`,
+    `import * as runner from "node:process"; const n = runner.default.env.${attempt}`,
+    `const { default: runner } = await import("node:process"); const n = runner.env.${attempt}`,
+    `const { process: { env } } = globalThis; const n = env.${attempt}`
+  ])("rechecks a silent branch of a module after %s", async (read) => {
+    const { run, write } = await fixture()
+    await write("node_modules/tool/check.mjs", `${read}; if (n === "2") process.exitCode = 1`)
+    const check = (value: string, other: string) => given({ [attempt]: value, [commit]: other }, () => run(["module"]))
+    expect(await check("1", "a")).toEqual({ module: "ran" })
+    // Another commit alone leaves the pass usable: only the variable the module reads is kept.
+    expect(await check("1", "b")).toEqual({ module: "hit" })
+    expect(await check("2", "b")).toEqual({ module: "failed" })
+  })
+
+  tracedIt("reuses a step whose tools probe colors through global or re-export process", async () => {
+    const { run, write } = await fixture()
+    await write("node_modules/tool/runner.mjs", "export { default as runner } from \"node:process\"")
+    await write(
+      "node_modules/tool/check.mjs",
+      "import { runner } from \"./runner.mjs\"; runner.cwd(); [\"TRAVIS\"].some((name) => name in global.process.env)"
+    )
+    const check = (other: string) => given({ [attempt]: "1", [commit]: other }, () => run(["module"]))
+    expect(await check("a")).toEqual({ module: "ran" })
+    expect(await check("b")).toEqual({ module: "hit" })
+  })
+
+  tracedIt("rechecks a module that reads the variable through another module's re-export", async () => {
+    const { run, write } = await fixture()
+    await write("node_modules/tool/runner.mjs", "export { env } from \"node:process\"")
+    await write(
+      "node_modules/tool/check.mjs",
+      `import { env } from "./runner.mjs"; if (env.${attempt} === "2") process.exitCode = 1`
+    )
+    const check = (value: string) => given({ [attempt]: value, [commit]: "a" }, () => run(["module"]))
+    expect(await check("1")).toEqual({ module: "ran" })
+    expect(await check("1")).toEqual({ module: "hit" })
+    expect(await check("2")).toEqual({ module: "failed" })
   })
 
   tracedIt("still runs again when a file it read changes, whatever the variable holds", async () => {

@@ -198,3 +198,112 @@ describe("the inbox as a file", () => {
     expect([position.settled, position.state.main]).toEqual([2, []])
   })
 })
+
+describe("a line that is still being written", () => {
+  const enqueue = (id: number): string => JSON.stringify({ _tag: "enqueue", id, priority: 0 })
+  const taken = (id: number) => ({ _tag: "event", event: { _tag: "enqueue", id, priority: 0 } })
+  const add = (path: string, text: string | Uint8Array): void => writeFileSync(path, text, { flag: "a" })
+
+  it("is neither taken nor counted until it is whole", async () => {
+    const path = fresh()
+    const line = enqueue(1)
+    add(path, line.slice(0, 12))
+    expect(await since(path, 0)).toEqual([])
+    add(path, line.slice(12) + "\n")
+    expect(await since(path, 0)).toEqual([taken(1)])
+  })
+
+  it("does not end a wait", async () => {
+    const path = fresh()
+    const line = enqueue(1)
+    let woke = false
+    add(path, line.slice(0, 12))
+    const waiting = withInbox(path, Effect.flatMap(Inbox, (inbox) => inbox.wait(0))).then(() => (woke = true))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(woke).toBe(false)
+    add(path, line.slice(12) + "\n")
+    await waiting
+    expect(woke).toBe(true)
+  })
+
+  it("is taken without its line break once it is a letter, and is counted once when the break comes", async () => {
+    const path = fresh()
+    add(path, enqueue(1))
+    expect(await since(path, 0)).toEqual([taken(1)])
+    add(path, "\n" + enqueue(2) + "\n")
+    expect(await since(path, 1)).toEqual([taken(2)])
+  })
+
+  it.each([
+    ["was cut short", enqueue(1).slice(0, 12), { _tag: "skip" }],
+    ["has no line break", enqueue(1), taken(1)]
+  ])("never joins the letter appended after it, when it %s", async (_, left, first) => {
+    const path = fresh()
+    add(path, left)
+    await withInbox(path, FileInbox.append(path, { _tag: "enqueue", id: 2, priority: 0 }))
+    await withInbox(path, FileInbox.append(path, { _tag: "close" }))
+    expect(await since(path, 0)).toEqual([first, taken(2), { _tag: "close" }])
+  })
+
+  it("read at any byte and again when the file is whole, gives the letters of one read of the whole file", async () => {
+    // Every kind of line: letters, a line that is not one, a blank line, an id handed in twice, a CRLF line end,
+    // text that is not ASCII, and a last line with no line break.
+    const bytes = Buffer.from(
+      [
+        enqueue(1),
+        "not json",
+        "",
+        enqueue(1),
+        enqueue(2) + "\r",
+        JSON.stringify({ _tag: "enqueue", id: 3, priority: 0, commit: "é" }),
+        "{\"_tag\":\"withdraw\",\"id\":2}",
+        "{\"_tag\":\"close\"}"
+      ].join("\n")
+    )
+    const whole = [
+      taken(1),
+      { _tag: "skip" },
+      { _tag: "skip" },
+      taken(2),
+      taken(3),
+      { _tag: "event", event: { _tag: "withdraw", id: 2 } },
+      { _tag: "close" }
+    ]
+    for (let cut = 0; cut <= bytes.length; cut++) {
+      const path = fresh()
+      // One inbox for both reads, as a host has.
+      const host = ManagedRuntime.make(
+        Layer.provideMerge(FileInbox.layer({ path, poll: "5 millis" }), NodeFileSystem.layer)
+      )
+      const read = (cursor: number) => host.runPromise(Effect.flatMap(Inbox, (inbox) => inbox.since(cursor)))
+      add(path, bytes.subarray(0, cut))
+      const before = await read(0)
+      add(path, bytes.subarray(cut))
+      expect([...before, ...await read(before.length)], `cut at byte ${cut}`).toEqual(whole)
+      await host.dispose()
+    }
+  })
+
+  it("lands its change, though a round read the file while the line was half written", async () => {
+    const config: Config = { required: [1], maxAttempts: 1, maxBatch: 4, maxRuns: 4, window: 3, defaultDuration: 1 }
+    const world = makeWorld(config)
+    const path = fresh()
+    const layer = Layer.merge(
+      world.layer,
+      Layer.provideMerge(FileInbox.layer({ path, poll: "5 millis" }), NodeFileSystem.layer)
+    )
+    const round = (position: Driver.Position) =>
+      Effect.runPromise(Driver.round(config, position).pipe(Effect.provide(layer)))
+    add(path, enqueue(1) + "\n" + enqueue(2).slice(0, 12))
+    let position: Driver.Position = await round({ state: empty, cursor: 0, closed: false, ended: [], settled: 0 })
+    add(path, enqueue(2).slice(12) + "\n")
+    await Effect.runPromise(FileInbox.append(path, { _tag: "close" }).pipe(Effect.provide(NodeFileSystem.layer)))
+    for (let rounds = 0; rounds < 50; rounds++) {
+      const outcome = await round(position)
+      position = outcome
+      if (outcome.done) break
+    }
+    expect(world.targets.at(-1)!.map((entry) => entry.id)).toEqual([1, 2])
+    expect(position.cursor).toBe(3)
+  })
+})

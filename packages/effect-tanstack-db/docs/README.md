@@ -47,7 +47,8 @@ scope.
   restored after a reload or restart. Only the program that leads the outbox
   admits a write; a follower gets `NotAdmitted`, never the library's
   online-only path. `withdraw` takes back a write not sent yet, under the lock
-  a send claims its write with, so a write is never both sent and taken back.
+  a send claims its write with. `withdrawBeforeFirstSend` keeps one
+  that was sent before, which the server may hold.
 - **Device data across builds.** `Migrations` declares each stored
   collection's and outbox payload's versions, brings an older build's store to
   this build's before anything reads it, upgrades or parks the writes an older

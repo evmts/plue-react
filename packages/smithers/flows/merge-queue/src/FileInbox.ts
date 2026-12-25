@@ -7,6 +7,12 @@
  * cursor, so one bad line never stops the queue or shifts the letters after
  * it.
  *
+ * The end of the file can be a line that is still being written, or one whose
+ * writer died halfway. Text after the last line break is read as a line only
+ * when it is a letter, and is otherwise left for a later read. That never cuts
+ * a letter short: a letter is one JSON object, and an object that lacks its
+ * end is not JSON.
+ *
  * A change id is handed in once. The queue forgets a change when it ends, so
  * it cannot refuse an ended id itself; the inbox does. An `enqueue` line whose
  * id an earlier line already enqueued is passed over like a line that is not
@@ -69,7 +75,9 @@ export interface Options {
 const unavailable = (detail: string) => new Unavailable({ service: "inbox", detail })
 
 /**
- * The lines of the inbox file; none when the file does not exist yet.
+ * The lines of the inbox file that count toward the cursor; none when the file
+ * does not exist yet. Blank lines do not count, and neither does text after
+ * the last line break that is not a letter yet.
  *
  * @category accessors
  * @since 0.1.0
@@ -79,8 +87,9 @@ export const lines = (path: string): Effect.Effect<ReadonlyArray<string>, Unavai
     const fs = yield* FileSystem.FileSystem
     const exists = yield* fs.exists(path)
     if (!exists) return []
-    const text = yield* fs.readFileString(path)
-    return text.split("\n").filter((line) => line.trim() !== "")
+    const all = (yield* fs.readFileString(path)).split("\n")
+    if (decodeLine(all.at(-1))._tag === "None") all.pop()
+    return all.filter((line) => line.trim() !== "")
   }).pipe(Effect.catchTag("PlatformError", (error) => Effect.fail(unavailable(error.message))))
 
 /**
@@ -100,8 +109,8 @@ export const letter = (line: string): Letter | undefined => {
 }
 
 /**
- * Appends one letter to the inbox file. This is what an `enqueue` command
- * calls.
+ * Appends one letter to the inbox file, on a line of its own whatever the file
+ * ends in. This is what an `enqueue` command calls.
  *
  * @category constructors
  * @since 0.1.0
@@ -112,7 +121,9 @@ export const append = (
 ): Effect.Effect<void, Unavailable, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
-    yield* fs.writeFileString(path, JSON.stringify(line) + "\n", { flag: "a" })
+    // The first line break ends a line an earlier writer left unfinished. It is always written, in the same write as
+    // the letter: a check of how the file ends could miss a line begun right after it. A blank line does not count.
+    yield* fs.writeFileString(path, "\n" + JSON.stringify(line) + "\n", { flag: "a" })
   }).pipe(Effect.catchTag("PlatformError", (error) => Effect.fail(unavailable(error.message))))
 
 /**

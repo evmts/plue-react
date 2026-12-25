@@ -124,6 +124,17 @@ question about one row, and reporting "no row" for a completion or deadline that
 is durably recorded but unreadable would re-run work whose side effects already
 ran.
 
+The same holds for the run a readable row names. When this build cannot decode a
+parked run's saved state, for example after a rollback from a build that wrote a
+newer one, or cannot decode the run's own row, registration and the event and
+timer sweeps pass over that run and go on to the next. The run is not driven,
+changed or settled, and its completion stays unconsumed, so a worker whose build
+reads the run resumes it. The log names it: `engine-store.recovery.unreadable-run`
+when a registration or a host's start passes over it, and
+`smithers.journal.decode.failed` or `skipping unreadable timer wait` on each sweep.
+Resuming that run by name, driving it from a host, or completing one of its
+deferreds still fails, and a storage failure still fails the registration.
+
 A wake for a flow the sweeping process has not registered is not dropped
 silently. The driver logs a once-per-run structured warning naming the run id
 and the flow, and leaves the durable waiting row parked, so any process that

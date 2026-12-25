@@ -45,6 +45,7 @@ describe("modules that hold no way to the environment", () => {
     "(typeof process === 'object' ? process : {}).env.SHA",
     "const all = globalThis; all.process.env.SHA",
     "globalThis.Bun.env.SHA",
+    "global[\"pro\" + \"cess\"].env.SHA",
     "import.meta.env.SHA",
     "import . meta.env.SHA",
     "import\u00a0.meta.env.SHA",

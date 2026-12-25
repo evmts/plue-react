@@ -15,6 +15,8 @@ import {
   Stream,
   Tracer
 } from "effect"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { describe, expect, test, vi } from "vitest"
 import { Collection, Outbox } from "../src/index.ts"
 import { id, memoryStorage, Note, note, webLocks, withLogs } from "./fixtures.ts"
@@ -51,6 +53,7 @@ const start = (options: {
   readonly principal?: Outbox.Principal
   readonly upgrade?: Outbox.Options<never>["upgrade"]
   readonly parked?: Outbox.Options<never>["parked"]
+  readonly withdrawBeforeFirstSend?: ReadonlyArray<string>
 }) =>
   Effect.gen(function*() {
     const notes = yield* Collection.local({ id: options.notes ?? id("notes"), schema: Note, getKey: (row) => row.id })
@@ -64,6 +67,7 @@ const start = (options: {
         online,
         orderingKeys: options.orderingKeys,
         changes: options.changes,
+        withdrawBeforeFirstSend: options.withdrawBeforeFirstSend,
         ...(options.principal === undefined ? {} : { principal: options.principal }),
         ...(options.upgrade === undefined ? {} : { upgrade: options.upgrade }),
         ...(options.parked === undefined ? {} : { parked: options.parked }),
@@ -3002,4 +3006,100 @@ test.each(["held", "settled"])("a predecessor's late retry preserves a successor
     release()
     resumeRead()
   }
+})
+
+describe("withdrawBeforeFirstSend", () => {
+  // A real server on loopback keeps the keys it applied. It cuts its answer (`cut`), never answers (`hang`), or is
+  // never reached (`off`), until the write was taken back or not.
+  const run = (reply: "cut" | "hang" | "off", first: string, reloaded?: string) =>
+    scoped(Effect.gen(function*() {
+      const applied: Array<string> = []
+      let answering = false
+      const server = createServer(async (request, response) => {
+        const key = (await request.toArray()).join("")
+        if (!applied.includes(key)) applied.push(key)
+        if (answering) response.setHeader("connection", "close").end()
+        else if (reply === "cut") request.socket.destroy()
+      })
+      yield* Effect.promise(() => new Promise<void>((open) => server.listen(0, "127.0.0.1", open)))
+      yield* Effect.addFinalizer(() => Effect.sync(() => server.close().closeAllConnections()))
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+      const world = yield* Effect.promise(() => setup([]))
+      const online = offline()
+      const open = (name: string) =>
+        start({
+          ...world,
+          online,
+          withdrawBeforeFirstSend: [name],
+          mutation: ({ idempotencyKey: body }) =>
+            Effect.tryPromise({ try: () => fetch(url, { method: "POST", body }), catch: () => new Outbox.Retry({}) })
+              .pipe(Effect.asVoid)
+        })
+      const program = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(program, Exit.void))
+      let tab = yield* Effect.provideService(open(first), Scope.Scope, program)
+      const write = yield* save(tab.outbox, tab.notes, note("a", 1))
+      yield* write.admitted
+      if (reply !== "off") {
+        online.connect()
+        yield* Effect.promise(() =>
+          until(() => {
+            expect(applied).toEqual(["a"])
+            const { retryCount } = JSON.parse(world.storage.entries.get(`tx:${write.id}`)!)
+            expect(retryCount).toBe(reply === "cut" ? 1 : 0)
+          })
+        )
+        online.disconnect()
+      }
+      if (reloaded !== undefined) {
+        yield* Scope.close(program, Exit.void)
+        tab = yield* open(reloaded)
+      }
+      const answer = yield* tab.outbox.handoff("a", Effect.void).pipe(
+        Effect.as("taken back"),
+        Effect.catch(({ reason }) => Effect.succeed(reason))
+      )
+      answering = true
+      online.connect()
+      yield* Effect.promise(() => until(() => expect(retainedKeys(world.storage)).toEqual([])))
+      return [answer, ...applied]
+    }))
+
+  test.each(
+    [
+      ["not named is taken back though the server has it", ["cut", "other"], ["taken back", "a"]],
+      ["named is kept and applied once", ["cut", "save"], ["attempted", "a"]],
+      ["named is kept after a reload", ["cut", "save", "save"], ["attempted", "a"]],
+      ["whose program stopped mid-send is kept", ["hang", "save", "save"], ["attempted", "a"]],
+      ["sent before it was named is kept", ["cut", "other", "save"], ["attempted", "a"]],
+      ["no longer named is taken back", ["cut", "save", "other"], ["taken back", "a"]],
+      ["never sent is taken back", ["off", "save", "save"], ["taken back"]]
+    ] as const
+  )("a write %s", async (_, [reply, first, reloaded], seen) => {
+    expect(await run(reply, first, reloaded)).toEqual(seen)
+  })
+
+  test("a storage that can't record a send doesn't stop it: it is logged, and the write is kept", async () => {
+    const world = await setup([new Outbox.Retry({})])
+    let full = true
+    const set = (key: string, value: string) => {
+      if (!full || !value.includes("attempted")) return world.storage.set(key, value)
+      full = false
+      return Promise.reject(new Error("full"))
+    }
+    const { result, logs } = await withLogs(
+      Effect.scoped(Effect.gen(function*() {
+        const { notes, outbox } = yield* start({
+          ...world,
+          storage: { ...world.storage, set },
+          withdrawBeforeFirstSend: ["save"]
+        })
+        const { id } = yield* save(outbox, notes, note("a", 1))
+        yield* Effect.promise(() => until(() => expect(world.storage.entries.get(`tx:${id}`)).toContain("attempted")))
+        return yield* Effect.flip(outbox.withdraw("a"))
+      })).pipe(Effect.provide(ownMetrics()))
+    )
+    expect(result.reason).toBe("attempted")
+    expect(logs.map(({ message }) => message)).toContainEqual(["outbox couldn't record an attempt"])
+  })
 })

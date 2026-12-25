@@ -509,6 +509,7 @@ interface Options<R> {
   readonly parked?: Readonly<Record<string, (write: Parked) => Effect.Effect<boolean, never, R>>> | undefined
   readonly principal?: Principal | undefined
   readonly orderingKeys?: Readonly<Record<string, (rows: ReadonlyArray<unknown>) => ReadonlyArray<string>>> | undefined
+  readonly withdrawBeforeFirstSend?: ReadonlyArray<string> | undefined
   readonly changes?: {
     readonly publish: () => void
     readonly subscribe: (listener: () => void) => () => void
@@ -662,14 +663,20 @@ of more than one mutation wait under fails with `ambiguous`, and none is taken
 back.
 
 A send claims its write under the same lock `withdraw` holds, so a write is
-never both sent and taken back. The lock is one per program: a takeover by
+never taken back while it is being sent. The lock is one per program: a takeover by
 another tab in the moment of the withdraw is not covered by it.
+
+A write waiting to be sent again may be at the server already, its answer lost.
+`withdraw` takes it back all the same, unless `withdrawBeforeFirstSend: ["ask"]`
+in the layer's options names its mutation: then it fails with `attempted` once a
+send began, also after a reload, and even if the server answered 429.
 
 | `NotWithdrawn` reason | Means                                                                                                                                                                                        |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `follower`            | This program doesn't lead the outbox, so another program may be sending the write.                                                                                                           |
 | `gone`                | No stored write waiting to be sent has that key: it was sent or refused already, isn't stored yet (`admitted` hasn't succeeded), or was never made.                                          |
 | `sending`             | The write's mutation is running now, or the write was just sent or refused and the library is deleting it. It settles as usual.                                                              |
+| `attempted`           | The write was sent before, so a server may hold it, and `withdrawBeforeFirstSend` names its mutation. It is sent again.                                                                      |
 | `storage`             | Reading or deleting the storage failed. The write is sent as usual, and the failure is logged as `outbox write not withdrawn` at Warn level with `reason`. Other reasons log at Debug level. |
 | `ambiguous`           | Writes of more than one mutation wait under that key and no `name` was given, so the outbox can't tell which was meant. Each is sent as usual. Pass the mutation's name.                     |
 

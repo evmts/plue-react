@@ -146,7 +146,32 @@ describe("environment dependencies in observed source", () => {
     "let vars = process; const alias = (vars ||= process.env); alias.env.SHA",
     "let proc = require('process'); let vars = proc.env; vars.SHA",
     "let proc; proc = process; proc.env.SHA",
-    "let ref; ({ env: { ['SHA']: ref } = {} } = Bun)"
+    "let ref; ({ env: { ['SHA']: ref } = {} } = Bun)",
+    "const { process: proc } = globalThis; proc.env.SHA",
+    "const { process } = globalThis; process.env.SHA",
+    "const { process: { env: { SHA } } } = globalThis",
+    "const { ['process']: { env: vars } = {} } = globalThis; vars.SHA",
+    "let proc; ({ process: proc } = globalThis); proc.env.SHA",
+    "({ process } = globalThis); process.env.SHA",
+    "const { Bun: bun } = globalThis; bun.env.SHA",
+    "const { globalThis: g } = globalThis; g.process.env.SHA",
+    "global.process.env.SHA",
+    "const { process: proc } = global; proc.env.SHA",
+    "global.globalThis.process.env.SHA",
+    "const { global: g } = globalThis; g.process.env.SHA",
+    "const g = typeof globalThis === 'undefined' ? global : globalThis; g.process.env.SHA",
+    "const g = typeof globalThis === 'undefined' ? globalThis : global; g.process.env.SHA",
+    "const proc = global.process || process; proc.env.SHA",
+    "let proc = global.process; if (flag) proc = process; proc.env.SHA",
+    "const g = global ?? options; 'SHA' in g.process.env",
+    "import { default as proc } from 'node:process'; proc.env.SHA",
+    "import { 'default' as proc, argv } from 'process'; proc.env.SHA; argv",
+    "import * as ns from 'node:process'; ns.default.env.SHA",
+    "import * as ns from 'node:process'; ns['default'].env.SHA",
+    "const proc = (await import('node:process')).default; proc.env.SHA",
+    "const { default: proc } = await import('node:process'); proc.env.SHA",
+    "const { default: { env } } = await import('process'); env.SHA",
+    "import proc = require('node:process'); proc.env.SHA"
   ])("tracks only the selected variable in %s", (source) => {
     const { result } = record({ "check.ts": source })
     expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
@@ -178,6 +203,38 @@ describe("environment dependencies in observed source", () => {
     "try { throw 0 } catch (vars) { { var vars = process.env }; vars.SHA }; vars?.MORE",
     "const key = 'SHA'; for (const key of ['MORE']) { void key }; process.env[key]"
   ])("preserves var identities and isolates lexical declarations in %s", (source) => {
+    const { result } = record({ "check.ts": source })
+    expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
+  })
+
+  it.each([
+    "function wrap(global) { return global.process.env.SHA }; wrap(options)",
+    "const { process: proc } = options; proc.env.SHA",
+    "const { default: settings } = await import('./settings.js'); settings.env.SHA",
+    "import * as settings from './settings.js'; settings.default.env.SHA",
+    "import settings = require('./settings.cjs'); settings.env.SHA",
+    "import inner = Settings.inner; inner.env.SHA",
+    "import { argv as args } from 'node:process'; args.env.SHA",
+    "export { argv, cwd as directory } from 'node:process'",
+    "export { default as runner } from 'node:process'",
+    "export { env, default as settings } from './settings.js'",
+    "export * from './settings.js'",
+    "global.settings.env.SHA; globalThis.default.env.SHA"
+  ])("finds no read of the runner's environment in %s", (source) => {
+    const { result } = record({ "check.ts": source })
+    expect(result.variables).toBeUndefined()
+  })
+
+  // Installed tools hold these. A step that loads one is reused at another commit, so only named reads count.
+  it.each([
+    "['TRAVIS', 'CIRCLECI'].some((name) => name in global.process.env); global.process.env.SHA",
+    "var process = global.process; if (valid(process)) check(process.env.SHA)",
+    "const { process: proc } = global; proc.env[getKey()]; proc.env.SHA",
+    "const { [getKey()]: value, ...rest } = global.process; global.process.env.SHA",
+    "const { env: { [getKey()]: value, SHA, ...rest } } = global.process",
+    "global.process[getKey()]; const copy = { ...global.process.env }; global.process.env.SHA",
+    "({ process: holder.proc } = global); const proc = global.process; export { proc }; proc.env.SHA"
+  ])("counts only the reads that name a variable through global in %s", (source) => {
     const { result } = record({ "check.ts": source })
     expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
   })
@@ -298,6 +355,14 @@ describe("environment dependencies in observed source", () => {
     ["mixed environment and global aliases", "const vars = flag ? process.env : globalThis; vars.SHA"],
     ["named export of environment", "const vars = process.env; export { vars as values }"],
     ["named export of process", "import proc from 'process'; export { proc }"],
+    ["re-exported environment", "export { env } from 'node:process'"],
+    ["re-exported environment under another name", "export { env as values } from 'process'"],
+    ["re-exported process module", "export * from 'node:process'"],
+    ["re-exported process namespace", "export * as proc from 'node:process'"],
+    ["exported import of process", "export import proc = require('node:process')"],
+    ["process kept in an object from the global object", "({ process: holder.proc } = globalThis)"],
+    ["default process passed to a helper", "import * as ns from 'node:process'; read(ns.default)"],
+    ["dynamic key on a process from the global object", "const { process: proc } = globalThis; proc.env[getKey()]"],
     ["dynamic process binding", "const { [key]: value } = process"],
     ["process passed to a binary expression", "const name = process.env + suffix"],
     ["unresolved nested target", "({ env: holder.vars } = process)"],

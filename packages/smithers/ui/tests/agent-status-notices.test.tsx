@@ -334,3 +334,19 @@ test("the toast stack keeps keyboard focus through navigation, overflow and an u
     expect(await press("t", document, true)).toBe(false);
   } finally { before.remove(); }
 });
+
+test("a focused toast that leaves passes the keyboard to its next version, else its neighbour, else +N", async () => {
+  const show = (keys: ReadonlyArray<string>) =>
+    render(
+      <ToastStack moreCount={1} onMore={noop}>
+        {keys.map((key) => <Toast key={key} data-subject={key[0]} tone="working" onOpen={noop} />)}
+      </ToastStack>,
+    );
+  await show(["a1", "b1", "c1"]);
+  $$("[data-toast-focus]")[1]!.focus();
+  for (const [keys, holder] of [[["a1", "c1", "b2"], "b"], [["a1", "c1"], "c"], [["a1"], "a"], [[], "+1"]] as const) {
+    await show(keys);
+    const on = document.activeElement!;
+    expect(on.closest("[data-subject]")?.getAttribute("data-subject") ?? on.textContent).toBe(holder);
+  }
+});

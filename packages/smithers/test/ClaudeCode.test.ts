@@ -10,9 +10,16 @@ import * as ModelEvent from "@smthrs/model/ModelEvent"
 import * as ModelRequest from "@smthrs/model/ModelRequest"
 import { Effect, Fiber, Stream } from "effect"
 import { randomUUID } from "node:crypto"
+import { mkdtempSync, rmSync } from "node:fs"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { json } from "node:stream/consumers"
 import { describe, expect, it } from "vitest"
 import * as ClaudeCode from "../src/internal/ClaudeCode.ts"
 import * as Providers from "../src/Providers.ts"
+import { claudeExecutable } from "./support/claude-cli.ts"
 
 type Reply =
   /** `thought` is how many of the turn's output tokens Claude spent thinking, when the API says. */
@@ -53,8 +60,9 @@ interface Started {
 /**
  * A scripted Claude Code: `answer` sees each user turn and says what Claude does.
  * `hangInterrupt` models a Claude Code that never acknowledges an interrupt.
+ * `version` is what each turn's opening message reports; without it no turn has one.
  */
-const scripted = (answer: (turn: string) => Reply | Promise<Reply>, hangInterrupt = false) => {
+const scripted = (answer: (turn: string) => Reply | Promise<Reply>, hangInterrupt = false, version?: () => unknown) => {
   const started: Array<Started> = []
   const start: ClaudeCode.Start = ({ options, prompt }) => {
     const messages = queue<Sdk.SDKMessage>()
@@ -71,6 +79,7 @@ const scripted = (answer: (turn: string) => Reply | Promise<Reply>, hangInterrup
     void (async () => {
       for await (const turn of turns) {
         record.turns.push(turn)
+        if (version !== undefined) emit({ type: "system", subtype: "init", claude_code_version: version() })
         const reply = await answer(turn)
         if ("hang" in reply) return
         const id = `msg_${started.length}_${record.turns.length}`
@@ -529,6 +538,42 @@ describe("ClaudeCode.make", () => {
     await expect.poll(() => claude.started[0]!.closed).toBe(true)
   })
 
+  it.each(["1.0.128", "2.0.76", "2.1.9", "2.1.109", "2.1.109-beta.1"])(
+    "refuses Claude Code %s, which would answer without the system prompt",
+    async (version) => {
+      const claude = scripted(() => ({ text: "answered under other instructions" }), false, () => version)
+      const seat = model(claude.start)
+      for (const cacheKey of ["run-1", undefined]) {
+        const input = request([user("go")], { cacheKey })
+        expect(await Effect.runPromise(Effect.flip(Stream.runCollect(seat.stream(input))))).toMatchObject({
+          code: "no_route",
+          message: `Claude Code ${version.split("-")[0]} ignores the system prompt Smithers sends, ` +
+            "so its answer was not used. Run `claude update` to get 2.1.110 or later."
+        })
+      }
+      await expect.poll(() => claude.started.map((session) => session.closed)).toEqual([true, true])
+    }
+  )
+
+  it.each(["2.1.110", "2.1.110-beta.1", "2.2.0", "3.0.0", "10.0.0", "", "nightly", undefined, null, 2])(
+    "answers from a Claude Code that reports %j as its version",
+    async (version) => {
+      const claude = scripted(() => ({ text: "ok" }), false, () => version)
+      const events = await run(model(claude.start), request([user("go")]))
+      expect(settled(events).content).toEqual([{ type: "text", text: "ok" }])
+    }
+  )
+
+  it("answers the refused request once Claude Code is updated", async () => {
+    let version = "2.1.109"
+    const claude = scripted(() => ({ text: "ok" }), false, () => version)
+    const seat = model(claude.start)
+    await expect(run(seat, request([user("go")]))).rejects.toMatchObject({ code: "no_route" })
+    version = "2.1.110"
+    expect(settled(await run(seat, request([user("go")]))).content).toEqual([{ type: "text", text: "ok" }])
+    expect(claude.started.map((session) => session.turns)).toEqual([["go"], ["go"]])
+  })
+
   it("answers a request with no conversation from a one-turn session", async () => {
     const claude = scripted(() => ({ text: "the summary" }))
     const events = await run(model(claude.start), request([user("summarize")], { cacheKey: undefined }))
@@ -567,6 +612,85 @@ describe("ClaudeCode.route", () => {
 // Opt-in: three frames through the real, signed-in Claude Code on this
 // machine, the last carrying the person's steering. It spends the operator's
 // subscription, so it never runs by default.
+/** A loopback Messages API: answers every call "ok" and keeps the system prompt each one carried. */
+const messagesApi = async () => {
+  const systems: Array<string> = []
+  const server = createServer(async (call, response) => {
+    if (call.url?.split("?")[0] !== "/v1/messages") return void response.writeHead(404).end("{}")
+    const { model, system } = await json(call) as { readonly model: string; readonly system: unknown }
+    systems.push(JSON.stringify(system))
+    const usage = { input_tokens: 3, output_tokens: 1 }
+    const events = [
+      {
+        type: "message_start",
+        message: { id: "msg_1", type: "message", role: "assistant", model, content: [], usage }
+      },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage },
+      { type: "message_stop" }
+    ]
+    response.writeHead(200, { "content-type": "text/event-stream" })
+      .end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""))
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const close = () => {
+    server.closeAllConnections()
+    server.close()
+  }
+  return { systems, close, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
+}
+
+/**
+ * The real SDK and Claude Code against {@link messagesApi}: no login, model or
+ * network. `SMITHERS_CLAUDE_CODE_EXECUTABLE` names another `claude`, or an older
+ * release's `cli.js`, which must send the system prompt or be refused.
+ */
+describe("ClaudeCode over the Agent SDK", () => {
+  const other = process.env.SMITHERS_CLAUDE_CODE_EXECUTABLE
+
+  it.each([["a conversation", "run-1"], ["a lone request", undefined]])(
+    "answers %s only when the system prompt reached the model",
+    { timeout: 60_000 },
+    async (_, cacheKey) => {
+      const home = mkdtempSync(join(tmpdir(), "smithers-claude-code-prompt-"))
+      const api = await messagesApi()
+      const seat = ClaudeCode.make({
+        model: "claude-opus-5-5",
+        executable: other ?? claudeExecutable(),
+        cwd: home,
+        environment: {
+          PATH: process.env.PATH,
+          HOME: home,
+          ANTHROPIC_BASE_URL: api.url,
+          ANTHROPIC_AUTH_TOKEN: "loopback",
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+          // Anything but the loopback API fails to connect.
+          HTTPS_PROXY: "http://127.0.0.1:9",
+          NO_PROXY: "127.0.0.1"
+        }
+      })
+      try {
+        const input = request([user("go")], { cacheKey, params: ModelRequest.GenerationParams.make({}) })
+        const outcome = await Effect.runPromise(Effect.result(Stream.runCollect(seat.stream(input))))
+        if (other !== undefined && outcome._tag === "Failure") {
+          expect(outcome.failure).toMatchObject({ code: "no_route", message: expect.stringContaining("claude update") })
+          return
+        }
+        if (outcome._tag === "Failure") throw outcome.failure
+        expect(settled(Array.from(outcome.success)).content).toEqual([{ type: "text", text: "ok" }])
+        expect(api.systems).not.toEqual([])
+        for (const system of api.systems) expect(system).toMatch(/teach.*task/s)
+      } finally {
+        seat.close()
+        api.close()
+        rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      }
+    }
+  )
+})
+
 describe.runIf(process.env.SMITHERS_CLAUDE_CODE_SMOKE === "1")("ClaudeCode against the installed Claude Code", () => {
   it("runs cell frames on one session and obeys steering sent as a user turn", { timeout: 300_000 }, async () => {
     const login = await Providers.claudeCodeLogin(process.env)

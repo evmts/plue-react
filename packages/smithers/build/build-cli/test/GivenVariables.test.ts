@@ -188,7 +188,10 @@ describe("a test held to its declared files that is given variables of the run",
   posixIt.each([
     `const { env: { ${commit}: ref } } = process`,
     `var { env: vars } = process; if (false) var { nested: { vars } } = {}; const ref = vars.${commit}`,
-    `try { throw 0 } catch (vars) { var { env: vars } = process; const ref = vars.${commit} }`
+    `try { throw 0 } catch (vars) { var { env: vars } = process; const ref = vars.${commit} }`,
+    `const { process: runner } = globalThis; const ref = runner.env.${commit}`,
+    `import { default as runner } from "node:process"; const ref = runner.env.${commit}`,
+    `const ref = global.process.env.${commit}`
   ])("tracks a declared file reading the environment via %s", async (source) => {
     const { nodes, write } = await fixture()
     await write("test/check.ts", source)

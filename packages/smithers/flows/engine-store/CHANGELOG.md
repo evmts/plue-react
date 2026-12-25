@@ -39,6 +39,14 @@
 
 - Event recovery now skips an incompatible run state and continues waking
   later ready runs. The skipped run keeps its completion for a compatible worker.
+- A host starts and a flow registers when a parked run cannot be decoded, for
+  example after a rollback from a build that wrote a newer run state. One such
+  run with a completed wait stopped its whole flow from registering, or a whole
+  `NodeRuntime` host from starting, on every attempt. Recovery now logs
+  `engine-store.recovery.unreadable-run` and goes on.
+- Timer recovery skips such a run too, instead of never reaching the due timers
+  listed after it. The run is left as it was for a compatible worker, and
+  resuming it by name still fails.
 - A declared action error keeps its tag and fields on a host with no proxy
   detector, such as a browser. It was persisted as `null`, so replay took a
   different catch branch and lost its non-retryable classification.

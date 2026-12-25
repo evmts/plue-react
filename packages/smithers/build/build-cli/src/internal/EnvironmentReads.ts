@@ -30,9 +30,46 @@ const env = Symbol("env")
 const runtime = Symbol("runtime")
 const either = Symbol("runtime or environment")
 const globalObj = Symbol("global")
-type Value = string | typeof env | typeof runtime | typeof either | typeof globalObj | undefined
-const mayBeEnv = (value: Value) => value === env || value === either
-const mayBeRuntime = (value: Value) => value === runtime || value === either
+/**
+ * Node's older `global`, and the process and environment reached through it. A
+ * read that names its variable counts. No other use does: installed tools test
+ * `name in global.process.env` for terminal colors or pass `global.process` to
+ * a check, and no step that loads one would be reused if that kept every name.
+ */
+const legacyGlobal = Symbol("global of Node")
+const legacyRuntime = Symbol("runtime of global")
+const legacyEnv = Symbol("environment of global")
+type Value =
+  | string
+  | typeof env
+  | typeof runtime
+  | typeof either
+  | typeof globalObj
+  | typeof legacyGlobal
+  | typeof legacyRuntime
+  | typeof legacyEnv
+  | undefined
+const mayBeEnv = (value: Value) => value === env || value === either || value === legacyEnv
+const mayBeRuntime = (value: Value) => value === runtime || value === either || value === legacyRuntime
+const isLegacy = (value: Value) => value === legacyGlobal || value === legacyRuntime || value === legacyEnv
+/** Whether a use that names no variable can read any of them. */
+const canReadAll = (value: Value) => value === env || value === runtime || value === either
+
+/**
+ * What `key` holds on a tracked object. Property access, destructuring and
+ * imports share this lookup, so they cannot disagree about a name. The process
+ * object and its module namespace count as one: `default` leads back to it.
+ */
+const member = (target: Value, key: Value): Value => {
+  if (target === globalObj || target === legacyGlobal) {
+    if (key === "process" || key === "Bun") return target === globalObj ? runtime : legacyRuntime
+    if (key === "global") return legacyGlobal
+    return key === "globalThis" ? target : undefined
+  }
+  if (!mayBeRuntime(target)) return undefined
+  if (key === "env") return target === legacyRuntime ? legacyEnv : env
+  return key === "default" ? target : undefined
+}
 
 const assignsAlias = (node: ts.Node): node is ts.BinaryExpression =>
   ts.isBinaryExpression(node) && (
@@ -55,13 +92,21 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
   const moduleScope: Scope = new Map()
   const parents = new WeakMap<ts.Node, ts.Node>()
   const scopes: Array<Scope> = [
-    new Map<string, Value>([["process", runtime], ["Bun", runtime], ["globalThis", globalObj]]),
+    new Map<string, Value>([
+      ["process", runtime],
+      ["Bun", runtime],
+      ["globalThis", globalObj],
+      ["global", legacyGlobal]
+    ]),
     moduleScope
   ]
   const varScopes = [moduleScope]
   const bindingScope = (name: string) => scopes.findLast((scope) => scope.has(name))
   const mergeAliases = (left: Value, right: Value): Value => {
     if (typeof left !== "symbol") return typeof right === "symbol" ? right : undefined
+    // Follow the alternative whose every use counts.
+    if (isLegacy(right)) return left
+    if (isLegacy(left) && typeof right === "symbol") return right
     // An alternative global object can lead to a second .process or .Bun
     // lookup. Neither the runtime nor the environment alone represents it.
     if (left === globalObj || right === globalObj) {
@@ -116,19 +161,14 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
       node.arguments.length === 1 && processModule(node.arguments[0]!)
     ) return runtime
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      const target = resolve(node.expression)
       const key = ts.isPropertyAccessExpression(node) ? node.name.text : resolve(node.argumentExpression)
-      if (key === "env" && mayBeRuntime(target)) return env
-      if (target === globalObj) {
-        if (key === "process" || key === "Bun") return runtime
-        if (key === "globalThis") return globalObj
-      }
+      return member(resolve(node.expression), key)
     }
     return undefined
   }
-  const use = (value: Value) => {
-    if (typeof value === "string") add(value)
-    else uncertain()
+  const use = (key: Value, target: Value) => {
+    if (typeof key === "string") add(key)
+    else if (canReadAll(target)) uncertain()
   }
   // Assignments and var redeclarations may not execute. Within one scope
   // they can add an object identity but never discard a possible earlier
@@ -153,13 +193,13 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     const entries = ts.isObjectBindingPattern(pattern) ? pattern.elements : pattern.properties
     for (const entry of entries) {
       if (ts.isSpreadAssignment(entry) || (ts.isBindingElement(entry) && entry.dotDotDotToken)) {
-        if (mayBeEnv(value) || mayBeRuntime(value)) uncertain()
+        if (canReadAll(value)) uncertain()
         continue
       }
       if (ts.isShorthandPropertyAssignment(entry) && ts.isIdentifier(entry.name)) {
         if (mayBeEnv(value)) add(entry.name.text)
         const nested = mergeAliases(
-          mayBeRuntime(value) && entry.name.text === "env" ? env : undefined,
+          member(value, entry.name.text),
           entry.objectAssignmentInitializer === undefined ? undefined : resolve(entry.objectAssignmentInitializer)
         )
         bind(entry.name.text, nested, declaration)
@@ -171,8 +211,8 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
         : ts.isIdentifier(property)
         ? property.text
         : resolve(property)
-      if (mayBeEnv(value)) use(key)
-      else if (mayBeRuntime(value) && typeof key !== "string") uncertain()
+      if (mayBeEnv(value)) use(key, value)
+      else if (canReadAll(value) && typeof key !== "string") uncertain()
       const target = ts.isPropertyAssignment(entry) ? entry.initializer : entry.name!
       const binding = ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken
         ? target.left
@@ -182,11 +222,11 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
         : ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken
         ? resolve(target.right)
         : undefined
-      const nested = mergeAliases(mayBeRuntime(value) && key === "env" ? env : undefined, defaultValue)
+      const nested = mergeAliases(member(value, key), defaultValue)
       if (ts.isObjectBindingPattern(binding) || ts.isObjectLiteralExpression(binding)) {
         destructure(binding, nested, declaration)
       } else if (ts.isIdentifier(binding)) bind(binding.text, nested, declaration)
-      else if (mayBeEnv(nested) || mayBeRuntime(nested)) uncertain()
+      else if (canReadAll(nested)) uncertain()
     }
   }
   // walk records the parent before visiting each child. Expressions and
@@ -226,7 +266,7 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     if (ts.isBindingElement(parent) && parent.propertyName === node) return true
     if (
       ts.isImportClause(parent) || ts.isNamespaceImport(parent) || ts.isImportSpecifier(parent) ||
-      ts.isExportSpecifier(parent) || ts.isQualifiedName(parent)
+      ts.isImportEqualsDeclaration(parent) || ts.isExportSpecifier(parent) || ts.isQualifiedName(parent)
     ) return true
     if (ts.isPropertyAccessExpression(parent) && parent.name === node) return true
     if (ts.isPropertyAssignment(parent) && parent.name === node) return true
@@ -297,10 +337,26 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
         if (ts.isNamespaceImport(bindings)) scopes.at(-1)!.set(bindings.name.text, runtime)
         else {
           for (const item of bindings.elements) {
-            if ((item.propertyName ?? item.name).text === "env") scopes.at(-1)!.set(item.name.text, env)
+            const value = member(runtime, (item.propertyName ?? item.name).text)
+            if (value !== undefined) scopes.at(-1)!.set(item.name.text, value)
           }
         }
       }
+    }
+    if (
+      ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) &&
+      processModule(node.moduleReference.expression)
+    ) {
+      scopes.at(-1)!.set(node.name.text, runtime)
+      if (hasExportModifier(node)) uncertain()
+    }
+    // The modules that import the environment from here choose the names.
+    if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && processModule(node.moduleSpecifier)) {
+      const clause = node.exportClause
+      if (
+        clause === undefined || ts.isNamespaceExport(clause) ||
+        clause.elements.some((item) => (item.propertyName ?? item.name).text === "env")
+      ) uncertain()
     }
     if (ts.isVariableDeclaration(node) || ts.isParameterDeclaration(node)) {
       const value = node.initializer === undefined ? undefined : resolve(node.initializer)
@@ -321,19 +377,19 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     }
     if (ts.isSpreadAssignment(node)) {
       const spreadValue = resolve(node.expression)
-      if (mayBeEnv(spreadValue) || mayBeRuntime(spreadValue)) uncertain()
+      if (canReadAll(spreadValue)) uncertain()
     }
     if (ts.isPropertyAccessExpression(node) && mayBeEnv(resolve(node.expression))) add(node.name.text)
     if (ts.isElementAccessExpression(node)) {
       const target = resolve(node.expression)
-      if (mayBeEnv(target)) use(resolve(node.argumentExpression))
-      else if (mayBeRuntime(target) && typeof resolve(node.argumentExpression) !== "string") uncertain()
+      if (mayBeEnv(target)) use(resolve(node.argumentExpression), target)
+      else if (canReadAll(target) && typeof resolve(node.argumentExpression) !== "string") uncertain()
     }
     if (
       ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InKeyword &&
       mayBeEnv(resolve(node.right))
     ) {
-      use(resolve(node.left))
+      use(resolve(node.left), resolve(node.right))
     }
     if (
       ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
@@ -344,11 +400,10 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     }
     if (ts.isExportSpecifier(node)) {
       const exported = bindingScope((node.propertyName ?? node.name).text)?.get((node.propertyName ?? node.name).text)
-      if (mayBeEnv(exported) || mayBeRuntime(exported)) uncertain()
+      if (canReadAll(exported)) uncertain()
     }
     if (ts.isExpression(node) && !isNonValueNode(node)) {
-      const value = resolve(node)
-      if ((mayBeEnv(value) || mayBeRuntime(value)) && !safeParent(node)) uncertain()
+      if (canReadAll(resolve(node)) && !safeParent(node)) uncertain()
     }
     node.forEachChild((child) => walk(child, node))
     if (varScope) varScopes.pop()
@@ -417,7 +472,7 @@ const moduleKey = (path: string, digest: string): string => `${syntaxExtension(p
  * occurrence of these roots to the parser, including import followed by Unicode whitespace.
  */
 const mayReadEnvironment = (bytes: Buffer): boolean =>
-  bytes.includes("process") || bytes.includes("Bun") || bytes.includes("globalThis") ||
+  bytes.includes("process") || bytes.includes("Bun") || bytes.includes("global") ||
   bytes.includes("import") || bytes.includes("\\")
 
 /**
