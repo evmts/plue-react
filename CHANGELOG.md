@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-832 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+833 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -341,6 +341,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** schedule advisory platforms independently of required Linux checks ([747f210cae](https://github.com/smithersai/smithers/commit/747f210caee28d1d624613ae44e64681233aa18d))
 - **ci:** avoid rollback copies for standalone jobs during generated file checks ([2cd9416795](https://github.com/smithersai/smithers/commit/2cd9416795a7bb8cb4e282baea679cd943e1a73a))
 - **build-cli:** use four Linux test workers after checking git process reaping ([bc1dd90434](https://github.com/smithersai/smithers/commit/bc1dd90434f7865352f3ed850e7a9d7fce36ea89))
 - **build-cli:** bound Vitest coverage retries to eight files per batch ([575e53b556](https://github.com/smithersai/smithers/commit/575e53b5561684d413799002af0a925225968d6b))
