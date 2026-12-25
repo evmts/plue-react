@@ -56,6 +56,7 @@ import {
   migrationProfiles,
   minimalProfiles,
   releasePackageManager,
+  runBinConsumer,
   runCliMcpConsumer,
   runConsumerMatrix
 } from "./release-consumers.mjs"
@@ -377,6 +378,16 @@ try {
     if (!result.ok) throw new Error(`Installed CLI ${args.join(" ")} failed: ${result.output}`)
   }
   console.log("CLI smoke ok: packaged binaries, workspace initialization, target loading, and flow discovery")
+
+  // The project above holds both owners of `smthrs` and `smithers`. Install each
+  // command package alone so a missing alias stops the candidate before upload.
+  await phase("isolated npm commands", async () => {
+    for (const name of ["smithers-ci", "@smthrs/cli", "smthrs"]) {
+      const entry = packManifest.find((packed) => packed.name === name)
+      if (entry === undefined) throw new Error(`the candidate has no ${name} tarball`)
+      await runBinConsumer(entry, absolutePackDirectory, registry.url, { env: cliEnv })
+    }
+  })
 
   await phase("installed CLI MCP handshake", async () => {
     const cliVersion = packManifest.find((entry) => entry.name === "@smthrs/cli").version

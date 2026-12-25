@@ -85,13 +85,15 @@ export const checkInstalledBins = (directory, name, version) => {
   }
 }
 
+/** Strict install options shared with the packed-candidate check in release-consumers.mjs. */
+export const binInstallFlags = ["--ignore-scripts", "--strict-peer-deps", "--engine-strict", "--no-fund", "--no-audit"]
+
 const checkPublishedBins = (name, version) => {
   if (!cliBins.has(name)) return
   const directory = mkdtempSync(join(tmpdir(), "dist-tag-consumer-"))
   try {
     execFileSync("npm", [
-      "install", "--prefix", directory, "--registry=https://registry.npmjs.org", "--ignore-scripts",
-      "--strict-peer-deps", "--engine-strict", "--no-fund", "--no-audit", `${name}@${version}`
+      "install", "--prefix", directory, "--registry=https://registry.npmjs.org", ...binInstallFlags, `${name}@${version}`
     ], {
       cwd: directory, env: { PATH: process.env.PATH, HOME: directory }, stdio: "inherit", timeout: 480_000
     })

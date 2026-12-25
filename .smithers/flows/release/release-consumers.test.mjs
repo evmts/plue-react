@@ -30,6 +30,7 @@ import {
   pnpmIgnoredBuilds,
   readQuickstart,
   refuseUnsupportedEffect,
+  runBinConsumer,
   runConsumerMatrix,
   runConsumerProfile,
   runManagerChecks,
@@ -509,6 +510,63 @@ test("consumer requests resolve against a stable-only candidate registry", async
   } finally {
     restoreRegistry()
     await registry?.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// npm's defaults were smithers-ci@0.0.0, @smthrs/cli@0.35.0 and smthrs@0.35.0,
+// each without a command its page documents. A candidate must not repeat that.
+test("each packed command package installs alone with every alias, and a missing or broken one is refused", {
+  skip: process.platform === "win32",
+  timeout: 5 * 60_000
+}, async () => {
+  const root = mkdtempSync(join(tmpdir(), "smithers-bin-consumer-"))
+  const version = "1.0.0"
+  let restoreRegistry = () => {}
+  const registries = []
+  const works = `#!/usr/bin/env node\nconsole.log(process.argv[2] === "--version" ? ${JSON.stringify(version)} : "USAGE")\n`
+  const noHelp = `#!/usr/bin/env node\nconsole.log(${JSON.stringify(version)})\n`
+  const both = { smithers: "./cli.mjs", smthrs: "./cli.mjs" }
+  const candidate = async (label, changes = {}) => {
+    const directory = join(root, label)
+    const entries = [
+      { name: "@smthrs/cli", bin: both },
+      { name: "smthrs", bin: both, dependencies: { "@smthrs/cli": version } },
+      { name: "smithers-ci", bin: { "smithers-ci": "./cli.mjs" }, dependencies: { "@smthrs/cli": version } }
+    ].map((defaults) => {
+      const { program = works, ...manifest } = { ...defaults, ...changes[defaults.name] }
+      const filename = manifest.name.replace("/", "-") + ".tgz"
+      const stage = join(directory, filename + "-stage")
+      mkdirSync(join(stage, "package"), { recursive: true })
+      writeFileSync(join(stage, "package/package.json"), JSON.stringify({ ...manifest, version, type: "module" }))
+      writeFileSync(join(stage, "package/cli.mjs"), program, { mode: 0o755 })
+      execFileSync("tar", ["-czf", join(directory, filename), "-C", stage, "package"])
+      return { name: manifest.name, version, filename }
+    })
+    const registry = await releaseRegistry(directory, entries)
+    registries.push(registry)
+    // Nothing here may reach the public registry, where these names exist.
+    restoreRegistry()
+    restoreRegistry = useRegistry(registry.url)
+    return (name) => runBinConsumer(entries.find((entry) => entry.name === name), directory, registry.url)
+  }
+  try {
+    const install = await candidate("complete")
+    for (const name of ["smithers-ci", "@smthrs/cli", "smthrs"]) await install(name)
+    for (const [label, name, change, refusal] of [
+      ["ci-without-command", "smithers-ci", { bin: undefined }, /does not declare smithers-ci/],
+      ["cli-without-smthrs", "@smthrs/cli", { bin: { smithers: "./cli.mjs" } }, /does not declare smthrs/],
+      ["cli-without-smithers", "@smthrs/cli", { bin: { smthrs: "./cli.mjs" } }, /does not declare smithers/],
+      // The dependency still links smthrs here, so only the wrapper's manifest shows the loss.
+      ["wrapper-without-smthrs", "smthrs", { bin: { smithers: "./cli.mjs" } }, /does not declare smthrs/],
+      ["wrapper-broken", "smthrs", { program: noHelp }, /did not print usage/]
+    ]) {
+      const refused = await candidate(label, { [name]: change })
+      await assert.rejects(refused(name), refusal, label)
+    }
+  } finally {
+    restoreRegistry()
+    for (const registry of registries) await registry.close()
     rmSync(root, { recursive: true, force: true })
   }
 })

@@ -16,6 +16,7 @@ import {
   SUPPORTED_EFFECT_RANGE,
   UNSUPPORTED_EFFECT_VERSION
 } from "../../../packages/repo-targets/contracts/check-single-effect-version.mjs"
+import { binInstallFlags, checkInstalledBins } from "./dist-tag-request.mjs"
 import { assertEffectFamilyAccepts, assertEffectFamilyInstalled, mcpInitialize } from "./release-mcp-handshake.mjs"
 import { captureProcess, consumerEnv, redactCredentials } from "./release-process.mjs"
 import { releaseRegistry } from "./release-registry.mjs"
@@ -443,6 +444,31 @@ const successful = async (command, args, cwd, options) => {
   const result = await consumerCommand(command, args, cwd, options)
   assert.equal(result.exit, 0, command + " " + args.join(" ") + "\n" + result.output)
   return result
+}
+
+/**
+ * One packed command package installed alone by npm, then every command it
+ * declares, as npm-dist-tag.yml checks it after publication. `smthrs` and
+ * `@smthrs/cli` declare the same names, so one project holding both cannot
+ * show that each supplies them. The tarball is a file dependency because the
+ * unscoped names have no scope to point at the loopback registry.
+ */
+export const runBinConsumer = async (entry, packDirectory, registryUrl, { env = consumerEnv() } = {}) => {
+  const consumer = await mkdtemp(join(tmpdir(), "smthrs-release-bin-"))
+  try {
+    await writeFile(join(consumer, ".npmrc"), "@smthrs:registry=" + registryUrl + "\n")
+    await writeFile(
+      join(consumer, "package.json"),
+      JSON.stringify({
+        private: true,
+        dependencies: { [entry.name]: "file:" + resolve(packDirectory, entry.filename) }
+      }) + "\n"
+    )
+    await successful("npm", ["install", ...binInstallFlags, ...consumerCacheFlags("npm")], consumer, { env })
+    checkInstalledBins(consumer, entry.name, entry.version)
+  } finally {
+    await rm(consumer, { recursive: true, force: true })
+  }
 }
 
 /** CLI alone, with fresh third-party resolution under each supported package manager. */
