@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-844 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+845 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -122,6 +122,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** preserve platform errors for replay keeper exits and timeouts ([0a87c098f7](https://github.com/smithersai/smithers/commit/0a87c098f7ad5b39a1ce1d7d30ea9b008864195a))
 - **ci:** reject stale replay sockets and distinguish keeper exits from timeouts ([ffede0b3c5](https://github.com/smithersai/smithers/commit/ffede0b3c5593344c190c6ab2a402945c38e8a3b))
 - **build-cli:** identify the failing test files in a batched run ([4de671a466](https://github.com/smithersai/smithers/commit/4de671a4661888f368061d45e0c60e40a6e79390))
 - **build-cli:** bound retries for transient scoped opens in Linux probes ([090178e286](https://github.com/smithersai/smithers/commit/090178e2869c67de53f11e0f02a8e38417bd9dd6))
