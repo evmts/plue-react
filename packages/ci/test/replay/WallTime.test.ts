@@ -39,14 +39,17 @@ describe("a start of smthrs in a copy", () => {
       // compiled code. With no jail a smthrs run from source is told nothing: it keeps what it compiled of itself
       // where the person's smthrs does, and a replay does not compile it again (before, every replay did: 11 s of a
       // first run's 19 s around its steps, on the build server at load 145).
+      // Only the enclosing replay should save a report for the user.
       const command = join(dirname(log), "smthrs")
       writeFileSync(
         command,
-        `#!/bin/sh\necho "$NODE_COMPILE_CACHE $VIBELANG_CACHE_DIR" >> ${log}\nexec ${smthrs} "$@"\n`
+        `#!/bin/sh\necho "$NODE_COMPILE_CACHE $VIBELANG_CACHE_DIR $SMITHERS_CI_SUPPRESS_SAVED_REPORT" >> ${log}\nexec ${smthrs} "$@"\n`
       )
       chmodSync(command, 0o755)
       // The step passes only when it is not told: in the baseline, and as a target.
-      const root = makeSmallRepository([job("a", `test -z "$NODE_COMPILE_CACHE$VIBELANG_CACHE_DIR"`)])
+      const root = makeSmallRepository([
+        job("a", `test -z "$NODE_COMPILE_CACHE$VIBELANG_CACHE_DIR$SMITHERS_CI_SUPPRESS_SAVED_REPORT"`)
+      ])
       created.push(root)
       // The script writes outside every copy, so the runs have no jail.
       const host = Layer.succeed(Options, {
@@ -63,8 +66,8 @@ describe("a start of smthrs in a copy", () => {
       const starts = readFileSync(log, "utf8").split("\n").filter((line) => line !== "")
       // Fast mode reads the plan from the normal run record, so each mode starts smthrs exactly once.
       expect(starts.map((line) => line.split(" "))).toEqual([
-        [expect.stringMatching(new RegExp(`/state/normal/${compiledCode}$`)), ""],
-        [expect.stringMatching(new RegExp(`/state/fast/${compiledCode}$`)), ""]
+        [expect.stringMatching(new RegExp(`/state/normal/${compiledCode}$`)), "", "1"],
+        [expect.stringMatching(new RegExp(`/state/fast/${compiledCode}$`)), "", "1"]
       ])
       const commit = report.commits[0]
       expect(commit?.baseline).toMatchObject({ ok: true, counts: { ran: 1 } })

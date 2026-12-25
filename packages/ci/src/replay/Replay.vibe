@@ -1198,6 +1198,9 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         ...startEnv(site),
         ...given,
         ...printsNotes,
+        // This checkout disappears after replay. The caller keeps the real
+        // report, and each build still writes its requested results file.
+        SMITHERS_CI_SUPPRESS_SAVED_REPORT: "1",
         ...(targets === undefined && spent !== undefined ? { SMITHERS_CI_RECEIPT: "plan" } : {})
       }
       const handed = starter === undefined ? undefined : token
