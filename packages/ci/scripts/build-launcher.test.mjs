@@ -197,12 +197,12 @@ describe("scripts/build-native.mjs helpers", () => {
 })
 
 describe("decomposition rule loading", () => {
-  it("keeps typed analysis and Zig discovery out of the CLI planner's static import graph", async () => {
+  it("keeps typed analysis, Zig discovery and unrelated services out of the eager CLI graph", async () => {
     const { build } = await import("esbuild")
     const { default: vibelang } = await import("vibelang-unplugin/esbuild")
     const { metafile } = await build({
       absWorkingDir: packageRoot,
-      entryPoints: ["src/cli/parts.vibe"],
+      entryPoints: ["src/cli/parts.vibe", "src/cli/main.vibe"],
       packages: "external",
       bundle: true,
       splitting: true,
@@ -218,11 +218,21 @@ describe("decomposition rule loading", () => {
     const outputs = Object.entries(metafile.outputs)
     const entry = outputs.find(([, file]) => file.entryPoint?.endsWith("cli/parts.vibe"))
     assert.ok(entry, "expected the CLI planner entry")
-    const eager = new Set([entry[0]])
+    const main = outputs.find(([, file]) => file.entryPoint?.endsWith("cli/main.vibe"))
+    assert.ok(main, "expected the CLI main entry")
+    const eager = new Set([entry[0], main[0]])
+    const packages = new Set()
     for (const path of eager) {
       for (const edge of metafile.outputs[path].imports) {
-        if (!edge.external && edge.kind !== "dynamic-import") eager.add(edge.path)
+        if (edge.kind === "dynamic-import") continue
+        if (edge.external) packages.add(edge.path)
+        else eager.add(edge.path)
       }
+    }
+    // A package index also initializes unrelated services on every checkout start.
+    assert.ok(packages.has("@smthrs/platform-node/NodeHost"), "expected the real Node host")
+    for (const index of ["@smthrs/platform-node", "@smthrs/model", "@smthrs/engine"]) {
+      assert.ok(!packages.has(index), index + " loaded eagerly")
     }
     for (const module of ["decompose/Typed.ts", "decompose/Tsc.ts", "decompose/Vitest.ts", "decompose/VitestConfig.ts", "closure/zig/Strategy.vibe"]) {
       const owners = outputs.filter(([, file]) =>

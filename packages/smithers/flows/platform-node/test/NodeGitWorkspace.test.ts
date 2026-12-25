@@ -24,6 +24,11 @@ import { isolated } from "../src/internal/GitWorkspaceSandbox.ts"
 
 const unsupported = process.platform !== "darwin" && process.platform !== "linux"
 
+it("shares the service and failure identities exported by the sandbox package", () => {
+  expect(NodeGitWorkspace.Worktrees).toBe(NamedWorkspace.Service)
+  expect(NodeGitWorkspace.WorkspaceFailure).toBe(NamedWorkspace.WorkspaceFailure)
+})
+
 it("requires an explicit trust decision before opening the catalog", () => {
   const repository: NodeGitWorkspace.TrustedRepository = { cwd: "missing", trust: "trusted-git-cow" }
   Reflect.deleteProperty(repository, "trust")

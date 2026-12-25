@@ -8,7 +8,7 @@
  * @since 0.1.0
  */
 
-import { Classifier } from "@smthrs/model"
+import * as Classifier from "@smthrs/model/Classifier"
 import * as Schema from "effect/Schema"
 import type { Features, Row, Score } from "../contract/Selection.vibe"
 import { noExtension, unreachable } from "./Features.vibe"

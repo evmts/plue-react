@@ -300,7 +300,7 @@ const launcherBuild = Smithers.NodeTest({
     Smithers.file("//packages/repo-targets/scripts/build-library.mjs"),
     Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs")
   ]
-})
+}).provide(cliSources)
 
 export const Package = Smithers.Package({
   targets: {

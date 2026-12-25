@@ -6,7 +6,7 @@
  * @since 1.0.0
  */
 
-import { NamedWorkspace } from "@smthrs/sandbox"
+import * as NamedWorkspace from "@smthrs/sandbox/NamedWorkspace"
 import * as Layer from "effect/Layer"
 import { open, type TrustedRepository } from "./internal/GitWorkspace.vibe"
 
