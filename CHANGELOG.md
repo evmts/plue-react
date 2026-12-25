@@ -56,10 +56,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-757 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+759 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** compare registry integrity and promotion across a release ([2932d8bf11](https://github.com/smithersai/smithers/commit/2932d8bf112df80ab2981d311583e6d16e657ddf))
 - **flows:** wrap loop bodies and add scored evals and visual fork and join patterns ([9827e27619](https://github.com/smithersai/smithers/commit/9827e2761909db3daa60dee5cfdd100582795c6b))
 - **build-cli:** retain the first matching test frame in truncated CI logs ([6397871dfd](https://github.com/smithersai/smithers/commit/6397871dfde45ea95a988b270902fedd4966adb5))
 - **build-cli:** keep the slowest test file timings in truncated logs ([cfab4cd178](https://github.com/smithersai/smithers/commit/cfab4cd178d3ac21092515ddb01cdb9dddfcc3f3))
@@ -444,6 +445,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- Preview the box replay graph and measure onboarding before expanding history ([f5aa66d2e1](https://github.com/smithersai/smithers/commit/f5aa66d2e11824732b9493ed136ed1d5fa37b9d3))
 - Keep unread installer outputs out of source environment analysis ([dfb03b07a7](https://github.com/smithersai/smithers/commit/dfb03b07a76869d230d97c4057a278b38d8acaaa))
 - **test(testing):** verify both output streams survive immediate process exit ([64807d9667](https://github.com/smithersai/smithers/commit/64807d966724207c8925b2c2e7e00894e732f6fb))
 - **test(release):** check each packed CLI and its aliases in isolation ([5c03226200](https://github.com/smithersai/smithers/commit/5c03226200d41c5d4a9553821fcac39a145b2b89))
