@@ -123,10 +123,17 @@ const tuiSources = Smithers.Filegroup({
   srcs: [Smithers.glob("src/**/*.ts"), Smithers.glob("src/**/*.tsx")]
 })
 
+// The CLI imports the product catalog and the Node daemon from TypeScript.
+// Give every reader the same inputs without passing JSON or VibeLang to ESLint.
+const runtimeSources = Smithers.Filegroup({
+  cwd: "packages/smithers",
+  srcs: [Smithers.glob("src/**/*.{json,vibe}")]
+})
+
 const workspaceSources = WorkspaceSources({ cwd: "packages/smithers" })
 
 const { bench, check, circular, docs: readmeDocs, docsFiles, fmt, lib, lint } = BuildAndCheckTypeScriptPackage({
-  reads: [...Object.values(workspaceSources)],
+  reads: [runtimeSources, ...Object.values(workspaceSources)],
   cwd: "packages/smithers",
   benches: Smithers.glob("test/*.bench.{ts,vibe}"),
   benchConfig: Smithers.file("vitest.bench.config.ts"),
@@ -155,8 +162,7 @@ const { bench, check, circular, docs: readmeDocs, docsFiles, fmt, lib, lint } = 
     Smithers.file("tsconfig.lint.json")
   ],
   lintEnv: { NODE_OPTIONS: "--max-old-space-size=4096" },
-  sources: Smithers.glob("{src,examples}/**/*.ts"),
-  lintData: [Smithers.glob("src/**/*.json")]
+  sources: Smithers.glob("{src,examples}/**/*.ts")
 }).provide(tuiSources)
 
 /** Registered operator commands must remain in the package reference. */
@@ -229,6 +235,7 @@ const test = Smithers.Shell.Test({
   ].join(" "),
   data: [
     lib,
+    runtimeSources,
     Smithers.glob("src/**/*.ts"),
     Smithers.glob("test/**/*.test.ts", { exclude: ["test/faults/**"] }),
     Smithers.file("vitest.config.ts"),

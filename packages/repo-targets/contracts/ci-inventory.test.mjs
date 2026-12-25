@@ -273,6 +273,9 @@ test("confined suites declare the fixtures, manifests and documentation their ca
   const harness = Target.metadata(targets.get("//packages/smithers/agent/harness:test"))
   assert.ok(harness.attrs.tools?.some(tool => tool.name === "jj"), "calibration starts jj in a real repository")
   for (const [name, ...files] of [
+    ...["lib", "check", "lint", "test"].map((name) => [
+      "smithers:" + name, "src/internal/backend/catalog.mvp.json", "src/node/McpClient.vibe", "src/node/NodeDaemon.vibe"
+    ]),
     ["smthrs-deprecation:test", "README.md", "docs/notice.md"],
     ["smithers/build:check", "PACKAGE.ts", "infra/PACKAGE.ts", "build-cli/SourceInputs.ts", "//packages/ci/PACKAGE.ts"],
     ["smithers/build:test", "PACKAGE.ts", "infra/PACKAGE.ts", "build-cli/SourceInputs.ts", "//packages/ci/PACKAGE.ts"],
@@ -316,12 +319,14 @@ test("confined suites declare the fixtures, manifests and documentation their ca
     const target = targets.get(label)
     assert.ok(target, label)
     const suite = Target.metadata(target)
+    // Shell.Test has no cwd attribute. Its inputs are relative to the declaring package.
+    const cwd = suite.attrs.cwd ?? label.slice(2, label.indexOf(":"))
     const groups = suite.dependencies.map((dep) => Target.metadata(dep)).filter((dep) => dep.target === "Filegroup")
     for (const file of files) {
-      const path = file.startsWith("//") ? file.slice(2) : posix.join(suite.attrs.cwd, file)
+      const path = file.startsWith("//") ? file.slice(2) : posix.join(cwd, file)
       const declared = [suite, ...groups].some(({ attrs, inputs }) =>
         inputs.some((input) => {
-          const local = posix.relative(attrs.cwd, path)
+          const local = posix.relative(attrs.cwd ?? cwd, path)
           if (input._tag === "File") return input.path === "//" + path || input.path === local
           return input._tag === "Glob" && !local.startsWith("../") && posix.matchesGlob(local, input.pattern) &&
             !input.exclude.some((exclude) => posix.matchesGlob(local, exclude))
