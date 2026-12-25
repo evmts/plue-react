@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-839 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+841 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -122,6 +122,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** bound retries for transient scoped opens in Linux probes ([090178e286](https://github.com/smithersai/smithers/commit/090178e2869c67de53f11e0f02a8e38417bd9dd6))
+- **ci:** validate both workflow files and isolate CLI guide deadlines ([861b69cdd3](https://github.com/smithersai/smithers/commit/861b69cdd3bbbab4f4eb62f6103a93797f53e648))
 - **jj:** handle Windows lock contention and run portable host probes ([632d113a35](https://github.com/smithersai/smithers/commit/632d113a355d78fd2ee6deccd01691599e003551))
 - **release:** preserve legacy cache snapshots and review checkpoint declarations ([d21ce4ba5a](https://github.com/smithersai/smithers/commit/d21ce4ba5a1668d8f54ed888add9b2e4d48a698f))
 - **std:** enforce checkpoint deadlines when timeout is unavailable ([f27f5630db](https://github.com/smithersai/smithers/commit/f27f5630dbe45b631fceb34fc4ac87c600b95336))
