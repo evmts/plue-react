@@ -145,8 +145,10 @@ export function workspaceResults(
           if (testFiles && typeof key === "string" && /^[a-f0-9]{64}$/.test(key)) {
             const pkg = /^\/\/([\w./-]*):[\w.-]+$/.exec(row.label)?.[1]
             const file = pkg === undefined ? undefined : testFiles.get(pkg)?.get(key)
-            if (file && file.length <= 180 && !file.includes("..") &&
-                /^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(file)) {
+            if (
+              file && file.length <= 180 && !file.includes("..") &&
+              /^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(file)
+            ) {
               rank(discardedTests, { ...sample, file: pkg ? pkg + "/" + file : file })
             }
           }
