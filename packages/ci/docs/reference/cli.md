@@ -510,8 +510,9 @@ below follows `smithers-ci`.
 1. [Verify the graph](../getting-started/quickstart.md#verify-the-build-graph) first.
    Use `bench` or `bench --background` and save the ID it prints. Both default to
    one measured commit after a separate warmup. Verify matching results before
-   using `bench --commits 10` with 11 first-parent commits. Override the count
-   with `--commits N` (1–100 in the background). Only run a
+   using `bench --commits 10` or `bench --background --commits 10`. Both need
+   11 first-parent commits. Override the count with `--commits N` (1–100 in
+   the background). Only run a
    repository whose scripts you trust. The normal replay protections apply.
 2. Check `status ID` for elapsed time, progress and completed pairs. An
    unknown health state means the worker missed its heartbeat. Wait and

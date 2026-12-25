@@ -1,6 +1,8 @@
 # Onboard me onto Smithers CI
 
-Optimize this repository’s build graph, prove which work Smithers can safely reuse, then benchmark it against the original CI. Report onboarding time, speedups and slowdowns. Give me a tested installation diff and explain any remaining gaps.
+Optimize this repository’s build graph, prove which work Smithers can safely reuse, then benchmark it against the original CI. Report onboarding time. Give me a tested installation diff and explain any remaining gaps.
+
+> Savings vary by repository. Report speedups, no change and slowdowns. Matching failures mean the two runs agree. Only passing checks count as successes.
 
 ## Safety & Trust
 
