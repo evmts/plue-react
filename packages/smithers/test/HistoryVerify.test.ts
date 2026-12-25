@@ -8,6 +8,7 @@ import * as ScriptedJudge from "@smthrs/agent/ScriptedJudge"
 import { Control, ControlRuntime } from "@smthrs/control"
 import type { RunId } from "@smthrs/control/ControlSchema"
 import * as NodeDatabase from "@smthrs/database/node/NodeDatabase"
+import * as Executable from "@smthrs/registry/Executable"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 import { Cli } from "incur"
@@ -28,6 +29,7 @@ import { DatabaseSync } from "node:sqlite"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { appendHistoryCommands } from "../src/cli/HistoryCommands.ts"
+import * as StoreCopy from "../src/history/StoreCopy.ts"
 import * as Verify from "../src/history/Verify.ts"
 import * as NodeControl from "../src/NodeControl.ts"
 import * as Needs from "./Needs.ts"
@@ -159,7 +161,7 @@ it.each([false, true])("verifies persisted history through the CLI (against: %s)
     rmSync(join(root, ".flows"), { recursive: true, force: true })
   }
   const options = against ? ["--against", join(store, "engine.db")] : []
-  const before = storeBytes(root, against ? store : undefined)
+  const expectUnchanged = checkStores(root, against ? store : undefined)
   const one = await invokeVerify(root, [runId, ...options])
   expect(one.codes, one.stdout).toEqual([])
   expect(JSON.parse(one.stdout)).toMatchObject({ runId, verdict: "consistent", notReplayed: [] })
@@ -177,7 +179,7 @@ it.each([false, true])("verifies persisted history through the CLI (against: %s)
     const cancelled = await invokeVerify(root, args, controller.signal)
     expect(cancelled.codes, cancelled.stdout).toEqual([1])
   }
-  expect(storeBytes(root, against ? store : undefined)).toEqual(before)
+  expectUnchanged()
   renameSecond(root)
   for (const args of [[runId, ...options], options]) {
     const divergent = await invokeVerify(root, args)
@@ -197,20 +199,44 @@ it.each([false, true])("verifies persisted history through the CLI (against: %s)
   expect(incomplete.stdout).toContain("verify_incomplete")
   expect(incomplete.stdout).toContain(runId)
   expect(incomplete.stdout).toContain(summary.unverified[0]!.code)
-  expect(storeBytes(root, against ? store : undefined)).toEqual(before)
+  expectUnchanged()
   expect(recordedActions(root)).toEqual(Array(2).fill(["verify/first", "verify/second"]).flat())
   if (against) expect(existsSync(join(root, ".flows", "engine.db"))).toBe(false)
 }, 240_000)
 
-const storeBytes = (root: string, directory = join(root, ".flows")) =>
-  readdirSync(directory).filter((name) => name.endsWith(".db")).sort().map((name) =>
-    readFileSync(join(directory, name))
-  )
+// Compare every byte with Buffer.equals. A deep matcher enumerates millions
+// of numeric properties and can spend longer comparing the stores than replaying.
+const checkStores = (root: string, directory = join(root, ".flows")) => {
+  const names = () => readdirSync(directory).filter((name) => name.endsWith(".db")).sort()
+  const files = names()
+  expect(files.length).toBeGreaterThan(0)
+  const before = files.map((name) => readFileSync(join(directory, name)))
+  return () => {
+    expect(names()).toEqual(files)
+    for (const [index, name] of files.entries()) {
+      expect(readFileSync(join(directory, name)).equals(before[index]!), name).toBe(true)
+    }
+  }
+}
+
+it("detects a single changed byte and a renamed database", () => {
+  const root = mkdtempSync(join(tmpdir(), "smithers-verify-bytes-"))
+  roots.push(root)
+  const path = join(root, "control.db")
+  writeFileSync(path, "abc")
+  const expectUnchanged = checkStores(root, root)
+  expectUnchanged()
+  writeFileSync(path, "abd")
+  expect(expectUnchanged).toThrow(/control.db/)
+  rmSync(path)
+  writeFileSync(join(root, "engine.db"), "abc")
+  expect(expectUnchanged).toThrow()
+})
 
 it("replays every recorded step of an unchanged flow and changes nothing", async () => {
   const { root, runId } = await parkedProject()
   expect(recordedActions(root)).toEqual(["verify/first", "verify/second"])
-  const before = storeBytes(root)
+  const expectUnchanged = checkStores(root)
   const report = await Verify.verify(root, runId)
   expect(report.verdict).toBe("consistent")
   expect(report.replayed.map((step) => step.action)).toEqual(["verify/first", "verify/second"])
@@ -219,12 +245,12 @@ it("replays every recorded step of an unchanged flow and changes nothing", async
   expect(report.notReplayed).toEqual([])
   expect(report.executes).toBeUndefined()
   expect(recordedActions(root)).toEqual(["verify/first", "verify/second"])
-  expect(storeBytes(root)).toEqual(before)
+  expectUnchanged()
 }, 120_000)
 
 it("reports a re-keyed step as dropped and the step that would execute", async () => {
   const { root, runId } = await parkedProject()
-  const before = storeBytes(root)
+  const expectUnchanged = checkStores(root)
   renameSecond(root)
   const report = await Verify.verify(root, runId)
   expect(report.verdict).toBe("divergent")
@@ -232,7 +258,7 @@ it("reports a re-keyed step as dropped and the step that would execute", async (
   expect(report.executes?.action).toBe("verify/second-renamed")
   expect(report.notReplayed).toHaveLength(1)
   expect(report.notReplayed[0]?.stepKeyDigest).not.toBe(report.executes?.stepKeyDigest)
-  expect(storeBytes(root)).toEqual(before)
+  expectUnchanged()
   // Nothing ran: the renamed step stopped at the gate.
   expect(recordedActions(root)).toEqual(["verify/first", "verify/second"])
 }, 120_000)
@@ -302,9 +328,75 @@ it("names the step that would execute and the steps that would not replay", () =
     .toBe("Resuming r: 0 recorded step(s) would not replay: ")
 })
 
+it("classifies a cancelled run without starting the replay executor or registering modules", async () => {
+  const { root, runId } = await parkedProject(0, 1)
+  const expectUnchanged = checkStores(root)
+  const modules = Layer.sync(Executable.Catalog, () => {
+    throw new Error("a settled run must not register executable modules")
+  })
+  await expect(Verify.verify(root, runId, { modules })).rejects.toMatchObject({ code: "run_settled" })
+  expect(await Verify.verifyAll(root, { modules })).toEqual({
+    verdict: "consistent",
+    reports: [],
+    settled: [{ runId, status: "cancelled" }],
+    unverified: []
+  })
+  expectUnchanged()
+})
+
+it("reports copy failures in run order and never tries to discard a copy it did not make", async () => {
+  const root = mkdtempSync(join(tmpdir(), "smithers-verify-failure-"))
+  roots.push(root)
+  const engine = join(root, "engine.db")
+  writeFileSync(engine, "")
+  const control = new DatabaseSync(join(root, "control.db"))
+  try {
+    control.exec(`
+      CREATE TABLE flows_migrations(id TEXT);
+      CREATE TABLE control_runs (run_id TEXT, created_seq INTEGER);
+      INSERT INTO control_runs VALUES ('second', 2), ('first', 1);
+    `)
+  } finally {
+    control.close()
+  }
+  const copy = vi.spyOn(StoreCopy, "copy")
+    .mockReturnValueOnce(Effect.fail({ _tag: "StoreBusy", message: "retry later" }))
+    .mockReturnValueOnce(Effect.fail("unavailable"))
+  const discard = vi.spyOn(StoreCopy, "discard")
+  try {
+    expect(await Verify.verifyAll(root, { against: engine })).toEqual({
+      verdict: "unverified",
+      reports: [],
+      settled: [],
+      unverified: [
+        { runId: "first", code: "StoreBusy", message: "retry later" },
+        { runId: "second", code: "verify_failed", message: "unavailable" }
+      ]
+    })
+    expect(discard).not.toHaveBeenCalled()
+  } finally {
+    discard.mockRestore()
+    copy.mockRestore()
+  }
+})
+
+it("still discards the second copy when cleanup of the first fails", async () => {
+  const { root } = await parkedProject(0, 1)
+  const expectUnchanged = checkStores(root)
+  const discard = vi.spyOn(StoreCopy, "discard").mockReturnValueOnce(Effect.fail("busy"))
+  try {
+    await expect(Verify.verifyAll(root)).rejects.toMatchObject({ code: "verify_cleanup_failed" })
+    expect(discard).toHaveBeenCalledTimes(2)
+    for (const [copy] of discard.mock.calls) expect(existsSync(copy)).toBe(false)
+    expectUnchanged()
+  } finally {
+    discard.mockRestore()
+  }
+})
+
 it("verifies every run a store holds and lists the settled ones apart", async () => {
   const { root, runIds } = await parkedProject(2, 1)
-  const before = storeBytes(root)
+  const expectUnchanged = checkStores(root)
   const summary = await Verify.verifyAll(root)
   expect(summary.verdict).toBe("consistent")
   expect(summary.reports.map((report) => [report.runId, report.verdict])).toEqual([
@@ -317,7 +409,7 @@ it("verifies every run a store holds and lists the settled ones apart", async ()
   }
   expect(summary.settled).toEqual([{ runId: runIds[2], status: "cancelled" }])
   expect(summary.unverified).toEqual([])
-  expect(storeBytes(root)).toEqual(before)
+  expectUnchanged()
 
   renameSecond(root)
   const divergent = await Verify.verifyAll(root)
@@ -330,6 +422,7 @@ it("verifies every run a store holds and lists the settled ones apart", async ()
   expect(Verify.storeDivergence(divergent).message).toBe(
     divergent.reports.map((report) => Verify.divergence(report).message).join("\n")
   )
+  expectUnchanged()
   expect(recordedActions(root)).toEqual(Array(3).fill(["verify/first", "verify/second"]).flat())
 }, 240_000)
 

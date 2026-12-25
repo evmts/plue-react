@@ -523,13 +523,17 @@ project's stores are only read: a SQLite store is copied with `VACUUM INTO`, a
 PostgreSQL one into a scratch schema that is dropped afterwards. Copies that
 retain external sequence dependencies are refused before rows are inserted.
 
-Without a run, `runs verify` reports every run the store holds, one report per
-run a resume can take, and lists the settled ones under `settled`; it exits 1
-when any run diverges. A failed verification attempt is listed under
-`unverified`; if none diverges, the verdict is `unverified` and the command
-exits 1 with `verify_incomplete`, naming each refusal. `--against <engine.db>` verifies the store at that path,
-with the `control.db` beside it, under the project's current flows: an old
-snapshot, or another checkout's stores.
+With a run ID, verification refuses a completed, failed or cancelled run with
+`run_settled`. Without an ID, `runs verify` lists those runs under `settled`
+and reports each resumable run separately. It checks the copied control
+store before starting an executor, so settled runs need no module registration.
+
+The command exits 1 when any run diverges. Failed attempts appear under
+`unverified`. If any attempt failed and none diverged, the verdict is
+`unverified` and the command exits 1 with `verify_incomplete`, naming each
+refusal. Use `--against <engine.db>` with the matching `control.db` beside it
+to check an old snapshot or another checkout's stores against the project's
+current flows.
 
 A fork can resume only after its retained workspace and public run identity
 have both been reconciled. A workspace link left behind by an interrupted or
