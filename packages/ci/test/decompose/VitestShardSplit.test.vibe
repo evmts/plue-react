@@ -166,6 +166,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("default Vitest sh
       expect(try parts.decomposeStatic(root, job)).toEqual(job)
     })
 
+  it.effect("keeps an npm script for another test runner whole even with enough files for four shards", () =>
+    effect {
+      const root = try repository({
+        ...app,
+        "package.json": JSON.stringify({ name: "app", scripts: { test: "node --test" } })
+      })
+      expect(try parts.decomposeStatic(root, job)).toEqual(job)
+    })
+
+  it.effect("a subdirectory without a manifest can use root Vitest but cannot inherit permission for install hooks", () =>
+    effect {
+      const root = try repository({
+        ...app,
+        "package.json": JSON.stringify({ devDependencies: { vitest: "^3.2.4" }, smithersCi: { vitestShards: true } })
+      })
+      const run = step("ci.yml:test:3", "npx vitest run", { cwd: "test" })
+      const safe = ci([step("ci.yml:test:1", "npm ci --ignore-scripts"), run])
+      const hooks = ci([step("ci.yml:test:1", "npm ci"), run])
+      expect(shardCommands(try parts.decomposeStatic(root, safe))).toEqual([
+        "npx vitest run --shard=1/4",
+        "npx vitest run --shard=2/4",
+        "npx vitest run --shard=3/4",
+        "npx vitest run --shard=4/4"
+      ])
+      expect(try parts.decomposeStatic(root, hooks)).toEqual(hooks)
+    })
+
   it.effect("keeps a Vitest step whole when the split cannot be decided from the repository", () =>
     effect {
       const root = try repository(app)
