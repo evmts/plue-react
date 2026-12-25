@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-845 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+848 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -122,6 +122,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **targets:** honor the publication filesystem during scaffolding and check portable file operations ([29df92449b](https://github.com/smithersai/smithers/commit/29df92449b88d9441f289ed2215e0a0172454472))
 - **ci:** preserve platform errors for replay keeper exits and timeouts ([0a87c098f7](https://github.com/smithersai/smithers/commit/0a87c098f7ad5b39a1ce1d7d30ea9b008864195a))
 - **ci:** reject stale replay sockets and distinguish keeper exits from timeouts ([ffede0b3c5](https://github.com/smithersai/smithers/commit/ffede0b3c5593344c190c6ab2a402945c38e8a3b))
 - **build-cli:** identify the failing test files in a batched run ([4de671a466](https://github.com/smithersai/smithers/commit/4de671a4661888f368061d45e0c60e40a6e79390))
@@ -349,6 +350,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **journal:** exercise the Smithers library output without a second build ([099a11dd35](https://github.com/smithersai/smithers/commit/099a11dd35a17320e6d0ff805ed6413309b3f26b))
+- **ci:** declare customer onboarding inputs for isolated test runs ([003596d92c](https://github.com/smithersai/smithers/commit/003596d92c54158f60e397ade3b003263c1a4846))
 - **ci:** declare the quickstart input for isolated replay history tests ([82b63c0123](https://github.com/smithersai/smithers/commit/82b63c01230994fdec6764d05a7d795f9470a32f))
 - **build-cli:** avoid remote lookups for already measured file groups ([b3096e409f](https://github.com/smithersai/smithers/commit/b3096e409f022a9dec60f1869db09a9f749d7cee))
 - **ci:** declare confined Flow and registry test inputs for cache reuse ([f0b0dbca73](https://github.com/smithersai/smithers/commit/f0b0dbca735bdd36b71712b75a6e8bb9f928b43d))
