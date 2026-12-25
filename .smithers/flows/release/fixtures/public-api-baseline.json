@@ -13624,7 +13624,7 @@
         "replay/History.d.ts": "8fb2e846d898f7f136bdf34efa102c9e78a0064f23e9c582c7c98e2c984faa4a",
         "replay/HomeTools.d.ts": "ebc5343e60a901e1c8ae390e3221501208476a0a119b0c5b04e5b9b01cc3ec8b",
         "replay/Jail.d.ts": "0e5578d0aa8eb62f5c6066437f15b3022674e7266df328ce10f330e8b2c9c101",
-        "replay/Job.d.ts": "db7c8ebc758aa4cd029efdbf302fad04fabcdab3f1ea86cbffdd1ab3a5c05769",
+        "replay/Job.d.ts": "27b398e5bfc707cb540feeec58c15fb62a9d2131709e922b6bad023ebb1ed6a4",
         "replay/Kept.d.ts": "be4e34717e96b9befc5efb469ba67aa2409e76c0dcfd1a9f28b15c826cfb7835",
         "replay/Names.d.ts": "7d2e5ca3caf8566885e9df2e8ba3f9af69c4cc82c772a3a55356173d3fd36d70",
         "replay/PinnedFile.d.ts": "4f456a48c4a4dc142b0d20f6d444dc13ac9e2b0c7120140a465f4ac05a4efbb4",

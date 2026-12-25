@@ -535,7 +535,7 @@ describe("packages/ci Wave-8 Confine, Disk, Stall, Job, History, Kept, CLI & Gen
                     join(root, "k2"),
                     () => Effect.void
                   ))
-                  expect(badKeeper.message).toBe("the keeper of a job ended before accepting steps (exit 0)")
+                  expect(badKeeper.reason.description).toBe("the keeper of a job ended before accepting steps (exit 0)")
                   expect(yield* JobMod.reaperIn(noJailPlace, () => fakeBwrapExit)).toBe(fakeBwrapExit)
                   yield* JobMod.endLeftIn(undefined, root)
                 })

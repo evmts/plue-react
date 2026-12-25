@@ -119,7 +119,7 @@ describe("a job's keeper where it cannot be had", () => {
     )
     const script = program(join(root, "bwrap"), ": > keeper.sock; exit 0")
     const reason = await onNode(Effect.flip(keeperIn(jailedBy(root, script), [], jobs, quiet)), exited)
-    expect(reason.message).toBe("the keeper of a job ended before accepting steps (exit 0)")
+    expect(reason.reason.description).toBe("the keeper of a job ended before accepting steps (exit 0)")
     expect(readdirSync(jobs)).toEqual([])
   })
 
@@ -127,7 +127,7 @@ describe("a job's keeper where it cannot be had", () => {
     const root = work()
     const script = program(join(root, "bwrap"), "kill -TERM $$")
     const reason = await onNode(Effect.flip(keeperIn(jailedBy(root, script), [], join(root, "jobs"), quiet)))
-    expect(reason.message).toBe("the keeper of a job ended before accepting steps")
+    expect(reason.reason.description).toBe("the keeper of a job ended before accepting steps")
     expect(readdirSync(join(root, "jobs"))).toEqual([])
   })
 
@@ -142,7 +142,9 @@ describe("a job's keeper where it cannot be had", () => {
     chmodSync(deaf, 0o755)
     const started = Date.now()
     const reason = await onNode(Effect.flip(keeperIn(jailedBy(root, deaf), [], join(root, "jobs"), quiet)))
-    expect(reason.message).toBe(
+    expect(reason).toBeInstanceOf(PlatformError.PlatformError)
+    expect(reason.reason._tag).toBe(state === "exited" ? "Unknown" : "TimedOut")
+    expect(reason.reason.description).toBe(
       state === "exited"
         ? "the keeper of a job ended before accepting steps (exit 17)"
         : "the keeper of a job did not accept steps within 10 seconds"

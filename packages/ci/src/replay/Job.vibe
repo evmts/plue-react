@@ -9,6 +9,7 @@
  * @since 0.1.0
  */
 
+import { systemError } from "effect/PlatformError"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { childrenOf, endedOrNamed, endOrphans, keeper, processes, socketName } from "@smthrs/targets/JobKeeper"
@@ -93,13 +94,19 @@ export effect function keeperIn(
     if (!(try handle.isRunning)) {
       const code = handle.exitCode catch () => undefined
       const status = code === undefined ? "" : ` (exit ${code})`
-      throw new Error(`the keeper of a job ended before accepting steps${status}`)
+      throw systemError({
+        _tag: "Unknown", module: "Job", method: "keeperIn",
+        description: `the keeper of a job ended before accepting steps${status}`
+      })
     }
     if (listening) {
       first.push(...childrenOf(Number(handle.pid)))
       return { directory, pid: Number(handle.pid) } satisfies Keeper
     }
-    if ((try Clock.currentTimeNanos) >= until) throw new Error("the keeper of a job did not accept steps within 10 seconds")
+    if ((try Clock.currentTimeNanos) >= until) throw systemError({
+      _tag: "TimedOut", module: "Job", method: "keeperIn",
+      description: "the keeper of a job did not accept steps within 10 seconds"
+    })
     try sleep("20 millis")
   }
 }
