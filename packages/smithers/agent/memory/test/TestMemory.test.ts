@@ -1,5 +1,8 @@
-import { Effect } from "effect"
+import * as DatabaseMigrations from "@smthrs/database/Migrations"
+import * as TestDatabase from "@smthrs/database/test/TestDatabase"
+import { Effect, Layer } from "effect"
 import * as EffectDigest from "effect/crypto/Digest"
+import * as SqlClient from "effect/sql/SqlClient"
 import { describe, expect, it } from "vitest"
 import * as MemoryStore from "../src/MemoryStore.ts"
 import * as TestMemory from "../src/test/TestMemory.ts"
@@ -43,5 +46,23 @@ describe("TestMemory", () => {
     const second = await Effect.runPromise(createThreads(3).pipe(Effect.provide(TestMemory.layer)))
 
     expect(second).toEqual(first)
+  })
+
+  it("keeps its migrations out of another fixture's database in the same build", async () => {
+    // Block 0 stands in for the journal. Building memory first is the order in
+    // which a shared ledger refuses the lower block as skipped.
+    const lowerBlock = DatabaseMigrations.layer([
+      { namespace: "lower", idOffset: 0, migrations: { "0001_initial": Effect.void } }
+    ]).pipe(Layer.provideMerge(TestDatabase.layer))
+
+    const ledger = await Effect.runPromise(
+      Effect.gen(function*() {
+        yield* MemoryStore.MemoryStore
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql`SELECT migration_id, name FROM flows_migrations ORDER BY migration_id`
+      }).pipe(Effect.provide(Layer.provideMerge(lowerBlock, TestMemory.layer)))
+    )
+
+    expect(ledger).toEqual([{ migration_id: 1, name: "lower_initial" }])
   })
 })
