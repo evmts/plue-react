@@ -1,0 +1,24 @@
+--- a/Sandbox.ts
++++ b/Sandbox.ts
+@@ -870,2 +870,15 @@
+ /**
++ * Sees every call the running cell has already issued, oldest first, whenever
++ * more than one is waiting. A host may begin the ones it knows cannot affect
++ * each other; settlement stays one at a time and in issue order.
++ *
++ * @category models
++ * @since 0.1.0
++ */
++export const Overlap = Context.Reference<((issued: ReadonlyArray<PendingCall>) => void) | undefined>(
++  "@smthrs/harness/Sandbox/Overlap",
++  { defaultValue: () => undefined }
++)
++
++/**
+  * Drives one externally compiled cell to settlement: settle queued calls one at
+@@ -903,3 +916,5 @@
+     let settledOrdinal = -1
++    const overlap = yield* Overlap
+     for (;;) {
++      if (options.pending.length > 1) overlap?.(options.pending)
+       const next = options.pending.shift()

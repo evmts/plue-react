@@ -1,0 +1,15 @@
+{
+  "name": "@smthrs-experiments/port-4172-schedule-proof",
+  "private": true,
+  "type": "module",
+  "description": "Bounded-exhaustive fiber schedule verification for Effect programs, compared with FuzzSimulation",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test test/ScheduleProof.test.ts",
+    "demo": "node bench/demo.ts",
+    "bench": "node bench/compare.ts"
+  },
+  "dependencies": { "effect": "4.1.1" },
+  "devDependencies": { "@types/node": "26.6.12", "typescript": "5.9.3" }
+}

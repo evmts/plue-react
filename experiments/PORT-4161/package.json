@@ -1,0 +1,12 @@
+{
+  "name": "port-4161-repo-snapshot",
+  "private": true,
+  "type": "module",
+  "description": "Experiment: a verified repository snapshot over git's own protocol, against @smthrs/effect-code-storage",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test 'test/*.test.ts'",
+    "bench": "node bench/run.ts",
+    "demo": "node demo/serve.ts"
+  }
+}

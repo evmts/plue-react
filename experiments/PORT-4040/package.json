@@ -1,0 +1,21 @@
+{
+  "name": "port-4040-code-trace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "cd demo/app && node --import ../../src/register.ts traced.ts --explain",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@smthrs/flows": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
+    "@smthrs/targets": "1.0.0-rc.29",
+    "acorn": "^8.15.0",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "port-4354-what-runs-again",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs out/page.html",
+    "demo": "node --no-warnings demo.mjs out/demo.html",
+    "test": "node --test test/*.test.mjs",
+    "check:engine": "node --no-warnings test/engine-check.mjs 60 901",
+    "check:prototype": "node --no-warnings test/prototype-check.mjs"
+  }
+}
