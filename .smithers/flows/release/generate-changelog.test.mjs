@@ -365,6 +365,21 @@ test("readCommits skips merges and previousTag skips a tag on the range end", ()
   })
 })
 
+test("an annotated release tag links to the same commit as a lightweight tag", () => {
+  withFixture((root) => {
+    const path = join(root, "CHANGELOG.md")
+    main([], root)
+    const lightweight = readFileSync(path, "utf8")
+    const commit = git(root, ["rev-parse", "v0.1.0"])
+    git(root, ["tag", "-f", "-a", "v0.1.0", "-m", "release", commit])
+    assert.notEqual(git(root, ["rev-parse", "v0.1.0"]), commit)
+    main([], root)
+    assert.equal(readFileSync(path, "utf8"), lightweight)
+    main(["--check"], root)
+    assert.equal(process.exitCode, undefined)
+  })
+})
+
 test("previousTag skips the release's own tag on an ancestor, so a withdrawn tag cannot shrink the range", () => {
   withFixture((root) => {
     // A pushed v0.2.0 whose publish never completed: it sits two commits below

@@ -412,7 +412,8 @@ export const generate = ({ version, from, to = "HEAD", root = repoRoot, text }) 
   const block = renderBlock({
     version,
     from: start,
-    fromHash: start === undefined ? undefined : git(["rev-parse", start], root).slice(0, shortHashLength),
+    // Annotated tags have their own object ID. Link to the commit on every checkout.
+    fromHash: start === undefined ? undefined : git(["rev-parse", "--verify", `${start}^{commit}`], root).slice(0, shortHashLength),
     commits: readCommits({ from: start, to, root }),
     baseUrl
   })
