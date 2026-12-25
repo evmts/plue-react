@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-834 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+835 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -122,6 +122,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **release:** preserve legacy cache snapshots and review checkpoint declarations ([d21ce4ba5a](https://github.com/smithersai/smithers/commit/d21ce4ba5a1668d8f54ed888add9b2e4d48a698f))
 - **std:** enforce checkpoint deadlines when timeout is unavailable ([f27f5630db](https://github.com/smithersai/smithers/commit/f27f5630dbe45b631fceb34fc4ac87c600b95336))
 - **release:** align reviewed build CLI diagnostics declarations ([5cef43888d](https://github.com/smithersai/smithers/commit/5cef43888dd70c9299cd9b2c8d2ad663b0480c46))
 - **ci:** check private proc mounts before installing replay tools ([0acd0dcb96](https://github.com/smithersai/smithers/commit/0acd0dcb96c13e11965f5193ed49a6d83c175217))
