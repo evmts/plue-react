@@ -142,7 +142,7 @@ test("an affected check without its check host's written paths refuses instead o
 const driftGates = [
   ["lint", "//...:fmt"], ["lint", "//:targetIndex"], ["lint", "//:factoryProjection"], ["lint", "//:docsDrift"],
   ["build", "//.smithers/flows:apiBaseline"], ["lint", "//packages/repo-targets:conflictMarkers"], ["lint", "//packages/repo-targets:trackedHygiene"],
-  ["lint", "//:driftCi"], ["lint", "//:ci"]
+  ["lint", "//:driftCi"], ["lint", "//:platformCi"], ["lint", "//:ci"]
 ]
 const driftRun = (failing) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "coding-drift-")))

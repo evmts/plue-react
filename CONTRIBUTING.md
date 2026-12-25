@@ -77,14 +77,19 @@ their issues and inspect the reported results. See the
 
 The nine required Linux workspace shards own package tests. The separate
 `packages-platform` jobs run the same tests on macOS and Windows for advisory
-feedback. The inventory test checks every package selection against the required
+feedback. The generated `platform.yml` and `ci.yml` both run on pushes to main
+and on pull requests. Each workflow has its own queue so a long platform run
+cannot delay required Linux checks on the next revision. Check **Platform CI**
+for the macOS and Windows results and **CI** for release evidence.
+
+The inventory test checks every package selection against the required
 workspace by label and action key on the same host. If a key differs, investigate
 the inputs or runner before treating two checks as equivalent.
 
-The `cloud-contract` gate checks local commands against the generated CI
-workflow; `workspace` and `workspace-N` run shards 0 and N-1 of the `test` job.
-After changing the shard partition or regenerating
-`.github/workflows/ci.yml`, update the `workspace*` and `packages*` commands in
+The `cloud-contract` gate checks local commands against both generated CI
+workflows. `workspace` and `workspace-N` run shards 0 and N-1 of the `test` job.
+After changing the shard partition or regenerating either workflow,
+update the `workspace*` and `packages*` commands in
 `.github/scripts/ci/cloud.sh` and run `bun test .github/scripts/ci/cloud.test.ts`.
 
 ## Changing a root file
@@ -103,7 +108,7 @@ The cost is that one edit lands in several places. If you change:
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm-workspace.yaml` package membership      | `packages/smithers/flows/test/vitestCoverageIsolation.test.ts` (the coverage-universe policy pin); lockfile inputs are derived automatically. Nesting a package inside another has its own recipe below                                                    |
 | root `package.json` scripts                   | `packages/smithers/flows/test/vitestCoverageIsolation.test.ts` (the aggregator roster)                                                                                                          |
-| root `PACKAGE.ts` CI jobs, steps, or triggers | the generated `.github/workflows/ci.yml` (`pnpm exec smithers-build build '//:ci'` with `mode: "write"`), `packages/smithers/flows/test/vitestCoverageIsolation.test.ts` (source-text pins), and the release gate inventory `.smithers/flows/release/release-gates.mjs`, which must run or explicitly exclude every CI gate |
+| root `PACKAGE.ts` CI jobs, steps, or triggers | the generated workflows `ci.yml` and `platform.yml` (build `//:ci` and `//:platformCi` in write mode), `packages/repo-targets/test/CiShards.test.ts` (shard ownership), and the release gate inventory `.smithers/flows/release/release-gates.mjs`, which must run or explicitly exclude every CI gate |
 | `.github/workflows/release.yml`               | the same suite, plus `.smithers/flows/release/release-rehearsal.test.mjs`, `.smithers/flows/release/pack-release.test.mjs`, which compares the release workflow's toolchain steps against the generated `ci.yml`, and `.smithers/flows/release/release-gates.test.mjs`, which requires one `release/gates` step and no copied gate |
 | any `PACKAGE.ts` target set — adding, renaming or removing a target, or changing its declared inputs or outputs (a new test file reached by a glob counts) | `.smithers/target-index.json`, with `pnpm run target-index`. Nothing about it is hand-written: the script writes it and `smthrs lint '//:targetIndex'` drift-checks it. See “The target index” |
 | `CHANGELOG.md` release sections               | nothing by hand inside a `<!-- commits:… -->` block — `pnpm exec smithers-build run '//:changelog'` writes it and `lint '//:changelog'` drift-checks it. See “Cutting a release”         |
@@ -256,9 +261,9 @@ contracts, a crate's own `PACKAGE.ts` for
 the cargo gates, `apps/*/PACKAGE.ts` for an app's end-to-end suites, and
 a package's own `PACKAGE.ts` for everything it claims about itself, including its
 Bun re-run. No file declares another package's targets.
-`.github/workflows/ci.yml` is
-generated from those declarations: a job names what it requires and which targets
-it runs, and `GithubCiGen` derives every step. Its attrs schema has no field that
+Smithers generates `.github/workflows/ci.yml` and `.github/workflows/platform.yml`
+from those declarations. Each job names what it requires and which targets it
+runs, and `GithubCiGen` derives every step. Its attrs schema has no field that
 would hold a command, so reintroducing one is a compile error rather than a
 review conversation.
 

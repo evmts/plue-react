@@ -83,7 +83,7 @@ const ciFixture = (overrides = {}) => {
     ] }
   }
   const zips = { 'repos/o/r/actions/artifacts/10/zip': overrides.zip ?? latest, 'repos/o/r/actions/artifacts/11/zip': earlier }
-  return verifyCiRun({ github: { json: (path) => api[path] ?? (() => { throw new Error(`unexpected ${path}`) })(), bytes: (path) => zips[path] }, unpack: (bytes) => ({ files: files.get(bytes.toString()) ?? [] }), repo: 'o/r', landed: L, label })
+  return verifyCiRun({ github: { json: (path) => api[path] ?? (() => { throw new Error(`unexpected ${path}`) })(), bytes: (path) => zips[path] }, unpack: (bytes) => ({ files: files.get(bytes.toString()) ?? [] }), repo: 'o/r', landed: L, label, host: overrides.host })
 }
 
 test('CI receipt passes on the label\'s own status in the latest attempt, when another target failed but the job succeeded', () => {
@@ -105,6 +105,10 @@ test('current workspace and platform artifacts bind to the exact matrix row', ()
       const artifact = { name: `smthrs-results-${artifactJob}-${leg}-2` }
       assert.equal(ciFixture({ artifact, artifactJob, index: leg, jobName: `${suite} (${os}-latest)` }).pass, true)
       assert.equal(ciFixture({ artifact, artifactJob, index: leg, jobName: `${suite} (ubuntu-latest)` }).pass, false)
+      const current = { artifact, artifactJob, index: leg, jobName: `${suite} (${os}-latest)`, run: { path: '.github/workflows/platform.yml' } }
+      assert.equal(ciFixture({ ...current, host: 'Platform CI' }).pass, true)
+      assert.equal(ciFixture(current).pass, false)
+      assert.equal(ciFixture({ ...current, host: 'Platform CI', jobName: name }).pass, false)
     }
   }
 })

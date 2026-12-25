@@ -436,6 +436,7 @@ gate_tools() {
     docs) echo 'js' ;;
     review-eval) echo 'js' ;;
     review-check) echo 'js' ;;
+    platform-drift) echo 'js' ;;
     workflow-drift) echo 'js' ;;
     factory-drift) echo 'js' ;;
     target-index) echo 'js' ;;
@@ -503,7 +504,7 @@ bootstrap_for() {
   done
 }
 
-# Gate commands below are copied from .github/workflows/ci.yml, and the drift
+# Gate commands come from ci.yml and platform.yml, and the drift
 # gates from .github/workflows/drift.yml (fmt through drift-ci). Remote cache
 # credentials are optional for checks; no task receives publishing credentials.
 # Docker integration cases retain their existing no-daemon skip behavior.
@@ -690,6 +691,9 @@ run_gate() {
       ;;
     review-check)
       pnpm exec smthrs build '//.smithers/flows/review/seeded-bugs:check' --known-red '.github/ci-known-red.json' --verbose
+      ;;
+    platform-drift)
+      pnpm exec smthrs lint '//:platformCi' --known-red '.github/ci-known-red.json' --verbose
       ;;
     workflow-drift)
       pnpm exec smthrs lint '//:ci' --known-red '.github/ci-known-red.json' --verbose

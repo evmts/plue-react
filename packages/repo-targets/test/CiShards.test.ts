@@ -20,8 +20,10 @@ type Job = {
   strategy?: { "fail-fast"?: boolean; matrix?: Record<string, unknown> }
   "timeout-minutes": number
 }
-const ci = () => Yaml.parse(readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8")) as {
-  jobs: Record<string, Job>
+const ci = () => {
+  const jobs = (file: string): Record<string, Job> =>
+    Yaml.parse(readFileSync(new URL(`../../../.github/workflows/${file}`, import.meta.url), "utf8")).jobs
+  return { jobs: { ...jobs("ci.yml"), ...jobs("platform.yml") } }
 }
 const inventory = JSON.parse(readFileSync(new URL("../../../.smithers/target-index.json", import.meta.url), "utf8")) as Array<{
   package: string; label: string; rule: string; kinds: Array<string>; exclusive?: boolean

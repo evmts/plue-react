@@ -79,8 +79,13 @@ test("terminal unit tests select their directory rather than matching browser te
   ])
 })
 
+const allCiJobs = () => ({
+  ...workflowJobs(".github/workflows/ci.yml"),
+  ...workflowJobs(".github/workflows/platform.yml")
+})
+
 test("jobs selecting UI browser probes install the packages' pinned Chromium", () => {
-  const ciJobs = workflowJobs(".github/workflows/ci.yml")
+  const ciJobs = allCiJobs()
   const jobs = {
     ...ciJobs,
     release: workflowJobs(".github/workflows/release.yml").publish
@@ -119,7 +124,7 @@ test("jobs selecting UI browser probes install the packages' pinned Chromium", (
 })
 
 test("CI collects packaged terminal failure artifacts even when a test fails", () => {
-  const steps = workflowJobs(".github/workflows/ci.yml")["apps-e2e"].steps
+  const steps = allCiJobs()["apps-e2e"].steps
   const collect = steps.find((step) => step.name === "Collect apps-e2e-artifacts")
   const upload = steps.find((step) => step.name === "Upload apps-e2e-artifacts")
   assert.equal(collect?.if, "always()")
@@ -874,7 +879,7 @@ test("required CI resolves package, app, script and evaluation suites to real ru
   assert.equal(native[0].cwd, ".")
   assert.ok(native[0].inputs.some((input) => input.path === "//Cargo.lock"))
   const nodeRelease = readFileSync(join(root, ".node-version"), "utf8").trim()
-  const jobs = workflowJobs(".github/workflows/ci.yml")
+  const jobs = allCiJobs()
   for (const row of inventory.rows) {
     if (jobs[row.job].steps.some((step) => step.with?.["node-version-file"] === ".node-version")) {
       assert.ok(row.runtimes.includes(`Node ${nodeRelease}`), row.job + " must report the pinned Node release")
@@ -991,7 +996,7 @@ const workflowJobs = (workflow) => {
 }
 
 test("every CI job and the release publish job bound their runtime below GitHub's six-hour default", () => {
-  const jobs = [...Object.entries(workflowJobs(".github/workflows/ci.yml")), [
+  const jobs = [...Object.entries(allCiJobs()), [
     "release.publish",
     workflowJobs(".github/workflows/release.yml").publish
   ]]
@@ -1005,7 +1010,7 @@ test("every CI job and the release publish job bound their runtime below GitHub'
 })
 
 test("jobs that install the workspace restore the pnpm store", () => {
-  for (const [id, job] of Object.entries(workflowJobs(".github/workflows/ci.yml"))) {
+  for (const [id, job] of Object.entries(allCiJobs())) {
     if (job.steps.some((step) => step.run?.includes("pnpm install --frozen-lockfile"))) {
       const setup = job.steps.find((step) => step.uses?.startsWith("actions/setup-node@"))
       assert.ok(setup, id + " must set up Node before installing the workspace")

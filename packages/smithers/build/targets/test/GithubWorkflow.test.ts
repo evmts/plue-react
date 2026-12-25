@@ -47,8 +47,7 @@ const pipelineJobs = [
   "rust",
   "rust-ffi",
   "wasm-repro",
-  "browser",
-  ...platformJobs
+  "browser"
 ]
 
 /**
@@ -61,9 +60,9 @@ const pipelineJobs = [
  * repository's own pipeline to its required jobs passed by reading nothing.
  * A missing workflow is now the failure it always was.
  */
-const readReal = async (): Promise<string> =>
-  Fs.readFile(realWorkflowPath, "utf8").catch((cause: unknown) => {
-    throw new Error(`the repository pipeline is missing at ${realWorkflowPath}`, { cause })
+const readReal = async (file = "ci.yml"): Promise<string> =>
+  Fs.readFile(NodePath.join(NodePath.dirname(realWorkflowPath), file), "utf8").catch((cause: unknown) => {
+    throw new Error(`the repository pipeline ${file} is missing`, { cause })
   })
 
 /** Most focused fixtures omit trigger prose; supply the smallest real trigger. */
@@ -673,8 +672,11 @@ describe("parseWorkflow", () => {
     expect(workflow.name).toBe("CI")
     // SCOPE-3 (82b5490d) retired the legacy-app and Go jobs.
     expect(workflow.jobs.map((job) => job.id)).toEqual(pipelineJobs)
+    const platform = parseWorkflow(await readReal("platform.yml"))
+    expect(platform.name).toBe("Platform CI")
+    expect(platform.jobs.map((job) => job.id)).toEqual(platformJobs)
     for (const id of platformJobs) {
-      const matrix = workflow.jobs.find((job) => job.id === id)!
+      const matrix = platform.jobs.find((job) => job.id === id)!
       expect(matrix.runsOn).toBe("${{ matrix.os }}")
       expect(matrix.continueOnError).toBe("${{ matrix.advisory }}")
     }
@@ -692,6 +694,7 @@ describe("parseWorkflow", () => {
   it("holds the flows pipeline's required jobs to running unconditionally", async () => {
     const source = await readReal()
     expect(missingRequiredJobs(parseWorkflow(source), pipelineJobs)).toEqual([])
+    expect(missingRequiredJobs(parseWorkflow(await readReal("platform.yml")), platformJobs)).toEqual([])
     const skipped = source.replace(/^ {2}"browser":$/m, "  \"browser\":\n    if: false")
     expect(skipped).not.toBe(source)
     expect(missingRequiredJobs(parseWorkflow(skipped), pipelineJobs)).toEqual(["browser (conditional)"])
@@ -725,7 +728,8 @@ describe("parseWorkflow", () => {
       await Fs.readFile(NodePath.resolve(realWorkflowPath, "../../../package.json"), "utf8")
     ) as { readonly scripts?: Readonly<Record<string, string>> }
     const scripts = new Set(Object.keys(manifest.scripts ?? {}))
-    const commands = parseWorkflow(source).jobs
+    const commands = [source, await readReal("platform.yml")]
+      .flatMap((yaml) => parseWorkflow(yaml).jobs)
       .flatMap((job) => job.steps)
       .flatMap((step) => step.run === undefined ? [] : [step.run])
       .join("\n")

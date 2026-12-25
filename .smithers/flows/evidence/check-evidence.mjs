@@ -72,18 +72,23 @@ export const unpackResults = (bytes, { maxTotal = 16 << 20, maxFile = 4 << 20 } 
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
+// Older CI runs carry the same artifacts. Only the separate platform
+// workflow may provide a new advisory receipt to an explicit caller.
+const platformJobs = Object.fromEntries(Array.from({ length: 9 }, (_, i) =>
+  ['macos-latest', 'windows-latest'].map((os, leg) => [
+    `packages-platform${i ? '-' + (i + 1) : ''}-${leg}`,
+    `package suites${i ? ' ' + (i + 1) + '/9' : ''} (${os})`
+  ])).flat())
+
 /** Accepted workflow identities; unknown hosts and job legs fail closed. */
 export const HOSTS = {
+  'Platform CI': { workflow: '.github/workflows/platform.yml', events: ['push'], jobs: platformJobs },
   CI: { workflow: '.github/workflows/ci.yml', events: ['push'], jobs: {
     // Preserve historical artifacts. The workspace now uses a zero-based
     // matrix. The two-host package jobs have distinct artifact identifiers.
     ...Object.fromEntries(Array.from({ length: 9 }, (_, i) =>
       [`test-${i}`, `workspace graph (coverage gates enforced) (shard ${i}/9)`])),
-    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) =>
-      ['macos-latest', 'windows-latest'].map((os, leg) => [
-        `packages-platform${i ? '-' + (i + 1) : ''}-${leg}`,
-        `package suites${i ? ' ' + (i + 1) + '/9' : ''} (${os})`
-      ])).flat()),
+    ...platformJobs,
     'repository-0': 'repository flows, apps and evals',
     'scripts-0': 'script gates', 'docs-0': 'published package documentation',
     'apps-e2e-0': 'apps e2e (Playwright T1)', 'rust-0': 'rust fmt + clippy + test',

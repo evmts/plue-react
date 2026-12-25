@@ -547,15 +547,19 @@ describe("real repository CI graph tool derivation", () => {
 
     // Load the real root PACKAGE.ts CI declaration and render it through GithubCiGen.render.
     const { Package: RootPackage } = await import(new URL("../../../PACKAGE.ts", import.meta.url).href)
-    const attrs = Target.metadata(RootPackage.ci).attrs as GithubCiAttrs
-    for (const job of attrs.jobs) {
+    const workflows = [RootPackage.ci, RootPackage.platformCi].map((target) => Target.metadata(target).attrs as GithubCiAttrs)
+    const declaredJobs = workflows.flatMap((workflow) => workflow.jobs)
+    for (const job of declaredJobs) {
       const resolved = resolveToolchainRequirements(job.steps)
       expect(resolved.fallbackReasons, `root PACKAGE.ts job ${job.id} fell back unexpectedly`).toEqual([])
     }
 
-    const rendered = render({ ...attrs, packageManager, mode: "write" })
-    const workflow = Yaml.parse(rendered) as { readonly jobs: Readonly<Record<string, RenderedJob>> }
-    const jobs = workflow.jobs
+    const jobs: Record<string, RenderedJob> = {}
+    for (const attrs of workflows) {
+      const rendered = render({ ...attrs, packageManager, mode: "write" })
+      Object.assign(jobs, Yaml.parse(rendered).jobs)
+    }
+    expect(Object.keys(jobs)).toHaveLength(declaredJobs.length)
 
     const workspace = jobs["test"]!.steps
     const prepared = workspace.findIndex((step) => step.name === "Prepare dprint executable")
@@ -570,7 +574,7 @@ describe("real repository CI graph tool derivation", () => {
       const job = jobs[id]!
       expect(job, id).toBeDefined()
       expect(job["runs-on"]).toBe("${{ matrix.os }}")
-      expect(job["timeout-minutes"]).toBe(attrs.jobs.find((declared) => declared.id === id)!.timeoutMinutes)
+      expect(job["timeout-minutes"]).toBe(declaredJobs.find((declared) => declared.id === id)!.timeoutMinutes)
       expect(job["continue-on-error"]).toBe("${{ matrix.advisory }}")
       expect(job.strategy).toEqual({
         "fail-fast": false,

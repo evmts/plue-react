@@ -24,6 +24,7 @@ const gateCommands = [
   "pnpm exec smthrs lint '//packages/repo-targets:conflictMarkers' --known-red '.github/ci-known-red.json' --verbose",
   "pnpm exec smthrs lint '//packages/repo-targets:trackedHygiene' --known-red '.github/ci-known-red.json' --verbose",
   "pnpm exec smthrs lint '//:driftCi' --known-red '.github/ci-known-red.json' --verbose",
+  "pnpm exec smthrs lint '//:platformCi' --known-red '.github/ci-known-red.json' --verbose",
   "pnpm exec smthrs lint '//:ci' --known-red '.github/ci-known-red.json' --verbose",
 ]
 
@@ -53,6 +54,26 @@ test('retired Plue main mirror has no workflow, lint input or credential referen
   assert.doesNotMatch(await readFile(rootPackagePath, 'utf8'), /mirror-sync\.yml|SMITHERS_CLOUD_MIRROR_TOKEN/)
 })
 
+test('required jobs and advisory hosts have independent queues for the same pushes and PRs', async () => {
+  const { default: YAML } = await import('yaml')
+  const main = YAML.parse(await readFile(ciPath, 'utf8'))
+  const platform = YAML.parse(await readFile(new URL('platform.yml', ciPath), 'utf8'))
+  assert.equal(main.name, 'CI')
+  assert.equal(platform.name, 'Platform CI')
+  assert.deepEqual(platform.on, main.on)
+  assert.deepEqual(platform.permissions, { contents: 'read' })
+  assert.deepEqual(platform.concurrency, main.concurrency)
+  assert.ok(platform.concurrency.group.includes('${{ github.workflow }}'))
+  assert.equal(Object.keys(platform.jobs).length, 9)
+  for (const [id, job] of Object.entries(platform.jobs)) {
+    assert.match(id, /^packages-platform(?:-[2-9])?$/)
+    assert.ok(!Object.hasOwn(main.jobs, id))
+    assert.deepEqual(job.strategy.matrix.os, ['macos-latest', 'windows-latest'])
+    assert.ok(job.strategy.matrix.include.every(row => row.advisory === true))
+  }
+  for (const job of Object.values(main.jobs)) assert.ok(!job['continue-on-error'])
+})
+
 // Decision 0127: for 300+ main runs this job only awaited a main-pinned callee
 // whose root setup refused by design, so no gate below ever ran. The job that
 // reports Per-commit drift must run every gate itself, unprivileged.
@@ -75,8 +96,8 @@ test('drift job runs every gate itself, unprivileged, with a per-SHA verdict', a
   }
   assert.equal(
     main.concurrency.group,
-    "ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}",
-    'main CI must retain its existing ref-keyed group',
+    "ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}",
+    'CI must group by workflow and ref or PR',
   )
   assert.equal(main.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}")
 

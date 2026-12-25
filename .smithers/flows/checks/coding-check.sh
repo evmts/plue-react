@@ -17,6 +17,7 @@ build //.smithers/flows:apiBaseline
 lint //packages/repo-targets:conflictMarkers
 lint //packages/repo-targets:trackedHygiene
 lint //:driftCi
+lint //:platformCi
 lint //:ci"
 if [ "${1:-}" = affected ]; then
   if [ -z "${SMITHERS_CHECK_FILES+set}" ]; then

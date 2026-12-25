@@ -285,6 +285,7 @@ const driftJob = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/PACKAGE.ts"),
     Smithers.file("//.smithers/flows/checks/coding-check.sh"),
     Smithers.file("//.github/workflows/drift.yml"),
+    Smithers.file("//.github/workflows/platform.yml"),
     Smithers.file("//.github/workflows/ci.yml"),
     Smithers.file("//.github/workflows/release.yml")
   ]

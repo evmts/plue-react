@@ -627,6 +627,7 @@ const driftJob = {
     { name: "Conflict markers", verb: Smithers.Verb.Lint, pattern: "//packages/repo-targets:conflictMarkers" },
     { name: "Tracked file hygiene", verb: Smithers.Verb.Lint, pattern: "//packages/repo-targets:trackedHygiene" },
     { name: "Generated drift workflow", verb: Smithers.Verb.Lint, pattern: "//:driftCi" },
+    { name: "Generated platform CI workflow", verb: Smithers.Verb.Lint, pattern: "//:platformCi" },
     { name: "Generated CI workflow", verb: Smithers.Verb.Lint, pattern: "//:ci" }
   ]
 } as const
@@ -704,6 +705,7 @@ const ci = Smithers.GithubCiGen({
           release: "1.7.11",
           workflows: [
             ".github/workflows/ci.yml",
+            ".github/workflows/platform.yml",
             ".github/workflows/release.yml",
             ".github/workflows/release-auth.yml",
             ".github/workflows/npm-dist-tag.yml",
@@ -811,40 +813,53 @@ const ci = Smithers.GithubCiGen({
       timeoutMinutes: 10,
       toolchain: deriveJobToolchain(browserSteps, ciTools, { linuxConfinement: false }),
       steps: browserSteps
-    },
-    ...packageShards.map(({ patterns }, index) => {
-      // Match the workspace gate's bound: each suite also runs Vitest workers,
-      // so host-sized package concurrency multiplies process and memory load.
-      const steps = [{
-        name: "Package test targets",
-        verb: Smithers.Verb.Test,
-        ...shardStep(index),
-        skipOtherHosts: true
-      }]
-      return {
-        // Required Linux tests run once in the workspace graph. ciInventory
-        // proves every platform test has the same action key there. Keep the
-        // other hosts advisory and give their two-row artifacts distinct IDs.
-        id: shardJobId("packages", index),
-        name: index === 0 ? "package suites" : `package suites ${index + 1}/${packageShards.length}`,
-        matrixNameSuffix: "os" as const,
-        matrix: [
-          { os: "macos-latest", advisory: true },
-          { os: "windows-latest", advisory: true }
-        ],
-        // These three suites hit the hour limit in both runs above. Follow
-        // their targets when the balancer moves them to another shard.
-        timeoutMinutes: patterns.some((pattern) =>
-          pattern === "//packages/ci:testReplay" || pattern === "//packages/ci:testCli" ||
-          pattern === "//packages/smithers/build/build-cli:*"
-        ) ? 90 : 60,
-        // The runner exports the checkout before starting package commands,
-        // including on Windows where a shell fallback is unavailable.
-        toolchain: deriveJobToolchain(steps, ciTools, { requireNativeFilesystem: true }),
-        steps
-      }
-    })
+    }
   ]
+})
+
+// Keep the two advisory hosts on every push and PR. A late macOS or Windows
+// job must not hold the branch concurrency slot used by required Linux CI.
+const platformCi = Smithers.GithubCiGen({
+  workflowName: "Platform CI",
+  output: ".github/workflows/platform.yml",
+  cacheUrlSecret: cacheUrl,
+  cacheTokenSecret: cacheToken,
+  workflowDispatch: false,
+  knownRed: ".github/ci-known-red.json",
+  results: true,
+  mode: "check",
+  jobs: packageShards.map(({ patterns }, index) => {
+    // Match the workspace gate's bound: each suite also runs Vitest workers,
+    // so host-sized package concurrency multiplies process and memory load.
+    const steps = [{
+      name: "Package test targets",
+      verb: Smithers.Verb.Test,
+      ...shardStep(index),
+      skipOtherHosts: true
+    }]
+    return {
+      // Required Linux tests run once in the workspace graph. ciInventory
+      // proves every platform test has the same action key there. Keep the
+      // other hosts advisory and give their two-row artifacts distinct IDs.
+      id: shardJobId("packages", index),
+      name: index === 0 ? "package suites" : `package suites ${index + 1}/${packageShards.length}`,
+      matrixNameSuffix: "os" as const,
+      matrix: [
+        { os: "macos-latest", advisory: true },
+        { os: "windows-latest", advisory: true }
+      ],
+      // These three suites hit the hour limit in both runs above. Follow
+      // their targets when the balancer moves them to another shard.
+      timeoutMinutes: patterns.some((pattern) =>
+        pattern === "//packages/ci:testReplay" || pattern === "//packages/ci:testCli" ||
+        pattern === "//packages/smithers/build/build-cli:*"
+      ) ? 90 : 60,
+      // The runner exports the checkout before starting package commands,
+      // including on Windows where a shell fallback is unavailable.
+      toolchain: deriveJobToolchain(steps, ciTools, { requireNativeFilesystem: true }),
+      steps
+    }
+  })
 })
 
 // The two workspace-wide model reviews. They cover every package's sources
@@ -1168,6 +1183,7 @@ export const Package = Smithers.Package({
     commit,
     changelog,
     ci,
+    platformCi,
     driftCi,
     environmentToolchain,
     factoryProjection,

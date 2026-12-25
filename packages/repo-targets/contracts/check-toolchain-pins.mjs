@@ -192,11 +192,13 @@ export const environmentFindings = ({ index, workspace, nodeVersion, ci, toolcha
 /** Reads the four files of the real repository and compares them. */
 export const check = async (root = repoRoot) => {
   const workspace = await import(pathToFileURL(resolve(root, ".smithers/WORKSPACE.ts")).href)
+  const ci = ["ci.yml", "platform.yml"].map((file) =>
+    readFileSync(resolve(root, ".github/workflows", file), "utf8")).join("\n")
   return findings({
     workspace,
     packageJson: readFileSync(resolve(root, "package.json"), "utf8"),
     flake: readFileSync(resolve(root, "flake.nix"), "utf8"),
-    ci: readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"),
+    ci,
     nodeVersion: readFileSync(resolve(root, nodeVersionFile), "utf8")
   }).concat(rustFindings({
     toolchain: readFileSync(resolve(root, "rust-toolchain.toml"), "utf8"),
@@ -208,7 +210,7 @@ export const check = async (root = repoRoot) => {
     index: readFileSync(resolve(root, ".smithers/target-index.json"), "utf8"),
     workspace,
     nodeVersion: readFileSync(resolve(root, nodeVersionFile), "utf8"),
-    ci: readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"),
+    ci,
     toolchain: readFileSync(resolve(root, "rust-toolchain.toml"), "utf8")
   }))
 }
