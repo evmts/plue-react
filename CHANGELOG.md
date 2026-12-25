@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-776 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+777 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -317,6 +317,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** reuse installed tree measurements across verified inventory plans ([e0ca2f0d29](https://github.com/smithersai/smithers/commit/e0ca2f0d2941f2554212858c7b531aa4ca27b5b4))
 - **ci:** carry failed confinement attempt times across trusted pushes ([7ebe687b13](https://github.com/smithersai/smithers/commit/7ebe687b13bc3cb81b6c1728d6d7fc32a7ee2f91))
 - **ci:** reuse verified running Node checks within a Linux graph ([04d69a5ce5](https://github.com/smithersai/smithers/commit/04d69a5ce54ef12592831cfeb89928987d41b486))
 - **ci:** stop discarded database matrix attempts on first failure ([03b6d03315](https://github.com/smithersai/smithers/commit/03b6d0331584d5cc1e491812dd304370ee103336))
