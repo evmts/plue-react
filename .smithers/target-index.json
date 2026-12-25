@@ -66636,6 +66636,36 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/ci/evals/customer-onboarding/aggregate.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/evals/customer-onboarding/corpus-100.json",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/evals/customer-onboarding/prompt.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/evals/customer-onboarding/runner.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/evals/customer-onboarding/sandbox.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/evals/customer-onboarding/schema.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/ci/spec/lean/lifecycle/*",
         "exclude": []
       },
@@ -75740,6 +75770,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/agent/model/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/engine-store/PACKAGE.ts"
       },
       {
@@ -75753,6 +75787,18 @@
       {
         "kind": "file",
         "path": "packages/smithers/flows/database/test/fixtures/artifact-cjs.cjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/journal/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/journal/test/fixtures/artifact-esm.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/journal/test/fixtures/artifact-cjs.cjs"
       },
       {
         "kind": "file",
@@ -91991,6 +92037,11 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/agent/model/CHANGELOG.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/model/PACKAGE.ts",
         "exclude": []
       },
       {
@@ -118324,7 +118375,9 @@
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-database",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-flow",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-jj",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-kernel",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-keys",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-plan"
     ],
@@ -118423,7 +118476,9 @@
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-database",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-flow",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-jj",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-kernel",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-keys",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-plan",
       "//packages/smithers/flows/flow:lib"
@@ -118496,7 +118551,9 @@
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-database",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-flow",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-jj",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-kernel",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-keys",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-plan",
       "//packages/smithers/flows/flow:lib"
@@ -118759,7 +118816,9 @@
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-database",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-flow",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-jj",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-kernel",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-keys",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-plan",
       "//packages/smithers/flows/flow:lib"
@@ -118817,7 +118876,9 @@
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-database",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-flow",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-jj",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-kernel",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-keys",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-plan"
     ],
@@ -119260,6 +119321,39 @@
     }
   },
   {
+    "label": "//packages/smithers/flows/engine:sources-packages-smithers-flows-jj",
+    "package": "packages/smithers/flows/engine",
+    "name": "sources-packages-smithers-flows-jj",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/jj/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/jj/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/jj/{tsconfig,jsconfig,vibe.config}.json",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/jj/wasm/flows_jj.wasm"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/engine/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//packages/smithers/flows/engine:sources-packages-smithers-flows-journal",
     "package": "packages/smithers/flows/engine",
     "name": "sources-packages-smithers-flows-journal",
@@ -119279,6 +119373,35 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/flows/journal/{tsconfig,jsconfig,vibe.config}.json",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/engine/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/flows/engine:sources-packages-smithers-flows-kernel",
+    "package": "packages/smithers/flows/engine",
+    "name": "sources-packages-smithers-flows-kernel",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/kernel/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/kernel/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/kernel/{tsconfig,jsconfig,vibe.config}.json",
         "exclude": []
       }
     ],
@@ -119437,7 +119560,9 @@
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-database",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-flow",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-jj",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/engine:sources-packages-smithers-flows-kernel",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-keys",
       "//packages/smithers/flows/engine:sources-packages-smithers-flows-plan",
       "//packages/smithers/flows/flow:lib"
@@ -122621,6 +122746,16 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/flows/journal/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/journal/test/fixtures/artifact-esm.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/journal/test/fixtures/artifact-cjs.cjs",
         "exclude": []
       }
     ],

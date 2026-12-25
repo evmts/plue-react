@@ -15,6 +15,7 @@ import { cpSync, globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 
 import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
+import { Package as ModelPackage } from "../../smithers/agent/model/PACKAGE.ts"
 import { Package as PluginPackage } from "../../smithers/agent/plugin/PACKAGE.ts"
 import { Package as RegistryPackage } from "../../smithers/agent/registry/PACKAGE.ts"
 import * as Discovery from "../../smithers/agent/registry/src/Discovery.ts"
@@ -367,6 +368,14 @@ describe("BuildAndCheckTypeScriptPackage test data", () => {
       expect(paths, name).toContain("test/fixtures/artifact-cjs.cjs")
       if (name === "database") expect(paths).toContain("test/fixtures/artifact-types.mjs")
     }
+  })
+
+  it("runs model consumers against the built library and declares the package file checked by the changelog", () => {
+    expect(Target.metadata(ModelPackage.test).dependencies).toContain(ModelPackage.lib)
+    expect(attrsOf<{ readonly env: Record<string, string> }>(ModelPackage.test).env).toMatchObject({
+      SMITHERS_TEST_BUILT_PACKAGE: "model"
+    })
+    expect(declaredInputs(ModelPackage.test)).toContain("PACKAGE.ts")
   })
 
   it("declares both artifact fixtures executed by the plugin suite", () => {

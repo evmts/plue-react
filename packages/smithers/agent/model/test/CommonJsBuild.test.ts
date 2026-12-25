@@ -35,6 +35,8 @@ const expectedExports = [
 describe("CommonJS build", () => {
   beforeAll(
     () => {
+      // Smithers supplies the dual build through lib. Direct Vitest runs still need to build it.
+      if (process.env["SMITHERS_TEST_BUILT_PACKAGE"] === "model") return
       execFileSync(process.execPath, ["scripts/build.mjs"], {
         cwd: new URL("..", import.meta.url),
         stdio: "pipe"

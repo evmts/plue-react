@@ -4888,6 +4888,9 @@ importers:
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
+      '@smthrs/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

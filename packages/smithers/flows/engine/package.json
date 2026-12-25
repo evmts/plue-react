@@ -184,7 +184,8 @@
     "vibelang-unplugin": "0.0.13",
     "vibelang-vite": "0.0.13",
     "vitest": "5.0.0",
-    "@smthrs/fuzz": "workspace:*"
+    "@smthrs/fuzz": "workspace:*",
+    "@smthrs/kernel": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"
