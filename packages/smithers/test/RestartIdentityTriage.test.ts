@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import vibelang from "vibelang-unplugin/esbuild"
 import { expect, it } from "vitest"
+import { childEnvironment } from "./support/node-child.ts"
 
 // Receipts use real files outside the engine so killing a host cannot erase evidence.
 // The fixture is an authored module; the parent test alone sends OS signals.
@@ -48,7 +49,9 @@ import { Action, Graph as ExternalGraph } from "@smthrs/flow"
 import { NodeRuntime } from "@smthrs/platform-node"
 import { NodeFileSystem, NodePath } from "@effect/platform-node"
 import { Cause, Effect, Exit, FileSystem, Layer, Option } from "effect"
+import { getCompileCacheDir } from "node:module"
 import { resolve } from "node:path"
+console.log("COMPILE_CACHE=" + Boolean(getCompileCacheDir()))
 if (Graph.build === ExternalGraph.build) throw new Error("expected independent package copies")
 const platform = Layer.merge(NodeFileSystem.layer, NodePath.layer)
 const host = NodeRuntime.layerHost({
@@ -82,7 +85,7 @@ const start = (directory: string) => {
   const child = spawn(process.execPath, [join(directory, "runner.mjs")], {
     cwd: directory,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, SMITHERS_BACKEND: "sqlite", SMITHERS_POSTGRES_URL: "", DATABASE_URL: "" }
+    env: { ...childEnvironment(), SMITHERS_BACKEND: "sqlite", SMITHERS_POSTGRES_URL: "", DATABASE_URL: "" }
   })
   let output = ""
   let errors = ""
@@ -93,6 +96,12 @@ const start = (directory: string) => {
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     output += chunk
     if (output.includes("EFFECT=B\n")) reached()
+    // Only the deliberately unresponsive fixture emits this receipt. Once
+    // its handler ran, exercise the real timer without sleeping 12 seconds.
+    if (output.includes("IGNORED=SIGTERM\n")) {
+      clearTimeout(watchdog)
+      watchdog = setTimeout(expire, 1)
+    }
   })
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
     errors += chunk
@@ -108,10 +117,11 @@ const start = (directory: string) => {
   })
   // Kill only this incarnation, before Vitest's test timeout, so the awaits
   // settle and finally can remove the SQLite database and fixture directory.
-  const watchdog = setTimeout(() => {
+  const expire = () => {
     watchdogExpired = true
     child.kill("SIGKILL")
-  }, 12_000)
+  }
+  let watchdog = setTimeout(expire, 12_000)
   void exited.then(() => clearTimeout(watchdog), () => clearTimeout(watchdog))
   return { child, inFlight, exited, output: () => output, errors: () => errors }
 }
@@ -123,6 +133,28 @@ const sites = (child: Incarnation) => {
   return JSON.parse(row!.slice("SITES=".length))
 }
 
+// Share only immutable bundle bytes. Each signal still starts two fresh
+// processes with independent module copies, a new database and new receipts.
+let bundle: Uint8Array | undefined
+const loader = async () => {
+  if (bundle !== undefined) return bundle
+  const result = await build({
+    stdin: {
+      contents: "export { Executable, ModuleFlow } from \"@smthrs/registry\"; export { Graph } from \"@smthrs/flow\";",
+      resolveDir: import.meta.dirname
+    },
+    write: false,
+    bundle: true,
+    plugins: [vibelang({ root: import.meta.dirname })],
+    format: "esm",
+    platform: "node",
+    external: ["effect", "effect/*", "@effect/*"],
+    banner: { js: "import { createRequire } from \"node:module\"; const require = createRequire(import.meta.url);" }
+  })
+  bundle = result.outputFiles[0]!.contents
+  return bundle
+}
+
 it.each(["SIGKILL", "SIGTERM"] as const)(
   "#4268: a bundled loader retains canonical sites and replays A after %s",
   async (signal) => {
@@ -130,20 +162,7 @@ it.each(["SIGKILL", "SIGTERM"] as const)(
     let first: Incarnation | undefined
     let second: Incarnation | undefined
     try {
-      await build({
-        stdin: {
-          contents:
-            "export { Executable, ModuleFlow } from \"@smthrs/registry\"; export { Graph } from \"@smthrs/flow\";",
-          resolveDir: import.meta.dirname
-        },
-        outfile: join(directory, "loader.mjs"),
-        bundle: true,
-        plugins: [vibelang({ root: import.meta.dirname })],
-        format: "esm",
-        platform: "node",
-        external: ["effect", "effect/*", "@effect/*"],
-        banner: { js: "import { createRequire } from \"node:module\"; const require = createRequire(import.meta.url);" }
-      })
+      await writeFile(join(directory, "loader.mjs"), await loader())
       await writeFile(join(directory, "flow.ts"), moduleSource)
       await writeFile(join(directory, "runner.mjs"), runnerSource)
       first = start(directory)
@@ -154,6 +173,10 @@ it.each(["SIGKILL", "SIGTERM"] as const)(
           throw new Error(`exited before B: ${JSON.stringify(exit)}\n${original.output()}\n${original.errors()}`)
         })
       ])
+      if (process.env.SMITHERS_CLI_NODE_COMPILE_CACHE !== undefined) {
+        const enabled = !process.env.SMITHERS_CLI_DISABLE_COMPILE_CACHE && process.env.NODE_V8_COVERAGE === undefined
+        expect(first.output()).toContain(`COMPILE_CACHE=${enabled}\n`)
+      }
       expect(sites(first)).toEqual([
         { path: join(directory, "flow.ts"), line: 6 },
         { path: join(directory, "flow.ts"), line: 7 }
@@ -198,7 +221,7 @@ it("rejects watchdog cleanup when a child ignores SIGTERM", async () => {
     await writeFile(
       join(directory, "runner.mjs"),
       `
-process.on("SIGTERM", () => {})
+process.on("SIGTERM", () => console.log("IGNORED=SIGTERM"))
 console.log("EFFECT=B")
 setInterval(() => {}, 1000)
 `
@@ -207,6 +230,7 @@ setInterval(() => {}, 1000)
     await Promise.race([child.inFlight, child.exited])
     expect(child.child.kill("SIGTERM")).toBe(true)
     await expect(child.exited).rejects.toThrow("watchdog expired")
+    expect(child.output()).toContain("IGNORED=SIGTERM\n")
     expect(child.child.signalCode).toBe("SIGKILL")
   } finally {
     child?.child.kill("SIGKILL")
