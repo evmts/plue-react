@@ -228,6 +228,13 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       testData: [
         ...sharedPartData,
         "vitest.part-*.config.ts",
+        // The onboarding tests import the evaluators, read the corpus and spawn the sandbox script.
+        "evals/customer-onboarding/aggregate.ts",
+        "evals/customer-onboarding/corpus-100.json",
+        "evals/customer-onboarding/prompt.ts",
+        "evals/customer-onboarding/runner.ts",
+        "evals/customer-onboarding/sandbox.mjs",
+        "evals/customer-onboarding/schema.ts",
         "spec/lean/lifecycle/*",
         "benchmarks/predictive-repos.json",
         "benchmarks/gh-runs/*.jsonl.gz",

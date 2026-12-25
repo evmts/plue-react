@@ -117,7 +117,16 @@ describe("//packages/ci testParts isolation and root labels", () => {
     const root = await Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-ci-parts-")))
     temporaryDirectories.push(root)
 
+    const onboarding = [
+      "packages/ci/evals/customer-onboarding/aggregate.ts",
+      "packages/ci/evals/customer-onboarding/corpus-100.json",
+      "packages/ci/evals/customer-onboarding/prompt.ts",
+      "packages/ci/evals/customer-onboarding/runner.ts",
+      "packages/ci/evals/customer-onboarding/sandbox.mjs",
+      "packages/ci/evals/customer-onboarding/schema.ts"
+    ]
     const sampleFiles = [
+      ...onboarding,
       "packages/ci/src/index.ts",
       "packages/ci/bin/smithers-ci.mjs",
       "packages/ci/vitest.config.ts",
@@ -265,6 +274,7 @@ describe("//packages/ci testParts isolation and root labels", () => {
 
     for (
       const restOnly of [
+        ...onboarding,
         "packages/ci/test/fixtures/closure-zig/project/build.zig",
         "packages/ci/docs/reference/cli.md",
         "packages/ci/docs/splash/index.html",
