@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-822 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+823 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -337,6 +337,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build-cli:** bound Vitest coverage retries to eight files per batch ([575e53b556](https://github.com/smithersai/smithers/commit/575e53b5561684d413799002af0a925225968d6b))
 - **ci:** run independent terminal suites in parallel and build each bundle once ([5624c26608](https://github.com/smithersai/smithers/commit/5624c266080ec5fdaac8583bbf7adec1b2b57e00))
 - **ci:** reuse SQL matrix transforms and match Windows launcher sources ([928da5fb11](https://github.com/smithersai/smithers/commit/928da5fb11665ca45c197ea729173ac482aeb188))
 - **build-cli:** load the remote HTTP client only for direct cache connections ([cba1eacd5e](https://github.com/smithersai/smithers/commit/cba1eacd5e296088960ee7ea4b70531a5e2a60bf))
