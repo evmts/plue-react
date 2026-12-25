@@ -105,6 +105,8 @@ export type {
 export interface CacheGetOptions {
   /** Cancels this caller's wait without aborting concurrent lookups that still wait. */
   readonly signal?: AbortSignal | undefined
+  /** Read local metadata only, without fetching remote metadata or output blobs. */
+  readonly localOnly?: boolean | undefined
   /** Known local execution cost in milliseconds, used to bound remote restore waiting. */
   readonly expectedExecutionMs?: number | undefined
   /** Explicit upper bound in milliseconds for remote restore waiting on this lookup. */
@@ -625,6 +627,7 @@ const adaptiveRestoreKeys = new Set([
 const telemetryKeys = new Set(["enabled", "onEvent", "log", "json"])
 const getOptionKeys = new Set([
   "signal",
+  "localOnly",
   "expectedExecutionMs",
   "maxRestoreWaitMs",
   "target",
@@ -1571,6 +1574,10 @@ const normalizeGetOptions = (value: unknown): CacheGetOptions => {
   const record = plainDataRecord(value, "cache get options")
   exactDataKeys(record, getOptionKeys, "cache get options")
   const signal = dataMember(record, "signal", "cache get options")
+  const localOnly = dataMember(record, "localOnly", "cache get options")
+  if (localOnly !== undefined && typeof localOnly !== "boolean") {
+    throw new TypeError("cache get localOnly must be a boolean")
+  }
   const expectedExecutionMs = dataMember(record, "expectedExecutionMs", "cache get options")
   const maxRestoreWaitMs = dataMember(record, "maxRestoreWaitMs", "cache get options")
   const target = dataMember(record, "target", "cache get options")
@@ -1603,6 +1610,7 @@ const normalizeGetOptions = (value: unknown): CacheGetOptions => {
   }
   return {
     ...(signal === undefined ? {} : { signal }),
+    ...(localOnly === undefined ? {} : { localOnly }),
     ...(expectedExecutionMs === undefined ? {} : { expectedExecutionMs }),
     ...(maxRestoreWaitMs === undefined ? {} : { maxRestoreWaitMs }),
     ...(target === undefined ? {} : { target }),
@@ -3150,7 +3158,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
       if (getOptions.signal?.aborted) {
         return recordCancelled(key, lookupStart, local?.target ?? getOptions.target, local?.label ?? getOptions.label)
       }
-      if (remote === null || economics === null) {
+      if (getOptions.localOnly || remote === null || economics === null) {
         if (telemetry.enabled) {
           const elapsed = performance.now() - lookupStart
           telemetry.addLookupMs(elapsed)

@@ -643,6 +643,18 @@ describe("per-caller outputsPresent verified workspace fast path", () => {
 })
 
 describe("adaptive restore-vs-rerun cost, bounded waits, and persisted economics", () => {
+  it("keeps a local-only lookup off the wire even when the same key exists remotely", async () => {
+    const entry = buildResult("on-server", [])
+    remoteEntry(entry)
+    const { cache } = await open(await workspace(), { telemetry: { enabled: true } })
+    expect(await cache.get(entry.key, { localOnly: true })).toBeNull()
+    expect(exchanges).toEqual([])
+    expect(await cache.get(entry.key)).toEqual(entry)
+    expect(await cache.get(entry.key, { localOnly: true })).toEqual(entry)
+    expect(count("GET", "/ac/on-server")).toBe(1)
+    expect(cache.telemetry?.().counts).toMatchObject({ misses: 1, remoteHits: 1, localHits: 1 })
+  })
+
   it("estimates only missing files when most of a manifest is already verified locally", async () => {
     const root = await workspace()
     const files = await Promise.all(Array.from({ length: 31 }, (_, i) => capture(root, Buffer.from(String(i)))))
@@ -1151,6 +1163,7 @@ describe("opt-in granular telemetry and option validation", () => {
     await expect(cache.get("k", { outputsPresent: "not-a-fn" as never })).rejects.toThrow(/outputsPresent/)
     await expect(cache.get("k", { signal: {} as never })).rejects.toThrow(/signal/)
     await expect(cache.get("k", { expectedExecutionMs: 0 })).rejects.toThrow(/expectedExecutionMs/)
+    await expect(cache.get("k", { localOnly: "true" as never })).rejects.toThrow(/localOnly/)
     await expect(cache.get("k", { maxRestoreWaitMs: 0 })).rejects.toThrow(/maxRestoreWaitMs/)
     await expect(
       cache.put("k", buildResult("k", []), { executionDurationMs: -5 })

@@ -26,6 +26,16 @@ requests still needs a non-blank token.
 
 ## The CLI result cache remote tier
 
+Smithers checks file groups against the local cache only. The planner already
+hashed their members, so a remote lookup would save no build or test work.
+A change to a member still invalidates the group and its dependents.
+Build and test results remain eligible for remote reuse.
+
+Callers of `@smthrs/build-cli/Cache` can request local metadata for one
+lookup with `cache.get(key, { localOnly: true })`. A local miss returns
+`null` without contacting the server. This option fetches no remote
+blobs and leaves later lookups and publication settings unchanged.
+
 Declare the HTTPS endpoint in `WORKSPACE.ts` and pass it to `Workspace.cache`.
 A standalone `remoteCache` export in `PACKAGE.ts` is not consumed by the CLI.
 The runtime, package manager, and installed modules below are the workspace's
