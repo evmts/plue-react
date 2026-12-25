@@ -1089,6 +1089,7 @@ describe("the walk", () => {
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const root = yield* tree({
+        "package.json": JSON.stringify({ name: "fixture" }),
         "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { local: ["./a.ts"] } } }),
         "jsconfig.json": JSON.stringify({ compilerOptions: { paths: { local: ["./b.ts"] } } }),
         "a.ts": "export const value = 1",
@@ -1097,16 +1098,23 @@ describe("the walk", () => {
         "second.ts": "import \"another\"; import \"local\""
       })
       let active = 0, peak = 0
+      let readingPackage = false, overlapped = false
       const reads: Array<string> = []
       const counting = FileSystem.FileSystem.of({
         ...fs,
         stream: (file, options) => {
           const stream = fs.stream(file, options)
-          if (!file.endsWith("config.json")) return stream
+          const manifest = file.endsWith("package.json")
+          if (!manifest && !file.endsWith("config.json")) return stream
           return Stream.unwrap(Effect.gen(function*() {
+            if (manifest) readingPackage = true
             reads.push(file)
             peak = Math.max(peak, ++active)
             yield* Effect.yieldNow
+            if (manifest) {
+              overlapped ||= active > 1
+              readingPackage = false
+            } else overlapped ||= readingPackage
             active--
             return stream
           }))
@@ -1117,6 +1125,8 @@ describe("the walk", () => {
         const found = yield* Effect.provideService(walk(root, entry, memo), FileSystem.FileSystem, counting)
         expect(found.map(({ path }) => path)).toEqual(["a.ts", "b.ts"])
       }
+      expect(overlapped).toBe(true)
+      expect(reads.filter((file) => file.endsWith("package.json"))).toEqual([join(root, "package.json")])
       expect(peak).toBeGreaterThan(1)
       expect(peak).toBeLessThanOrEqual(4)
       expect(new Set(reads).size).toBe(reads.length)

@@ -646,13 +646,25 @@ const bareTargets = (
       if (parent === current) break
       current = parent
     }
-    let nearestPackage: { readonly directory: string; readonly json: Record<string, unknown> } | undefined
-    for (const candidate of ancestors) {
-      const json = yield* readConfig(path.join(candidate, "package.json"))
-      if (json === undefined) continue
-      nearestPackage = { directory: candidate, json }
-      break
-    }
+    // A bare import needs every ancestor compiler config regardless of which
+    // package owns it. Share four read slots with the ordered manifest search,
+    // which stops at its first match. Resolve aliases and report errors below
+    // in source order. Package imports and whole-file reads stay sequential.
+    const nearest = Effect.gen(function*() {
+      for (const candidate of ancestors) {
+        const json = yield* readConfig(path.join(candidate, "package.json"))
+        if (json !== undefined) return { directory: candidate, json }
+      }
+      return undefined
+    })
+    const configNames = ["tsconfig.json", "jsconfig.json"]
+    const cold = reading === "bounded" && !specifier.startsWith("#")
+      ? ancestors.flatMap((dir) => configNames.map((name) => path.join(dir, name)))
+        .filter((file) => !configs.has(file))
+      : []
+    const nearestPackage = cold.length === 0
+      ? yield* nearest
+      : (yield* Effect.all([nearest, ...cold.map(measureConfig)] as const, { concurrency: 4 }))[0]
 
     if (specifier.startsWith("#")) {
       let matched = false
@@ -780,15 +792,6 @@ const bareTargets = (
         return result
       })
 
-    // Every ancestor is consulted for bare imports. Overlap only the bounded
-    // reads. Resolve extends, report refusals and apply paths in the original
-    // order, keeping the nearest package lookup and whole-file reads serial.
-    const configNames = ["tsconfig.json", "jsconfig.json"]
-    if (reading === "bounded") {
-      const cold = ancestors.flatMap((dir) => configNames.map((name) => path.join(dir, name)))
-        .filter((file) => !configs.has(file))
-      if (cold.length) yield* Effect.forEach(cold, measureConfig, { concurrency: 4, discard: true })
-    }
     for (const candidate of ancestors) {
       for (const configName of configNames) {
         const file = path.join(candidate, configName)
