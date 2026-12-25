@@ -6,6 +6,7 @@
  * Every test runs against a real loopback HTTP server and real temporary
  * workspaces with verified CAS blobs. No external network traffic is touched.
  */
+import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { once } from "node:events"
 import { watch } from "node:fs"
@@ -200,6 +201,40 @@ const count = (method: string, path: string): number =>
   exchanges.filter((exchange) => exchange.method === method && exchange.path === path).length
 
 describe("endpoint-scoped transport pooling and fast concurrency slow-start", () => {
+  it("loads undici only when a direct remote pool is selected", async () => {
+    // A clean process observes the actual dependency graph, including the
+    // imports of Cache.ts. No request leaves this process.
+    const root = await workspace()
+    const child = spawnSync(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `
+      import { registerHooks } from "node:module"
+      let loaded = false
+      registerHooks({ resolve(specifier, context, next) {
+        if (specifier === "undici") loaded = true
+        return next(specifier, context)
+      } })
+      const { openCache } = await import(${JSON.stringify(new URL("../src/Cache.ts", import.meta.url).href)})
+      const local = await openCache({ workspaceRoot: process.cwd(), cacheDirectory: ".flows" })
+      await local.close()
+      const observed = [loaded]
+      const { createEndpointTransport } = await import(${
+        JSON.stringify(new URL("../src/internal/RemoteCacheTransport.ts", import.meta.url).href)
+      })
+      const options = { endpoint: "https://cache.example.test", connections: 2, env: {} }
+      for (const override of [{ customFetch: fetch }, { env: { HTTPS_PROXY: "http://proxy.test" } }, {}]) {
+        const transport = await createEndpointTransport({ ...options, ...override })
+        observed.push(loaded)
+        await transport.close()
+      }
+      console.log(JSON.stringify(observed))
+      `
+    ], { cwd: root, encoding: "utf8", timeout: 60_000, env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" } })
+    expect(child.status, child.stderr).toBe(0)
+    expect(JSON.parse(child.stdout)).toEqual([false, false, false, true])
+  })
+
   it("uses an endpoint-scoped undici pool that reuses keep-alive TCP connections without proxy interference", async () => {
     const blobs = Array.from({ length: 16 }, (_, index) => Buffer.from(`pooled-blob-${index}-${"x".repeat(2048)}`))
     const digests = blobs.map(digestOf)
@@ -240,8 +275,8 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
     expect(warnings).toEqual([])
   })
 
-  it("falls back to custom-fetch cleanly when proxy env governs the endpoint and respects NO_PROXY", () => {
-    const proxied = createEndpointTransport({
+  it("falls back to custom-fetch cleanly when proxy env governs the endpoint and respects NO_PROXY", async () => {
+    const proxied = await createEndpointTransport({
       endpoint: "https://cache.example.test",
       customFetch: undefined,
       connections: 8,
@@ -249,14 +284,14 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
     })
     expect(proxied.kind).toBe("custom-fetch")
 
-    const bypassed = createEndpointTransport({
+    const bypassed = await createEndpointTransport({
       endpoint: "https://cache.example.test",
       customFetch: undefined,
       connections: 8,
       env: { HTTPS_PROXY: "http://proxy.internal:8080", NO_PROXY: "example.test" }
     })
     expect(bypassed.kind).toBe("undici-pool")
-    void bypassed.close()
+    await bypassed.close()
   })
 
   it("ramps fast during slow-start and halves into conservative AIMD on 429", () => {
@@ -731,26 +766,34 @@ describe("adaptive restore-vs-rerun cost, bounded waits, and persisted economics
     remoteEntry(buildResult("act-k1", [digest1], "Build", "//app:compile"), [blob1])
     remoteEntry(buildResult("act-k2", [digest2], "Build", "//app:compile"), [blob2])
 
-    let slow = true
+    const stalled = gate()
     intercept = async ({ method, path }) => {
-      if (slow && method === "GET" && path.startsWith("/cas/")) {
-        await sleep(500)
+      if (method === "GET" && path === `/cas/${digest1}`) {
+        await stalled.opened
       }
       return undefined
     }
 
     const root = await workspace()
     const first = await open(root, {
+      telemetry: true,
       adaptiveRestore: { mode: "enforce", minWaitMs: 40, waitBudgetRatio: 0.7, probeEverySkips: 2 }
     })
     // Teach local execution cost via put(..., { executionDurationMs }).
     await first.cache.put("act-seed", buildResult("act-seed", [], "Build", "//app:compile"), {
       shared: false,
-      executionDurationMs: 70
+      executionDurationMs: 500
     })
-    // First slow lookup cuts off at budget (~49ms) and persists economics.json.
-    expect(await first.cache.get("act-k1", { target: "Build", label: "//app:compile" })).toBeNull()
-    await first.cache.close()
+    // Allow loopback metadata to finish even on busy workers. Hold the blob
+    // until the adaptive budget (350ms) aborts it, independent of server timing.
+    try {
+      expect(await first.cache.get("act-k1", { target: "Build", label: "//app:compile" })).toBeNull()
+      expect(count("GET", `/cas/${digest1}`)).toBe(1)
+      expect(first.cache.telemetry?.().counts.budgetExceeded).toBe(1)
+    } finally {
+      stalled.open()
+      await first.cache.close()
+    }
 
     // Verify economics.json exists inside the confined cache base.
     const economicsRaw = await Fs.readFile(NodePath.join(root, ".flows", "economics.json"), "utf8")
@@ -773,7 +816,6 @@ describe("adaptive restore-vs-rerun cost, bounded waits, and persisted economics
     expect(exchanges.filter((e) => e.path.startsWith("/cas/"))).toEqual([])
 
     // Remote recovers and becomes fast! Next lookup performs a bounded recovery probe and succeeds.
-    slow = false
     exchanges = []
     const recovered = await second.cache.get("act-k2", { target: "Build", label: "//app:compile" })
     expect(recovered).toMatchObject({ key: "act-k2" })

@@ -2936,7 +2936,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
   const cacheBase = NodePath.dirname(cacheRoot)
   const transport = options.endpoint === undefined
     ? null
-    : createEndpointTransport({
+    : await createEndpointTransport({
       endpoint: options.endpoint,
       customFetch: options.customFetch,
       connections: remoteTransferConcurrency
