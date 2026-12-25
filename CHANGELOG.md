@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-821 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+822 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -495,6 +495,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(migrate):** distinguish private home mounts in nested sandboxes ([0e50f72e4a](https://github.com/smithersai/smithers/commit/0e50f72e4aae66d4a5f1fa5b24acafc9fce8d935))
 - **ci:** preserve the planner API and check lazy loading from the CLI entry ([3427aefe8a](https://github.com/smithersai/smithers/commit/3427aefe8ae8d92d41dc270614951eb0eecc1b1d))
 - **ci:** keep lazy rule entry in the indexed planner and specify package coverage checks ([5e88e7594b](https://github.com/smithersai/smithers/commit/5e88e7594b4948416e1e8f4fc92a957bc972fb60))
 - **test(ci):** exercise package boundaries for automatic Vitest shards ([f107211262](https://github.com/smithersai/smithers/commit/f1072112625b6e4dadf05aabd3cbbbccefe693ac))
