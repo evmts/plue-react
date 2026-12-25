@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-762 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+763 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -408,6 +408,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **ci:** restore benchmark caveats and the background replay example ([1b6ae0d330](https://github.com/smithersai/smithers/commit/1b6ae0d330b63b796add9e81a596b22472e7a62b))
 - **build-cli:** sync the service startup and probe references ([8164354977](https://github.com/smithersai/smithers/commit/8164354977c835e9271eb588c7d2e6c74fbd4978))
 - **build-cli:** register the Linux recorder capability test and both required outcomes ([8c3b856590](https://github.com/smithersai/smithers/commit/8c3b856590aacdfb0584375b60bbedd1efd9ce81))
 - **work:** record Flows preflight results and pending release ([b721f9d665](https://github.com/smithersai/smithers/commit/b721f9d6657d556857a14da9fdcd1ade4a507d5a))
