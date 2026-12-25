@@ -9,7 +9,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { fromMarkdown } from "mdast-util-from-markdown"
-import { copyBody, markdownCopy, parsePage, parseToc, sidebar, siteBody, sitePage } from "./sync-app-docs.mjs"
+import { copyBody, markdownCopy, parsePage, parseToc, screenshotProblem, sidebar, siteBody, sitePage, tocProblems } from "./sync-app-docs.mjs"
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -24,6 +24,34 @@ test("toc.ts parses as its literal sections and refuses anything else", () => {
   assert.throws(() => parseToc(toc('  { label: "A", pages: [SLUG] }')), /other than page slugs/)
   assert.throws(() => parseToc(toc('  { label: "A", pages: ["Not A Slug"] }')), /other than page slugs/)
   assert.throws(() => parseToc("export const OTHER = []\n"), /no `export const TOC/)
+})
+
+test("toc.ts lists every page file exactly once", () => {
+  const sections = [{ label: "Get started", pages: ["welcome", "flows"] }, { label: "Operators", pages: ["operator"] }]
+  assert.deepEqual(tocProblems(sections, ["flows.md", "operator.md", "welcome.md"]), [])
+  // The projection writes and checks only what toc.ts lists, so nothing else sees either of these.
+  assert.deepEqual(tocProblems(sections, ["flows.md", "operator.md", "Teams.md", "welcome.md"]), ["does not list pages/Teams.md"])
+  assert.deepEqual(tocProblems([...sections, { label: "Again", pages: ["flows", "flows"] }], ["flows.md", "operator.md", "welcome.md"]), ["lists flows 3 times"])
+  // Another file beside the pages is not a page.
+  assert.deepEqual(tocProblems(sections, [".DS_Store", "flows.md", "operator.md", "welcome.md"]), [])
+})
+
+test("a screenshot file is a whole WebP image", () => {
+  const riff = (format) => {
+    const bytes = Buffer.alloc(64)
+    bytes.write(`RIFF\0\0\0\0${format}`, "latin1")
+    bytes.writeUInt32LE(bytes.length - 8, 4)
+    return bytes
+  }
+  // Lossy, lossless and extended files; readers skip anything after the declared size.
+  for (const image of [riff("WEBPVP8 "), riff("WEBPVP8L"), riff("WEBPVP8X"), Buffer.concat([riff("WEBPVP8X"), Buffer.alloc(2)])]) {
+    assert.equal(screenshotProblem(image), undefined)
+  }
+  assert.equal(screenshotProblem(riff("WEBPVP8X").subarray(0, 40)), "is cut short: 40 of 64 bytes")
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")
+  for (const other of [Buffer.alloc(0), png, Buffer.from("version https://git-lfs.github.com/spec/v1\n"), riff("WAVEfmt ")]) {
+    assert.equal(screenshotProblem(other), "is not a WebP image")
+  }
 })
 
 test("a page reads as its title, summary and body", () => {

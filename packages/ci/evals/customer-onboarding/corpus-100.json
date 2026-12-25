@@ -286,9 +286,9 @@
       "ciTier": "triggered-90",
       "sources": ["benchmark-18"],
       "workflow": ".github/workflows/ci.yml",
-      "packageManager": "bun",
-      "stack": ["typescript", "bun", "monorepo", "vitest"],
-      "difficultyNotes": "Bun-driven multi-package TypeScript desktop/web coding app."
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest"],
+      "difficultyNotes": "Multi-package TypeScript desktop/web coding app."
     },
     {
       "repo": "evmts/tevm",
@@ -306,8 +306,8 @@
       "ciTier": "triggered-90",
       "sources": ["benchmark-18"],
       "workflow": ".github/workflows/tests.yml",
-      "packageManager": "npm",
-      "stack": ["typescript", "npm", "mocha", "sql"],
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "mocha", "sql"],
       "difficultyNotes": "Wide multi-database matrix where unit/SQLite checks must separate cleanly from external DB services."
     },
     {

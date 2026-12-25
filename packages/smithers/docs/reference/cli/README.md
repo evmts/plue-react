@@ -191,7 +191,7 @@ transfer.
 | `runs list/show/rerun/cancel/logs/watch --cloud` | Backend runs. `watch` waits for the real terminal result. |
 | `change status/list/show/diff/files/conflicts`, `bookmark list/create/delete` | Local jj changes and bookmarks. |
 | `land create/list/view/edit/review/comment/checks/conflicts/land` | Landing requests with commit-bound review and merge gates. |
-| `stack submit/unsubmit/status/sync/land` | Linked GitHub requests, review and CI gates, and ordered landing. |
+| `stack status/unsubmit` | A linked GitHub stack's review and CI state; `unsubmit` closes its pull requests and deletes their branches. No `stack` command lands a change. |
 | `search repos/issues/code/users`, `label`, `notification` | Search, repository labels and notifications. |
 | `secret`, `variable`, `ssh-key`, `org`, `webhook`, `extension linear`, `artifact` | Backend resources and integrations. |
 | `cache cloud list/stats/clear`, `cache connect`, `cache token` | Backend caches. `cache status/prune/clear` retains local target-cache behavior. |

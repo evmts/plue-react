@@ -154,7 +154,7 @@ const make = (
       executeStream: () => Stream.die("executeStream not implemented")
     }
 
-    const { acquirer, onCommitFailure, transactionAcquirer } = Client.makeSqliteAcquirers({
+    const { acquirer, isTransaction, onCommitFailure, transactionAcquirer } = Client.makeSqliteAcquirers({
       connection: Effect.succeed(connection),
       semaphore: yield* Semaphore.make(1),
       isTransaction: (conn) => conn.isTransaction()
@@ -164,6 +164,8 @@ const make = (
       acquirer,
       compiler: Statement.makeCompilerSqlite(options.transformQueryNames),
       transactionAcquirer,
+      // SQLite ends a transaction itself on some failures, such as a full disk; a ROLLBACK then fails.
+      isTransaction,
       onCommitFailure,
       releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
       beginTransaction: readonly ? "BEGIN" : "BEGIN IMMEDIATE",

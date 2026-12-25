@@ -11,9 +11,10 @@ npm install @smthrs/errors@next effect
 
 The `next` tag carries the 1.0 release candidates.
 
-The package depends on `vibelang-runtime` `0.0.16` for its tagged-error base
-and schema matcher. `effect` is a peer dependency in the range `^4.1.1`, and
-Node.js 22.19.0 or later is required, declared in `engines`.
+The published package has no runtime dependencies. Its tagged-error base and
+schema matcher come from `vibelang-runtime` `0.0.16`, which is bundled
+privately. `effect` is a peer dependency in the range `^4.1.1`, and Node.js
+22.19.0 or later is required, declared in `engines`.
 
 ## Import it
 

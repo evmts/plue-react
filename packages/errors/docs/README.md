@@ -52,9 +52,9 @@ npm install @smthrs/errors@next effect
 is on this site, and the source is
 [on GitHub](https://github.com/smithersai/smithers/tree/main/packages/errors).
 [Installation](./installation.md) has the root entry point, the two module
-subpaths, and the paths the exports map refuses. The package depends on
-`vibelang-runtime` `0.0.16`, peers `effect` `^4.1.1`, and needs Node.js 22.19.0
-or later.
+subpaths, and the paths the exports map refuses. The published package has no
+runtime dependencies: it bundles `vibelang-runtime` `0.0.16` privately, peers
+`effect` `^4.1.1`, and needs Node.js 22.19.0 or later.
 
 ## A small example
 
@@ -108,8 +108,8 @@ the `details` they attach, and the caller's move.
 ## Where this sits in Smithers
 
 `@smthrs/errors` imports no other Smithers package. Its tagged-error base and
-schema matcher come from the npm package `vibelang-runtime`, which uses the
-`effect` peer dependency.
+schema matcher come from `vibelang-runtime`, which is bundled privately and uses
+the `effect` peer dependency.
 The packages built on top of it are how you get from here into the rest of the
 system:
 

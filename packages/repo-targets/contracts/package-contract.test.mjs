@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 
@@ -286,6 +286,34 @@ describe("the workspace package contract", () => {
         name: "@smthrs/packing-contract", publishConfig: { exports: {} }, dependencies: { [name]: range }
       }), /no exact workspace dependency/)
     }
+  })
+
+  it("documents a dependency packing bundles as bundled, never as one the package installs", () => {
+    const bundling = []
+    for (const { directory, manifest } of publishable) {
+      const installed = publicationManifest(manifest).dependencies ?? {}
+      const bundled = Object.keys(manifest.dependencies ?? {}).filter((name) => !(name in installed))
+      if (bundled.length === 0) continue
+      bundling.push(manifest.name)
+      const packageRoot = join(root, "packages", directory)
+      const docs = join(packageRoot, "docs")
+      const pages = [
+        "README.md",
+        ...(existsSync(docs) ? readdirSync(docs, { recursive: true }).map((page) => join("docs", page)) : [])
+      ].filter((page) => page.endsWith(".md"))
+      for (const page of pages) {
+        for (const paragraph of readFileSync(join(packageRoot, page), "utf8").split(/\n\s*\n/)) {
+          for (const name of bundled.filter((name) => paragraph.includes(`\`${name}\``))) {
+            assert.match(
+              paragraph,
+              /\bbundle[sd]?\b/,
+              `packages/${directory}/${page} names ${name}, which the published package bundles and does not install`
+            )
+          }
+        }
+      }
+    }
+    assert.ok(bundling.length > 0, "expected published packages whose runtime packing bundles")
   })
 
   it("never lets a published package depend on a private one", () => {

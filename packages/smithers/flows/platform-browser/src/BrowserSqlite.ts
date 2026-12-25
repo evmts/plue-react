@@ -178,9 +178,10 @@ export const make = (database: Database): Effect.Effect<Client.SqlClient, never,
       executeUnprepared: rows,
       executeStream: () => Stream.die("executeStream not implemented")
     }
-    const { acquirer, borrower, onCommitFailure, transactionAcquirer } = Client.makeSqliteAcquirers({
+    const { acquirer, borrower, isTransaction, onCommitFailure, transactionAcquirer } = Client.makeSqliteAcquirers({
       connection: Effect.succeed(connection),
-      semaphore: yield* Semaphore.make(1)
+      semaphore: yield* Semaphore.make(1),
+      isTransaction: () => database.sqlite3.get_autocommit(database.db) === 0
     })
     return yield* Client.make({
       driver: "sqlite-browser",
@@ -188,6 +189,8 @@ export const make = (database: Database): Effect.Effect<Client.SqlClient, never,
       borrower,
       compiler: Statement.makeCompilerSqlite(),
       transactionAcquirer,
+      // SQLite ends a transaction itself on some failures, such as a full disk; a ROLLBACK then fails.
+      isTransaction,
       onCommitFailure,
       releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
       beginTransaction: "BEGIN IMMEDIATE",
