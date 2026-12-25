@@ -1,0 +1,13 @@
+/* The maintained Paper faces, by path. vite.config.ts drops these rules in a checkout without the files. */
+@font-face {
+  font-family: Geist;
+  src: url("../../../../packages/ci/scripts/site/fonts/Geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: GeistMono;
+  src: url("../../../../packages/ci/scripts/site/fonts/GeistMono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}

@@ -1,0 +1,140 @@
+/* agent.smithers.sh, on the Paper tokens (`--sm-*`) that @smthrs/ui/design.css puts on `.sm-paper`. */
+@import "@smthrs/ui/design.css";
+
+*, *::before, *::after { box-sizing: border-box; }
+html.sm-paper { font-size: 100%; -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-size: .9375rem; }
+:where(h1, h2, p, pre, blockquote) { margin: 0; }
+a { color: inherit; text-underline-offset: 3px; }
+/* GeistMono's ligatures close the space before `--`: a command would read `pnpm--filter`. */
+pre, code { font-variant-ligatures: none; }
+
+/* One column that never grows past the page, however long an agent's name or a word in it is. */
+main, .composer, .message, .log { grid-template-columns: minmax(0, 1fr); }
+main {
+  display: grid;
+  gap: 24px;
+  max-width: 752px;
+  margin: 0 auto;
+  padding: clamp(24px, 6vw, 64px) 16px 64px;
+}
+
+main > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
+}
+.mark { width: 100%; max-width: 304px; height: auto; margin-bottom: 16px; fill: currentColor; color: var(--sm-brand); }
+.docs { padding: 10px 0; font-weight: 540; }
+h1 { grid-column: 1 / -1; font-size: clamp(1.875rem, 6vw, 2.75rem); font-weight: 600; line-height: 1.1; letter-spacing: -.02em; }
+.lead { grid-column: 1 / -1; max-width: 620px; color: var(--sm-muted); font-size: 1.0625rem; }
+
+.composer { display: grid; gap: 16px; }
+.message, .field { display: grid; gap: 6px; }
+.message label, .field label { font-weight: 540; }
+.sm-paper .sui-textarea { display: block; resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.sm-paper .run-button { min-width: 108px; }
+.actions a { padding: 8px 0; }
+.note { color: var(--sm-muted); font-size: .8125rem; }
+
+.sui-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--sm-line);
+  border-radius: var(--sm-card);
+  background: var(--sm-wash);
+}
+.sui-segmented-item {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: var(--sm-control);
+  background: transparent;
+  color: var(--sm-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.sui-segmented-item:hover:not(:disabled) { color: var(--sm-ink); }
+.sui-segmented-item[aria-checked="true"] { background: var(--sm-surface); color: var(--sm-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--sm-rule); }
+.sui-segmented-item:disabled { cursor: not-allowed; }
+
+.sui-alert { padding: 10px 12px; border: 1px solid var(--sm-danger); border-radius: var(--sm-control); color: var(--sm-danger); }
+
+.run { overflow: clip; border: 1px solid var(--sm-line); border-radius: var(--sm-card); background: var(--sm-surface); }
+.run > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--sm-line); }
+.source { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.status { display: flex; flex: none; align-items: center; gap: 8px; color: var(--tone); font-weight: 540; }
+.status::before { width: 8px; height: 8px; border-radius: 50%; background: currentColor; content: ""; }
+.run { --tone: var(--sm-muted); }
+.run[data-state="running"] { --tone: var(--sm-run); }
+.run[data-state="done"] { --tone: var(--sm-success); }
+.run[data-state="failed"] { --tone: var(--sm-danger); }
+.run > .sui-alert { margin: 0 16px 16px; }
+
+.log {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 200px;
+  max-height: max(280px, 60vh);
+  overflow: auto;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.log:focus-visible { outline-offset: -3px; }
+.log > p { white-space: pre-wrap; }
+.log > pre { overflow: auto; padding: 10px 12px; border-radius: var(--sm-control); background: var(--sm-wash); font-size: .8125rem; white-space: pre-wrap; }
+.log > .output { border: 1px solid var(--sm-line); border-left: 3px solid var(--sm-brand); background: none; }
+.log > blockquote { justify-self: start; padding: 8px 12px; border-radius: var(--sm-control); background: var(--sm-wash); white-space: pre-wrap; }
+
+details { border: 1px solid var(--sm-line); border-radius: var(--sm-control); }
+summary { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 7px 12px; font-size: .8125rem; cursor: pointer; }
+summary::before { flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: -45deg; content: ""; }
+details[open] > summary::before { rotate: 45deg; }
+summary code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+summary .name { flex: 0 1 auto; font-weight: 600; }
+summary .input { flex: 1 1 0; color: var(--sm-muted); }
+summary span { flex: none; color: var(--sm-muted); }
+details[data-ok="false"] summary span { color: var(--sm-danger); }
+details pre { max-height: 240px; overflow: auto; padding: 10px 12px; border-top: 1px solid var(--sm-line); font-size: .8125rem; white-space: pre-wrap; }
+
+dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--sm-line);
+  border-radius: var(--sm-card);
+  background: var(--sm-paper);
+  color: inherit;
+}
+dialog::backdrop { background: rgb(13 21 20 / 55%); }
+dialog form { display: grid; gap: 12px; padding: 20px; }
+dialog h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+dialog pre { padding: 10px 12px; border: 1px solid var(--sm-line); border-radius: var(--sm-control); background: var(--sm-surface); font-size: .8125rem; white-space: pre-wrap; }
+dialog pre span { white-space: nowrap; }
+
+@media (pointer: coarse), (max-width: 480px) {
+  .sui-segmented-item, summary { min-height: var(--sm-target); }
+  .docs, .actions a { min-width: var(--sm-target); padding: 12px 0; }
+  .docs { text-align: end; }
+  .sm-paper .sui-textarea { font-size: 16px; }
+}
+
+@media (max-width: 480px) {
+  .sui-segmented-item { padding-inline: 4px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .run[data-state="running"] .status::before { animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: .35; } }
+}
+
+@media (forced-colors: active) {
+  .sui-segmented-item[aria-checked="true"] { outline: 2px solid Highlight; }
+}
