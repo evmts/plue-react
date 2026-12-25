@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-787 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+789 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -319,6 +319,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** load only the host and model modules used by the CLI ([ebd02bb655](https://github.com/smithersai/smithers/commit/ebd02bb655b671c0f0963454aa6287d5a8b455fc))
 - **registry:** overlap ordered package lookup with bounded compiler config reads ([df1071daa8](https://github.com/smithersai/smithers/commit/df1071daa8f064de08e5a4e673c774cd42db5086))
 - **ci:** reuse freshly compiled modules in the CLI bundle ([ae8beba57a](https://github.com/smithersai/smithers/commit/ae8beba57ae0597b23c198793f998620f5f05cb1))
 - **ci:** reuse installed tree measurements across verified inventory plans ([e0ca2f0d29](https://github.com/smithersai/smithers/commit/e0ca2f0d2941f2554212858c7b531aa4ca27b5b4))
@@ -462,6 +463,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **ci:** preserve the planner API and check lazy loading from the CLI entry ([3427aefe8a](https://github.com/smithersai/smithers/commit/3427aefe8ae8d92d41dc270614951eb0eecc1b1d))
 - **ci:** keep lazy rule entry in the indexed planner and specify package coverage checks ([5e88e7594b](https://github.com/smithersai/smithers/commit/5e88e7594b4948416e1e8f4fc92a957bc972fb60))
 - **test(ci):** exercise package boundaries for automatic Vitest shards ([f107211262](https://github.com/smithersai/smithers/commit/f1072112625b6e4dadf05aabd3cbbbccefe693ac))
 - **ci:** load typed analysis and Zig discovery on demand and document rule packages ([8c1dda08ee](https://github.com/smithersai/smithers/commit/8c1dda08ee2c95c23c64d57d0c63192ba434d3e0))
