@@ -1441,6 +1441,34 @@
       "flows": []
     },
     {
+      "id": "factory",
+      "description": "Materialize an executable change from its pinned inputs and upstream outputs.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/factory/flow.ts",
+      "capabilities": [],
+      "model": null,
+      "modelInvocable": false,
+      "inputSchema": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "packet": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "packet"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "flows": []
+    },
+    {
       "id": "gardening",
       "description": "Daily repository gardening checks: prompt verification, docs freshness, target index, flow pack, and Smithers Cloud cron tests.",
       "summary": null,

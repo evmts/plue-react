@@ -1,8 +1,29 @@
 import { Button, Progress, Table, TableBody, TableCell, TableRow } from "@smthrs/ui"
-import { nowOf } from "../model"
+import { nowOf, type Status } from "../model"
 import { Frame } from "./Frame"
 import { Lanes } from "./Lanes"
 import { Pill, Section, ViewLink, type ViewProps } from "./parts"
+
+function ChangeStack({ stack }: { readonly stack: Status["stack"] }) {
+  if (!stack) return null
+  return (
+    <Section title="Change stack" wide>
+      <p><b>{stack.state}</b> · {stack.base} · {stack.reused} of {stack.changes.length} reused · {stack.ms} ms</p>
+      <Table aria-label="Mythical history">
+        <TableBody>
+          {stack.changes.map((change, index) => (
+            <TableRow key={index}>
+              <TableCell><b>{change.title}</b></TableCell>
+              <TableCell>r{change.rev}</TableCell>
+              <TableCell className="factory-muted factory-work">{change.output}</TableCell>
+              <TableCell><Pill tone={change.state === "Accepted" ? "ok" : change.state === "Failed" ? "bad" : "warn"}>{change.state}</Pill></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Section>
+  )
+}
 
 // Now: the scoreboard, the spec round and its grades, the implementation, main and the migrations, the lanes running,
 // what waits on a maintainer, and the latest events.
@@ -10,9 +31,11 @@ export function Now({ tab, repository }: ViewProps) {
   return (
     <Frame tab={tab} repository={repository} view="factory/now">
       {(status, at) => {
+        if (status.stackOnly && status.stack) return <ChangeStack stack={status.stack} />
         const now = nowOf(status, at)
         return (
           <>
+            <ChangeStack stack={status.stack} />
             <Section title="Scoreboard" wide>
               <Table aria-label="Scoreboard">
                 <TableBody>

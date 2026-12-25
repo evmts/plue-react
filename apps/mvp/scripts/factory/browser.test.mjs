@@ -1,0 +1,127 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, rmSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { chromium } from "playwright"
+import { service } from "./service.mjs"
+import { listen } from "./server.mjs"
+import { exportStack, tree, feed } from "./output.mjs"
+
+// Run in Smithers. A detached worktree pins the inputs and isolates all reviews and drafts.
+test(
+  "A reviewer can diagnose a missing input, revise it, verify and export exact bytes",
+  { timeout: 180000 },
+  async (t) => {
+    const temp = mkdtempSync(join(tmpdir(), "smithers-ui-"))
+    const checkout = join(temp, "repo")
+    const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim()
+    git("worktree", "add", "--detach", "--quiet", checkout, "HEAD")
+    t.after(() => {
+      git("worktree", "remove", checkout)
+      rmSync(temp, { recursive: true, force: true })
+    })
+    const app = service(checkout, new URL("../../../../.smithers/flows/factory/stack.json", import.meta.url))
+    const {server, reviewUrl} = await listen(app, 0)
+    const url = "http://127.0.0.1:" + server.address().port
+    const browser = await chromium.launch()
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    const errors = []
+    page.on("pageerror", (e) => errors.push(e.message))
+    try {
+      const denied = await fetch(url + "/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      })
+      assert.equal(denied.status, 403)
+      await page.goto(reviewUrl)
+      const click = (action) =>
+        page
+          .locator('[data-do="' + action + '"]')
+          .first()
+          .click()
+      const visible = (selector) => page.locator(selector).first().waitFor({ timeout: 50000 })
+      const close = () => click("close")
+      await click("mode:Git")
+      assert.ok(await page.locator(".gitrow").count())
+      await click("mode:Mythical")
+      await click("change:migration")
+      await click("edit")
+      await page.selectOption("#spec", "collect direct")
+      await page.click("#editing button.primary")
+      await visible("#modal .tabs")
+      await page.click("#modal [data-do=runall]")
+      await visible(".buildstate.Failed")
+      await page.click(".runlink")
+      await visible("dialog[open] .runstats")
+      assert.match(await page.innerText("#modal"), /Input mismatch/)
+      await close()
+      await click("change:migration")
+      await page.click("#modal summary")
+      await click("restore:1")
+      await visible("#modal .dh:has-text('Revision 3')")
+      await page.click("#modal [data-do=runall]")
+      await visible(".buildstate.Passing")
+      assert.equal(app.state().runs[1].state, "Failed")
+      assert.throws(() => tree(app), /accept/)
+      const { id, seal } = app.snapshot().artifacts[0]
+      const noReviewSession = await fetch(url + "/api/action", {
+        method: "POST",
+        headers: { Origin: url, "Content-Type": "application/json" },
+        body: JSON.stringify({ tag: "approve", fields: { id, seal } })
+      })
+      assert.equal(noReviewSession.status, 403)
+      assert.equal(app.snapshot().reviews.length, 0)
+      assert.equal(page.url(), url + "/")
+      await click("mcp")
+      await page.selectOption("#tool", "factory__repository")
+      await click("call")
+      await visible("#result:has-text('edition')")
+      await close()
+      for (const c of app.state().changes) {
+        await click("change:" + c.id)
+        await click("tab:Output")
+        assert.ok((await page.innerText("#modal pre")).length > 1)
+        await click("tab:Checks")
+        assert.match(await page.innerText("#modal"), /Smithers CI/)
+        await page.click('#modal [data-do^="approve:"]')
+        await page.waitForSelector("dialog[open]", { state: "hidden" })
+      }
+      const first = tree(app)
+      assert.equal(tree(app).tree, first.tree)
+      assert.equal(git("-C", checkout, "rev-parse", "HEAD"), first.base)
+      assert.equal(git("-C", checkout, "status", "--porcelain"), "")
+      const out = join(temp, "result")
+      const files = exportStack(app, out)
+      assert.throws(() => exportStack(app, out), /EEXIST/)
+      const module = await import(new URL("file://" + out + "/files/impact.mjs"))
+      assert.equal(Object.values(module.byPath).flat().length, 24)
+      const body = git("-C", checkout, "show", first.tree + ":factory-output/impact.mjs")
+      assert.equal(body, app.snapshot().artifacts.at(-1).body.trim())
+      assert.equal(files.outputs.length, 5)
+      assert.ok(!JSON.stringify(feed(app)).includes("collect transitive"))
+      await click("new")
+      await click("example")
+      await page.click("#editing button.primary")
+      await visible("#modal .tabs")
+      assert.throws(() => tree(app), /accept/)
+      await close()
+      await page.reload()
+      await visible('[data-do="change:guide"]')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.click(".top [data-do=fold]")
+      await click("goto:Files")
+      await click("file:impact")
+      await visible("#modal pre")
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+      await new Promise((resolve) => server.close(resolve))
+      await app.wait()
+      app.close()
+    }
+  }
+)
