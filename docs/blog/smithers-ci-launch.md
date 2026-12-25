@@ -62,5 +62,5 @@ Local and self-hosted CI are free. [Copy the onboarding prompt](/#benchmark) or 
 For a local benchmark without signup, use a trusted TypeScript repository with at least 11 first-parent commits on Linux with working bubblewrap. The [quickstart](/docs/getting-started/quickstart) explains how to check coverage after one warmup commit. A zero exit code can include matching failures. Check both verdicts. For a partial run or a null `comparison`, use raw times only.
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 --commits 10 --json
+npx --yes smithers-ci@1.0.0-rc.29 --commits 10 --json
 ```

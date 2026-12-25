@@ -12,14 +12,14 @@ Use a trusted TypeScript project with Git, working bubblewrap, Node.js
 isolation and history. Inspect the jobs before replaying them.
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 inventory
+npx --yes smithers-ci@1.0.0-rc.29 inventory
 ```
 
 With at least 11 first-parent commits and the job dependencies installed,
 replay ten commits after the warmup.
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+npx --yes smithers-ci@1.0.0-rc.29 --commits 10
 ```
 
 Local and self-hosted runs need no Cloud account. Smithers Cloud is on a
@@ -32,7 +32,7 @@ and CLI resolve the same runtime. See [installation](packages/smithers/docs/inst
 for prerequisites and the global CLI option.
 
 ```sh
-npm install --save-dev @smthrs/cli@1.0.0-rc.28 @smthrs/targets@1.0.0-rc.28
+npm install --save-dev @smthrs/cli@1.0.0-rc.29 @smthrs/targets@1.0.0-rc.29
 npx smthrs --version
 npx smthrs init hello
 npx smthrs targets

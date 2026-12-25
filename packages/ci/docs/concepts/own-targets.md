@@ -15,8 +15,8 @@ pair. Start with one measured commit after warmup. Use the second command
 only after checking that pilot against the required jobs and outputs.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.28 --commits 1 --json
-bunx smithers-ci@1.0.0-rc.28 replay --commits 10 --json
+bunx smithers-ci@1.0.0-rc.29 --commits 1 --json
+bunx smithers-ci@1.0.0-rc.29 replay --commits 10 --json
 ```
 
 ## How it is recognised
@@ -70,7 +70,7 @@ commands are not run.
 `--targets` names other patterns, separated by commas:
 
 ```sh
-bunx smithers-ci@1.0.0-rc.28 --commits 1 --targets //packages/ci/...
+bunx smithers-ci@1.0.0-rc.29 --commits 1 --targets //packages/ci/...
 ```
 
 The report then lists each CI job with a pattern that the named ones do not

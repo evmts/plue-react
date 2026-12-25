@@ -8,7 +8,7 @@ sidebar:
 ## Install the package
 
 ```bash
-npm install @smthrs/platform-node@1.0.0-rc.28 @smthrs/flows@1.0.0-rc.28 effect@4.1.1
+npm install @smthrs/platform-node@1.0.0-rc.29 @smthrs/flows@1.0.0-rc.29 effect@4.1.1
 ```
 
 `@smthrs/flows` is the engine and imports no platform code. A program that runs
@@ -21,7 +21,7 @@ ordinary dependency, and `SandboxedFlow` bundles without the script.
 With pnpm 11, approve `esbuild`'s install script after adding the packages:
 
 ```bash
-pnpm add @smthrs/platform-node@1.0.0-rc.28 @smthrs/flows@1.0.0-rc.28 effect@4.1.1
+pnpm add @smthrs/platform-node@1.0.0-rc.29 @smthrs/flows@1.0.0-rc.29 effect@4.1.1
 pnpm approve-builds esbuild
 ```
 
@@ -135,7 +135,7 @@ usually wants the narrower dependency: depend on
 one dependency saves you twenty.
 
 Install an individual package the same way, for example
-`npm install @smthrs/flow@1.0.0-rc.28 effect@4.1.1`.
+`npm install @smthrs/flow@1.0.0-rc.29 effect@4.1.1`.
 
 ## Use PostgreSQL
 
@@ -160,7 +160,7 @@ Stand a durable runtime up and run a flow on it in the
 ## Bun durable execution
 
 ```bash
-bun add @smthrs/flows@1.0.0-rc.28 @smthrs/platform-bun@1.0.0-rc.28 effect@4.1.1
+bun add @smthrs/flows@1.0.0-rc.29 @smthrs/platform-bun@1.0.0-rc.29 effect@4.1.1
 ```
 
 `@smthrs/platform-bun` carries its own copy of the Effect Bun and Node platform

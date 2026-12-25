@@ -12,13 +12,13 @@ Run CI locally or on a self-hosted runner for free. No signup or global install 
 Only replay a TypeScript repository and history you trust. Follow the [quickstart](/docs/quickstart/) to check bubblewrap and confirm you have 11 first-parent commits. Inspect the jobs before replaying them.
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 inventory
+npx --yes smithers-ci@1.0.0-rc.29 inventory
 ```
 
 After checking the jobs and installing their dependencies, measure ten commits after one warmup.
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+npx --yes smithers-ci@1.0.0-rc.29 --commits 10
 ```
 
 Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. Local runs work independently of Cloud.
@@ -29,7 +29,7 @@ For coding flows, use the separate `@smthrs/cli` package. You can skip this sect
 
 ```text
 [AVAILABLE NOW] CLI from npm (1.0):
-  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.28 --> smthrs --version & smthrs doctor
+  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.29 --> smthrs --version & smthrs doctor
 
 [PLANNED] Mac Host via Homebrew (setup order):
   1. Address -> 2. GitHub App -> 3. Owner sign-in -> 4. Repository -> 5. Model access
@@ -43,7 +43,7 @@ On macOS with Homebrew:
 
 ```bash
 brew install jj jq
-npm install -g @smthrs/cli@1.0.0-rc.28
+npm install -g @smthrs/cli@1.0.0-rc.29
 smthrs --version
 ```
 
@@ -117,7 +117,7 @@ Run a coding agent locally on your own subscription, inspect every changed line,
 Require Node.js 22.19.0 or later and Jujutsu (`jj`); see [Installation](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/installation.md) for platform instructions. Install the `@smthrs/cli` npm package to get the `smthrs` binary:
 
 ```bash
-npm install -g @smthrs/cli@1.0.0-rc.28
+npm install -g @smthrs/cli@1.0.0-rc.29
 smthrs --version
 ```
 
@@ -254,7 +254,7 @@ https://smithers.sh/docs/
 
 [Smithers CI](https://ci.smithers.sh) replays recent commits to show which checks it can reuse. Local and self-hosted runs are free and require no signup.
 
-[Start the Linux quickstart](https://smithers.sh/docs/quickstart/) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.15.1, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.28 --commits 10` for one warmup and ten measurements.
+[Start the Linux quickstart](https://smithers.sh/docs/quickstart/) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.15.1, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.29 --commits 10` for one warmup and ten measurements.
 
 Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. A request does not grant access.
 
@@ -321,7 +321,7 @@ The first command should succeed silently. If it fails, stop and fix bubblewrap 
 ## Inspect the jobs
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 inventory
+npx --yes smithers-ci@1.0.0-rc.29 inventory
 ```
 
 Review the jobs and any unsupported steps. If a job needs credentials, stop before setup and [review the prerequisites](https://ci.smithers.sh/docs/getting-started/quickstart). Install the project tools and dependencies the selected jobs need.
@@ -329,7 +329,7 @@ Review the jobs and any unsupported steps. If a job needs credentials, stop befo
 ## Compare ten commits
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+npx --yes smithers-ci@1.0.0-rc.29 --commits 10
 ```
 
 Check which jobs ran and whether the baseline and cached results agree. Compare times only for a complete run with matching results and tool versions. Keep your existing required checks enabled. The [benchmark guide](https://ci.smithers.sh/docs/getting-started/quickstart) covers partial reports and troubleshooting.
@@ -484,7 +484,7 @@ _The local coding loop: smthrs runs the coding agent durably through SQLite and 
 Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary) and run `smthrs doctor` before touching any code:
 
 ```sh
-npm install -g @smthrs/cli@1.0.0-rc.28
+npm install -g @smthrs/cli@1.0.0-rc.29
 smthrs --version
 smthrs doctor
 ```
@@ -624,7 +624,7 @@ https://smithers.sh/docs/self-host/
 
 ## Self-host Smithers CI on Linux
 
-Use your own Linux machine or runner for free with no signup. The [CI quickstart](https://smithers.sh/docs/quickstart/) walks through checking bubblewrap, inspecting a trusted TypeScript repository and running `npx --yes smithers-ci@1.0.0-rc.28 --commits 10`. On a Mac, use a Linux VM or runner for replay.
+Use your own Linux machine or runner for free with no signup. The [CI quickstart](https://smithers.sh/docs/quickstart/) walks through checking bubblewrap, inspecting a trusted TypeScript repository and running `npx --yes smithers-ci@1.0.0-rc.29 --commits 10`. On a Mac, use a Linux VM or runner for replay.
 
 Smithers Cloud is invite-only. You can [join the private waitlist](https://ci.smithers.sh/invite) separately.
 
@@ -1292,10 +1292,10 @@ Packages marked **workspace-private** link to contributor references and cannot 
 Install the full 1.0 release-candidate engine barrel from npm at the pinned preview version:
 
 ```bash
-npm install @smthrs/flows@1.0.0-rc.28 effect@4.1.1
+npm install @smthrs/flows@1.0.0-rc.29 effect@4.1.1
 ```
 
-Install any individual published package the same way (`npm install @smthrs/<name>@1.0.0-rc.28 effect@4.1.1`).
+Install any individual published package the same way (`npm install @smthrs/<name>@1.0.0-rc.29 effect@4.1.1`).
 
 ## Reading these pages
 

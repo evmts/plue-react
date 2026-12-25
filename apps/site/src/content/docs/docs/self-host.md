@@ -13,7 +13,7 @@ head:
 
 ## Self-host Smithers CI on Linux
 
-Use your own Linux machine or runner for free with no signup. The [CI quickstart](/docs/quickstart/) walks through checking bubblewrap, inspecting a trusted TypeScript repository and running `npx --yes smithers-ci@1.0.0-rc.28 --commits 10`. On a Mac, use a Linux VM or runner for replay.
+Use your own Linux machine or runner for free with no signup. The [CI quickstart](/docs/quickstart/) walks through checking bubblewrap, inspecting a trusted TypeScript repository and running `npx --yes smithers-ci@1.0.0-rc.29 --commits 10`. On a Mac, use a Linux VM or runner for replay.
 
 Smithers Cloud is invite-only. You can [join the private waitlist](https://ci.smithers.sh/invite) separately.
 

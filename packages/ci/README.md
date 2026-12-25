@@ -21,10 +21,10 @@
 Try the **local preview** in a trusted TypeScript repository on Linux with working bubblewrap and Git. Use Node.js 26.15.1 for this walkthrough. Start timing before checkout. Inspect the build graph before replay.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.28 inventory --json
+bunx smithers-ci@1.0.0-rc.29 inventory --json
 ```
 
-With npm, run `npx smithers-ci@1.0.0-rc.28 inventory --json`. Keep the version pin. If npm’s `latest` package has no executable, use the exact package shown here. Check [which jobs ran](docs/getting-started/quickstart.md) and confirm the results agree before comparing times.
+With npm, run `npx smithers-ci@1.0.0-rc.29 inventory --json`. Keep the version pin. If npm’s `latest` package has no executable, use the exact package shown here. Check [which jobs ran](docs/getting-started/quickstart.md) and confirm the results agree before comparing times.
 
 Leave room for the replay and its temporary copies. Smithers reserves 5 GB or 2% of the disk, whichever is larger.
 
@@ -59,10 +59,10 @@ Prerequisites: Linux with working `bubblewrap` (or a Linux VM on macOS/Windows),
 ### 1. Inventory your CI
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 inventory
+npx --yes smithers-ci@1.0.0-rc.29 inventory
 ```
 
-If the repository requires pnpm, run `pnpm dlx smithers-ci@1.0.0-rc.28 inventory`.
+If the repository requires pnpm, run `pnpm dlx smithers-ci@1.0.0-rc.29 inventory`.
 
 ### 2. Verify the build graph before timing history
 
@@ -70,7 +70,7 @@ Follow the [graph verification guide](docs/getting-started/quickstart.md#verify-
 
 ```sh
 git rev-list --first-parent --count --max-count=11 HEAD
-npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+npx --yes smithers-ci@1.0.0-rc.29 --commits 10
 ```
 
 Smithers runs each commit twice in disposable copies—baseline vs. cached—and reports coverage, cache hits, timing, and mismatches (exits `1` if results disagree).
@@ -78,10 +78,10 @@ Smithers runs each commit twice in disposable copies—baseline vs. cached—and
 ### 3. Generate your CI workflow
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 setup --check
+npx --yes smithers-ci@1.0.0-rc.29 setup --check
 ```
 
-Exit code 1 means setup would change files. Setup uses existing Smithers targets or root scripts. Compare them with inventory before proceeding. For importing supported workflow jobs, preview `apply --check`. Run `npx --yes smithers-ci@1.0.0-rc.28 setup` to write the workflow. Review the diff and keep existing required checks enabled until outcomes match. Before enabling caching, declare dynamic environment reads with `SMITHERS_CI_ENV_INPUTS` or `inheritEnv` ([details](docs/concepts/github-actions.md#declare-environment-inputs)).
+Exit code 1 means setup would change files. Setup uses existing Smithers targets or root scripts. Compare them with inventory before proceeding. For importing supported workflow jobs, preview `apply --check`. Run `npx --yes smithers-ci@1.0.0-rc.29 setup` to write the workflow. Review the diff and keep existing required checks enabled until outcomes match. Before enabling caching, declare dynamic environment reads with `SMITHERS_CI_ENV_INPUTS` or `inheritEnv` ([details](docs/concepts/github-actions.md#declare-environment-inputs)).
 
 ### 4. Connect your coding agent
 

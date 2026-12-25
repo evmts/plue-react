@@ -197,7 +197,7 @@ test("the landing carries both quickstarts and its Docs and Source buttons", (t)
   const buttons =
     '<nav aria-label="Start"><a class="landing-button" href="/docs/installation/">Docs</a><a class="landing-button" href="https://github.com/smithersai/smithers">Source</a></nav>'
   const sdk = '<pre><code>Flow.make({ implementationVersion })</code></pre>'
-  const ci = '<pre><code>npx --yes smithers-ci@1.0.0-rc.28 --commits 10</code></pre>'
+  const ci = '<pre><code>npx --yes smithers-ci@1.0.0-rc.29 --commits 10</code></pre>'
   const copy = '<button type="button" data-copy-example>Copy</button>'
   const landing = "<h1>Smithers 1.0</h1>" + sdk + ci + copy + buttons
   const check = (html) => checkLandingActions(fixture(t, { "index.html": html }))

@@ -13,7 +13,7 @@ head:
 
 [Smithers CI](https://ci.smithers.sh) replays recent commits to show which checks it can reuse. Local and self-hosted runs are free and require no signup.
 
-[Start the Linux quickstart](/docs/quickstart/) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.15.1, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.28 --commits 10` for one warmup and ten measurements.
+[Start the Linux quickstart](/docs/quickstart/) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.15.1, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.29 --commits 10` for one warmup and ten measurements.
 
 Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. A request does not grant access.
 

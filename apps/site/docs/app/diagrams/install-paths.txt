@@ -1,5 +1,5 @@
 [AVAILABLE NOW] CLI from npm (1.0):
-  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.28 --> smthrs --version & smthrs doctor
+  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.29 --> smthrs --version & smthrs doctor
 
 [PLANNED] Mac Host via Homebrew (setup order):
   1. Address -> 2. GitHub App -> 3. Owner sign-in -> 4. Repository -> 5. Model access

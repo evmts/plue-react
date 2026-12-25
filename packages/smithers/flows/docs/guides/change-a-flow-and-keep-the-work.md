@@ -27,7 +27,7 @@ Create a project and a small test file under `workspace/`:
 ```bash
 mkdir fix && cd fix
 npm init -y && npm pkg set type=module
-npm install @smthrs/platform-node@1.0.0-rc.28 @smthrs/flows@1.0.0-rc.28 effect@4.1.1
+npm install @smthrs/platform-node@1.0.0-rc.29 @smthrs/flows@1.0.0-rc.29 effect@4.1.1
 mkdir -p workspace
 cat <<'EOF' > workspace/math.test.mjs
 import assert from "node:assert/strict"

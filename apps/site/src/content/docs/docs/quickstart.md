@@ -31,7 +31,7 @@ The first command should succeed silently. If it fails, stop and fix bubblewrap 
 ## Inspect the jobs
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 inventory
+npx --yes smithers-ci@1.0.0-rc.29 inventory
 ```
 
 Review the jobs and any unsupported steps. If a job needs credentials, stop before setup and [review the prerequisites](https://ci.smithers.sh/docs/getting-started/quickstart). Install the project tools and dependencies the selected jobs need.
@@ -39,7 +39,7 @@ Review the jobs and any unsupported steps. If a job needs credentials, stop befo
 ## Compare ten commits
 
 ```sh
-npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+npx --yes smithers-ci@1.0.0-rc.29 --commits 10
 ```
 
 Check which jobs ran and whether the baseline and cached results agree. Compare times only for a complete run with matching results and tool versions. Keep your existing required checks enabled. The [benchmark guide](https://ci.smithers.sh/docs/getting-started/quickstart) covers partial reports and troubleshooting.

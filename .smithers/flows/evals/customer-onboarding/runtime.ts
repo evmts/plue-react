@@ -54,7 +54,7 @@ export const CLOUD_OVERHEAD_MICRO_USD = 3_000
 export const CLOUD_MAX_FORK_SECONDS = 900
 
 export const DEFAULT_CFBOX_HOST = "williams-macbook-pro-2.tailb2be76.ts.net"
-export const DEFAULT_SMITHERS_CI_PACKAGE = "smithers-ci@1.0.0-rc.28"
+export const DEFAULT_SMITHERS_CI_PACKAGE = "smithers-ci@1.0.0-rc.29"
 export const DEFAULT_EVALUATOR_AGENT = "codex-astra"
 export const DEFAULT_COMMITS_TO_MEASURE = 1
 export const DEFAULT_CONCURRENCY = 10

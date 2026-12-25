@@ -10,7 +10,7 @@
     "alt": "Build targets form a dependency graph, and an edit re-runs only the steps it makes stale while the rest comes from cache."
   },
   "install": {
-    "cli": "npm install -g @smthrs/cli@1.0.0-rc.28",
+    "cli": "npm install -g @smthrs/cli@1.0.0-rc.29",
     "getStarted": [
       "smthrs init change",
       "smthrs flow start change"

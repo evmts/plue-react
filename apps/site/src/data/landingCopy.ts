@@ -99,13 +99,13 @@ const host = NodeRuntime.layerHost({ filename: \`\${workspaceRoot}/.flows/engine
 const result = await Effect.runPromise(Fix.execute(input).pipe(Effect.provide(host), Effect.provideService(References.MinimumLogLevel, "Warning"), Effect.scoped))
 console.log(\`result    \${result}\`)
 console.log(\`\${ran} of \${planned.length} steps ran\`)`,
-    note: "First two steps of the canonical fix.ts walkthrough (Node 22.19+). Install @smthrs/platform-node@1.0.0-rc.28 @smthrs/flows@1.0.0-rc.28 effect@4.1.1, add workspace/math.test.mjs, then follow the guide to append WriteReport (1 of 3 steps ran) and verify red invalidation.",
+    note: "First two steps of the canonical fix.ts walkthrough (Node 22.19+). Install @smthrs/platform-node@1.0.0-rc.29 @smthrs/flows@1.0.0-rc.29 effect@4.1.1, add workspace/math.test.mjs, then follow the guide to append WriteReport (1 of 3 steps ran) and verify red invalidation.",
     href: "https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md"
   },
   ci: {
     label: "smithers-ci",
     filename: "Linux shell",
-    code: "npx --yes smithers-ci@1.0.0-rc.28 --commits 10",
+    code: "npx --yes smithers-ci@1.0.0-rc.29 --commits 10",
     note: "Free local and self-hosted CI with no signup. Use a trusted TypeScript checkout and history on Linux with working bubblewrap, Git and Node.js 26.15.1+. Allow at least 11 first-parent commits for one warmup and ten measurements. Check job coverage and agreement before comparing times.",
     href: "https://ci.smithers.sh/docs/getting-started/quickstart"
   },

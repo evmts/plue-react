@@ -83,7 +83,7 @@ That is what we are building in this tutorial. You will create a tiny Node proje
 Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary) and run `smthrs doctor` before touching any code:
 
 ```sh
-npm install -g @smthrs/cli@1.0.0-rc.28
+npm install -g @smthrs/cli@1.0.0-rc.29
 smthrs --version
 smthrs doctor
 ```

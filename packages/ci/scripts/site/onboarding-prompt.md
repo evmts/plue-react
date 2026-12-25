@@ -28,7 +28,7 @@ Optimize this repository’s build graph, prove which work Smithers can safely r
    ```sh
    set -eu
    tool=$(mktemp -d /tmp/smithers-tool.XXXXXXXX)
-   (cd "$tool" && npm view smithers-ci@1.0.0-rc.28 version engines.node --json > release.json)
+   (cd "$tool" && npm view smithers-ci@1.0.0-rc.29 version engines.node --json > release.json)
    preview=$(cd "$tool" && node -p 'require("./release.json").version')
    : "${tool:?missing tool directory}" "${preview:?missing preview}"
    printf 'tool=%s\npreview=%s\n' "$tool" "$preview"
