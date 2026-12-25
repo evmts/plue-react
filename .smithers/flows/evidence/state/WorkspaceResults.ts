@@ -342,3 +342,107 @@ export function compareWorkspaceKeys(
   }
   return { rows: sample.rows, complete: sample.complete, matched, changed, added }
 }
+
+const oneJob = (v: unknown) => object(v) && v.total === 1 && v.replayed === 1
+const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 1_000_000
+const omitted = (v: Record<string, unknown>) => {
+  let found = false
+  for (
+    const field of [
+      "notRead",
+      "notReplayed",
+      "notReplayedCommits",
+      "runnerSteps",
+      "stepsLeftOut",
+      "toolVersions",
+      "withheld"
+    ]
+  ) {
+    const values = v[field]
+    if (values === undefined) continue
+    if (!Array.isArray(values)) return
+    if (values.length) found = true
+  }
+  return found
+}
+
+function replayRun(value: unknown) {
+  if (!object(value) || !object(value.counts) || !duration(value.wallMs)) return
+  const { hit, ran, failed, skipped } = value.counts
+  if (!count(hit) || !count(ran) || !count(failed) || !count(skipped)) return
+  const total = hit + ran + failed + skipped
+  if (value.ok !== (failed === 0) || total === skipped) return
+  return { ok: value.ok, hit, ran, skipped, total }
+}
+
+/**
+ * Read a single explicitly selected job from a Smithers CI v1 JSON replay.
+ * The host supplies the trusted first-parent history, oldest first including
+ * the warmup. Accept only a prefix, so a disk stop cannot prove the head.
+ * Counts describe normal-mode steps and observed outcomes. No speedup,
+ * whole-workflow verdict, machine identity or package version is inferred.
+ */
+export function replayResults(
+  scope: { readonly repository: string; readonly job: string; readonly history: ReadonlyArray<string> },
+  report: unknown
+) {
+  const { repository, job, history } = scope
+  if (
+    !repository || !job || history.length < 2 || history.length > 1001 ||
+    new Set(history).size !== history.length ||
+    !history.every((sha) =>
+      typeof sha === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha) && sha.length === history[0]!.length
+    ) ||
+    !object(report) || report.version !== 1 || report.repository !== repository || !oneJob(report.jobs) ||
+    !object(report.firstRun) || report.firstRun.commit !== history[0] ||
+    !duration(report.firstRun.baselineMs) || !duration(report.firstRun.normalMs) || report.cold !== undefined ||
+    !object(report.asked) || !Array.isArray(report.asked.jobs) || report.asked.jobs.length !== 1 ||
+    report.asked.jobs[0] !== job || !Array.isArray(report.asked.needed) || report.asked.needed.length !== 0 ||
+    !count(report.asked.notAsked) || !count(report.flaky) || !count(report.mismatches) ||
+    !Array.isArray(report.commits) || !report.commits.length || report.commits.length >= history.length ||
+    (report.stopped !== undefined && typeof report.stopped !== "string")
+  ) return
+  const expected = history.length - 1
+  const pairs = report.commits.length
+  const stopped = report.stopped !== undefined
+  const omissions = omitted(report)
+  if (omissions === undefined) return
+  let incomplete = omissions || stopped || pairs < expected
+  let passed = 0, bothFailed = 0, disputed = 0, hits = 0, ran = 0, skipped = 0, mismatches = 0
+  let headPassed = false
+  for (const [index, row] of report.commits.entries()) {
+    if (!object(row) || row.commit !== history[index + 1] || !oneJob(row.jobs) || !Array.isArray(row.mismatches)) return
+    const baseline = replayRun(row.baseline)
+    const normal = replayRun(row.normal)
+    const missing = omitted(row)
+    if (!baseline || !normal || baseline.hit || normal.total !== baseline.total || missing === undefined) return
+    mismatches += row.mismatches.length
+    hits += normal.hit
+    ran += normal.ran
+    skipped += normal.skipped
+    const partial = missing || baseline.skipped > 0 || normal.skipped > 0
+    if (partial) incomplete = true
+    if (row.mismatches.length || baseline.ok !== normal.ok) disputed++
+    else if (!baseline.ok) bothFailed++
+    else if (!partial) {
+      passed++
+      if (index === expected - 1) headPassed = true
+    }
+  }
+  if (mismatches !== report.mismatches) return
+  return {
+    expected,
+    pairs,
+    passed,
+    bothFailed,
+    disputed,
+    hits,
+    ran,
+    skipped,
+    stopped,
+    flaky: report.flaky,
+    otherJobs: report.asked.notAsked,
+    incomplete,
+    headPassed
+  }
+}

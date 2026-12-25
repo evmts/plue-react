@@ -9,6 +9,7 @@
  */
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
+import { replayResults } from './WorkspaceResults.ts'
 import { createReader } from './State.ts'
 import { githubPushHistory, githubWorkflow, htmlPage, npmCommand, recorded, tlsExpiry } from './Sources.ts'
 
@@ -17,6 +18,7 @@ const ttlMs = 60_000
 const samples = 40
 const budgetMs = { cold: 60_000, warm: 30_000 }
 const cases = [
+  { name: 'matching failures in replay', verdict: 'blocked', status: 'fail' },
   { name: 'cancelled pushes without jobs', verdict: 'blocked', status: 'fail' },
   { name: 'active step beside a failure', verdict: 'unknown', status: 'pending' },
   { name: 'five minute queue', verdict: 'blocked', status: 'fail' },
@@ -45,6 +47,23 @@ function trial(scenario) {
     const good = { at, status: 'pass', detail: id, subject: scenario.name === 'missing CLI alias' ? '1.0.0' : 'revision-a' }
     if (i > 0) return good
     switch (scenario.name) {
+      case 'matching failures in replay': {
+        const history = Array.from({ length: 11 }, (_, n) => n.toString(16).repeat(40))
+        const scope = { job: 'ci.yml:build', repository: 'example/app', history }
+        const jobs = { replayed: 1, total: 1 }
+        const commits = history.slice(1).map((commit, index) => {
+          const failed = index === 1 ? 1 : 0
+          const run = { ok: !failed, counts: { hit: 0, ran: 2 - failed, failed, skipped: 0 }, wallMs: 100 }
+          return { commit, jobs, baseline: run, normal: run, mismatches: [] }
+        })
+        const result = replayResults(scope, {
+          version: 1, repository: scope.repository, jobs, commits, flaky: 0, mismatches: 0,
+          asked: { jobs: [scope.job], needed: [], notAsked: 3 },
+          firstRun: { commit: history[0], baselineMs: 200, normalMs: 210 }
+        })
+        if (!result || result.passed !== 9 || result.bothFailed !== 1 || !result.headPassed) return undefined
+        return { ...good, status: result.bothFailed ? 'fail' : 'pass' }
+      }
       case 'different revision': return { ...good, subject: 'revision-b' }
       case 'overview':
       case 'failed check': return { ...good, status: 'fail' }

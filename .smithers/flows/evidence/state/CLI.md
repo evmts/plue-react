@@ -626,3 +626,27 @@ When the bounds straddle the deadline the result stays uncertain. A pass
 requires the exact roster, every job successful and the update strictly
 before the deadline. A rerun, cancellation, truncated job list or missing
 clock cannot certify speed. A failing workflow cannot earn a speed pass.
+
+### Did the selected job pass on every commit?
+
+For a single job without prerequisite jobs, pass the JSON report from
+`smithers-ci --job ci.yml:build --commits 10 --json` to the host adapter.
+Supply the expected repository, job and revision list independently. Reverse
+the lines from `git rev-list --first-parent --max-count=11 HEAD` and require
+11 revisions for a ten-commit trial.
+
+```ts
+import { replayResults } from "./WorkspaceResults.ts"
+const sample = replayResults({ repository: "example/project", job: "ci.yml:build", history }, report)
+```
+
+An undefined result means the evidence is missing, inconsistent or outside
+this scope. A stopped run can still explain a prefix. Read **pairs** as the
+number measured after warmup. **passed** counts complete pairs where both
+modes passed. **bothFailed** counts failures in both modes with no reported
+disagreement. **disputed** includes conflicting outcomes and reported
+mismatches. Skipped steps or omissions can leave pairs unclassified.
+**headPassed** describes the last requested pair alone. Check **incomplete**,
+**flaky** and **otherJobs** separately. Hits, executed successes and skipped
+steps count normal mode only. The adapter does not return raw commands,
+failure text, repository names or a speed estimate.
