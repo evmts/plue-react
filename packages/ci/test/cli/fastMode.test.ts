@@ -127,7 +127,7 @@ describe("a report whose fast mode could not be measured", () => {
   const line = `smithers-ci: fast mode was not measured. ${words("unreachable")}\n`
 
   it("is printed whole, is said again on standard error, and exits 4", async () => {
-    const outcome = await runIn(["--mode", "both"], keep(repository()), notMeasured())
+    const outcome = await runIn(["--mode", "both", "--commits", "3"], keep(repository()), notMeasured())
     expect(outcome.code).toBe(exitCodes.failed)
     expect(outcome.stdout).toContain("3 commits · 0 mismatches")
     expect(outcome.stdout).toContain(`Fast mode was not measured. ${words("unreachable")}`)
