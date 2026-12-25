@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-852 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+853 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -350,6 +350,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **migrate:** declare the validation modules read by isolated dependency tests ([17f8a5f16b](https://github.com/smithersai/smithers/commit/17f8a5f16b464d8655efa3f5f47f1e3a7e928503))
 - **ci:** declare engine and model inputs, reuse the model build and refresh the target index ([471b3d8c9d](https://github.com/smithersai/smithers/commit/471b3d8c9d5509a5884fc9105cb3829888c20ee4))
 - **journal:** exercise the Smithers library output without a second build ([099a11dd35](https://github.com/smithersai/smithers/commit/099a11dd35a17320e6d0ff805ed6413309b3f26b))
 - **ci:** declare customer onboarding inputs for isolated test runs ([003596d92c](https://github.com/smithersai/smithers/commit/003596d92c54158f60e397ade3b003263c1a4846))
