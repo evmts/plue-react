@@ -31,7 +31,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-337 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+338 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -185,6 +185,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **build-cli:** plan Vitest batches within each command’s path budget ([9c3b14a57e](https://github.com/smithersai/smithers/commit/9c3b14a57e60a8b004c1831d3d03975cd0ff5ade))
 - **ci:** preserve CLI keys across changelog and unrelated app edits ([ec744d1082](https://github.com/smithersai/smithers/commit/ec744d1082cec0b6a8068b41b513fdc787df22a8))
 - **ci:** declare the README links checked by the harness suite ([2c5e33d08a](https://github.com/smithersai/smithers/commit/2c5e33d08a18bca142ee9697cd63a9f4405fd43b))
 - **ci:** avoid saving extra reports for disposable replay builds ([2dbfcc0463](https://github.com/smithersai/smithers/commit/2dbfcc0463f450849514eb430ea5ca162f6665f4))
