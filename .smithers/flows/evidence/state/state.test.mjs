@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
 import { compareWorkspaceKeys, workspaceResults } from './WorkspaceResults.ts'
-import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, npmRollout, recorded } from './Sources.ts'
+import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, npmRollout, recorded, tlsExpiry } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
 const now = () => epoch
@@ -2315,4 +2315,34 @@ test('npm rollout refuses unsafe or ambiguous release plans before I/O', () => {
     { packages: [entry, entry] }, { packages: [{ ...entry, name: 'a/b' }] },
     { packages: [{ ...entry, integrity: 'sha512-no' }] }, { packages: Array(501).fill(entry) }
   ]) assert.throws(() => npmRollout(info('rollout'), assert.fail, { ...plan, ...bad }), TypeError)
+})
+
+test('certificate evidence uses a verified fixed host and preserves the renewal margin across cached reads', async () => {
+  let clock = epoch
+  const boundary = epoch + 14 * 86400000
+  let expiry = boundary + 100
+  const check = tlsExpiry(info('cert'), async (host, signal) => {
+    assert.equal(host, 'example.org')
+    assert.ok(signal instanceof AbortSignal)
+    if (expiry === null) throw new Error('private diagnostic')
+    return expiry
+  }, 14, () => clock)
+  const reader = createReader({ ...options([check]), now: () => clock })
+  for (const [offset, status] of [[100, 'pass'], [99, 'partial'], [0, 'partial'], [-1, 'fail']]) {
+    expiry = boundary + offset + (++clock - epoch)
+    const result = await answer(reader, true)
+    assert.equal(result.evidence[0].status, status)
+    assert.equal(result.evidence[0].detail, 'TLS expiry ' + new Date(expiry).toISOString() + ' · minimum 14d')
+  }
+  for (expiry of [undefined, null, 0, NaN, 9e15]) {
+    const result = await answer(reader, true)
+    assert.equal(result.verdict, 'unknown')
+    assert.equal(result.evidence[0].status, 'unavailable')
+    assert.match(result.evidence[0].detail, /^Last known:/)
+    assert.doesNotMatch(JSON.stringify(result), /private diagnostic/)
+  }
+  for (const url of ['http://example.org', 'https://example.org:9000', 'https://u@example.org', 'https://example.org/?x']) {
+    assert.throws(() => tlsExpiry({ ...info('cert'), url }, async () => epoch))
+  }
+  assert.throws(() => tlsExpiry(info('cert'), async () => epoch, 0))
 })

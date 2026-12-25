@@ -46,6 +46,35 @@ export async function documentText(response: Response): Promise<string> {
   }
 }
 
+/** Return the verified peer's expiry (Unix ms), or undefined for an untrusted or missing peer. */
+export type PeerExpiry = (host: string, signal: AbortSignal) => Promise<number | undefined>
+
+/** A valid certificate is separate evidence from the service behind it. */
+export function tlsExpiry(info: About, peer: PeerExpiry, minimumDays = 14, now = Date.now): Source {
+  const url = new URL(info.url)
+  if (
+    url.protocol !== "https:" || url.port || url.username || url.password || url.search || url.hash ||
+    !Number.isSafeInteger(minimumDays) || minimumDays < 1 || minimumDays > 3650
+  ) throw new TypeError("Invalid certificate configuration")
+  const minimum = minimumDays * 86_400_000
+  const { hostname } = url
+  const { ttlMs } = info
+  return recorded(info, async (signal) => {
+    const expiry = await peer(hostname, signal)
+    if (expiry === undefined || !Number.isSafeInteger(expiry) || expiry <= 0 || expiry > 8_640_000_000_000_000) {
+      return undefined
+    }
+    const at = now()
+    const margin = expiry - at - minimum
+    // A cached pass must remain true through the full freshness interval.
+    return {
+      at,
+      status: margin < 0 ? "fail" : margin < ttlMs ? "partial" : "pass",
+      detail: "TLS expiry " + new Date(expiry).toISOString() + " · minimum " + minimumDays + "d"
+    }
+  })
+}
+
 /** Check one fixed HTML page. Only host labels and outcomes enter the receipt. */
 export function htmlPage(
   info: About,

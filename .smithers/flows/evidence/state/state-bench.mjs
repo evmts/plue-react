@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 import { createReader } from './State.ts'
-import { githubWorkflow, htmlPage, npmCommand, recorded } from './Sources.ts'
+import { githubWorkflow, htmlPage, npmCommand, recorded, tlsExpiry } from './Sources.ts'
 
 const at = Date.UTC(2026, 0, 1)
 const ttlMs = 60_000
@@ -24,6 +24,7 @@ const cases = [
   { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
   { name: 'different revision', verdict: 'unknown', status: 'pass', conflict: true },
   { name: 'failure links', verdict: 'unknown', status: 'pending' },
+  { name: 'certificate due', verdict: 'blocked', status: 'fail' },
   { name: 'older homepage', verdict: 'blocked', status: 'fail', conflict: true },
   { name: 'missing CLI alias', verdict: 'blocked', status: 'fail' },
   { name: 'failed check', verdict: 'blocked', status: 'fail' },
@@ -55,6 +56,12 @@ function trial(scenario) {
       default: return good
     }
   }))
+  if (scenario.name === 'certificate due') {
+    sources[0] = tlsExpiry({ id: ids[0], label: 'Certificate', owner: 'ops', ttlMs, url: 'https://example.org/' }, async () => {
+      calls[0]++
+      return at + 86400000
+    }, 14, () => at)
+  }
   if (scenario.name === 'older homepage') {
     sources[0] = htmlPage({ id: ids[0], label: 'Homepage', owner: 'release', ttlMs, url: 'https://example.org/' }, async () => {
       calls[0]++
@@ -102,7 +109,7 @@ function trial(scenario) {
   const reader = createReader({
     sources, now: () => at, timeoutMs: 10,
     topics: {
-      release: { label: 'Release', required: release, match: [release] },
+      release: { label: 'Release', required: release, match: scenario.name === 'certificate due' ? undefined : [release] },
       preview: { label: 'Preview', required: preview }
     },
     overviews: { overview: { label: 'What can ship?', topics: ['preview', 'release'] } }
@@ -133,6 +140,7 @@ function trial(scenario) {
     if (scenario.name === 'missing CLI alias') {
       assert.equal(evidence[0].detail, 'tool@1.0.0 declares tool · lacks tool-cli')
     }
+    if (scenario.name === 'certificate due') assert.match(evidence[0].detail, /TLS expiry .*minimum 14d/)
     if (scenario.name === 'older homepage') assert.equal(evidence[0].detail, 'HTML differs · diagram')
     if (scenario.name === 'failure links') {
       assert.deepEqual(evidence[0].references, Array.from({ length: 50 }, (_, j) => ({

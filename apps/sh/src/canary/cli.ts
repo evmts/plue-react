@@ -10,12 +10,13 @@
 import { DatabaseSync } from "node:sqlite"
 import { appendFileSync, mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { dirname } from "node:path"
-import * as tls from "node:tls"
 import { fileURLToPath } from "node:url"
 import { drainAlerts } from "./alerts.ts"
 import { formatCanaryMarkdown, formatCanaryText, runCanarySuite } from "./runner.ts"
 import { SqliteCanaryStore } from "./state.ts"
-import type { AlertDeliveryOutcome, CanaryGroup, CanaryReport, TlsProbeResult } from "./types.ts"
+import type { AlertDeliveryOutcome, CanaryGroup, CanaryReport } from "./types.ts"
+import { checkTlsCertificate } from "./tls.ts"
+export { checkTlsCertificate }
 
 const VALID_GROUPS = new Set<CanaryGroup>([
   "homepage",
@@ -26,60 +27,6 @@ const VALID_GROUPS = new Set<CanaryGroup>([
   "cloud-api",
   "tls",
 ])
-
-/** Verifies TLS handshake and peer certificate expiry in days via `node:tls`. */
-export const checkTlsCertificate = (host: string, timeoutMs: number): Promise<TlsProbeResult> =>
-  new Promise((resolve) => {
-    let settled = false
-    const done = (result: TlsProbeResult): void => {
-      if (settled) return
-      settled = true
-      socket.destroy()
-      resolve(result)
-    }
-    const socket = tls.connect({
-      host,
-      port: 443,
-      servername: host,
-      rejectUnauthorized: true,
-    })
-    socket.setTimeout(timeoutMs, () => {
-      done({ ok: false, daysRemaining: null, error: `TLS handshake timed out after ${timeoutMs}ms for ${host}` })
-    })
-    socket.on("error", (err) => {
-      done({ ok: false, daysRemaining: null, error: `TLS error for ${host}: ${err.message}` })
-    })
-    socket.on("secureConnect", () => {
-      if (!socket.authorized) {
-        done({
-          ok: false,
-          daysRemaining: null,
-          error: `TLS peer unauthorized for ${host}: ${String(socket.authorizationError)}`,
-        })
-        return
-      }
-      const cert = socket.getPeerCertificate()
-      if (!cert || typeof cert.valid_to !== "string") {
-        done({ ok: false, daysRemaining: null, error: `Missing peer certificate valid_to for ${host}` })
-        return
-      }
-      const expiresAt = Date.parse(cert.valid_to)
-      if (!Number.isFinite(expiresAt)) {
-        done({ ok: false, daysRemaining: null, error: `Unparseable certificate valid_to (${cert.valid_to}) for ${host}` })
-        return
-      }
-      const daysRemaining = Math.floor((expiresAt - Date.now()) / 86_400_000)
-      const subjectCn = typeof cert.subject?.CN === "string" ? cert.subject.CN : undefined
-      done({
-        ok: daysRemaining >= 0,
-        daysRemaining,
-        validTo: cert.valid_to,
-        protocol: socket.getProtocol(),
-        ...(subjectCn !== undefined ? { subject: subjectCn } : {}),
-        ...(daysRemaining < 0 ? { error: `TLS certificate expired ${Math.abs(daysRemaining)} day(s) ago` } : {}),
-      })
-    })
-  })
 
 const USAGE = `Usage: node apps/sh/src/canary/cli.ts [options]
 

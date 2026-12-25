@@ -127,6 +127,15 @@ The reader reports the verdict without returning response headers or body values
 Reject redirects and never include secrets, query strings or raw provider output
 in labels, evidence or links. Only the trusted host loads the configuration.
 
+Pair HTTP checks with `tlsExpiry(info, peer, 14)` to distinguish a service
+failure from a certificate due for renewal. The host supplies a fixed HTTPS
+URL on port 443 and a `peer(hostname, signal)` callback. Verify the chain
+and hostname, respect cancellation, and return the expiry in Unix milliseconds
+only for a trusted peer. A failed handshake or missing date is unknown.
+The check fails below 14 days and reports partial if the freshness interval
+could cross the threshold. See the [Node canary](../../../../apps/sh/src/canary/tls.ts)
+for a verified connection. Its `validTo` string needs `Date.parse` after checking `ok`.
+
 Use `npmManifest(response, name, tag)` when a monitor needs several checks
 from the same registry response. Supply the exact package name and either a
 version or a distribution tag such as `next`. A mismatched name or exact

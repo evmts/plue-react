@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { DEFAULT_CANARY_PROBES } from "../src/canary/probes.ts"
-import { runCli } from "../src/canary/cli.ts"
+import { checkTlsCertificate, runCli } from "../src/canary/cli.ts"
 import { detectProxyErrorPage, formatCanaryMarkdown, formatCanaryText, runCanarySuite } from "../src/canary/runner.ts"
 import type { CanaryFetch, CanaryResponseLike, ProbeDefinition } from "../src/canary/types.ts"
 
@@ -501,4 +501,9 @@ describe("CanaryRunner", () => {
       console.log = origLog
     }
   })
+})
+
+it("stops a cancelled TLS probe without opening a connection", async () => {
+  const result = await checkTlsCertificate("example.invalid", 1000, AbortSignal.abort())
+  expect(result).toEqual({ ok: false, daysRemaining: null, error: "TLS check cancelled" })
 })
