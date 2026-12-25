@@ -160,7 +160,7 @@ export const handleDocsRedirect = (request: Request, env: DocsRedirectEnv): Effe
     const url = new URL(request.url)
     const studio = env.FLOWS_STUDIO
     if (studio && url.hostname === "flows." + (env.DOCS_REDIRECT_ZONE ?? "smithers.sh") &&
-      (["/", "/index.html", "/mcp"].includes(url.pathname) ||
+      (["/", "/index.html", "/agent-marks.txt", "/mcp"].includes(url.pathname) ||
        /^\/(?:api\/sessions(?:\/|$)|mcp\/s\/|fonts\/|[a-z-]+\.(?:mjs|svg|css)$)/.test(url.pathname))) {
       return yield* Effect.tryPromise(() => studio.fetch(request)).pipe(
         Effect.catch(() => Effect.succeed(new Response("Flows unavailable", { status: 503 })))
