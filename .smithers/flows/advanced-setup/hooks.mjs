@@ -9,12 +9,13 @@ const OUR_GROUP = { hooks: [{ type: "command", command: COMMAND }] }
 // Only exercise the constant command, never a command read from user configuration.
 function verifyHook() {
   try {
+    // The installed echo command never reads stdin. Writing to its pipe
+    // can race a successful shell exit and turn verification into EPIPE.
     const actual = execFileSync("/bin/sh", ["-c", COMMAND], {
-      input: '{"hook_event_name":"SessionStart"}',
       encoding: "utf8",
       env: {},
       timeout: 5000,
-      stdio: ["pipe", "pipe", "pipe"]
+      stdio: ["ignore", "pipe", "pipe"]
     })
     if (actual.trim() === output) return { status: "verified", changes: [], detail: "SessionStart command passed" }
   } catch { /* Return a fixed diagnostic without subprocess output. */ }

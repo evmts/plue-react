@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -67,11 +69,20 @@ test("Advanced Setup discovers names only, scopes changes and runs both SessionS
     assert.deepEqual(config.hooks.SessionStart[0], existing)
     assert.equal(config.hooks.SessionStart.length, 2)
     const { command } = config.hooks.SessionStart[1].hooks[0]
-    const output = execFileSync("/bin/sh", ["-c", command], {
-      input: '{"hook_event_name":"SessionStart","private":"unreported"}',
-      env: { HOME: home, PATH: "/usr/bin:/bin" },
-      encoding: "utf8"
-    })
+    // Supply the full event without a writer racing the short-lived shell.
+    const event = join(home, "session-start.json")
+    writeFileSync(event, '{"hook_event_name":"SessionStart","private":"unreported"}')
+    const input = openSync(event, "r")
+    let output
+    try {
+      output = execFileSync("/bin/sh", ["-c", command], {
+        stdio: [input, "pipe", "pipe"],
+        env: { HOME: home, PATH: "/usr/bin:/bin" },
+        encoding: "utf8"
+      })
+    } finally {
+      closeSync(input)
+    }
     assert.equal(JSON.parse(output).hookSpecificOutput.hookEventName, "SessionStart")
     assert.match(output, /smithers/i)
     assert.doesNotMatch(output, /unreported/)
