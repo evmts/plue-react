@@ -224,7 +224,8 @@ jobs:
           "SMITHERS_CACHE_NAMESPACE": "${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}"
           "MSYS2_ARG_CONV_EXCL": "//"
       - name: "Collect attempt times"
-        if: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        id: collect_attempts
+        if: ${{ !cancelled() && steps.setup.conclusion == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: |
           node --input-type=module <<'NODE'
           import * as fs from 'node:fs'
@@ -260,7 +261,7 @@ jobs:
         env:
           "ATTEMPT_FORMAT": "smthrs-confined-attempt/1"
       - name: "Save attempt times"
-        if: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        if: ${{ !cancelled() && steps.collect_attempts.conclusion == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: "actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830"
         with:
           "path": "${{ runner.temp }}/confinement-attempts.json"

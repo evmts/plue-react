@@ -540,7 +540,14 @@ export const actions = {
 const cacheActionRevision = "0057852bfaa89a56745cba8c7296529d2fc39830" // v4.3.0
 
 const attemptBranch =
-  "${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}" as const
+  "github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+// A different target can turn the shard red after a successful fallback.
+// Collect only after setup and never upload a stale restore if collection fails.
+const attemptConditions = {
+  restore: `\${{ ${attemptBranch} }}`,
+  collect: `\${{ ${independentGateCondition} && ${attemptBranch} }}`,
+  save: `\${{ !cancelled() && steps.collect_attempts.conclusion == 'success' && ${attemptBranch} }}`
+} as const
 
 // Share only retry timing for the optional, failed first pass. The normal
 // target still runs and its result cannot be published. Never transfer the
@@ -551,13 +558,14 @@ const attemptSteps = (save: boolean): ReadonlyArray<RenderedStep> => {
   const path = "${{ runner.temp }}/confinement-attempts.json"
   const action: RenderedStep = {
     name: save ? "Save attempt times" : "Restore attempt times",
-    condition: attemptBranch,
+    condition: save ? attemptConditions.save : attemptConditions.restore,
     uses: (save ? "actions/cache/save@" : "actions/cache/restore@") + cacheActionRevision,
     with: save ? { path, key } : { path, key, "restore-keys": prefix }
   }
   const script = {
     name: save ? "Collect attempt times" : "Apply attempt times",
-    condition: attemptBranch,
+    ...(save ? { id: "collect_attempts" as const } : {}),
+    condition: save ? attemptConditions.collect : attemptConditions.restore,
     shell: "bash",
     env: { ATTEMPT_FORMAT: "smthrs-confined-attempt/1" },
     run: [
@@ -774,13 +782,13 @@ export const independentGate = `\${{ ${independentGateCondition} }}` as const
  */
 interface RenderedStep {
   readonly name?: string
-  /** Marks the last setup step, whose conclusion {@link independentGate} reads. */
-  readonly id?: "setup"
+  /** Step whose success a later gate or retry metadata upload requires. */
+  readonly id?: "setup" | "collect_attempts"
   /**
    * The step's `if:`. Diagnostic collection/upload runs `always()`: it must
    * survive a failed required gate. Every gate runs {@link independentGate}.
    */
-  readonly condition?: "always()" | typeof independentGate | typeof attemptBranch
+  readonly condition?: "always()" | typeof independentGate | (typeof attemptConditions)[keyof typeof attemptConditions]
   readonly uses?: string
   readonly run?: string
   /** The shell that runs `run`. Unset, GitHub picks bash on Linux and macOS and pwsh on Windows. */

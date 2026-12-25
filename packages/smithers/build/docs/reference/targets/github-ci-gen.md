@@ -274,9 +274,12 @@ the cache already holds it. A named job gets the generator's
 `(shard ${{ matrix.shard }}/9)` suffix, one check name per shard. `fail-fast`
 is `false`: one red shard does not cancel the others' verdicts.
 
-With `rememberAttempts: true`, a successful shard saves the identities and
-original timestamps of failed optional confinement attempts. Another push
-to the default branch can reuse those hints for the same job and shard.
+With `rememberAttempts: true`, a shard saves the identities and original
+timestamps of failed optional confinement attempts even if another target
+fails. A target records a hint only after its fallback passes. Canceled
+jobs and failed setup skip collection. A failed collector cannot upload
+the restored file. Another push to the default branch can reuse those
+hints for the same job and shard.
 A matching declaration and Smithers build can avoid repeating the failed
 attempt for up to 24 hours from the first failure. The full deciding run
 still executes. Required confinement is unchanged. A missing or stale hint

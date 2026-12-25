@@ -8,6 +8,7 @@ import { readWorkspaceInventory } from "./readWorkspaceInventory.ts"
 
 /** The workflow fields whose values form the CI contract. */
 interface CiStep {
+  readonly id?: string
   readonly name?: string
   readonly run?: string
   readonly uses?: string
@@ -525,7 +526,13 @@ describe("ci conformance", () => {
         const gate = step.run?.startsWith("pnpm exec smthrs ") === true
         const attempt = id === "test" && /^(?:Restore|Apply|Collect|Save) attempt times$/.test(step.name ?? "")
         if (attempt) {
-          assert.equal(step.if, "${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}")
+          const branch = "github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+          const prerequisite = step.name === "Collect attempt times" ? "setup" :
+            step.name === "Save attempt times" ? "collect_attempts" : undefined
+          assert.equal(step.if, prerequisite
+            ? `\${{ !cancelled() && steps.${prerequisite}.conclusion == 'success' && ${branch} }}`
+            : `\${{ ${branch} }}`)
+          if (step.name === "Collect attempt times") assert.equal(step.id, "collect_attempts")
           assert.equal(gate, false)
           assert.deepEqual(step.env, step.run ? { ATTEMPT_FORMAT: "smthrs-confined-attempt/1" } : undefined)
           assert.doesNotMatch(JSON.stringify(step), /secrets\./)

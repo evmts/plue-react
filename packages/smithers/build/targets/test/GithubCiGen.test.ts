@@ -2117,10 +2117,16 @@ describe("a shard matrix", () => {
       "Collect attempt times",
       "Save attempt times"
     ])
-    expect(extra.every((step) =>
-      step.if ===
-        "${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
-    )).toBe(true)
+    const branch =
+      "github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    expect(extra.map((step) => step.if)).toEqual([
+      `\${{ ${branch} }}`,
+      `\${{ ${branch} }}`,
+      `\${{ !cancelled() && steps.setup.conclusion == 'success' && ${branch} }}`,
+      `\${{ !cancelled() && steps.collect_attempts.conclusion == 'success' && ${branch} }}`
+    ])
+    expect(extra[2]).toHaveProperty("id", "collect_attempts")
+    expect(steps.indexOf(extra[2]!)).toBeGreaterThan(steps.findIndex((step) => step.name === "Workspace targets"))
     const restore = extra[0]!.with!
     expect(restore["key"]).toBe(extra[3]!.with!["key"])
     expect(restore["restore-keys"]).toContain("${{ github.job }}-${{ matrix.shard }}-")
