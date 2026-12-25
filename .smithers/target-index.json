@@ -66427,6 +66427,11 @@
     "inputs": [
       {
         "kind": "glob",
+        "pattern": "packages/ci/{benchmarks,scripts}/**/*.test.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/ci/test/**/*.test.{ts,vibe}",
         "exclude": [
           "packages/ci/test/cli/**",
@@ -66550,8 +66555,104 @@
       },
       {
         "kind": "glob",
-        "pattern": "packages/ci/scripts/site/onboarding-prompt.md",
+        "pattern": "packages/ci/scripts/build.mjs",
         "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/scripts/build-native.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/benchmarks/wevm/replay.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/scripts/site/**",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/benchmarks/results/2026-12-15/*.json",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/ci-site/checks.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/ci-site/status.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/src/data/project.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/test/ci/example.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/protocol/CiRun.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/protocol/CloudAccess.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/repoAdvice.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/CiPage.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/CiFiles.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/CiLayout.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/LandingView.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/RepoPrompt.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/ci.css"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/repoPrompt.css"
+      },
+      {
+        "kind": "file",
+        "path": "docs/blog/smithers-ci-launch.md"
+      },
+      {
+        "kind": "file",
+        "path": "nix/whatsabi/results.jsonl"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/ui/design/paper.css"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/build-library.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/private-effect-adapters.mjs"
       },
       {
         "kind": "glob",
