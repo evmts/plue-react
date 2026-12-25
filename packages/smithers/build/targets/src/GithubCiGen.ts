@@ -549,12 +549,12 @@ const attemptSteps = (save: boolean): ReadonlyArray<RenderedStep> => {
   const prefix = "smthrs-attempts-v1-${{ github.job }}-${{ matrix.shard }}-"
   const key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}"
   const path = "${{ runner.temp }}/confinement-attempts.json"
-  const action = {
+  const action: RenderedStep = {
     name: save ? "Save attempt times" : "Restore attempt times",
     condition: attemptBranch,
     uses: (save ? "actions/cache/save@" : "actions/cache/restore@") + cacheActionRevision,
     with: save ? { path, key } : { path, key, "restore-keys": prefix }
-  } as const
+  }
   const script = {
     name: save ? "Collect attempt times" : "Apply attempt times",
     condition: attemptBranch,

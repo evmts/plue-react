@@ -2126,6 +2126,7 @@ describe("a shard matrix", () => {
     expect(restore["restore-keys"]).toContain("${{ github.job }}-${{ matrix.shard }}-")
     expect(restore["path"]).toBe("${{ runner.temp }}/confinement-attempts.json")
     expect(extra[3]!.with!["path"]).toBe(restore["path"])
+    expect(extra[3]!.with).not.toHaveProperty("restore-keys")
     after.jobs.test.steps = steps.filter((step) => !extra.includes(step))
     expect(after).toEqual(before)
     expect(() => render(withShardedJob({ ...job, runsOn: "macos-latest" }))).toThrow(/rememberAttempts/)
