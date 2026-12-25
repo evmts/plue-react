@@ -33,12 +33,11 @@ coordinate concurrent calls, but cannot hard-cap a provider's actual bill.
 ## Install
 
 ```bash
-npm install @smthrs/agent effect
+npm install @smthrs/agent@next effect
 ```
 
 `@smthrs/agent` requires Node.js 22.19.0 or later and declares `effect` as a
-`^4.1.1` peer dependency (before `1.0.0` reaches `latest`, install
-`npm install @smthrs/agent@next effect@4.1.1`). For import forms and the
+`^4.1.1` peer dependency. Keep `@next` until `1.0.0` reaches `latest`. For import forms and the
 packages a runnable composition adds, see [Installation](./installation.md).
 
 ## The shortest real example

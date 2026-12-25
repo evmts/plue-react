@@ -17,6 +17,9 @@ npx @smthrs/migrate@next
 Name `@next` explicitly: the `latest` tag still points at an older release
 candidate.
 
+On Node.js 22, use `npx @smthrs/cli@next migrate` instead. npm skips optional
+packages this executable needs there, and it exits with `ERR_MODULE_NOT_FOUND`.
+
 The package ships one executable, `smithers-migrate`. Run it from the project
 root. With
 no flags the mode is `plan`: it reads the project, plans the units, and writes
@@ -32,8 +35,8 @@ npm install --save-dev @smthrs/migrate@next
 npx smithers-migrate
 ```
 
-The package requires Node.js 22.19.0 or later, and ships as both ESM and
-CommonJS with TypeScript declarations.
+The scanner API requires Node.js 22.19.0 or later. The package ships as both
+ESM and CommonJS with TypeScript declarations.
 
 Syntax scanning uses TypeScript 7's version-pinned `unstable` API. It parses
 the supplied text in a closed virtual project, without reading the project's
@@ -78,11 +81,12 @@ The flag reference for both is [the `smthrs migrate` page](/cli/migrate).
 The package has a read-only half and an editing half, and they need different
 things.
 
-`scan` and `plan` need `effect`, `@effect/platform-node`, and `typescript`, and
+The scanner API needs `effect`, `@effect/platform-node`, and `typescript`, and
 nothing else. Every scanner module imports only those and Node built-ins.
 
-`apply` runs the migration flow and its registry discovery check, so it also
-needs the flow-lane packages: `@smthrs/agent`, `@smthrs/core`,
+The `smithers-migrate` executable loads the migration flow in every mode, so it
+also needs the flow-lane packages, even for `--scan`: `@smthrs/agent`,
+`@smthrs/core`,
 `@smthrs/engine`, `@smthrs/flow`, `@smthrs/harness`,
 `@smthrs/kernel`, `@smthrs/model`, `@smthrs/plan`,
 `@smthrs/platform-node`, and `@smthrs/registry`. They are
@@ -90,7 +94,7 @@ declared as `optionalDependencies`, so a package manager installs them by
 default and `--no-optional` leaves them out.
 
 That flag also omits TypeScript's platform-specific native compiler package.
-A scan-only installation must supply that compiler executable separately;
+An installation that only imports the scanner API must supply it separately;
 otherwise keep optional dependencies enabled. `Checks.discovery` imports
 `@smthrs/registry` at call time, so importing `@smthrs/migrate` never loads the
 runtime even when the optional packages are present.

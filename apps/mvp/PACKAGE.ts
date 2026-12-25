@@ -130,6 +130,23 @@ export const importRules: ReadonlyArray<ImportRule> = [
   },
   {
     kind: "forbid",
+    // `**` never matches a `..` segment, so the two rules above miss a path that climbs further. This one reads the
+    // path the import resolves to, from the app's root. The four sources left out still import their feature's
+    // contracts from src/features; PACKAGE.test.ts fails when one no longer needs to be.
+    files: [
+      "plugins/!(fleet|projects)/src/!(*.test).{ts,vibe}",
+      "plugins/fleet/src/!(GlobalFleetModel|tab|*.test).{ts,vibe}",
+      "plugins/projects/src/!(model|tab|*.test).{ts,vibe}",
+      "plugins/*/src/*/**/!(*.test).{ts,vibe}",
+      "plugins/*/src/**/*.tsx"
+    ],
+    modules: ["/!(plugins)", "/!(plugins)/**", "../../../plugins/**", "../../../../plugins/**"],
+    normalizeRelative: true,
+    because: "plugin.public-interface-only: a compiled plugin reaches nothing outside its own folder. See " +
+      "apps/mvp/docs/rules.md."
+  },
+  {
+    kind: "forbid",
     files: ["src/**/*.tsx", "plugins/*/src/**/*.tsx"],
     modules: ["effect", "effect/**"],
     because: "A component renders state and dispatches actions; the framework-free state machine runs Effect. " +

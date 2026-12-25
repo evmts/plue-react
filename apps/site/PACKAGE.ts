@@ -475,6 +475,20 @@ const appDocsTest = Smithers.Shell.Test({
   ]
 })
 
+/** The docs screenshots' capture command: its local-only origin, manifest, drift report and the pages' alt text. */
+const captureDocsTest = Smithers.Shell.Test({
+  shell: "node --test apps/site/scripts/capture-docs.test.mjs",
+  data: [
+    Smithers.file("scripts/capture-docs.test.mjs"),
+    Smithers.file("scripts/capture-docs.mjs"),
+    Smithers.file("scripts/docs-shots.mjs"),
+    Smithers.file("scripts/app-docs-integration.mjs"),
+    Smithers.file("scripts/sync-app-docs.mjs"),
+    Smithers.file("scripts/docs-text.mjs"),
+    Smithers.glob("docs/app/pages/*.md")
+  ]
+})
+
 /** Preserve checkout state while recording against an owned detached worktree. */
 const recordTapeTest = Smithers.Shell.Test({
   shell: "node --test apps/site/scripts/record-tape.test.mjs",
@@ -808,6 +822,7 @@ export const Package = Smithers.Package({
     supportDocs,
     appDocs,
     appDocsTest,
+    captureDocsTest,
     referenceIngest,
     cliData,
     cliReference,

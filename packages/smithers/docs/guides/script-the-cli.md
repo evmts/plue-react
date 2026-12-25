@@ -12,9 +12,8 @@ its `hello` flow. Install `jq` as described in [Installation](../installation.md
 
 ## Read the document, not the prose
 
-Pass `--json` and parse stdout. The human rendering is the same document with
-indentation, so both carry the same members in the same order, but only the
-compact form is meant for a parser.
+Pass `--json` and parse stdout. The default output depends on whether a
+terminal, a pipe, or a coding agent is reading it, so don't parse that.
 
 ```bash
 plan="$(smthrs flow plan hello --json)"

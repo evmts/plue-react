@@ -1,7 +1,7 @@
 # Library release and compatibility policy
 
 Keep all public packages on **1.0.0 release candidates** until an explicit
-stable release decision. The next candidate is `1.0.0-rc.29`. Run the
+stable release decision. For the next candidate, run the
 [Release workflow](.smithers/flows/release/release-resume.md) on the exact
 reviewed commit on `main`. Upload to `staging`, verify package versions and
 tarball integrities, then promote in dependency order to `next`. Leave

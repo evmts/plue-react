@@ -118,16 +118,16 @@ inside a larger repository and carries no repository marker of its own.
 
 ## The environment
 
-`Environment.names` is the closed set of `SMITHERS_*` variables rc.0 reads.
-Anything outside it is not read, including the 0.x `SMITHERS_HOME`,
-`SMITHERS_TOKEN`, and `SMITHERS_WORKFLOW_*` families.
+`Environment.names` lists the CLI's public `SMITHERS_*` variables. This table
+covers the common ones. The 0.x `SMITHERS_WORKFLOW_*` family is not read, and
+only `smthrs migrate` reads the 0.x `SMITHERS_HOME`, to find old run state.
 
 | Variable | Meaning |
 | --- | --- |
 | `SMITHERS_REMOTE` | The control plane to act on. The environment form of `--remote`. |
 | `SMITHERS_TOKEN` | Session token override for the saved login. |
 | `SMITHERS_MCP_CONFIG` | Path to the `--mcp-config` server array. |
-| `SMITHERS_BACKEND` | Database backend. Only `sqlite` is supported. |
+| `SMITHERS_BACKEND` | `sqlite` or `postgres`. PostgreSQL also needs `SMITHERS_POSTGRES_URL` or `DATABASE_URL`. |
 | `SMITHERS_OPENAI_AUTH` | `api-key` or `chatgpt`, selecting whether `openai` seats sign with `OPENAI_API_KEY` or with the local Codex login. Explicit `api-key` selection takes precedence over a configured account pool. Explicit `codex:<model>` seats always use the login. Smithers reads its access token from `$CODEX_HOME/auth.json` and never writes the file; the Codex CLI refreshes it. |
 | `SMITHERS_SEATS` | A JSON object pinning each role seat a flow declares, such as `coding/review`, to a seat alias or an explicit `provider:model`: `{"coding/review":"sol","coding/implement":"opus"}`. The journaled seat keeps the role id. A role seat with no pin fails with `SeatUnresolved` naming this variable, and a malformed value refuses every seat. |
 | `SMITHERS_TEST_COMMAND`, `SMITHERS_TEST_CONTAINER`, `SMITHERS_TEST_CWD`, `SMITHERS_TEST_TIMEOUT_MS` | What the `test` flow runs, where, and for how long. `SMITHERS_TEST_CWD` is the repository's absolute path inside the container: checkpoints pin there, and a sealed host's file flows resolve relative paths there. |

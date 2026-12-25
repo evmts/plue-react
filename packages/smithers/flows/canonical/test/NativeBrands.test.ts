@@ -1,5 +1,5 @@
 import { runInNewContext } from "node:vm"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { CanonicalError, canonicalize, isNativeUrl, nativeBrand, slotlessProxy } from "../src/index.ts"
 import { makeNativeBrands, missedProbes } from "../src/internal/nativeBrand.ts"
 
@@ -164,6 +164,70 @@ describe("native brands on a host without slot predicates", () => {
       Map.prototype.has = real
     }
     expect(missed(() => expect(portable.nativeBrand(value)).toBeUndefined())).toBe(probeCount)
+  })
+})
+
+describe("the stack trace limit while probing", () => {
+  const original = Object.getOwnPropertyDescriptor(Error, "stackTraceLimit")!
+  const define = (descriptor: PropertyDescriptor): void => {
+    Object.defineProperty(Error, "stackTraceLimit", { ...original, ...descriptor })
+  }
+  /** Probes a fresh record and reports the limit its first probe saw. */
+  const limitDuringProbe = (run: (value: object) => void): unknown => {
+    const real = Map.prototype.has
+    let seen: unknown = "not probed"
+    Map.prototype.has = function(this: Map<unknown, unknown>, key: unknown) {
+      seen = Error.stackTraceLimit
+      return Reflect.apply(real, this, [key])
+    }
+    try {
+      run({})
+    } finally {
+      Map.prototype.has = real
+    }
+    return seen
+  }
+
+  afterEach(() => {
+    Object.defineProperty(Error, "stackTraceLimit", original)
+  })
+
+  it("captures no stack for a missed probe and restores the caller's limit", () => {
+    define({ value: 7 })
+    expect(limitDuringProbe((value) => expect(nativeBrand(value)).toBeUndefined())).toBe(0)
+    expect(Error.stackTraceLimit).toBe(7)
+    expect(nativeBrand(new Date(0))).toBe("Date")
+    expect(Error.stackTraceLimit).toBe(7)
+  })
+
+  it("restores the caller's limit when a failure escapes a probe", () => {
+    define({ value: 7 })
+    const real = Map.prototype.has
+    const cause = new RangeError("Maximum call stack size exceeded")
+    Map.prototype.has = () => {
+      throw cause
+    }
+    try {
+      expect(() => nativeBrand({})).toThrow(cause)
+    } finally {
+      Map.prototype.has = real
+    }
+    expect(Error.stackTraceLimit).toBe(7)
+  })
+
+  it("keeps the stack of a refusal", () => {
+    define({ value: 7 })
+    expect(refusal({ nested: new Map() }).stack).toMatch(/\n\s+at /)
+  })
+
+  it("answers the same on a host whose limit is read-only or absent", () => {
+    define({ value: 7, writable: false })
+    expect(limitDuringProbe((value) => expect(nativeBrand(value)).toBeUndefined())).toBe(7)
+    expect(nativeBrand(new Map())).toBe("Map")
+    define({ value: undefined })
+    expect(limitDuringProbe((value) => expect(nativeBrand(value)).toBeUndefined())).toBeUndefined()
+    expect(nativeBrand(new Set())).toBe("Set")
+    expect(Error.stackTraceLimit).toBeUndefined()
   })
 })
 

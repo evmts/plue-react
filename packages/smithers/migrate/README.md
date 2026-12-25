@@ -29,6 +29,8 @@ npx smithers-migrate
 
 Name `@next` explicitly: `latest` still points at an older release candidate.
 
+On Node.js 22, use `npx @smthrs/cli@next migrate` instead. npm skips optional packages this executable needs there, and it exits with `ERR_MODULE_NOT_FOUND`.
+
 ## The shortest real example
 
 ```sh
@@ -53,9 +55,9 @@ Two gates stand before any edit, and both exit 3 with the project untouched. Per
 
 ## Install cost
 
-`scan` and `plan` need `effect`, `@effect/platform-node`, and `typescript`, and nothing else. Every scanner module imports only those and Node built-ins.
+The scanner API needs `effect`, `@effect/platform-node`, and `typescript`, and nothing else. Every scanner module imports only those and Node built-ins.
 
-`apply` runs the migration flow and its registry discovery check, so it also needs the flow-lane packages. They are `optionalDependencies`: a package manager installs them by default and `--no-optional` leaves them out. That flag also omits TypeScript 7's native compiler executable. A scan-only installation must supply its platform-specific compiler package separately, such as `@typescript/typescript-darwin-arm64@7.0.2` on Apple Silicon; otherwise keep optional dependencies enabled. `Checks.discovery` imports `@smthrs/registry` at call time, so importing `@smthrs/migrate` never loads the runtime.
+The `smithers-migrate` executable loads the migration flow in every mode, so it also needs the flow-lane packages, even for `--scan`. They are `optionalDependencies`: a package manager installs them by default and `--no-optional` leaves them out. That flag also omits TypeScript 7's native compiler executable. An installation that only imports the scanner API must supply its platform-specific compiler package separately, such as `@typescript/typescript-darwin-arm64@7.0.2` on Apple Silicon; otherwise keep optional dependencies enabled. `Checks.discovery` imports `@smthrs/registry` at call time, so importing `@smthrs/migrate` never loads the runtime.
 
 ## The scanner API
 

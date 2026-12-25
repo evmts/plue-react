@@ -89,10 +89,10 @@ With both subscriptions present, Claude Haiku takes priority. With `AI_GATEWAY_A
 Verify discovery:
 
 ```bash
-smthrs flow list
+smthrs flow list --json
 ```
 
-```text
+```json
 {
   "_tag": "flows",
   "items": [
@@ -145,12 +145,17 @@ approval="$(smthrs flow plan hello --json | jq -c '.approval')"
 Try executing the plan before approving it:
 
 ```bash
-smthrs flow execute "$approval"
+smthrs flow execute "$approval" --json
 echo "exit: $?"
 ```
 
 ```text
-{"_tag":"Parked","planId":"<plan-id>","receiptId":"<receipt-id>","status":"waiting-approval"}
+{
+  "_tag": "Parked",
+  "receiptId": "approve:<plan-id>",
+  "planId": "<plan-id>",
+  "status": "waiting-approval"
+}
 exit: 3
 ```
 
@@ -162,11 +167,16 @@ exit: 3
 Record a run-scoped grant for that exact plan payload:
 
 ```bash
-smthrs approvals approve "$approval" --scope run
+smthrs approvals approve "$approval" --scope run --json
 ```
 
-```text
-{"_tag":"Accepted","receiptId":"approve:plan-1"}
+The receipt also carries a `cta` member with suggested commands, omitted here:
+
+```json
+{
+  "_tag": "Accepted",
+  "receiptId": "approve:<plan-id>"
+}
 ```
 
 Notice there is no `runId` yet: approving records permission, it does not launch execution (`smthrs runs list` is still empty). Scope choices are `once` (single ask), `run` (this launch and its run), and `remembered` (future runs too).
@@ -174,16 +184,22 @@ Notice there is no `runId` yet: approving records permission, it does not launch
 Now submit the exact same `$approval` payload again:
 
 ```bash
-smthrs flow execute "$approval"
+smthrs flow execute "$approval" --json
 echo "exit: $?"
 ```
 
 This time the grant matches. `flow execute` attaches to the local executor, waits for settlement, and mirrors the run's outcome in its exit code (`0` completed, `1` failed, `130` cancelled, `3` parked on an in-run ask).
 
-If no provider credential is configured, the run fails cleanly and names the missing credential:
+If no provider credential is configured, the run fails cleanly and names the missing credential (`cta` omitted):
 
-```text
-{"_tag":"Accepted","cause":"Set ANTHROPIC_API_KEY to run the anthropic:claude-sonnet-4-5 seat","receiptId":"approve:plan-1","runId":"run-1","status":"failed"}
+```json
+{
+  "_tag": "Accepted",
+  "receiptId": "approve:<plan-id>",
+  "runId": "run-1",
+  "status": "failed",
+  "cause": "Set ANTHROPIC_API_KEY to run the anthropic:claude-sonnet-4-5 seat"
+}
 ```
 
 ## 6. Read the durable record back

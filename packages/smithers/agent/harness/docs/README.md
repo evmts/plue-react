@@ -75,11 +75,11 @@ all.
 ## Get the package
 
 ```bash
-npm install @smthrs/harness effect
+npm install @smthrs/harness@next effect
 ```
 
-`@smthrs/harness` declares `effect` as a `^4.1.1` peer dependency (before
-`1.0.0` reaches `latest`, install `npm install @smthrs/harness@next effect@4.1.1`).
+`@smthrs/harness` declares `effect` as a `^4.1.1` peer dependency.
+Keep `@next` until `1.0.0` reaches `latest`.
 [Installation](./installation.md) covers the runtimes it supports and its
 `effect` peer range.
 
