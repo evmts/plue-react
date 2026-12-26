@@ -4,6 +4,18 @@ import yaml from "yaml"
 export const source = "lib/error.js"
 export const workflow = ".github/workflows/recorder-source.yml"
 
+// Keep the generated Node symlink and both invocations. The checkout's
+// pnpm shims are shell scripts, so point Node at the JavaScript entries.
+// Match only the emitted install forms, with the same release for both.
+export const localInstall = (text) => {
+  const install = /^npm install --prefix "\$directory" --ignore-scripts \\\n  --no-audit --no-fund @smthrs\/cli@(\S+)( smithers-ci@\1)?$/m
+  return text.replace(install, (_, release, checker) => [
+    'mkdir -p "$directory/node_modules/.bin"',
+    'ln -s "$SMITHERS_RECORDER_CLI" "$directory/node_modules/.bin/smthrs"',
+    ...(checker ? ['ln -s "$SMITHERS_RECORDER_CI" "$directory/node_modules/.bin/smithers-ci"'] : [])
+  ].join("\n"))
+}
+
 // Use Commander's actual Linux/Node matrix, but a separate job so no install
 // or dependency can read the changing GitHub environment on this check's behalf.
 export const sourceCheck = (tests) => {

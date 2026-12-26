@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import yaml from "yaml"
-import { sourceCheck, verifySourceCheck, workflow } from "./source-check.mjs"
+import { localInstall, sourceCheck, verifySourceCheck, workflow } from "./source-check.mjs"
 
 test("every generated Linux leg runs the isolated syntax check alongside Commander", async () => {
   await import("vibelang/register")
@@ -34,7 +34,18 @@ test("every generated Linux leg runs the isolated syntax check alongside Command
   const plan = planSteps(inventory).success
   const files = renderFiles(inventory, plan, {}, () => planSteps(inventory, false)).success
   const read = (path) => files.find((file) => file.path === path).content
-  const linux = yaml.parse(read(workflowPath)).jobs.ci.strategy.matrix.include.filter((leg) => leg.os === "ubuntu-latest")
+  const job = yaml.parse(read(workflowPath)).jobs.ci
+  const install = job.steps.find((step) => step.name === "Keep the CLI on its own Node").run
+  const local = localInstall(install)
+  assert.doesNotMatch(local, /npm install|@smthrs\/cli@|smithers-ci@/)
+  assert.match(local, /"\$SMITHERS_RECORDER_CLI" "\$directory\/node_modules\/\.bin\/smthrs"/)
+  assert.match(local, /"\$SMITHERS_RECORDER_CI" "\$directory\/node_modules\/\.bin\/smithers-ci"/)
+  const alone = localInstall(install.replace(/ smithers-ci@\S+/, ""))
+  assert.match(alone, /SMITHERS_RECORDER_CLI/)
+  assert.doesNotMatch(alone, /SMITHERS_RECORDER_CI"/)
+  const unexpected = install.replace(" smithers-ci@", " smithers-ci@other-")
+  assert.equal(localInstall(unexpected), unexpected)
+  const linux = job.strategy.matrix.include.filter((leg) => leg.os === "ubuntu-latest")
   assert.deepEqual(linux.map((leg) => leg["version-node"]).sort(), versions)
   for (const leg of linux) {
     const version = leg["version-node"]

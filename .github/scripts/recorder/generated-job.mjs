@@ -20,7 +20,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { source, sourceCheck, verifySourceCheck, workflow } from "./source-check.mjs"
+import { localInstall, source, sourceCheck, verifySourceCheck, workflow } from "./source-check.mjs"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const yaml = createRequire(join(root, "package.json"))("yaml")
@@ -171,13 +171,7 @@ for (const [index, commit] of commits.entries()) {
   const program = (text) => {
     const ci = /npx --yes --prefix "[^"]+" --package=smithers-ci@\S+ smithers-ci/g
     const cli = /npx --yes --prefix "[^"]+" --package=@smthrs\/cli@\S+ smthrs/g
-    // Keep the generated Node symlink and invocation. Its executable must be
-    // JavaScript: the checkout's node_modules/.bin/smthrs is a pnpm shell shim.
-    const install = /^npm install --prefix "\$directory" --ignore-scripts \\\n  --no-audit --no-fund @smthrs\/cli@\S+$/m
-    const local = text.replace(ci, smithersCi).replace(cli, smthrs).replace(install, [
-      'mkdir -p "$directory/node_modules/.bin"',
-      'ln -s "$SMITHERS_RECORDER_CLI" "$directory/node_modules/.bin/smthrs"'
-    ].join("\n"))
+    const local = localInstall(text.replace(ci, smithersCi).replace(cli, smthrs))
     if (local.includes("@smthrs/cli@") || local.includes("smithers-ci@")) {
       fail("unrecognized CLI installation in the generated workflow")
     }
@@ -209,6 +203,7 @@ for (const [index, commit] of commits.entries()) {
       GITHUB_RUN_ID: values["github.run_id"],
       GITHUB_RUN_NUMBER: values["github.run_id"],
       GITHUB_RUN_ATTEMPT: "1",
+      SMITHERS_RECORDER_CI: join(root, "packages/ci/bin/smithers-ci.mjs"),
       SMITHERS_RECORDER_CLI: join(root, "packages/smithers/bin/smithers.mjs"),
       ...env,
       ...(env.SMITHERS_COBUILD_CONTEXT === "" ? { SMITHERS_CI_RUN_FILE: events } : {})
