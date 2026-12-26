@@ -4798,6 +4798,11 @@ const planContext = async (
   }
 }
 
+type PlanOptions = RunOptions & {
+  /** CI tries each verb once. A named selector another verb may handle can be left out of this pass. */
+  readonly onUnsupported?: (pattern: string) => void
+}
+
 /**
  * Plans one PACKAGE.ts invocation: resolves roots, walks the graph,
  * resolves tools, and keys every node.
@@ -4806,7 +4811,7 @@ const planContext = async (
  * @since 0.1.0
  */
 const planWithServices = async (
-  options: RunOptions,
+  options: PlanOptions,
   services: PlanningServices,
   completedInstallations: ReadonlySet<string> = new Set(),
   refresh?: {
@@ -4875,7 +4880,11 @@ const planWithServices = async (
     // verb. A bare wildcard may legitimately select nothing.
     const namedPattern = !wildcard
     if (verb !== "auto" && namedPattern && selected.length === 0 && lifecycleRows.length > 0) {
-      throw new Planner.UnsupportedVerbError(pattern, verb)
+      if (options.unattended !== true || options.onUnsupported === undefined) {
+        throw new Planner.UnsupportedVerbError(pattern, verb)
+      }
+      options.onUnsupported(pattern)
+      continue
     }
     if (verb === "auto" && selected.length === 0) {
       throw new Error(`no targets selected by ${pattern} for the ${verb} verb`)
@@ -4984,7 +4993,7 @@ const planWithServices = async (
  * @category planning
  * @since 1.0.0
  */
-export const planEffect = (options: RunOptions): Effect.Effect<PackagePlan, unknown> =>
+export const planEffect = (options: PlanOptions): Effect.Effect<PackagePlan, unknown> =>
   Effect.flatMap(PlanningServices, (services) =>
     Effect.tryPromise({
       try: () => planWithServices(options, services),

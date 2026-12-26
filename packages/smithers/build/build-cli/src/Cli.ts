@@ -1155,7 +1155,7 @@ export const runCi = async (
     const cacheDirectory = cacheDirectoryOf(index, flags, config)
     const remoteCache = await remoteCacheAccess(index, config, flags.cache)
     const packagePlans: Array<{ readonly kind: (typeof ciKinds)[number]; readonly plan: PackageExec.PackagePlan }> = []
-    const refusals: Array<Planner.UnsupportedVerbError> = []
+    const selectors = [...new Set(patterns)]
     const accepted = new Set<string>()
     // The four verb plans read the same tree: each glob is walked, each file
     // digested, and each installed dependency tree measured once for all of
@@ -1167,56 +1167,44 @@ export const runCi = async (
     const walks = Input.makeWalkCache()
     try {
       for (const kind of ciKinds) {
-        let remaining = [...patterns]
-        while (remaining.length > 0) {
-          try {
-            packagePlans.push({
-              kind,
-              // Plan-time host services (the Nix closure) come from the invocation's layer.
-              plan: await Effect.runPromise(
-                PackagePlanner.planEffect({
-                  index,
-                  cacheDirectory,
-                  ...(remoteCache === undefined ? {} : { remoteCache }),
-                  verb: kind,
-                  patterns: remaining,
-                  plan: flags.plan,
-                  includeExclusive: flags.includeExclusive,
-                  skipOtherHosts: flags.skipOtherHosts,
-                  planHost: flags.plan ? config.planHost : undefined,
-                  lifecycle: flags.lifecycle,
-                  jobs: flags.jobs,
-                  readCache: flags.cache,
-                  signal: config.signal,
-                  reporter,
-                  ...terminalsOf(config),
-                  environment: config.environment,
-                  approvals: config.approvals,
-                  // CI never spawns an agent: the docs-verb page writers stay out.
-                  unattended: true,
-                  digests,
-                  treeInputs,
-                  walks,
-                  installedTrees: sharedInstalledTrees,
-                  installedMemory
-                }).pipe(Effect.provide(config.services ?? Layer.empty))
-              )
-            })
-            for (const pattern of remaining) accepted.add(pattern)
-            break
-          } catch (cause) {
-            if (
-              !(cause instanceof Planner.UnsupportedVerbError) || cause.verb !== kind ||
-              !remaining.includes(cause.pattern)
-            ) {
-              throw cause
-            }
-            // One incompatible exact selector must not discard this kind's
-            // compatible roots. Keep planning their union so overlaps run once.
-            refusals.push(cause)
-            remaining = remaining.filter((pattern) => pattern !== cause.pattern)
-          }
-        }
+        if (selectors.length === 0) break
+        // A selector may participate in only one verb. Keep the other roots in
+        // this pass instead of re-planning the prefix after each refusal.
+        const compatible = new Set(selectors)
+        const plan = await Effect.runPromise(
+          PackagePlanner.planEffect({
+            index,
+            cacheDirectory,
+            ...(remoteCache === undefined ? {} : { remoteCache }),
+            verb: kind,
+            patterns: selectors,
+            onUnsupported: (pattern) => {
+              compatible.delete(pattern)
+            },
+            plan: flags.plan,
+            includeExclusive: flags.includeExclusive,
+            skipOtherHosts: flags.skipOtherHosts,
+            planHost: flags.plan ? config.planHost : undefined,
+            lifecycle: flags.lifecycle,
+            jobs: flags.jobs,
+            readCache: flags.cache,
+            signal: config.signal,
+            reporter,
+            ...terminalsOf(config),
+            environment: config.environment,
+            approvals: config.approvals,
+            // CI never spawns an agent: the docs-verb page writers stay out.
+            unattended: true,
+            digests,
+            treeInputs,
+            walks,
+            installedTrees: sharedInstalledTrees,
+            installedMemory
+          }).pipe(Effect.provide(config.services ?? Layer.empty))
+        )
+        if (compatible.size === 0) continue
+        packagePlans.push({ kind, plan })
+        for (const pattern of compatible) accepted.add(pattern)
       }
     } finally {
       await DigestIndexFile.save(index.root, cacheDirectory, digests, reporter.note)
@@ -1227,8 +1215,8 @@ export const runCi = async (
     }
     const unsupported = patterns.find((pattern) => !accepted.has(pattern))
     if (unsupported !== undefined) {
-      // Only a recorded unsupported-verb refusal removes an input from every plan.
-      throw refusals.find((refusal) => refusal.pattern === unsupported)!
+      // Every verb refused this pattern. Report the first refusal in the original order.
+      throw new Planner.UnsupportedVerbError(unsupported, ciKinds[0])
     }
     const whole = Executor.mergePlans(packagePlans.map(({ kind, plan }) => ({
       verb: kind,

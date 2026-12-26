@@ -5,6 +5,11 @@ The [1.0 rewrite notes](https://smithers.sh/changelogs/1.0.0-rc.0) cover the mov
 
 ## Unreleased
 
+When you pass several target patterns to `smthrs ci`, each verb now checks
+each distinct pattern once. A target that only supports another verb no
+longer makes the planner start over. If no CI verb supports a named
+target, the command still reports the first refusal.
+
 When a CI history lacks run IDs, a repeated target in a later dispatch now
 starts a new run. Call `Predictive.groupAndAuditChronology` to get the run
 buckets and their audit together. Existing `Predictive.auditChronology` calls still work.

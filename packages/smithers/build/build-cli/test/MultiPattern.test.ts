@@ -8,6 +8,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { openPackageIndex } from "../src/Cli.ts"
 import { serve } from "./helpers/ServeCli.ts"
 import { write } from "./helpers/WriteFile.ts"
 
@@ -47,6 +48,7 @@ export const Package = S.Package({ targets: {
     "packages/x/PACKAGE.ts",
     `import { Smithers as S } from "@smthrs/targets"
 export const Package = S.Package({ targets: {
+  onlyRun: S.Shell.Run({ shell: "true" }),
   named: S.Suite({ tests: [S.FaultSuite({ cwd: "packages/x", config: null })] })
 } })
 `
@@ -103,6 +105,36 @@ describe("multiple patterns", () => {
       "//packages/c:fmt",
       "//packages/c:unit"
     ])
+  })
+
+  it("selects mixed CI roots once per verb even when later names do not support it", async () => {
+    const planIndex = await openPackageIndex({ workspace: root })
+    const resolve = planIndex.resolve.bind(planIndex)
+    const patterns = ["//packages/a:fmt", "//packages/b:unit", "//packages/c:unit"]
+    let selections = 0
+    planIndex.resolve = (pattern) => {
+      if (pattern === patterns[0]) selections++
+      return resolve(pattern)
+    }
+    const args = ["ci", ...patterns, "//packages/a:fmt", "--plan", "--json"]
+    const { exitCode, output, logs } = await serve(root, args, { planIndex })
+    expect(exitCode, output + logs).toBe(0)
+    const plan = JSON.parse(output) as { readonly roots: ReadonlyArray<string> }
+    expect(plan.roots).toEqual(patterns)
+    expect(selections).toBe(4)
+  })
+
+  it("keeps the first refusal for a selector that no CI verb supports", async () => {
+    const args = ["ci", "//packages/b:unit", "//packages/x:onlyRun", "//packages/c:fmt", "--plan"]
+    const { exitCode, output, logs } = await serve(root, args)
+    expect(exitCode).toBe(1)
+    expect(output + logs).toContain("target selected by //packages/x:onlyRun does not support the lint verb")
+  })
+
+  it("does not hide an unknown target after an incompatible selector", async () => {
+    const { exitCode, output, logs } = await serve(root, ["ci", "//packages/a:unit", "//packages/b:missing", "--plan"])
+    expect(exitCode).toBe(1)
+    expect(output + logs).toContain("//packages/b:missing")
   })
 
   it("runs a target two patterns select once", async () => {
