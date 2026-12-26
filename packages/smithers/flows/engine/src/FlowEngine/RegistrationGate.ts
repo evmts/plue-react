@@ -83,13 +83,14 @@ export const makeRegistrationGate = () => {
           }
           return Effect.succeed({ gate: enter(name, parent), parent })
         }),
-        ({ gate }) => gate.semaphore.withPermit(
-          Effect.acquireUseRelease(
-            Effect.sync(() => active.set(entry, gate)),
-            () => admission.pipe(Effect.provideService(CurrentRegistrations, [...ancestors, entry])),
-            () => Effect.sync(() => active.delete(entry))
-          )
-        ),
+        ({ gate }) =>
+          gate.semaphore.withPermit(
+            Effect.acquireUseRelease(
+              Effect.sync(() => active.set(entry, gate)),
+              () => admission.pipe(Effect.provideService(CurrentRegistrations, [...ancestors, entry])),
+              () => Effect.sync(() => active.delete(entry))
+            )
+          ),
         ({ gate, parent }) => leave(name, gate, parent)
       )
     })

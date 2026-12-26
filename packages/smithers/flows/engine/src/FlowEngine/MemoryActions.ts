@@ -2,6 +2,7 @@
  * Run-local attempt history and reusable sealed results for layerMemory.
  * @since 1.0.0
  */
+
 import { Action, Flow, FlowRuntime } from "@smthrs/flow"
 import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
@@ -82,7 +83,11 @@ const runBody = (
   )
 }
 
-/** @internal */
+/**
+ * Track reusable action results and their owners for one memory engine.
+ * @since 1.0.0
+ * @category constructors
+ */
 export const makeMemoryActions = (serialization: RpcSerialization.RpcSerialization["Service"]) => {
   const runs = new Map<string, History>()
   const cache = new Map<string, Attempt>()
@@ -118,12 +123,13 @@ export const makeMemoryActions = (serialization: RpcSerialization.RpcSerializati
             // Cancellation belongs to the owner. Cross-run waiters must
             // recheck cache admission even when the owner's body completed.
             return restore(Deferred.await(prior.settlement)).pipe(
-              Effect.flatMap((exit) =>
-                local && Exit.isSuccess(exit) ? exit : restore(actionExecute(input)))
+              Effect.flatMap((exit) => local && Exit.isSuccess(exit) ? exit : restore(actionExecute(input)))
             )
           }
-          if (prior?.result && prior.createdAtMs !== undefined &&
-            (policy?.ttlMs === undefined || clock.currentTimeMillisUnsafe() - prior.createdAtMs <= policy.ttlMs)) {
+          if (
+            prior?.result && prior.createdAtMs !== undefined &&
+            (policy?.ttlMs === undefined || clock.currentTimeMillisUnsafe() - prior.createdAtMs <= policy.ttlMs)
+          ) {
             rememberAttempt(run, input)
             run.attempts.set(id, prior)
             return Effect.succeed(prior.result)
@@ -135,10 +141,12 @@ export const makeMemoryActions = (serialization: RpcSerialization.RpcSerializati
             cache.set(cacheId, owner)
             run.published.set(cacheId, owner)
           }
-          const prepare = input.snapshot === undefined ? Effect.void : Effect.tap(input.snapshot, (handle) =>
-            Effect.sync(() => {
-              if (!run.snapshots.has(input.key)) run.snapshots.set(input.key, handle)
-            }))
+          const prepare = input.snapshot === undefined ?
+            Effect.void :
+            Effect.tap(input.snapshot, (handle) =>
+              Effect.sync(() => {
+                if (!run.snapshots.has(input.key)) run.snapshots.set(input.key, handle)
+              }))
           const execute = Effect.andThen(prepare, () => runBody(instance, input, serialization))
           return restore(execute).pipe(
             Effect.onExit((exit) => {

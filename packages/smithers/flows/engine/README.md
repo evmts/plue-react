@@ -135,10 +135,15 @@ Examples are run and checked by `test/examples.test.ts`,
 
 ## In-memory lifetime
 
-`FlowEngine.layerMemory` is a deterministic test and local-development
-runtime, not a bounded store. It retains completed executions, action
-settlements, deferred results, and clocks until the layer scope closes; there
-is no eviction option. It rebuilds a submitted payload through the flow's own
+`FlowEngine.layerMemory` keeps all live and parked runs and the most recent
+`FlowEngine.settledLineageRetention` (1,024) settled top-level runs. When
+it forgets a run, it also drops its exclusively owned settled children,
+action history, published cache entries, deferred results, and clocks.
+Other runs keep results they already recorded. A forgotten id is unknown
+to `poll`, and `execute` can start a new run with it. Closing the layer
+releases parked resources and discards the remaining state.
+
+The memory engine rebuilds a submitted payload through the flow's own
 payload schema constructor at admission and again on every re-drive, so caller
 or handler mutation cannot rewrite replay state: structs, arrays, and records
 the schema declares are copied, and values it declares opaque are shared by

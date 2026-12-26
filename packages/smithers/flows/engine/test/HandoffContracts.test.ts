@@ -35,32 +35,70 @@ const compatible = Flow.make("handoff/transformed", {
 
 class FailureMarker extends Context.Service<FailureMarker, string>()("handoff/failure-marker") {}
 
-for (const failure of [false, true]) {
-  effect(`the originating decoded schema checks a terminal ${failure ? "failure" : "success"} across handoffs`, () =>
+effect(
+  "joining and polling a handoff preserve each failure's own annotations in order",
+  () =>
     Effect.scoped(Effect.gen(function*() {
       const engine = yield* FlowRuntime.FlowRuntime
-      const cause = Cause.fromReasons<number>(Cause.fail(7).reasons.map((reason) =>
-        reason.annotate(Context.make(FailureMarker, "terminal"))
-      ))
-      yield* engine.register(number, () => failure ? Effect.failCause(cause) : Effect.succeed(7))
-      yield* engine.register(middle, () => handoff(number._tag))
-      yield* engine.register(incompatible, () => Effect.as(handoff(middle._tag), ""))
-      yield* engine.register(compatible, () => handoff(middle._tag))
-      const bad = yield* Effect.exit(incompatible.execute({}, { executionId: "bad" }))
-      expect(Exit.isFailure(bad) && Cause.hasDies(bad.cause)).toBe(true)
-      if (failure && Exit.isFailure(bad)) expect(Cause.squash(bad.cause)).toBe(7)
-      const good = yield* Effect.exit(compatible.execute({}, { executionId: "good" }))
-      if (failure) {
-        expect(Exit.isFailure(good) && good.cause.reasons[0]).toMatchObject({ _tag: "Fail", error: 7 })
-        const outcomes: Array<Exit.Exit<unknown, unknown>> = [bad, good]
-        for (const outcome of outcomes) {
-          if (Exit.isFailure(outcome)) {
-            const annotations = Cause.reasonAnnotations(outcome.cause.reasons[0]!)
-            expect(Context.getOrUndefined(annotations, FailureMarker)).toBe("terminal")
+      const cause = Cause.fromReasons<number>([
+        Cause.makeFailReason(7).annotate(Context.make(FailureMarker, "first")),
+        Cause.makeFailReason(8).annotate(Context.make(FailureMarker, "second"))
+      ])
+      let calls = 0
+      yield* engine.register(number, () => {
+        calls++
+        return Effect.failCause(cause)
+      })
+      yield* engine.register(compatible, () => handoff(number._tag))
+      const execute = compatible.execute({}, { executionId: "compound" })
+      const first = yield* Effect.exit(execute)
+      const joined = yield* Effect.exit(execute)
+      const targetId = yield* FlowEngine.Round.executionId({ ...FlowEngine.Round.initial("compound"), ordinal: 1 })
+      const recorded = Option.getOrThrow(yield* number.poll(targetId))
+      expect(recorded._tag).toBe("Complete")
+      if (recorded._tag !== "Complete") return
+      const outcomes: Array<Exit.Exit<unknown, unknown>> = [first, joined, recorded.exit]
+      for (const outcome of outcomes) {
+        expect(
+          Exit.isFailure(outcome) && outcome.cause.reasons.map((reason) => [
+            Cause.isFailReason(reason) && reason.error,
+            Context.getOrUndefined(Cause.reasonAnnotations(reason), FailureMarker)
+          ])
+        ).toEqual([[7, "first"], [8, "second"]])
+      }
+      expect(calls).toBe(1)
+    })).pipe(Effect.provide(FlowEngine.layerMemory))
+)
+
+for (const failure of [false, true]) {
+  effect(
+    `the originating decoded schema checks a terminal ${failure ? "failure" : "success"} across handoffs`,
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        const engine = yield* FlowRuntime.FlowRuntime
+        const cause = Cause.fromReasons<number>(
+          Cause.fail(7).reasons.map((reason) => reason.annotate(Context.make(FailureMarker, "terminal")))
+        )
+        yield* engine.register(number, () => failure ? Effect.failCause(cause) : Effect.succeed(7))
+        yield* engine.register(middle, () => handoff(number._tag))
+        yield* engine.register(incompatible, () => Effect.as(handoff(middle._tag), ""))
+        yield* engine.register(compatible, () => handoff(middle._tag))
+        const bad = yield* Effect.exit(incompatible.execute({}, { executionId: "bad" }))
+        expect(Exit.isFailure(bad) && Cause.hasDies(bad.cause)).toBe(true)
+        if (failure && Exit.isFailure(bad)) expect(Cause.squash(bad.cause)).toBe(7)
+        const good = yield* Effect.exit(compatible.execute({}, { executionId: "good" }))
+        if (failure) {
+          expect(Exit.isFailure(good) && good.cause.reasons[0]).toMatchObject({ _tag: "Fail", error: 7 })
+          const outcomes: Array<Exit.Exit<unknown, unknown>> = [bad, good]
+          for (const outcome of outcomes) {
+            if (Exit.isFailure(outcome)) {
+              const annotations = Cause.reasonAnnotations(outcome.cause.reasons[0]!)
+              expect(Context.getOrUndefined(annotations, FailureMarker)).toBe("terminal")
+            }
           }
-        }
-      } else expect(good).toEqual(Exit.succeed(7))
-    })).pipe(Effect.provide(FlowEngine.layerMemory)))
+        } else expect(good).toEqual(Exit.succeed(7))
+      })).pipe(Effect.provide(FlowEngine.layerMemory))
+  )
 }
 
 it("accepts a poll's omitted predecessor but refuses a conflicting handoff position", () => {
@@ -100,20 +138,23 @@ effect("a successor can be polled but cannot be admitted as a new root", () =>
 
 class Offset extends Context.Service<Offset, number>()("handoff/offset") {}
 
-effect("a target decodes with its registration services beneath caller overrides", () =>
-  Effect.scoped(Effect.gen(function*() {
-    const engine = yield* FlowRuntime.FlowRuntime
-    const value = Schema.Number.pipe(Schema.decodeTo(Schema.Number, {
-      decode: SchemaGetter.transformEffect((n: number) => Effect.map(Offset, (offset) => n + offset)),
-      encode: SchemaGetter.transform((n: number) => n)
-    }))
-    const target = Flow.make("handoff/service", {
-      payload: { value },
-      success: Schema.Number,
-      body: () => Node.succeed(0)
-    })
-    yield* engine.register(target, ({ value }) => Effect.succeed(value)).pipe(Effect.provideService(Offset, 3))
-    yield* engine.register(middle, () => handoff(target._tag, { value: 2 }))
-    expect(yield* middle.execute({}, { executionId: "registered" })).toBe(5)
-    expect(yield* middle.execute({}, { executionId: "override" }).pipe(Effect.provideService(Offset, 7))).toBe(9)
-  })).pipe(Effect.provide(FlowEngine.layerMemory)))
+effect(
+  "a target decodes with its registration services beneath caller overrides",
+  () =>
+    Effect.scoped(Effect.gen(function*() {
+      const engine = yield* FlowRuntime.FlowRuntime
+      const value = Schema.Number.pipe(Schema.decodeTo(Schema.Number, {
+        decode: SchemaGetter.transformEffect((n: number) => Effect.map(Offset, (offset) => n + offset)),
+        encode: SchemaGetter.transform((n: number) => n)
+      }))
+      const target = Flow.make("handoff/service", {
+        payload: { value },
+        success: Schema.Number,
+        body: () => Node.succeed(0)
+      })
+      yield* engine.register(target, ({ value }) => Effect.succeed(value)).pipe(Effect.provideService(Offset, 3))
+      yield* engine.register(middle, () => handoff(target._tag, { value: 2 }))
+      expect(yield* middle.execute({}, { executionId: "registered" })).toBe(5)
+      expect(yield* middle.execute({}, { executionId: "override" }).pipe(Effect.provideService(Offset, 7))).toBe(9)
+    })).pipe(Effect.provide(FlowEngine.layerMemory))
+)

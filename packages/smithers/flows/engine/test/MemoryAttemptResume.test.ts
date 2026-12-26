@@ -12,42 +12,45 @@ import { FlowEngine } from "../src/index.ts"
 import { effect, pollUntil } from "./Harness.ts"
 
 describe("a memory re-drive after recovered retries", () => {
-  effect("waking a parked retry continues the same attempt without another backoff", () =>
-    Effect.scoped(Effect.gen(function*() {
-      const engine = yield* FlowRuntime.FlowRuntime
-      const attempts: Array<number> = []
-      const gate = DurableDeferred.make("memory-attempt-resume/retry-gate", { success: Schema.Number })
-      const action = Action.make({
-        name: "MemoryAttemptResume/parked-retry",
-        success: Schema.Number,
-        error: Schema.String,
-        retryPolicy: RetryPolicy.make({ initialMs: 1000, factor: 1, maxMs: 1000, maxAttempts: 2 }),
-        execute: Effect.gen(function*() {
-          const attempt = yield* Action.CurrentAttempt
-          attempts.push(attempt)
-          if (attempt === 1) return yield* Effect.fail("retry")
-          return yield* DurableDeferred.await(gate)
+  effect(
+    "waking a parked retry continues the same attempt without another backoff",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        const engine = yield* FlowRuntime.FlowRuntime
+        const attempts: Array<number> = []
+        const gate = DurableDeferred.make("memory-attempt-resume/retry-gate", { success: Schema.Number })
+        const action = Action.make({
+          name: "MemoryAttemptResume/parked-retry",
+          success: Schema.Number,
+          error: Schema.String,
+          retryPolicy: RetryPolicy.make({ initialMs: 1000, factor: 1, maxMs: 1000, maxAttempts: 2 }),
+          execute: Effect.gen(function*() {
+            const attempt = yield* Action.CurrentAttempt
+            attempts.push(attempt)
+            if (attempt === 1) return yield* Effect.fail("retry")
+            return yield* DurableDeferred.await(gate)
+          })
         })
-      })
-      const flow = Flow.make("memory-attempt-resume/parked-retry", {
-        payload: {},
-        success: Schema.Number,
-        error: Schema.String,
-        body: () => Node.succeed(0)
-      })
-      yield* engine.register(flow, () => action)
-      const executionId = yield* flow.execute({}, { executionId: "parked-retry", discard: true })
-      yield* TestClock.adjust(1000)
-      const parked = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Suspended", { turns: 200 })
-      expect(Option.isSome(parked)).toBe(true)
-      expect(attempts).toEqual([1, 2])
+        const flow = Flow.make("memory-attempt-resume/parked-retry", {
+          payload: {},
+          success: Schema.Number,
+          error: Schema.String,
+          body: () => Node.succeed(0)
+        })
+        yield* engine.register(flow, () => action)
+        const executionId = yield* flow.execute({}, { executionId: "parked-retry", discard: true })
+        yield* TestClock.adjust(1000)
+        const parked = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Suspended", { turns: 200 })
+        expect(Option.isSome(parked)).toBe(true)
+        expect(attempts).toEqual([1, 2])
 
-      const token = DurableDeferred.tokenFromExecutionId(gate, { flow, executionId })
-      yield* DurableDeferred.succeed(gate, { token, value: 42 })
-      const done = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Complete", { turns: 200 })
-      expect(Option.isSome(done) && done.value._tag === "Complete" && done.value.exit).toEqual(Exit.succeed(42))
-      expect(attempts).toEqual([1, 2, 2])
-    })).pipe(Effect.provide(FlowEngine.layerMemory)))
+        const token = DurableDeferred.tokenFromExecutionId(gate, { flow, executionId })
+        yield* DurableDeferred.succeed(gate, { token, value: 42 })
+        const done = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Complete", { turns: 200 })
+        expect(Option.isSome(done) && done.value._tag === "Complete" && done.value.exit).toEqual(Exit.succeed(42))
+        expect(attempts).toEqual([1, 2, 2])
+      })).pipe(Effect.provide(FlowEngine.layerMemory))
+  )
 
   effect("replays the recorded attempts without sleeping their backoff again", () =>
     Effect.gen(function*() {

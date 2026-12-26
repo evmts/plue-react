@@ -8,6 +8,7 @@ import { sortCollections } from "@smthrs/canonical"
 import * as CapabilitySet from "@smthrs/capability/CapabilitySet"
 import { type DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
 import { ExecutionIdentityConflict } from "@smthrs/flow/FlowRuntime"
+import * as Arr from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -168,7 +169,7 @@ interface Memory {
   readonly children: Map<string, Set<string>>
   readonly actions: ReturnType<typeof makeMemoryActions>
   /** Only suspended rounds leave a flow scope open after their driver settles. */
-  readonly retained: Set<Scope.Closeable>
+  readonly retained: Set<Instance>
   readonly deferredResults: Map<string, Exit.Exit<any, any>>
   /**
    * Deferred results and clocks addressed to an execution id not admitted
@@ -249,6 +250,19 @@ const executionOf = (memory: Memory, flow: Flow.Any, executionId: string): Execu
   return state?.instance.flow._tag === flow._tag ? state : undefined
 }
 
+/** A delayed wake or cancellation must never act on a replacement using the same id. */
+const withCurrentExecution = (
+  memory: Memory,
+  executionId: string,
+  expected: ExecutionState | undefined,
+  run: (state: ExecutionState) => Effect.Effect<void>
+) =>
+  Effect.suspend(() => {
+    const state = memory.executions.get(executionId)
+    if (state === undefined || (expected !== undefined && expected !== state)) return Effect.void
+    return run(state)
+  })
+
 /**
  * Refuses a poll or resume of an execution of `flow` whose caller's
  * authority does not cover the authority `state` was admitted with.
@@ -327,24 +341,6 @@ const linkParent = (memory: Memory, child: string, parent: string): FlowRuntime.
   return undefined
 }
 
-/** Records `child` under `parent`, refusing an edge that would close a cycle. */
-const recordParent = (memory: Memory, state: ExecutionState, parent: string) =>
-  Effect.suspend(() => {
-    const child = state.instance.executionId
-    if (memory.executions.get(child) !== state) {
-      return Effect.die(new ExecutionIdentityConflict({
-        executionId: child,
-        status: "unknown",
-        field: "lineage",
-        expected: state.rootExecutionId,
-        actual: "retired",
-        message: `execution ${child} was retired during admission`
-      }))
-    }
-    const error = linkParent(memory, child, parent)
-    return error === undefined ? Effect.void : Effect.fail(error)
-  })
-
 const parentCancelled = (memory: Memory, parent: Instance): boolean => {
   const state = memory.executions.get(parent.executionId)
   return parent.interrupted || state?.instance.interrupted === true ||
@@ -376,7 +372,6 @@ const cancelState = (
  */
 const requestCancellation = (memory: Memory, admitted: ExecutionState): ReadonlyArray<ExecutionState> => {
   const executionId = admitted.instance.executionId
-  if (memory.executions.get(executionId) !== admitted) return []
   const pending = [executionId]
   const seen = new Set(pending)
   const visitedLineages = new Set<Round.RootExecutionId>()
@@ -490,15 +485,19 @@ const settlement = (state: ExecutionState, flow: Flow.Any, result: Result): Effe
   }).makeEffect(result).pipe(
     Effect.catch(() => Effect.die(settlementConflict(state, flow, state.instance.executionId))),
     Effect.map((checked) => {
-      if (result._tag !== "Complete" || Exit.isSuccess(result.exit) ||
-        checked._tag !== "Complete" || Exit.isSuccess(checked.exit)) return checked
-      // Schema validation can rebuild the exit. Preserve the original
-      // reason annotations for the caller and the handoff boundary.
-      const original = result.exit.cause.reasons
+      if (
+        result._tag !== "Complete" || Exit.isSuccess(result.exit) ||
+        checked._tag !== "Complete" || Exit.isSuccess(checked.exit)
+      ) return checked
+      // Schema.Cause validates each reason in order, rebuilding Fail and Die.
+      // Pair those validated values with their original annotations.
+      const reasons = Arr.zipWith(
+        checked.exit.cause.reasons,
+        result.exit.cause.reasons,
+        (reason, original) => reason.annotate(Cause.reasonAnnotations(original))
+      )
       return new Flow.Complete({
-        exit: Exit.failCause(Cause.fromReasons(checked.exit.cause.reasons.map((reason, index) =>
-          original[index] === undefined ? reason : reason.annotate(Cause.reasonAnnotations(original[index]))
-        )))
+        exit: Exit.failCause(Cause.fromReasons(reasons))
       })
     })
   )
@@ -545,22 +544,33 @@ const settlePark = (memory: Memory, instance: Instance, result: Result): Effect.
   if (result._tag !== "Suspended") return Effect.succeed(result)
   const cause = instance.interrupted ? Cause.interrupt() : instance.cause
   if (cause === undefined || (!instance.interrupted && !expired(cause))) {
-    memory.retained.add(instance.scope)
-    return Effect.succeed(result)
+    // A cancellation driver forked during shutdown may never start. Only
+    // closing the scope itself can discharge the layer's cleanup obligation.
+    memory.retained.add(instance)
+    return Scope.addFinalizer(
+      instance.scope,
+      Effect.sync(() => {
+        memory.retained.delete(instance)
+      })
+    ).pipe(Effect.as(result))
   }
   instance.suspended = false
   const exit = Exit.failCause(cause)
   return Effect.as(Scope.close(instance.scope, exit), new Flow.Complete({ exit }))
 }
 
-/** A replay or shutdown releases resources without running failure rollbacks. */
-const releaseRetained = (memory: Memory, scope: Scope.Closeable) =>
-  Effect.suspend(() => {
-    if (!memory.retained.delete(scope)) return Effect.void
-    return Scope.close(scope, Exit.void).pipe(
-      Effect.catchCause(() => Effect.logWarning("A parked flow finalizer failed during release"))
+/** A replay or shutdown releases resources. Only a requested cancellation rolls back. */
+const releaseRetained = (instance: Instance) =>
+  Effect.suspend(() => Scope.close(instance.scope, instance.interrupted ? Exit.interrupt() : Exit.void)).pipe(
+    // The previous round is already retired. Its finalizer may itself be
+    // interrupted during shutdown. Report other failures without replacing
+    // the result of the new round.
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.void
+        : Effect.logWarning("A parked flow finalizer failed during release")
     )
-  })
+  )
 
 /** Publish expiry before cancelling descendants, including late admissions. */
 const endExpiredLineage = (memory: Memory, state: ExecutionState, exit: Exit.Exit<Result>) => {
@@ -574,12 +584,14 @@ const endExpiredLineage = (memory: Memory, state: ExecutionState, exit: Exit.Exi
 }
 
 /** A parked owner must follow its child's handoff or observe its terminal failure. */
-const redriveParent = (memory: Memory, state: ExecutionState) =>
-  Effect.forEach(
+const redriveParent = (memory: Memory, state: ExecutionState) => {
+  // Capture all owners before the first fork can yield to retention.
+  const wakes = Array.from(
     memory.parents.get(state.instance.executionId) ?? [],
-    (parent) => Effect.forkIn(resume(memory, parent), memory.scope),
-    { discard: true }
+    (parent) => resume(memory, parent, memory.executions.get(parent))
   )
+  return Effect.forEach(wakes, (signal) => Effect.forkIn(signal, memory.scope), { discard: true })
+}
 
 /** Whether a round has an answer no drive will replace: anything but a live or parked round. */
 const settledForGood = (state: ExecutionState): boolean => {
@@ -660,7 +672,7 @@ const retireSettled = (memory: Memory, state: ExecutionState, exit: Exit.Exit<Re
 /**
  * Runs `entry`'s handler as one round's body, listed among the bodies the
  * registration's close stops. A registration that already began closing
- * starts no body: the round parks for `handOver`.
+ * starts no body: the round parks for the next registration.
  */
 const serve = (state: ExecutionState, entry: Registration, instance: Instance) =>
   Effect.withFiber((fiber) => {
@@ -677,13 +689,19 @@ const serve = (state: ExecutionState, entry: Registration, instance: Instance) =
   })
 
 /**
- * Drives a round again once it has settled `Suspended` because its
- * registration closed under it. The latest still-open registration serves the
- * new round; with none, the execution stays parked like any other.
+ * A wake, handover and cancellation can all be waiting for one live round.
+ * Only the first may drive its suspension. A later watcher must not replay
+ * a new round that has already reached a different wait.
  */
-const handOver = (memory: Memory, executionId: string) =>
-  Effect.withFiber((round) =>
-    Effect.forkIn(Effect.andThen(Fiber.await(round), resume(memory, executionId)), memory.scope)
+const resumeAfterPark = (memory: Memory, state: ExecutionState, round: Fiber.Fiber<unknown, unknown>) =>
+  Fiber.await(round).pipe(
+    Effect.flatMap((exit) =>
+      Exit.isSuccess(exit) && Flow.isResult(exit.value) && exit.value._tag === "Suspended"
+        ? resume(memory, state.instance.executionId, state, round)
+        : Effect.void
+    ),
+    Effect.forkIn(memory.scope),
+    Effect.asVoid
   )
 
 /**
@@ -691,7 +709,7 @@ const handOver = (memory: Memory, executionId: string) =>
  * copy of the payload, under the execution's admitted ceilings, with this
  * engine and the round's instance provided. Cancellation needs no handler.
  * The round's lifetime is the engine's, not its registration's: a closing
- * registration parks the rounds it serves, and `handOver` drives them again,
+ * registration parks the rounds it serves, and `resumeAfterPark` drives them again,
  * so their callers follow the execution instead of seeing an interruption.
  */
 const drive = (
@@ -707,7 +725,7 @@ const drive = (
     Effect.onExit(() => interruptCancelled(instance)),
     Flow.intoResult,
     Effect.flatMap((result) => settlePark(memory, instance, result)),
-    (round) => instance === previous ? round : Effect.andThen(releaseRetained(memory, previous.scope), round),
+    (round) => instance === previous ? round : Effect.andThen(releaseRetained(previous), round),
     Effect.uninterruptible,
     Effect.provideService(FlowRuntime.FlowInstance, instance),
     Effect.provideService(FlowRuntime.FlowRuntime, memory.engine()),
@@ -717,7 +735,7 @@ const drive = (
         if (Exit.isFailure(exit) || exit.value._tag !== "Suspended") yield* redriveParent(memory, state)
         wake(memory, state.instance.executionId)
         if (entry?.open === false && Exit.isSuccess(exit) && exit.value._tag === "Suspended") {
-          yield* handOver(memory, state.instance.executionId)
+          yield* Effect.withFiber((round) => resumeAfterPark(memory, state, round))
         }
         yield* retireSettled(memory, state, exit)
       })
@@ -741,7 +759,7 @@ const resumeUnlocked = Effect.fnUntraced(function*(
     if (state.fiber.pollUnsafe() === undefined && !memory.missedWakes.has(executionId)) {
       memory.missedWakes.add(executionId)
       if (memory.parents.has(executionId)) {
-        yield* Effect.forkIn(Effect.andThen(Fiber.await(state.fiber), resume(memory, executionId)), memory.scope)
+        yield* resumeAfterPark(memory, state, state.fiber)
       }
     }
     return
@@ -761,7 +779,6 @@ const resumeUnlocked = Effect.fnUntraced(function*(
   const instance = state.fiber === undefined || previous.interrupted
     ? previous
     : makeInstance(previous.flow, previous.executionId, previous.lineageDeadline)
-  if (previous.interrupted) memory.retained.delete(previous.scope)
   state.bodyFiber = undefined
   state.instance = instance
   state.awaited.clear()
@@ -770,11 +787,14 @@ const resumeUnlocked = Effect.fnUntraced(function*(
 })
 
 /** Drives `executionId` under its admission lock, unless another drive replaced its round meanwhile. */
-const resume = (memory: Memory, executionId: string, expected?: ExecutionState): Effect.Effect<void> =>
-  Effect.suspend(() => {
-    const state = memory.executions.get(executionId)
-    if (state === undefined || (expected !== undefined && expected !== state)) return Effect.void
-    const previous = state.fiber
+const resume = (
+  memory: Memory,
+  executionId: string,
+  expected?: ExecutionState,
+  round?: Fiber.Fiber<unknown, unknown>
+): Effect.Effect<void> =>
+  withCurrentExecution(memory, executionId, expected, (state) => {
+    const previous = round ?? state.fiber
     return withExecutionLock(
       memory,
       executionId,
@@ -804,23 +824,23 @@ const interruptBody = (state: ExecutionState) => {
 }
 
 /** Cancels an execution and everything it owns, re-driving parked rounds to settle. */
-const interruptExecution = Effect.fnUntraced(function*(memory: Memory, admitted: ExecutionState) {
-  for (const state of requestCancellation(memory, admitted)) {
-    const target = state.instance.executionId
-    // `execute` installs the state and synchronously starts `resume`
-    // before it can return its execution id, so every publicly
-    // observable execution has a round fiber to inspect.
-    const round = state.fiber!
-    if (round.pollUnsafe() !== undefined) yield* resume(memory, target, state)
-    else {
-      yield* interruptBody(state)
-      // The body may already have returned a park when the request arrived.
-      yield* Effect.forkIn(Fiber.await(round).pipe(Effect.flatMap((exit) =>
-        Exit.isSuccess(exit) && exit.value._tag === "Suspended" ? resume(memory, target, state) : Effect.void
-      )), memory.scope)
-    }
-  }
-})
+const interruptExecution = (memory: Memory, admitted: ExecutionState): Effect.Effect<void> =>
+  withCurrentExecution(
+    memory,
+    admitted.instance.executionId,
+    admitted,
+    (current) =>
+      Effect.forEach(requestCancellation(memory, current), (state) => {
+        const round = state.fiber
+        // If publication yielded before installing the driver, its first
+        // instruction will see the flag. Resume waits for the admission lock.
+        if (round === undefined || round.pollUnsafe() !== undefined) {
+          return resume(memory, state.instance.executionId, state)
+        }
+        // The body may already have returned a park when the request arrived.
+        return Effect.andThen(interruptBody(state), resumeAfterPark(memory, state, round))
+      }, { discard: true })
+  )
 
 const registrationMissing = (flow: Flow.Any) =>
   new FlowNotRegistered({ flowName: flow._tag, message: `Flow ${flow._tag} is not registered` })
@@ -870,12 +890,14 @@ const refuseJoin = Effect.fnUntraced(function*(
 ) {
   const mismatch = roundMismatch(state.round, options.round)
   if (mismatch !== undefined) {
-    return yield* Effect.die(new ExecutionIdentityConflict({
-      executionId: options.executionId,
-      status: executionStatus(state),
-      ...mismatch,
-      message: `execution ${options.executionId} has a different trampoline ${mismatch.field}`
-    }))
+    return yield* Effect.die(
+      new ExecutionIdentityConflict({
+        executionId: options.executionId,
+        status: executionStatus(state),
+        ...mismatch,
+        message: `execution ${options.executionId} has a different trampoline ${mismatch.field}`
+      })
+    )
   }
   const payload = yield* snapshot(flow, options.payload)
   if (!(yield* samePayload(flow, state.payload, payload))) {
@@ -952,18 +974,24 @@ const admit = Effect.fnUntraced(function*(memory: Memory, flow: Flow.Any, option
   const existing = memory.executions.get(options.executionId)
   if (existing !== undefined) yield* refuseForeignFlow(existing, flow, options.executionId)
   const requested = yield* requestedAuthority(flow)
-  if (existing !== undefined) yield* refuseJoin(existing, flow, options, requested)
   if (existing === undefined) return { state: yield* install(memory, flow, options, requested), cancelJoined: false }
-  if (options.parent !== undefined) yield* recordParent(memory, existing, options.parent.executionId)
-  return { state: existing, cancelJoined: options.parent !== undefined && parentCancelled(memory, options.parent) }
+  yield* refuseJoin(existing, flow, options, requested)
+  if (options.parent === undefined) return { state: existing, cancelJoined: false }
+  // The admission lock pins every member of this lineage through validation
+  // and edge publication. Use the locked id just as a fresh admission does.
+  const error = linkParent(memory, options.executionId, options.parent.executionId)
+  if (error !== undefined) return yield* Effect.fail(error)
+  return { state: existing, cancelJoined: parentCancelled(memory, options.parent) }
 })
 
 // Untraced because execution recursively invokes child flows.
 const execute = Effect.fnUntraced(function*(memory: Memory, flow: Flow.Any, options: ExecuteOptions) {
   const admitted = yield* withExecutionLock(memory, options.executionId, admit(memory, flow, options))
   // Delivered after releasing this id's admission lock: cancellation can
-  // re-drive a parked child and acquires the same lock.
-  if (admitted.cancelJoined) yield* memory.engine().interrupt(flow, options.executionId).pipe(Effect.orDie)
+  // re-drive a parked child and acquires the same lock. The join already
+  // checked authority. Cancel exactly that local execution, even if the
+  // caller's placement changes before delivery.
+  if (admitted.cancelJoined) yield* interruptExecution(memory, admitted.state)
   if (options.discard) return
   return (yield* settlement(admitted.state, flow, yield* Fiber.join(admitted.state.fiber!))) as any
 })
@@ -971,7 +999,7 @@ const execute = Effect.fnUntraced(function*(memory: Memory, flow: Flow.Any, opti
 /**
  * Stacks a registration under its flow's tag until its scope closes. Closing
  * splices it out first, then stops every body its handler is running: each
- * round parks unless it is being cancelled, and `handOver` drives it again on
+ * round parks unless it is being cancelled, and `resumeAfterPark` drives it again on
  * the latest still-open registration. Untraced because registration feeds
  * back into the in-memory engine.
  */
@@ -1010,13 +1038,18 @@ const interruptUnsafe = Effect.fnUntraced(function*(memory: Memory, flow: Flow.A
   const admitted = executionOf(memory, flow, executionId)
   if (admitted === undefined) return
   yield* authorize(flow, admitted, executionId)
-  // `execute` installs the state and synchronously starts `resume` before it
-  // can return its execution id. `resume` assigns this fiber without
-  // yielding, so every publicly observable execution has one.
-  yield* Effect.forEach(requestCancellation(memory, admitted), (state) => {
-    const target = state.instance.executionId
-    return settledSuspended(state) ? resume(memory, target, state) : Fiber.interrupt(state.fiber!)
-  }, { concurrency: "unbounded", discard: true })
+  yield* withCurrentExecution(
+    memory,
+    executionId,
+    admitted,
+    (current) =>
+      Effect.forEach(requestCancellation(memory, current), (state) => {
+        const target = state.instance.executionId
+        return state.fiber === undefined || settledSuspended(state)
+          ? resume(memory, target, state)
+          : Fiber.interrupt(state.fiber)
+      }, { concurrency: "unbounded", discard: true })
+  )
 })
 
 /**
@@ -1160,7 +1193,10 @@ const deferredDone = (memory: Memory, options: DeferredDone) =>
     const id = deferredId(options.flowName, options.executionId, options.deferredName)
     if (memory.deferredResults.has(id)) return Effect.void
     memory.deferredResults.set(id, options.exit)
-    return Effect.andThen(trackDeferred(memory, options.executionId, id), resume(memory, options.executionId))
+    return Effect.andThen(
+      trackDeferred(memory, options.executionId, id),
+      resume(memory, options.executionId, execution)
+    )
   })
 
 /**
@@ -1193,7 +1229,7 @@ const deferredDoneIfWaiting = (
       memory.deferredResults.set(id, options.exit)
       execution.deferreds.add(id)
     }
-    return resume(memory, options.executionId).pipe(Effect.as(outcome))
+    return resume(memory, options.executionId, execution).pipe(Effect.as(outcome))
   })
 
 /** Completes a clock's deferred once its duration elapses, with one timer per clock. */
@@ -1279,8 +1315,7 @@ export const layerMemory: Layer.Layer<FlowRuntime.FlowRuntime> = Layer.effect(Fl
       () => RpcSerialization.json
     )
     const memory = makeMemory(scope, yield* FiberMap.make<string>(), () => engine, serialization)
-    yield* Effect.addFinalizer(() =>
-      Effect.forEach([...memory.retained], (parked) => releaseRetained(memory, parked), { discard: true }))
+    yield* Effect.addFinalizer(() => Effect.forEach([...memory.retained], releaseRetained, { discard: true }))
     const engine: Port = bindHostCeiling(host, makeUnsafe(adapter(memory)))
     return engine
   })

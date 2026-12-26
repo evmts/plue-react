@@ -176,10 +176,12 @@ it("round-trips storage outages for flows with no business errors on both transp
   const http = FlowProxy.toHttpApiGroup("flows", [declaration])
   const unavailable = new FlowRuntime.StoreUnavailable({ executionId: "retry-id" })
   for (const operation of ["storage", "storageDiscard"] as const) {
-    for (const schema of [
-      rpc.requests.get(operation)!.errorSchema,
-      Schema.Union([...http.endpoints[operation]!.error])
-    ]) {
+    for (
+      const schema of [
+        rpc.requests.get(operation)!.errorSchema,
+        Schema.Union([...http.endpoints[operation]!.error])
+      ]
+    ) {
       const codec = Schema.toCodecJson(schema as Schema.Codec<unknown>)
       const decoded = Schema.decodeSync(codec)(Schema.encodeSync(codec)(unavailable))
       expect(decoded).toBeInstanceOf(FlowRuntime.StoreUnavailable)

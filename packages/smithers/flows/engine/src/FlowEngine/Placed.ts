@@ -106,7 +106,9 @@ const forwardCancellation = (
         client[operation.interrupt]!({ executionId, capabilityCeilings })).pipe(
           Effect.interruptible,
           Effect.timeout("5 seconds"),
-          Effect.catchCause((cause) => Effect.logWarning(cause)),
+          Effect.catchCause((cause) =>
+            Effect.logWarning(cause)
+          ),
           Effect.annotateLogs({ flow: flow._tag, executionId })
         )
     }).pipe(Effect.provideService(FlowRuntime.FlowInstance, parent.value))

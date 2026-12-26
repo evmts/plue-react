@@ -732,7 +732,8 @@ it.effect("cancels an acknowledged discard once under its admitted ceilings when
         Deferred.succeed(started, undefined).pipe(
           Effect.andThen(Effect.never),
           Effect.onInterrupt(() => Deferred.succeed(stopped, undefined))
-        ))
+        )
+      )
       const requests: Array<object> = []
       const sent: Array<string> = []
       const a = yield* engineA(b, sent, observeInterrupt(requests))

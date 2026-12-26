@@ -468,52 +468,55 @@ effect("a later round's expiry cancels a child linked by an earlier originator r
 
 for (const policy of ["escape", "suspend"] as const) {
   for (const mode of ["parked", "running"] as const) {
-    effect(`expiry overrides ${policy} policy for a ${mode} tree and cancels late admissions`, () =>
-      Effect.scoped(Effect.gen(function*() {
-        const engine = yield* FlowRuntime.FlowRuntime
-        const parent = policy === "escape"
-          ? TreeParent.annotate(Flow.CaptureDefects, false)
-          : TreeParent.annotate(Flow.SuspendOnFailure, true)
-        let owner: FlowRuntime.FlowInstance["Service"] | undefined
-        let starts = 0
-        yield* engine.register(TreeLeaf, () =>
-          Effect.gen(function*() {
-            starts++
-            return yield* (mode === "parked" ? DurableDeferred.await(gate) : Effect.never)
-          }))
-        yield* engine.register(TreeChild, () => TreeLeaf.execute({}, { executionId: "leaf" }).pipe(Effect.orDie))
-        yield* engine.register(parent, () =>
-          Effect.gen(function*() {
-            owner = yield* FlowRuntime.FlowInstance
-            return yield* TreeChild.execute({}, { executionId: "child" }).pipe(Effect.orDie)
-          }))
-        yield* parent.execute({}, { executionId: "parent", discard: true })
-        yield* waitForTree(
-          parent.poll("parent").pipe(Effect.map((result) =>
-            starts === 1 && (mode === "running" || isSuspended(result))
-          )),
-          "parent and descendants admitted"
-        )
-        yield* TestClock.adjust("1 hour")
-        const poll = Effect.exit(parent.poll("parent"))
-        yield* waitForTree(
-          poll.pipe(Effect.map((result) => Exit.isFailure(result) || defect(result.value) !== undefined)),
-          "originator expired"
-        )
-        const outcome = yield* poll
-        const expired = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : defect(outcome.value)
-        expect(expired).toBeInstanceOf(Flow.DeadlineExceeded)
-        expect(expired).toMatchObject({ executionId: "parent", startedAtMs: 0 })
-        expect(Exit.isFailure(outcome)).toBe(policy === "escape")
-        yield* TreeLeaf.execute({}, { executionId: "late", discard: true }).pipe(
-          Effect.provideService(FlowRuntime.FlowInstance, owner!)
-        )
-        yield* waitForTree(
-          treeResults([[TreeChild, "child"], [TreeLeaf, "leaf"], [TreeLeaf, "late"]])
-            .pipe(Effect.map((results) => results.every(isCancelled))),
-          "all descendants cancelled"
-        )
-        expect(starts).toBe(1)
-      })).pipe(Effect.provide(FlowEngine.layerMemory)))
+    effect(
+      `expiry overrides ${policy} policy for a ${mode} tree and cancels late admissions`,
+      () =>
+        Effect.scoped(Effect.gen(function*() {
+          const engine = yield* FlowRuntime.FlowRuntime
+          const parent = policy === "escape"
+            ? TreeParent.annotate(Flow.CaptureDefects, false)
+            : TreeParent.annotate(Flow.SuspendOnFailure, true)
+          let owner: FlowRuntime.FlowInstance["Service"] | undefined
+          let starts = 0
+          yield* engine.register(TreeLeaf, () =>
+            Effect.gen(function*() {
+              starts++
+              return yield* (mode === "parked" ? DurableDeferred.await(gate) : Effect.never)
+            }))
+          yield* engine.register(TreeChild, () => TreeLeaf.execute({}, { executionId: "leaf" }).pipe(Effect.orDie))
+          yield* engine.register(parent, () =>
+            Effect.gen(function*() {
+              owner = yield* FlowRuntime.FlowInstance
+              return yield* TreeChild.execute({}, { executionId: "child" }).pipe(Effect.orDie)
+            }))
+          yield* parent.execute({}, { executionId: "parent", discard: true })
+          yield* waitForTree(
+            parent.poll("parent").pipe(
+              Effect.map((result) => starts === 1 && (mode === "running" || isSuspended(result)))
+            ),
+            "parent and descendants admitted"
+          )
+          yield* TestClock.adjust("1 hour")
+          const poll = Effect.exit(parent.poll("parent"))
+          yield* waitForTree(
+            poll.pipe(Effect.map((result) => Exit.isFailure(result) || defect(result.value) !== undefined)),
+            "originator expired"
+          )
+          const outcome = yield* poll
+          const expired = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : defect(outcome.value)
+          expect(expired).toBeInstanceOf(Flow.DeadlineExceeded)
+          expect(expired).toMatchObject({ executionId: "parent", startedAtMs: 0 })
+          expect(Exit.isFailure(outcome)).toBe(policy === "escape")
+          yield* TreeLeaf.execute({}, { executionId: "late", discard: true }).pipe(
+            Effect.provideService(FlowRuntime.FlowInstance, owner!)
+          )
+          yield* waitForTree(
+            treeResults([[TreeChild, "child"], [TreeLeaf, "leaf"], [TreeLeaf, "late"]])
+              .pipe(Effect.map((results) => results.every(isCancelled))),
+            "all descendants cancelled"
+          )
+          expect(starts).toBe(1)
+        })).pipe(Effect.provide(FlowEngine.layerMemory))
+    )
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect } from "@effect/vitest"
 import { DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Schema, Scope } from "effect"
-import { FlowEngine } from "../src/index.ts"
+import { FlowEngine, Hosts } from "../src/index.ts"
 import { effect, pollUntil } from "./Harness.ts"
 
 // Constructors may suspend even when they require no services. Yielding here
@@ -20,52 +20,58 @@ const makeFlow = (name: string) =>
   })
 
 describe("memory execution admission with asynchronous constructors", () => {
-  effect("a rejected child of a cancelled caller leaves the id free for a fresh execution", () =>
-    Effect.scoped(Effect.gen(function*() {
-      const engine = yield* FlowRuntime.FlowRuntime
-      const flow = makeFlow("MemoryAdmission/rejected-child")
-      const executionId = "rejected-child"
-      const parent = FlowEngine.makeInstance(flow, executionId)
-      parent.interrupted = true
-      let calls = 0
-      yield* engine.register(flow, () => Effect.sync(() => ++calls))
-      const rejected = yield* engine.execute(flow, { executionId, payload: { value: 1 }, discard: true }).pipe(
-        Effect.provideService(FlowRuntime.FlowInstance, parent),
-        Effect.scoped,
-        Effect.flip
-      )
-      expect(rejected).toBeInstanceOf(FlowRuntime.FlowCycleDetected)
-      expect(yield* Effect.flip(flow.poll(executionId))).toBeInstanceOf(FlowRuntime.FlowExecutionNotFound)
-      expect(calls).toBe(0)
-      expect(yield* flow.execute({ value: 2 }, { executionId })).toBe(1)
-      expect(calls).toBe(1)
-    })).pipe(Effect.provide(FlowEngine.layerMemory)))
-
-  for (const discard of [false, true]) {
-    effect(`a rejected join cannot cancel the original parked run (discard: ${discard})`, () =>
+  effect(
+    "a rejected child of a cancelled caller leaves the id free for a fresh execution",
+    () =>
       Effect.scoped(Effect.gen(function*() {
         const engine = yield* FlowRuntime.FlowRuntime
-        const flow = makeFlow("MemoryAdmission/rejected-join")
-        const executionId = "original"
-        const gate = DurableDeferred.make("MemoryAdmission/original-gate", { success: Schema.Number })
-        yield* engine.register(flow, () => DurableDeferred.await(gate))
-        yield* flow.execute({ value: 1 }, { executionId, discard: true })
-        const parked = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Suspended", { turns: 100 })
-        expect(Option.isSome(parked)).toBe(true)
-
-        const parent = FlowEngine.makeInstance(flow, "other-parent")
+        const flow = makeFlow("MemoryAdmission/rejected-child")
+        const executionId = "rejected-child"
+        const parent = FlowEngine.makeInstance(flow, executionId)
         parent.interrupted = true
-        const rejected = yield* flow.execute({ value: 2 }, { executionId, discard }).pipe(
+        let calls = 0
+        yield* engine.register(flow, () => Effect.sync(() => ++calls))
+        const rejected = yield* engine.execute(flow, { executionId, payload: { value: 1 }, discard: true }).pipe(
           Effect.provideService(FlowRuntime.FlowInstance, parent),
           Effect.scoped,
           Effect.flip
         )
-        expect(rejected).toMatchObject({ code: "execution_identity_conflict", field: "payload", executionId })
-        const token = DurableDeferred.tokenFromExecutionId(gate, { flow, executionId })
-        yield* DurableDeferred.succeed(gate, { token, value: 42 })
-        const done = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Complete", { turns: 100 })
-        expect(Option.isSome(done) && done.value._tag === "Complete" && done.value.exit).toEqual(Exit.succeed(42))
-      })).pipe(Effect.provide(FlowEngine.layerMemory)))
+        expect(rejected).toBeInstanceOf(FlowRuntime.FlowCycleDetected)
+        expect(yield* Effect.flip(flow.poll(executionId))).toBeInstanceOf(FlowRuntime.FlowExecutionNotFound)
+        expect(calls).toBe(0)
+        expect(yield* flow.execute({ value: 2 }, { executionId })).toBe(1)
+        expect(calls).toBe(1)
+      })).pipe(Effect.provide(FlowEngine.layerMemory))
+  )
+
+  for (const discard of [false, true]) {
+    effect(
+      `a rejected join cannot cancel the original parked run (discard: ${discard})`,
+      () =>
+        Effect.scoped(Effect.gen(function*() {
+          const engine = yield* FlowRuntime.FlowRuntime
+          const flow = makeFlow("MemoryAdmission/rejected-join")
+          const executionId = "original"
+          const gate = DurableDeferred.make("MemoryAdmission/original-gate", { success: Schema.Number })
+          yield* engine.register(flow, () => DurableDeferred.await(gate))
+          yield* flow.execute({ value: 1 }, { executionId, discard: true })
+          const parked = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Suspended", { turns: 100 })
+          expect(Option.isSome(parked)).toBe(true)
+
+          const parent = FlowEngine.makeInstance(flow, "other-parent")
+          parent.interrupted = true
+          const rejected = yield* flow.execute({ value: 2 }, { executionId, discard }).pipe(
+            Effect.provideService(FlowRuntime.FlowInstance, parent),
+            Effect.scoped,
+            Effect.flip
+          )
+          expect(rejected).toMatchObject({ code: "execution_identity_conflict", field: "payload", executionId })
+          const token = DurableDeferred.tokenFromExecutionId(gate, { flow, executionId })
+          yield* DurableDeferred.succeed(gate, { token, value: 42 })
+          const done = yield* pollUntil(flow.poll(executionId), (r) => r._tag === "Complete", { turns: 100 })
+          expect(Option.isSome(done) && done.value._tag === "Complete" && done.value.exit).toEqual(Exit.succeed(42))
+        })).pipe(Effect.provide(FlowEngine.layerMemory))
+    )
   }
 
   effect("concurrent duplicate submissions execute one body", () => {
@@ -163,8 +169,23 @@ describe("memory execution admission with asynchronous constructors", () => {
       yield* pollUntil(flow.poll("child"), (result) => result._tag === "Suspended", { turns: 100 })
       const parent = FlowEngine.makeInstance(flow, "cancelled-parent")
       parent.interrupted = true
-      yield* engine.execute(flow, { payload: { value: 1 }, executionId: "child", discard: true })
-        .pipe(Effect.provideService(FlowRuntime.FlowInstance, parent))
+      // The join has already resolved placement. Cancelling the joined run
+      // must target that same local execution without another routing decision.
+      const hosts = yield* Hosts.Hosts
+      let lookups = 0
+      yield* engine.execute(flow, { payload: { value: 1 }, executionId: "child", discard: true }).pipe(
+        Effect.provideService(FlowRuntime.FlowInstance, parent),
+        Effect.provideService(
+          Hosts.Hosts,
+          {
+            resolve: (placement) => {
+              lookups++
+              return hosts.resolve(placement)
+            }
+          } satisfies Hosts.Service
+        )
+      )
+      expect(lookups).toBe(1)
       const done = yield* pollUntil(flow.poll("child"), (result) => result._tag === "Complete", { turns: 100 })
       expect(Option.isSome(done) && done.value._tag === "Complete" && Exit.isFailure(done.value.exit)).toBe(true)
     })).pipe(Effect.provide(FlowEngine.layerMemory))

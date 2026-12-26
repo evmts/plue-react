@@ -146,15 +146,18 @@ const observeAdmission = <A, E, R>(follower: Follower, request: Effect.Effect<A,
  */
 const dispatch = (follower: Follower, previousExecutionId?: string, follow = false): Dispatch => {
   const step = follower.lineage
-  return observeAdmission(follower, follower.options.execute(step.flow, {
-    executionId: step.executionId,
-    payload: step.payload,
-    discard: false,
-    parent: follower.parent,
-    round: previousExecutionId === undefined ? step.round : { ...step.round, previousExecutionId },
-    ...(step.deadline === undefined ? {} : { lineageDeadline: step.deadline }),
-    ...(follow ? { follow } : {})
-  })).pipe(CapabilitySet.attenuateGroups(follower.capabilityCeilings))
+  return observeAdmission(
+    follower,
+    follower.options.execute(step.flow, {
+      executionId: step.executionId,
+      payload: step.payload,
+      discard: false,
+      parent: follower.parent,
+      round: previousExecutionId === undefined ? step.round : { ...step.round, previousExecutionId },
+      ...(step.deadline === undefined ? {} : { lineageDeadline: step.deadline }),
+      ...(follow ? { follow } : {})
+    })
+  ).pipe(CapabilitySet.attenuateGroups(follower.capabilityCeilings))
 }
 
 /**
@@ -350,13 +353,16 @@ const followLineage = Effect.fnUntraced(function*(follower: Follower, first: Dis
  */
 const submit = Effect.fnUntraced(function*(follower: Follower, first: Dispatch) {
   const { executionId, lineage, origin } = follower
-  yield* observeAdmission(follower, follower.options.execute(origin, {
-    executionId,
-    payload: lineage.payload,
-    discard: true,
-    parent: follower.parent,
-    round: lineage.round
-  }))
+  yield* observeAdmission(
+    follower,
+    follower.options.execute(origin, {
+      executionId,
+      payload: lineage.payload,
+      discard: true,
+      parent: follower.parent,
+      round: lineage.round
+    })
+  )
   const scope = follower.declarations.get(origin._tag)?.at(-1)?.scope ?? (yield* Effect.scope)
   yield* Effect.forkIn(
     followLineage(follower, first).pipe(

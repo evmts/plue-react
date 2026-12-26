@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Delayed wakes in the memory engine stay with the round that requested
+  them. A cancelled parent cancels the child it joined locally. Parked
+  runs cancelled during layer shutdown still run their cleanup.
 - The RPC example includes `StoreUnavailable` in its rejection type.
 - Waking a suspended memory retry continues the same attempt without
   repeating the previous backoff.

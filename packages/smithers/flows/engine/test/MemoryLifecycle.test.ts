@@ -1,7 +1,7 @@
 import { describe, expect } from "@effect/vitest"
 import { Action, DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
-import { Cause, Deferred, Effect, Exit, Logger, Option, Schema, Scope } from "effect"
+import { Cause, Deferred, Effect, Exit, Logger, Option, Scheduler, Schema, Scope } from "effect"
 import { FlowEngine } from "../src/index.ts"
 import { effect, pollUntil } from "./Harness.ts"
 
@@ -19,11 +19,64 @@ const acquire = (events: Array<string>) =>
   Effect.gen(function*() {
     events.push("acquire")
     yield* Flow.withRollback(Effect.void, () => Effect.sync(() => void events.push("rollback")))
-    yield* Flow.addFinalizer((exit) =>
-      Effect.sync(() => void events.push(Exit.isSuccess(exit) ? "release" : "cancel")))
+    yield* Flow.addFinalizer((exit) => Effect.sync(() => void events.push(Exit.isSuccess(exit) ? "release" : "cancel")))
   })
 
 describe("memory round scopes", () => {
+  effect(
+    "a delayed wake for a live child cannot replay a later suspension",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        const engine = yield* FlowRuntime.FlowRuntime
+        const parent = declare("wake-parent")
+        const child = declare("wake-child")
+        const entered = yield* Deferred.make<void>()
+        const release = yield* Deferred.make<void>()
+        let drives = 0
+        let ready = false
+        yield* engine.register(parent, () => child.execute({}, { executionId: "child" }).pipe(Effect.orDie))
+        yield* engine.register(child, () =>
+          Effect.gen(function*() {
+            if (++drives === 1) {
+              yield* Deferred.succeed(entered, undefined)
+              yield* Deferred.await(release)
+            }
+            if (ready) return 42
+            return yield* Flow.suspend(yield* FlowRuntime.FlowInstance)
+          }))
+        yield* parent.execute({}, { executionId: "parent", discard: true })
+        yield* Deferred.await(entered)
+
+        // Hold only the watcher forked by this wake. A second wake will
+        // advance the child before the first gets a chance to run.
+        const pending = new Set<() => void>()
+        const scheduler = new Scheduler.MixedScheduler("async", (run) => {
+          pending.add(run)
+          return () => void pending.delete(run)
+        })
+        yield* engine.resume(child, "child").pipe(
+          Effect.provideService(Scheduler.Scheduler, scheduler),
+          Effect.provideService(Scheduler.PreventSchedulerYield, true)
+        )
+        expect(pending.size).toBeGreaterThan(0)
+        yield* Deferred.succeed(release, undefined)
+        yield* wait(parent, "parent", "Suspended")
+        yield* child.resume("child")
+        yield* wait(child, "child", "Suspended")
+        expect(drives).toBe(2)
+        for (const run of pending) {
+          pending.delete(run)
+          run()
+        }
+        yield* wait(child, "child", "Suspended")
+        expect(drives).toBe(2)
+        ready = true
+        yield* child.resume("child")
+        expect(yield* wait(parent, "parent", "Complete")).toEqual(Exit.succeed(42))
+        expect(drives).toBe(3)
+      })).pipe(Effect.provide(FlowEngine.layerMemory))
+  )
+
   effect("a failed parked finalizer warns once and does not replace the next round's result", () => {
     const warnings: Array<unknown> = []
     const logger = Logger.make((entry) => {
@@ -37,10 +90,12 @@ describe("memory round scopes", () => {
         yield* engine.register(flow, () =>
           Effect.gen(function*() {
             if (releases > 0) return 42
-            yield* Flow.addFinalizer(() => Effect.suspend(() => {
-              releases++
-              return Effect.die("cleanup failed")
-            }))
+            yield* Flow.addFinalizer(() =>
+              Effect.suspend(() => {
+                releases++
+                return Effect.die("cleanup failed")
+              })
+            )
             return yield* Flow.suspend(yield* FlowRuntime.FlowInstance)
           }))
         yield* flow.execute({}, { executionId: "cleanup", discard: true })
@@ -54,32 +109,67 @@ describe("memory round scopes", () => {
     })
   })
 
-  for (const mode of ["running", "parked", "failed"] as const) {
-    effect(`cancellation settles a registered ${mode} round and rolls back once`, () =>
-      Effect.scoped(Effect.gen(function*() {
+  effect("an interrupted parked finalizer stays quiet and does not replace the next round's result", () => {
+    const warnings: Array<unknown> = []
+    const logger = Logger.make((entry) => {
+      if (entry.logLevel === "Warn") warnings.push(entry.message)
+    })
+    let releases = 0
+    return Effect.gen(function*() {
+      yield* Effect.scoped(Effect.gen(function*() {
         const engine = yield* FlowRuntime.FlowRuntime
-        const flow = declare(mode).annotate(Flow.SuspendOnFailure, mode !== "parked")
-        const entered = yield* Deferred.make<void>()
-        const events: Array<string> = []
+        const flow = declare("cleanup")
         yield* engine.register(flow, () =>
           Effect.gen(function*() {
-            yield* acquire(events)
-            yield* Deferred.succeed(entered, undefined)
-            if (mode === "running") return yield* Effect.never
-            if (mode === "failed") return yield* Effect.die("park me")
+            if (releases > 0) return 42
+            yield* Flow.addFinalizer(() =>
+              Effect.suspend(() => {
+                releases++
+                return Effect.interrupt
+              })
+            )
             return yield* Flow.suspend(yield* FlowRuntime.FlowInstance)
           }))
-        yield* flow.execute({}, { executionId: mode, discard: true })
-        yield* Deferred.await(entered)
-        if (mode !== "running") yield* wait(flow, mode, "Suspended")
-        expect(events).toEqual(["acquire"])
-        yield* engine.interrupt(flow, mode)
-        const exit = yield* wait(flow, mode, "Complete")
-        expect(exit && Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true)
-        yield* engine.interrupt(flow, mode)
-        yield* flow.resume(mode)
-        expect(events).toEqual(["acquire", "cancel", "rollback"])
-      })).pipe(Effect.provide(FlowEngine.layerMemory)))
+        yield* flow.execute({}, { executionId: "cleanup", discard: true })
+        yield* wait(flow, "cleanup", "Suspended")
+        expect(releases).toBe(0)
+        yield* flow.resume("cleanup")
+        expect(yield* wait(flow, "cleanup", "Complete")).toEqual(Exit.succeed(42))
+      })).pipe(Effect.provide(FlowEngine.layerMemory), Effect.provideService(Logger.CurrentLoggers, new Set([logger])))
+      expect(releases).toBe(1)
+      expect(warnings).toEqual([])
+    })
+  })
+
+  for (const mode of ["running", "parked", "failed"] as const) {
+    effect(
+      `cancellation settles a registered ${mode} round and rolls back once`,
+      () =>
+        Effect.scoped(Effect.gen(function*() {
+          const engine = yield* FlowRuntime.FlowRuntime
+          const flow = declare(mode).annotate(Flow.SuspendOnFailure, mode !== "parked")
+          const entered = yield* Deferred.make<void>()
+          const events: Array<string> = []
+          yield* engine.register(flow, () =>
+            Effect.gen(function*() {
+              yield* acquire(events)
+              yield* Deferred.succeed(entered, undefined)
+              if (mode === "running") return yield* Effect.never
+              if (mode === "failed") return yield* Effect.die("park me")
+              return yield* Flow.suspend(yield* FlowRuntime.FlowInstance)
+            }))
+          yield* flow.execute({}, { executionId: mode, discard: true })
+          yield* Deferred.await(entered)
+          if (mode !== "running") yield* wait(flow, mode, "Suspended")
+          expect(events).toEqual(["acquire"])
+          yield* engine.interrupt(flow, mode)
+          const exit = yield* wait(flow, mode, "Complete")
+          expect(exit && Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+          yield* engine.interrupt(flow, mode)
+          yield* flow.resume(mode)
+          expect(events).toEqual(["acquire", "cancel", "rollback"])
+        })).pipe(Effect.provide(FlowEngine.layerMemory))
+    )
   }
 
   effect("a parked action releases its own flow scope on cancellation", () =>
@@ -135,32 +225,62 @@ describe("memory round scopes", () => {
     })
   })
 
-  effect("an incompatible replacement sees neither a fresh input nor a replay", () =>
-    Effect.scoped(Effect.gen(function*() {
-      const engine = yield* FlowRuntime.FlowRuntime
-      const first = Flow.make("memory-lifecycle/payload", {
-        payload: { value: Schema.Number },
-        success: Schema.Number,
-        body: () => Node.succeed(1)
-      })
-      const replacement = Flow.make(first._tag, {
-        payload: { value: Schema.String },
-        success: Schema.Number,
-        body: () => Node.succeed(2)
-      })
-      let calls = 0
-      yield* engine.register(first, () => Effect.flatMap(FlowRuntime.FlowInstance, Flow.suspend))
-      yield* first.execute({ value: 1 }, { executionId: "old", discard: true })
-      const parked = yield* pollUntil(first.poll("old"), (result) => result._tag === "Suspended", { turns: 100 })
-      expect(Option.isSome(parked)).toBe(true)
-      yield* engine.register(replacement, () => Effect.sync(() => ++calls))
-      yield* first.resume("old")
-      for (const executionId of ["old", "fresh"]) {
-        const exit = yield* Effect.exit(first.execute({ value: 1 }, { executionId }))
-        expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
-      }
-      expect(calls).toBe(0)
-    })).pipe(Effect.provide(FlowEngine.layerMemory)))
+  effect("cancelling a second parked run during shutdown still delivers its rollback once", () => {
+    const events: Array<string> = []
+    return Effect.gen(function*() {
+      yield* Effect.scoped(Effect.gen(function*() {
+        const engine = yield* FlowRuntime.FlowRuntime
+        const flow = declare("shutdown-cancel")
+        yield* engine.register(flow, (_, id) =>
+          Effect.gen(function*() {
+            if (id === "first") {
+              yield* Flow.addFinalizer(() => engine.interrupt(flow, "second").pipe(Effect.orDie))
+            } else {
+              yield* acquire(events)
+            }
+            return yield* Flow.suspend(yield* FlowRuntime.FlowInstance)
+          }))
+        // Release in park order. The layer can no longer start a cancellation
+        // driver when the first finalizer requests cleanup of the second.
+        for (const executionId of ["first", "second"]) {
+          yield* flow.execute({}, { executionId, discard: true })
+          yield* wait(flow, executionId, "Suspended")
+        }
+        expect(events).toEqual(["acquire"])
+      })).pipe(Effect.provide(FlowEngine.layerMemory))
+      expect(events).toEqual(["acquire", "cancel", "rollback"])
+    })
+  })
+
+  effect(
+    "an incompatible replacement sees neither a fresh input nor a replay",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        const engine = yield* FlowRuntime.FlowRuntime
+        const first = Flow.make("memory-lifecycle/payload", {
+          payload: { value: Schema.Number },
+          success: Schema.Number,
+          body: () => Node.succeed(1)
+        })
+        const replacement = Flow.make(first._tag, {
+          payload: { value: Schema.String },
+          success: Schema.Number,
+          body: () => Node.succeed(2)
+        })
+        let calls = 0
+        yield* engine.register(first, () => Effect.flatMap(FlowRuntime.FlowInstance, Flow.suspend))
+        yield* first.execute({ value: 1 }, { executionId: "old", discard: true })
+        const parked = yield* pollUntil(first.poll("old"), (result) => result._tag === "Suspended", { turns: 100 })
+        expect(Option.isSome(parked)).toBe(true)
+        yield* engine.register(replacement, () => Effect.sync(() => ++calls))
+        yield* first.resume("old")
+        for (const executionId of ["old", "fresh"]) {
+          const exit = yield* Effect.exit(first.execute({ value: 1 }, { executionId }))
+          expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
+        }
+        expect(calls).toBe(0)
+      })).pipe(Effect.provide(FlowEngine.layerMemory))
+  )
 })
 
 for (const mode of ["handoff", "defect"] as const) {
