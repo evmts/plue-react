@@ -318,7 +318,7 @@ A compiled plugin imports only `@smthrs/*` roots, `react`, `@tanstack/react-db`,
 
 - **Will:** "The smitehrs UI should have it's core infrastructure and features but as many features as we support as possible should just be opinionated plugins we made using the same plugin interface anybody can use" (2026-10-20 14:40, PLUGIN-1).
 - **Scope:** `apps/mvp/plugins/*/src/**`.
-- **Enforced:** `ImportRules` `forbid` in `apps/mvp/PACKAGE.ts`: any other package, and any relative path that leaves the plugin's folder. This is hygiene, not containment: compiled code runs with the app's full power (decision 0017, "Compiled code is trusted application code").
+- **Enforced:** `ImportRules` `forbid` in `apps/mvp/PACKAGE.ts`: any other package, and any relative path that leaves the plugin's folder. Four sources that still import their feature's contracts from `src/features` are exempt by name (`fleet`'s `GlobalFleetModel.ts` and `tab.ts`, `projects`' `model.ts` and `tab.vibe`); `apps/mvp/PACKAGE.test.ts` fails when one no longer needs it. This is hygiene, not containment: compiled code runs with the app's full power (decision 0017, "Compiled code is trusted application code").
 
 ## Configuration
 

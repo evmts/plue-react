@@ -13,7 +13,7 @@ const smallMaterial = {
   inputs: { commit: "a".repeat(40), env: "staging" }
 }
 
-const mediumMaterial = {
+const makeMediumMaterial = () => ({
   domain: "smithers.flow.plan",
   version: 1,
   flow: "release",
@@ -24,7 +24,9 @@ const mediumMaterial = {
     capabilities: ["fs:read:/src/**", "proc:spawn:pnpm"],
     body: { target: `pkg-${index}`, flags: ["--release", "--frozen-lockfile"] }
   }))
-}
+})
+
+const mediumMaterial = makeMediumMaterial()
 
 const provideSync = <A, E>(effect: Effect.Effect<A, E, EffectDigest.Digest>) =>
   Effect.provideService(effect, EffectDigest.Digest, syncCrypto)
@@ -50,6 +52,13 @@ describe("@smthrs/keys", () => {
   test("deriveKey medium 24-node material", async ({ bench }) => {
     await bench("deriveKey (24 nodes)", () => {
       runSync(deriveMedium)
+    }).run(opts)
+  })
+
+  // Slot probes are cached per object, so only new material pays for them.
+  test("deriveKey fresh medium 24-node material", async ({ bench }) => {
+    await bench("deriveKey (24 nodes, fresh)", () => {
+      runSync(provideSync(deriveKey(makeMediumMaterial())))
     }).run(opts)
   })
 

@@ -163,7 +163,7 @@ ${getStarted.join("\n")}
 \`\`\`
 
 > [!TIP]
-> Coming from Smithers 0.x? Run \`npx @smthrs/migrate\` to generate a non-destructive migration report (\`.smithers-migrate/report.md\`) before editing source. See [Upgrade from 0.x to 1.0](https://smithers.sh/migration/1.0/).
+> Coming from Smithers 0.x? Run \`npx @smthrs/cli@next migrate\` to generate a non-destructive migration report (\`.smithers-migrate/report.md\`) before editing source. See [Upgrade from 0.x to 1.0](https://smithers.sh/migration/1.0/).
 
 ## The Smithers ecosystem
 

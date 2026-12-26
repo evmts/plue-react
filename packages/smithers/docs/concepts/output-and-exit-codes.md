@@ -12,15 +12,16 @@ process exits on comes from the document, not from the renderer.
 This includes `eval run --format json`: durable engine logs go to stderr,
 and `--silent` suppresses those logs. Stdout contains only the result document.
 
-## The two renderings
+## Output formats
 
-`Output.Format` has two values, and every handler produces both from one value:
+`--format` selects `toon`, `json`, `yaml`, `md`, or `jsonl`. `--json` is short
+for `--format json`. Without either flag, an interactive terminal prints a
+readable summary, and a pipe, CI job, or coding agent gets TOON. The
+[CLI reference](../reference/cli/README.md) covers `--audience`, which overrides
+that choice.
 
-- `human` indents two spaces per level. It is the default.
-- `json` is the same document with no whitespace, selected by `--json`.
-
-Object members are ordered by UTF-16 code unit in both, so a rendering is
-byte-stable across runs and machines.
+Parse JSON by member name. Whitespace and member order differ between
+`smthrs runs list --json` and its older alias, `smthrs ps --json`.
 
 ## What a rendering accepts
 

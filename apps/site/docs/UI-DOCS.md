@@ -28,6 +28,15 @@ node apps/site/scripts/generate-llms.mjs
 
 Screenshots publish at `/images/docs/<id>.light.webp` and `.dark.webp` straight from `apps/site/docs/app/images`: `scripts/app-docs-integration.mjs` serves them in `astro dev` and copies them into the build. A page shows one with a block image, `![Alt text](images/<id>.webp)`; the projection renders both variants in a framed figure, and Starlight's `light:sl-hidden` and `dark:sl-hidden` classes show the one that matches the theme. The Markdown copy keeps alt-text escapes intact. Fenced code examples stay verbatim in both projections, including tilde fences and longer fences containing shorter ones.
 
+`scripts/docs-shots.mjs` lists the web app's screenshots: each one's page, alt text and the steps that reach it. To add one, add its entry, capture it, then show it on a page with the same alt text. Start the app on a fresh [local database](../../mvp/docs/infrastructure.md#local), then capture every shot or check the committed ones:
+
+```bash
+node apps/site/scripts/capture-docs.mjs
+node apps/site/scripts/capture-docs.mjs --check
+```
+
+The command only opens an app on this machine, submits no form and calls no model. Playwright's Chromium takes the shots; `--browser <path>` names another. `--check` compares pixels, so run it with the browser and platform `captures.json` records.
+
 Keep Will's generated description unchanged. `generate-project-copy.mjs` refreshes its marker block from `src/data/project.json`; the README copy belongs to Will.
 
 Every public install section carries an availability label. Verify commands against `packages/smithers/src/Cli.ts`; planned host commands are bound to engineering tickets in `scripts/install-page.test.mjs`.

@@ -1,6 +1,7 @@
 /**
  * The closed `SMITHERS_*` environment contract.
  */
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import * as Environment from "../src/Environment.ts"
 
@@ -47,6 +48,24 @@ describe("the environment contract", () => {
       "SMITHERS_RUN_ID"
     ])
     for (const name of Environment.names) expect(name.purpose.length).toBeGreaterThan(0)
+  })
+
+  it("matches the variables the project and state page says are read", () => {
+    const page = readFileSync(new URL("../docs/concepts/project-and-state.md", import.meta.url), "utf8")
+    const section = page.split("## The environment")[1]!.split("\n## ")[0]!
+    const [intro, table] = section.split("| --- | --- |") as [string, string]
+    const known = Environment.names.map((name) => name.name)
+    const variables = (text: string) => [...text.matchAll(/`(SMITHERS_[A-Z_]+)`/g)].map((match) => match[1]!)
+    const rows = table.split("\n").flatMap((line) => variables(line.split("|")[1] ?? ""))
+    expect(rows.length).toBeGreaterThan(0)
+    // The native file helper reads its own path, outside the CLI's public settings.
+    expect(rows.filter((name) => !known.includes(name))).toEqual(["SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"])
+    expect(variables(intro).filter((name) => known.includes(name))).toEqual([])
+    const backend = table.split("\n").find((line) => line.startsWith("| `SMITHERS_BACKEND`"))
+    for (const value of ["sqlite", "postgres"]) {
+      expect(Environment.unsupportedBackend(value)).toBeUndefined()
+      expect(backend).toContain(`\`${value}\``)
+    }
   })
 
   it("does not infer alternate prefixes", () => {

@@ -1,7 +1,7 @@
 import { describe, test } from "vitest"
 import { BoundedJson, canonicalize, sortCollections } from "../src/index.ts"
 
-const nestedPayload = {
+const makeNestedPayload = () => ({
   z: 1,
   version: 2,
   meta: {
@@ -22,7 +22,9 @@ const nestedPayload = {
     dependsOn: index === 0 ? [] : [`step-${index - 1}`],
     params: { path: `packages/smithers/flows/step-${index}.ts`, dryRun: false }
   }))
-}
+})
+
+const nestedPayload = makeNestedPayload()
 
 const largeRecords = Array.from({ length: 200 }, (_, index) => ({
   id: index,
@@ -82,6 +84,13 @@ describe("@smthrs/canonical", () => {
   test("canonicalize nested flow payload", async ({ bench }) => {
     await bench("canonicalize (16 steps)", () => {
       canonicalizeFn(nestedPayload)
+    }).run(opts)
+  })
+
+  // Slot probes are cached per object, so only a new payload pays for them.
+  test("canonicalize fresh nested flow payload", async ({ bench }) => {
+    await bench("canonicalize (16 steps, fresh)", () => {
+      canonicalizeFn(makeNestedPayload())
     }).run(opts)
   })
 

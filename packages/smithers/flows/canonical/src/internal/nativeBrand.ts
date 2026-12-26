@@ -94,6 +94,21 @@ const slotProbes = (sharedBuffer: OptionalIntrinsics["SharedArrayBuffer"]): Read
   ["Symbol", (value) => Reflect.apply(Symbol.prototype.valueOf, value, [])]
 ]
 
+// A missed probe discards its error, so the stack trace the host would capture
+// is wasted, and it costs more than the throw itself. `run` must be synchronous
+// and run no caller code, so nothing else can observe the limit. A host without
+// a numeric limit, or with a frozen `Error`, runs the probes unchanged.
+const withoutStackTraces = <A>(run: () => A): A => {
+  const errors = Error as { stackTraceLimit?: unknown }
+  const limit = errors.stackTraceLimit
+  if (typeof limit !== "number" || !Reflect.set(errors, "stackTraceLimit", 0)) return run()
+  try {
+    return run()
+  } finally {
+    errors.stackTraceLimit = limit
+  }
+}
+
 /**
  * The brand readers of one host.
  *
@@ -150,7 +165,7 @@ export const makeNativeBrands = (
       if (unbranded.has(value)) return undefined
       if (ArrayBuffer.isView(value)) return "ArrayBufferView"
       if (isError === undefined ? value instanceof Error : isError(value)) return "Error"
-      return probed(value)
+      return withoutStackTraces(() => probed(value))
     },
     isNativeUrl: (value) => {
       if (urlHref === undefined || notUrl.has(value)) return false

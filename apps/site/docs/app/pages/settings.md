@@ -7,9 +7,17 @@ In the separate Smithers web app (`apps/mvp`), open **Settings** at `/app/settin
 
 ## Your model
 
-Members and above can save their own model keys. Under **Your model**, enter the provider's **Base URL** and **Key** for an OpenAI-compatible or Anthropic-compatible API.
+Anyone signed in can save their own model connections. Under **Your model**, choose **Add**, then the kind of connection:
 
-Choose the model and key for each tier:
+| Kind | What you enter |
+| --- | --- |
+| API key | A **Protocol** (OpenAI-compatible or Anthropic-compatible), the provider's **Base URL**, your **Key** and a model for each tier |
+| Kimi K3 | Your Moonshot **Key** |
+| Claude subscription | The **Token** that `claude setup-token` prints |
+| Codex subscription | Choose **Link**, then enter the code shown at OpenAI |
+| Jev | Your Vercel AI Gateway **Key** |
+
+An API key can name a model for each tier:
 
 | Tier | Used for |
 | --- | --- |
@@ -17,7 +25,9 @@ Choose the model and key for each tier:
 | Implement | Coding |
 | Hard | Plans and reviews |
 
-Choose **Save**, then **Test** to check the saved configuration. Keys are never displayed. An empty Key keeps the saved key at that Base URL; clearing the Base URL removes it. **Remove** deletes your saved configuration.
+A tier left empty uses the provider's default model or another tier's. A provider other than OpenAI or Anthropic needs at least one model named.
+
+Choose **Save**. Each connection then has its own row. Use **Active** to turn it on or off, **Move up** and **Move down** to set which one is used first, **Test** to check it, and **Remove** to delete it. A Claude subscription has no **Test**. Saved keys are never displayed in full.
 
 Calls use your configured models and your provider's billing, outside the deployment's daily model budget. A rejected key or exhausted provider quota appears as a failure; Smithers does not silently switch to the deployment's model.
 

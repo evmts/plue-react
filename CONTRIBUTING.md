@@ -41,7 +41,6 @@ pnpm test
 pnpm run lint
 pnpm run circular
 pnpm run browser
-pnpm run test:examples
 pnpm --filter @smithers/site run check:docs
 pnpm docs:check
 ```

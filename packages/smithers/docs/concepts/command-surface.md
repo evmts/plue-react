@@ -91,7 +91,7 @@ Every verb accepts the shared flag set, declared once on the root command:
 | `--json` | none | Print the machine document instead of the human rendering. |
 | `--quiet` | none | Suppress banners and progress on stderr; stdout documents still print. |
 | `--mcp-config` | path | The JSON array of MCP servers the local executor projects into a run's flow catalog. |
-| `--backend` | name | Hidden. `sqlite` is a no-op; any other value exits 1. |
+| `--backend` | name | Hidden. `sqlite` or `postgres`; any other value exits 1. |
 
 `effect/cli` adds `--help`, `--version`, `--wizard`,
 `--completions <shell>`, and `--log-level <level>`.
@@ -138,9 +138,8 @@ Three refusals behave slightly differently, and each is deliberate:
   otherwise reach the parser as a stray positional argument.
 - `workflow list` survives as a `flow list` alias, so only the other `workflow`
   subcommands refuse.
-- `--backend sqlite` names the one backend that ships and is accepted as a
-  no-op. Any other value, from the flag or from `SMITHERS_BACKEND`, exits 1
-  with `unsupported_database`. `Environment.unsupportedBackend` owns that
+- The backends are `sqlite` and `postgres`. Any other value, from the
+  flag or from `SMITHERS_BACKEND`, exits 1 with `unsupported_database`. `Environment.unsupportedBackend` owns that
   distinction.
 
 A flow id beginning with `system/` is refused the same way.

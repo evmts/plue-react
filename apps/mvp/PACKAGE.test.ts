@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { matchesGlob } from "node:path"
 import { minimatch } from "minimatch"
 import { describe, expect, it } from "vitest"
+import { check } from "../../packages/repo-targets/src/ImportRulesCheck.ts"
 import { importRules, jevRules } from "./PACKAGE.ts"
 
 /** Every TypeScript or VibeLang source under worker/, app-relative with `/`. */
@@ -82,6 +83,53 @@ describe("the app's rule scopes", () => {
   it.each(scopes)("$name: reading some test support reads all of it", ({ files, matches }) => {
     if (!support.some((path) => reads(files, path, matches))) return
     expect(support.filter((path) => !reads(files, path, matches))).toEqual([])
+  })
+})
+
+describe("plugin.public-interface-only", () => {
+  const rules = importRules.filter((rule) => rule.because.startsWith("plugin.public-interface-only:"))
+  /** Empty sources that give every rule a file to read, which `check` requires. */
+  const covered = ["plugins/example/src/index.ts", "plugins/example/src/components/index.tsx"].map((path) => ({ path, text: "" }))
+  const isRefused = (path: string, specifier: string) =>
+    check(rules, [...covered, { path, text: `import "${specifier}"` }]).length > 0
+
+  it.each([
+    ["plugins/example/src/tab.ts", "../../other/src/tab"],
+    ["plugins/example/src/tab.ts", "../../../src/features/fleet/scrub"],
+    ["plugins/example/src/tab.vibe", "../../../worker/SignIn.vibe"],
+    ["plugins/example/src/tab.ts", "../../../db/Database"],
+    ["plugins/example/src/tab.ts", "../../../../../packages/smithers/src/Catalog"],
+    ["plugins/example/src/tab.ts", "../../../plugins/other/src/tab"],
+    ["plugins/example/src/tab.ts", "./../../../src/boot"],
+    ["plugins/example/src/components/View.tsx", "../../../../src/boot"],
+    ["plugins/example/src/components/View.tsx", "../../../../plugins/other/src/tab"],
+    ["plugins/fleet/src/model.ts", "../../../src/boot"]
+  ])("refuses %s importing %s", (path, specifier) => {
+    expect(isRefused(path, specifier)).toBe(true)
+  })
+
+  it.each([
+    ["plugins/example/src/tab.ts", "./model"],
+    ["plugins/example/src/tab.ts", "../plugin.json"],
+    ["plugins/example/src/tab.ts", "@smthrs/plugin"],
+    ["plugins/example/src/components/View.tsx", "../model"],
+    ["plugins/example/src/components/View.tsx", "../../plugin.json"]
+  ])("lets %s import %s", (path, specifier) => {
+    expect(isRefused(path, specifier)).toBe(false)
+  })
+
+  it("exempts only the four sources that still import the app's contracts", () => {
+    const sources = readdirSync(new URL("plugins", import.meta.url), { recursive: true })
+      .map((path) => `plugins/${String(path).split("\\").join("/")}`)
+      .filter((path) => /^plugins\/[^/]+\/src\/.*\.(ts|tsx|vibe)$/.test(path) && !isTest(path) && !path.endsWith(".d.vibe.ts"))
+      .map((path) => ({ path, text: readFileSync(new URL(path, import.meta.url), "utf8") }))
+    const exempt = ["plugins/fleet/src/GlobalFleetModel.ts", "plugins/fleet/src/tab.ts", "plugins/projects/src/model.ts", "plugins/projects/src/tab.vibe"]
+    const boundary = rules.filter((rule) => rule.kind === "forbid" && rule.normalizeRelative === true)
+    expect(boundary).toHaveLength(1)
+    expect(sources.map(({ path }) => path).filter((path) => !reads(boundary[0]!.files!, path)).sort()).toEqual(exempt)
+    // An exemption whose file no longer needs it fails here: delete it from the rule.
+    const unscoped = boundary.map((rule) => ({ ...rule, files: ["plugins/*/src/**"] }))
+    expect([...new Set(check(unscoped, sources).map((violation) => violation.file))].sort()).toEqual(exempt)
   })
 })
 
