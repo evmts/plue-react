@@ -812,6 +812,9 @@ export class FlowRuns {
     ) {
       // The watch settles the status; a refused cancel keeps it running.
       this.runs.put({ ...run, stopRequested: true })
+      // Admission notifies subscribers before prepare attaches the watch.
+      // Let prepare send this stop once the watch is in place.
+      if (run.status === "requested") return
       void this.stop(id, run.runId)
       return
     }

@@ -441,8 +441,15 @@ for (const next of ["admit", "stop", "stop-after-admit"] as const) {
     try {
       const runId = await local.start(await local.plan("held", {}, key()))
       const records: Array<Session.Record> = []
+      const stops: Array<string> = []
       const runs = new FlowRuns({
-        port: local,
+        port: {
+          ...local,
+          cancel: (id) => {
+            stops.push(id)
+            return local.cancel(id)
+          }
+        },
         persist: (record) => records.push(record),
         restored: [{
           id: "stopped",
@@ -491,6 +498,7 @@ for (const next of ["admit", "stop", "stop-after-admit"] as const) {
           expect(statusAfterStop).toBe("requested")
         }
         expect(runs.get("stopped")?.runId).toBe(runId)
+        expect(stops.filter((id) => id === runId)).toHaveLength(1)
         const kinds = (await local.events(runId)).map((event) => event.kind)
         expect(kinds).toContain("control.run.cancel-requested")
         expect(kinds).not.toContain("control.run.resume")
