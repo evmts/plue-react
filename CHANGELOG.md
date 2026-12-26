@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-361 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+372 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **harness:** require service-free encoding for journaled readings ([233a60d766](https://github.com/smithersai/smithers/commit/233a60d766f550dfcbdedd9a342668fdcad46834))
 - **cache:** decline a program start recorded before its supplying rename ([585089e202](https://github.com/smithersai/smithers/commit/585089e2028271f9c10e96403a357ed034292055))
 - **cache:** preserve pending timings and probe slow metadata across known keys ([3feb6cbf2e](https://github.com/smithersai/smithers/commit/3feb6cbf2e90d91225260f7f99cabf317b91696c))
 - **release:** regenerate CLI and API references before the site text bundle ([fed3190336](https://github.com/smithersai/smithers/commit/fed31903367c0cd12ef9a8eee6aeff9677a25cd0))
@@ -198,6 +199,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** run the root flows suite from declared inputs with offline lockfile fixtures ([70652572a6](https://github.com/smithersai/smithers/commit/70652572a6f1ddcb50e428762adfaa6d059d14e7))
 - **ci:** schedule observed jobs and trace records in separate Vitest workers ([c0cfbe158f](https://github.com/smithersai/smithers/commit/c0cfbe158fb2267127284e5834b02ed0bcc5d05c))
 - **factory:** load workspace flow runtime only when building ([ff61619253](https://github.com/smithersai/smithers/commit/ff616192532b1363fac37f6a4cf9f4e8fad23187))
 - **ci:** reuse CLI test batches and bound child coverage collection ([eec040baff](https://github.com/smithersai/smithers/commit/eec040baff613f6133542ebd3153181652ef6401))
@@ -323,8 +325,17 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- Bound code storage transfers and correct streaming and retry behavior ([53fb79e760](https://github.com/smithersai/smithers/commit/53fb79e7608d4eac98d8d63a205c9bbf2e1d5b61))
+- Preserve flow handoff and cancellation semantics and separate job host declarations from flow metadata ([5de882ba22](https://github.com/smithersai/smithers/commit/5de882ba221bae8f6418c54fc0be84b05d0bb09b))
+- Correct integration sync, provider responses and durable write handling ([3ca4f88b33](https://github.com/smithersai/smithers/commit/3ca4f88b33488896a084edd8e1b92372f19a1c44))
+- Regenerate Journal API reference and full-text documentation ([14d789b42e](https://github.com/smithersai/smithers/commit/14d789b42edd17e39e2be1fecd4840a6ba560bec))
+- **test(release):** read the shipped replay prompt and verify a real reader reconnect ([08701cb23a](https://github.com/smithersai/smithers/commit/08701cb23a1d7d369df7c24c4c04491408a81936))
+- Record the verified Journal declaration surface ([2e94482265](https://github.com/smithersai/smithers/commit/2e94482265064aab657e5c32589dc1d0ca818ae3))
+- Exercise rollback reservations and snapshot the deferred batch once ([825523529c](https://github.com/smithersai/smithers/commit/825523529cbc8b4d8bf837f0bf6f29e56b5d8e18))
 - **test(cli):** preserve the child exit record when resume returns no JSON ([7875b313ea](https://github.com/smithersai/smithers/commit/7875b313eaccae33f0a7039b59c5dafa6279a33e))
 - **test(ci):** follow the local seat catalog and track the SWE-bench tooling package ([a13ea49a77](https://github.com/smithersai/smithers/commit/a13ea49a77c253ff97810e703e232ce3aa757abf))
+- Validate execution facts and preserve replay identities across rewind ([8f798e8b45](https://github.com/smithersai/smithers/commit/8f798e8b45726c636008627b013738734ba83eef))
+- Keep journal compaction, cursors and durable state consistent ([019f0a1ab4](https://github.com/smithersai/smithers/commit/019f0a1ab44c978741ffcd280d9e554ef73c13c4))
 - Refresh the projected targets dependency example for rc.30 ([279c45b4c7](https://github.com/smithersai/smithers/commit/279c45b4c7e33dffc0314fe860c66262eb0c86f5))
 - Synchronize the CLI version in the generated full documentation ([2cfc28ad77](https://github.com/smithersai/smithers/commit/2cfc28ad776d00dabd4b210e715fecfeb7444a2e))
 - Refresh target index and CLI reference and apply package formatting ([4a59669d19](https://github.com/smithersai/smithers/commit/4a59669d1917b308d8a586a6b6d10d2d2bf04ff6))
