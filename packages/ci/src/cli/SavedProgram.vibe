@@ -319,20 +319,28 @@ effect function replay(dir: string, folder: string, plan: string, root: string, 
     if (host.platform === "darwin" && env["SMITHERS_CI_REQUIRE_JAIL"] === "1") {
       try Console.error("Strict replay requires Linux namespaces. Run on a supported Linux host.")
     } else if (!(try exists(stop)) && (try valid)) {
-      const flow = try tryPromise({ try: host.api, catch: unavailable })
-      let pairs = 0
-      if (!(try exists(stop)) && (try valid)) {
+      // A cold module load can outlast the controller's stop deadline. Only race the import.
+      // Once execution starts, the replay owns cancellation and cleanup.
+      const flow = try.race [
+        tryPromise({ try: host.api, catch: unavailable }),
+        effect {
+          while (!(try exists(stop))) try sleep(150)
+          return undefined
+        }
+      ]
+      if (flow !== undefined && !(try exists(stop)) && (try valid)) {
+        let pairs = 0
         const listen = try io((platform) => platform.listen(stop))
         code = try flow.execute(commits, root, env, listen, (pair) =>
           host.save(path.join(folder, "pair-" + (++pairs) + ".json"), pair)
         )
-      }
-      if (code === 0 || code === 1) {
-        const bytes = try read(path.join(folder, "report.json"))
-        const report = flow.decode(bytes)
-        if (report !== undefined && report.commits.length === pairs && report.commits.at(-1)?.commit === head &&
-          (try pin(root, env, commits, head)).plan === plan) {
-          checksum = try io((platform) => platform.digest(bytes))
+        if (code === 0 || code === 1) {
+          const bytes = try read(path.join(folder, "report.json"))
+          const report = flow.decode(bytes)
+          if (report !== undefined && report.commits.length === pairs && report.commits.at(-1)?.commit === head &&
+            (try pin(root, env, commits, head)).plan === plan) {
+            checksum = try io((platform) => platform.digest(bytes))
+          }
         }
       }
     }

@@ -194,6 +194,38 @@ describe("saved benchmark handoff", () => {
     expect((await run(["status", stale.id])).out).toContain("revision or execution plan changed")
   })
 
+  it("acknowledges a stop and releases the lease while the replay module is still loading", async () => {
+    const { start, root, env, host, run } = journal()
+    const { id, args, clean, read } = await start()
+    let loading = false
+    const { promise: pending } = Promise.withResolvers<typeof flow>()
+    const generation = runWorker(
+      {
+        ...host,
+        api: () => {
+          loading = true
+          return pending
+        }
+      },
+      args,
+      clean
+    )
+    await Effect.runPromise(
+      Effect.gen(function*() {
+        const running = yield* Effect.forkChild(generation)
+        yield* TestClock.adjust(1)
+        expect(loading).toBe(true)
+        const stopping = yield* Effect.forkChild(controller(host, ["stop", id], root, env))
+        yield* TestClock.adjust(450)
+        expect(running.pollUnsafe()).toBeDefined()
+        expect(yield* Fiber.join(running)).toBe(143)
+        expect(yield* Fiber.join(stopping)).toBe(0)
+      }).pipe(Effect.provide([TestClock.layer(), TestConsole.layer]))
+    )
+    expect(read("done.json")).toMatchObject({ state: "stopped", code: 143 })
+    expect((await run(["resume", id])).code).toBe(0)
+  })
+
   it("honors a stop during loading and leaves a failure receipt if loading fails", async () => {
     const { start } = journal()
     const stopped = await start()
@@ -213,6 +245,16 @@ describe("saved benchmark handoff", () => {
       }
     })).rejects.toBeDefined()
     expect(failed.read("done.json")).toMatchObject({ state: "failed", code: 4 })
+  })
+
+  it("records a replay failure without reading or certifying a missing report", async () => {
+    const { start } = journal()
+    const { deliver, read } = await start()
+    const code = await deliver({ api: async () => ({ ...flow, execute: () => Effect.succeed(4) }) })
+    expect(code).toBe(4)
+    const receipt = read("done.json")
+    expect(receipt).toMatchObject({ state: "failed", code: 4 })
+    expect(receipt).not.toHaveProperty("checksum")
   })
 
   // Replay an existing captured report through the actual worker's checkpoint protocol.
