@@ -29,6 +29,7 @@ import {
   ownedPackages,
   packageName,
   packageOf,
+  packViewer,
   publicSpecifiers,
   publishedPath,
   rewriteLocation
@@ -439,6 +440,38 @@ test("package.json declares and packs both precompiled bundles", () => {
   assert.ok(manifest.files.includes("dist/**/*.js"))
 })
 
+test("the build bundle preserves the exact scripts and styles of both Effect API viewers", async () => {
+  const effect = packageOf(fileURLToPath(import.meta.resolve("effect"))).root
+  for (const name of ["Scalar", "Swagger"]) {
+    const path = join(effect, "dist/http-api/internal", `httpApi${name}.js`)
+    const source = readFileSync(path, "utf8")
+    const packed = await packViewer(source)
+    assert.ok(Buffer.byteLength(packed) < Buffer.byteLength(source) / 2, name)
+    assert.equal(packed, await packViewer(source))
+    await withTree({ "viewer.mjs": packed }, async (root) => {
+      const original = await import(pathToFileURL(path).href)
+      const loaded = await import(pathToFileURL(join(root, "viewer.mjs")).href)
+      assert.deepEqual(Object.keys(loaded), Object.keys(original))
+      for (const key of Object.keys(original)) assert.equal(loaded[key], original[key])
+    })
+  }
+})
+
+test("the viewer packer leaves unfamiliar expressions and unpaired surrogates alone", async () => {
+  for (const source of [
+    "export const javascript=load();",
+    'export const css="x" + "y";',
+    'export const css="\\ud800";',
+    'export const other="text";',
+    'export const javascript="a"; export const css=load();',
+    'export const css="x"; console.log(css);',
+    'export let css="x";',
+    'const css="x";',
+    '/* export const css="x";\n */',
+    'export const css="unclosed;'
+  ]) assert.equal(await packViewer(source), source)
+})
+
 test("compact build output keeps diagnostic names and line breaks", async () => {
   const contents = Array.from({ length: 64 }, (_, i) =>
     `export function checkTarget${i}() {
@@ -491,6 +524,15 @@ test("the lightweight build bundle is smaller, deterministic, and omits the unif
     const fullText = readFileSync(join(fullOutdir, "bin.js"), "utf8")
     const fastText = readFileSync(join(firstOutdir, "bin.js"), "utf8")
     const secondText = readFileSync(join(secondOutdir, "bin.js"), "utf8")
+    // Exercise the loader as well as the standalone transform.
+    const outputs = Object.values(second.metafile.outputs)
+    const assets = outputs.flatMap(({ inputs }) =>
+      Object.entries(inputs).filter(([file]) => /httpApi(?:Scalar|Swagger)\.js$/.test(file))
+    )
+    assert.equal(assets.length, 2)
+    for (const [file, { bytesInOutput }] of assets) {
+      assert.ok(bytesInOutput < readFileSync(nativePath.resolve(cliRoot, file)).length / 2, file)
+    }
     assert.equal(fastText, secondText, "buildFastBundle output must be deterministic")
     assert.ok(
       Buffer.byteLength(fastText) < Buffer.byteLength(fullText),
