@@ -239,7 +239,7 @@ const twoDeclarations = (relative: string, names: ReadonlyArray<string>): Packag
  * nested-checkout and nested-workspace checks included, is answered from a
  * listing the walk already holds.
  */
-const walkDirectory = async (walk: Walk, relative: string): Promise<void> => {
+const walkDirectory = async (walk: Walk, relative: string, directories: Array<string>): Promise<void> => {
   walk.signal?.throwIfAborted()
   const depth = relative === "" ? 0 : relative.split("/").length
   if (depth > limits.depth) {
@@ -293,13 +293,7 @@ const walkDirectory = async (walk: Walk, relative: string): Promise<void> => {
       { path }
     )
   }
-  // Classify this listing without I/O, then descend into every child
-  // directory concurrently. The walk is latency-bound on per-directory stat
-  // calls rather than CPU-bound, so a serial descent costs seconds on a
-  // workspace with thousands of directories. Concurrency cannot change the
-  // inventory: `walk.found` is sorted by the caller, so discovery order never
-  // escapes this function.
-  const directories: Array<string> = []
+  // Enqueue children only after applying this directory's discovery boundaries.
   const declarations: Array<string> = []
   for (const child of entries) {
     walk.signal?.throwIfAborted()
@@ -332,7 +326,34 @@ const walkDirectory = async (walk: Walk, relative: string): Promise<void> => {
     if (child.isDirectory()) directories.push(childRelative)
   }
   if (declarations.length > 1) throw twoDeclarations(relative, declarations)
-  await Promise.all(directories.map((childRelative) => walkDirectory(walk, childRelative)))
+}
+
+/**
+ * Bound open directories across the entire level, including cousins. A
+ * per-parent limit still lets a wide tree exhaust the process's descriptors.
+ * Drain in-flight reads on failure and leave the remaining directories alone.
+ * The inventory is sorted after traversal, independently of completion order.
+ */
+const walkTree = async (walk: Walk): Promise<void> => {
+  let level = [""]
+  while (level.length > 0) {
+    const next: Array<string> = []
+    let cursor = 0
+    let failure: { cause: unknown } | undefined
+    const worker = async (): Promise<void> => {
+      while (failure === undefined && cursor < level.length) {
+        const relative = level[cursor++]!
+        try {
+          await walkDirectory(walk, relative, next)
+        } catch (cause) {
+          failure ??= { cause }
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(level.length, 32) }, worker))
+    if (failure !== undefined) throw failure.cause
+    level = next
+  }
 }
 
 /**
@@ -557,7 +578,7 @@ export const discover = async (
     directories: 0,
     entries: 0
   }
-  await walkDirectory(walk, "")
+  await walkTree(walk)
   const packageFiles = [...walk.found].sort(byCodeUnit)
   // A symlinked declaration inside the walk already failed; re-admission here
   // closes the directory-rename race between the listing and the import.

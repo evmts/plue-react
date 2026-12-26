@@ -150,9 +150,17 @@ const openFlags = NodeFs.constants.O_RDONLY |
  * @since 0.1.0
  */
 export const defaultIo: Io = {
-  realpath: (path) => Fs.realpath(path),
+  // Keep native path resolution and lossless stats. Directory scans make
+  // these calls for every entry, so bridge each callback just once.
+  realpath: (path) =>
+    new Promise<string>((resolve, reject) => {
+      NodeFs.realpath.native(path, (error, resolved) => error === null ? resolve(resolved) : reject(error))
+    }),
   readlink: defaultReadlink,
-  lstat: (path) => Fs.lstat(path, { bigint: true }),
+  lstat: (path) =>
+    new Promise<Stats>((resolve, reject) => {
+      NodeFs.lstat(path, { bigint: true }, (error, stats) => error === null ? resolve(stats) : reject(error))
+    }),
   readdir: async (path, limit = maximumDirectoryEntries) =>
     readDirectory(
       await Fs.opendir(path, { bufferSize: 256 }),

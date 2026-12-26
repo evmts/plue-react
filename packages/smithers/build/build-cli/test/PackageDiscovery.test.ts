@@ -296,6 +296,59 @@ describe("PackageDiscovery.discover boundaries", () => {
     })
   })
 
+  it("bounds concurrent listings across parents and inventories every package", async () => {
+    const root = await temporaryWorkspace()
+    const packages = ["PACKAGE.ts"]
+    for (let n = 0; n < 96; n += 1) {
+      const file = `group${n % 8}/leaf${n}/PACKAGE.ts`
+      packages.push(file)
+      await write(root, file, "export const Package = 1\n")
+    }
+    let active = 0
+    let peak = 0
+    const io: SafeFs.Io = {
+      ...SafeFs.defaultIo,
+      readdir: async (path, limit) => {
+        peak = Math.max(peak, ++active)
+        try {
+          return await SafeFs.defaultIo.readdir(path, limit)
+        } finally {
+          active -= 1
+        }
+      }
+    }
+    const discovery = await PackageDiscovery.discover(root, { io })
+    expect(discovery.packageFiles).toEqual(packages.sort())
+    expect(active).toBe(0)
+    expect(peak).toBeGreaterThan(0)
+    expect(peak).toBeLessThanOrEqual(32)
+  })
+
+  it("drains started listings and stops admitting directories after a read failure", async () => {
+    const root = await temporaryWorkspace()
+    for (let n = 0; n < 70; n += 1) await Fs.mkdir(NodePath.join(root, `d${n}`))
+    const canonical = await Fs.realpath(root)
+    const failure = new Error("listing interrupted")
+    let started = 0
+    let finished = 0
+    const io: SafeFs.Io = {
+      ...SafeFs.defaultIo,
+      readdir: async (path, limit) => {
+        if (path === canonical) return SafeFs.defaultIo.readdir(path, limit)
+        started += 1
+        try {
+          if (started <= 2) throw failure
+          return await SafeFs.defaultIo.readdir(path, limit)
+        } finally {
+          finished += 1
+        }
+      }
+    }
+    await expect(PackageDiscovery.discover(root, { io })).rejects.toBe(failure)
+    expect(started).toBe(32)
+    expect(finished).toBe(started)
+  })
+
   /**
    * The falsifiable statement of the walk's cost: one confined resolve and
    * one confined listing per directory (lstat + realpath, then lstat +

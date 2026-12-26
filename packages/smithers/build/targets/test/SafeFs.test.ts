@@ -48,6 +48,27 @@ afterEach(async () => {
   await Fs.rm(outside, { recursive: true, force: true })
 })
 
+describe("default metadata reads", () => {
+  it("keeps lossless file identity and reports native errors for missing paths", async () => {
+    await write("path with spaces.txt", "one")
+    const file = at("path with spaces.txt")
+    const stats = await SafeFs.defaultIo.lstat(file)
+    expect(stats).toEqual(await Fs.lstat(file, { bigint: true }))
+    expect(await SafeFs.defaultIo.realpath(file)).toBe(await Fs.realpath(file))
+    await Fs.unlink(file)
+    await expect(SafeFs.defaultIo.realpath(file)).rejects.toMatchObject({ code: "ENOENT", path: file })
+    await expect(SafeFs.defaultIo.lstat(file)).rejects.toMatchObject({ code: "ENOENT", path: file })
+  })
+
+  it("enforces directory limits across multiple read buffers", async () => {
+    const files = Array.from({ length: 300 }, (_, index) => `file-${index}`)
+    for (const file of files) await write(file, "")
+    const entries = await SafeFs.defaultIo.readdir(root, files.length)
+    expect(entries.map((entry) => entry.name).sort()).toEqual(files.sort())
+    await expect(SafeFs.defaultIo.readdir(root, 299)).rejects.toThrow("more than 299 entries")
+  })
+})
+
 describe("SafeFs.errorCode", () => {
   it("reads only an own data property without invoking user code", () => {
     let calls = 0
