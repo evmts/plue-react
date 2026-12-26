@@ -25,3 +25,8 @@ fixed failedSteps and exposed the Python dependency in leftRunning. After
 both changes the two cases passed with the original system mounts. Comparing
 Smithers plans found all 65 original files plus the new regression file once
 each in 12 groups, with the same coverage merge.
+
+The repository drift gate caught the missing replayHome.ts file entry
+in the generated index. Regenerated it with the targetIndex writer.
+The original gate failed and the updated index passed all 59 targets,
+including 57 reused results. No other index entries changed.

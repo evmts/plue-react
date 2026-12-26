@@ -66376,6 +66376,10 @@
         "exclude": []
       },
       {
+        "kind": "file",
+        "path": "packages/ci/test/cli/replayHome.ts"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/ci/test/cli/*.mjs",
         "exclude": []

@@ -204,8 +204,15 @@ export default Flow.make("${tag}", {
       await tui.until((screen) => screen.includes("Recheck"), 5_000, "retained review description")
       expect(tui.screen()).toContain("Recheck")
       await tui.press(key.escape)
-      expect(tui.screen()).toContain("Ask Smithers")
-      expect(drawn(tui.screen())).toBe(true)
+      // The composer is also visible behind the picker. Wait for the chat footer.
+      const chat = await tui.until(
+        (screen) => drawn(screen) && screen.includes("Ask Smithers") && !screen.includes("Recheck"),
+        5_000,
+        "chat after closing the flow picker"
+      )
+      expect(chat).toContain("Ask Smithers")
+      expect(drawn(chat)).toBe(true)
+      expect(chat).not.toContain("Recheck")
     } finally {
       await tui?.stop()
       rmSync(cwd, { recursive: true, force: true })

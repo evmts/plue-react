@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { NodeHost } from "@smthrs/platform-node"
+import * as NodeHost from "@smthrs/platform-node/NodeHost"
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, PlatformError } from "effect"
 import { spawn } from "node:child_process"
 import {
@@ -655,7 +655,7 @@ describe("FixtureStore flush and recovery", () => {
         // Kill a real writer after its injected service persists half a staged
         // document. No global filesystem functions are replaced.
         const script = `
-        const { NodeHost } = await import(${JSON.stringify(import.meta.resolve("@smthrs/platform-node"))});
+        const NodeHost = await import(${JSON.stringify(import.meta.resolve("@smthrs/platform-node/NodeHost"))});
         const { Effect, FileSystem, Layer } = await import(${JSON.stringify(import.meta.resolve("effect"))});
         const { makeFile } = await import(${JSON.stringify(new URL("../src/FixtureStore.ts", import.meta.url).href)});
         await Effect.runPromise(Effect.gen(function*() {
@@ -675,16 +675,12 @@ describe("FixtureStore flush and recovery", () => {
         const result = yield* Effect.promise(() =>
           new Promise<{ code: number | null; signal: string | null; stderr: string; staged: boolean }>(
             (resolve, reject) => {
-              const child = spawn(
-                process.execPath,
-                ["--import", import.meta.resolve("vibelang/register"), "--input-type=module", "-e", script],
-                {
-                  // Avoid precompiling unrelated projects before the writer can signal that it staged the file.
-                  env: { ...process.env, VIBELANG_PROJECT: join(import.meta.dirname, "../tsconfig.json") },
-                  stdio: ["ignore", "ignore", "pipe", "ipc"],
-                  timeout: 20_000
-                }
-              )
+              // Node can load these TypeScript modules directly. The platform barrel
+              // also loads the workflow engine and needs a compiler before staging.
+              const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+                stdio: ["ignore", "ignore", "pipe", "ipc"],
+                timeout: 20_000
+              })
               let stderr = ""
               let staged = false
               child.on("message", (message) => {
