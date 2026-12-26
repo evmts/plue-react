@@ -61,6 +61,36 @@ describe("Predictive CI signals and causal history index", () => {
     expect(index.extract(change, billing)[FI.sameProject]).toBe(0)
   })
 
+  it("preserves the order and uniqueness of directory features after slash normalization", () => {
+    expect(directoriesOfPath("///")).toEqual(["."])
+    expect(directoriesOfPath("a//b/c.ts/")).toEqual(["a/b", "a"])
+    expect(directoriesOfPath("/a/b/c/d.ts")).toEqual(["a/b/c", "a/b"])
+    expect(directoriesOfPath("a/b/c/d/e.ts")).toEqual(["a/b/c/d", "a/b/c", "a/b"])
+  })
+
+  it("updates every job with the current ordered file prefix, including duplicate paths", () => {
+    const index = new HistoryIndex()
+    const files = Array.from({ length: 65 }, (_, i) => "pkg/src/f" + i + ".ts")
+    files[1] = files[0]!
+    const first = makeObs({ files, failed: true, attempts: [false] })
+    const second = { ...first, target: "//pkg:test" }
+    index.observe(first)
+    files[64] = "outside/ignored.md"
+    index.observe(second)
+    files[63] = "other/src/changed.json"
+    index.observe({ ...second, commit: "c2" })
+    const summary = index.toSummary()
+    const pair = (path: string, target: string) => path + "\u0000" + target
+    expect(summary.fileTargets[pair(files[0]!, first.target)]!.runs).toBe(2 / 8)
+    expect(summary.fileTargets[pair(files[0]!, second.target)]!.runs).toBe(4 / 8)
+    expect(summary.fileTargets[pair("pkg/src/f63.ts", second.target)]!.runs).toBe(1 / 8)
+    expect(summary.dirTargets[pair("pkg/src", second.target)]!.runs).toBe(2 / 8)
+    expect(summary.dirTargets[pair("other/src", second.target)]!.runs).toBe(1 / 8)
+    expect(summary.extTargets[pair(".json", second.target)]!.runs).toBe(1)
+    expect(summary.extTargets[pair(".md", second.target)]).toBeUndefined()
+    expect(summary.fileCommits["outside/ignored.md"]).toBeUndefined()
+  })
+
   it("extracts project, extension, directories, tokens, stems, docs flags and priors", () => {
     expect(FEATURE_NAMES).toHaveLength(FEATURE_COUNT)
     expect(projectOfLabel("//packages/ci:test")).toBe("packages/ci")

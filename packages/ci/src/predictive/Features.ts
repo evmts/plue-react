@@ -164,22 +164,28 @@ export interface HistoryIndexOptions {
   readonly maxPairEntries?: number
 }
 
+function groupPaths(files: ReadonlyArray<string>) {
+  const changeDirs = new Set<string>()
+  const changeExts = new Set<string>()
+  const changeProjects = new Set<string>()
+  for (const file of files) {
+    for (const dir of directoriesOfPath(file)) changeDirs.add(dir)
+    changeExts.add(extensionOfPath(file))
+    for (const proj of projectPrefixesOfPath(file)) changeProjects.add(proj)
+  }
+  return { files, changeDirs, changeExts, changeProjects }
+}
+
 // A plan often has hundreds of targets but only one diff. Share the path
 // parsing, keeping history, target-specific matches and timings out of the cache.
 function describePaths(input: ReadonlyArray<string>) {
   const files = [...input]
   const changeTokens = new Set<string>()
-  const changeDirs = new Set<string>()
-  const changeExts = new Set<string>()
-  const changeProjects = new Set<string>()
   const stems: Array<string> = []
   for (const file of files) {
     const stem = stemOfPath(file)
     if (stem.length >= 3) stems.push(stem)
     for (const token of tokenizePath(file)) changeTokens.add(token)
-    for (const dir of directoriesOfPath(file)) changeDirs.add(dir)
-    changeExts.add(extensionOfPath(file))
-    for (const proj of projectPrefixesOfPath(file)) changeProjects.add(proj)
   }
   const projects = new Map<string, { sameProject: boolean; maxDirPrefix: number; hasTest: boolean }>()
   const forProject = (project: string) => {
@@ -197,11 +203,8 @@ function describePaths(input: ReadonlyArray<string>) {
     return result
   }
   return {
-    files,
+    ...groupPaths(files),
     changeTokens,
-    changeDirs,
-    changeExts,
-    changeProjects,
     stems,
     forProject,
     allDocs: files.length > 0 && files.every(isDocsFile),
@@ -218,6 +221,7 @@ function describePaths(input: ReadonlyArray<string>) {
  */
 export class HistoryIndex {
   private paths: ReturnType<typeof describePaths> | undefined
+  private observedPaths: ReturnType<typeof groupPaths> | undefined
   private totalRuns = 0
   private totalFails = 0
   private totalFlakes = 0
@@ -449,16 +453,20 @@ export class HistoryIndex {
       }
     }
 
-    const dirs = new Set<string>()
-    const exts = new Set<string>()
-    const projects = new Set<string>()
-    const boundedFiles = files.slice(0, 64)
+    // Jobs from one run often share a diff. Snapshot just the history
+    // prefix, independent of the unbounded diff used for feature extraction.
+    // Compare by value in order so in-place edits and duplicates are safe.
+    const prior = this.observedPaths
+    const paths = prior !== undefined &&
+        prior.files.length === Math.min(files.length, 64) &&
+        prior.files.every((file, i) => file === files[i])
+      ? prior
+      : groupPaths(files.slice(0, 64))
+    this.observedPaths = paths
+    const { files: boundedFiles, changeDirs: dirs, changeExts: exts, changeProjects: projects } = paths
     const fileCredit = 1 / Math.sqrt(Math.max(1, boundedFiles.length))
     for (const file of boundedFiles) {
       updatePair(this.fileTargets, pairKey(file, target), failed, at, this.maxPairEntries, fileCredit)
-      for (const dir of directoriesOfPath(file)) dirs.add(dir)
-      exts.add(extensionOfPath(file))
-      for (const proj of projectPrefixesOfPath(file)) projects.add(proj)
     }
     for (const dir of dirs) {
       updatePair(this.dirTargets, pairKey(dir, target), failed, at, this.maxPairEntries, fileCredit)
@@ -557,7 +565,8 @@ export class HistoryIndex {
     let maxRecency = 0
     let maxChurn14 = 0
     let maxChurn56 = 0
-    for (const file of files.slice(0, 64)) {
+    for (let i = 0; i < Math.min(files.length, 64); i++) {
+      const file = files[i]!
       const pair = this.fileTargets.get(pairKey(file, candidate.target))
       if (pair !== undefined && pair.runs > 0) {
         const rate = smoothedRate(pair.fails, pair.runs, baseRate, 2)

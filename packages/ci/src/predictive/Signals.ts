@@ -172,13 +172,18 @@ export {
  * @throws {never}
  */
 export const directoriesOfPath = (file: string): ReadonlyArray<string> => {
-  const parts = file.split("/").filter((part) => part !== "")
-  if (parts.length <= 1) return ["."]
-  const dirs = new Set<string>()
-  dirs.add(parts.slice(0, -1).join("/"))
-  if (parts.length >= 3) dirs.add(parts.slice(0, -2).join("/"))
-  dirs.add(parts.slice(0, Math.min(2, parts.length - 1)).join("/"))
-  return [...dirs]
+  const path = file.startsWith("/") || file.endsWith("/") || file.includes("//")
+    ? file.split("/").filter((part) => part !== "").join("/")
+    : file
+  const end = path.lastIndexOf("/")
+  if (end < 0) return ["."]
+  const dir = path.slice(0, end)
+  const parent = dir.lastIndexOf("/")
+  if (parent < 0) return [dir]
+  const dirs = [dir, dir.slice(0, parent)]
+  const second = dir.indexOf("/", dir.indexOf("/") + 1)
+  if (second >= 0 && second < parent) dirs.push(dir.slice(0, second))
+  return dirs
 }
 
 const stemPluralToken = (token: string): string => {
@@ -190,6 +195,21 @@ const stemPluralToken = (token: string): string => {
   return token
 }
 
+const stopTokens = new Set([
+  "src",
+  "test",
+  "tests",
+  "spec",
+  "index",
+  "packages",
+  "apps",
+  "lib",
+  "dist",
+  "build",
+  "ts",
+  "js"
+])
+
 /**
  * Tokenize a file path or target label into lowercase identifier tokens.
  *
@@ -198,26 +218,13 @@ const stemPluralToken = (token: string): string => {
  * @throws {never}
  */
 export const tokenizePath = (value: string): ReadonlyArray<string> => {
-  const stop = new Set([
-    "src",
-    "test",
-    "tests",
-    "spec",
-    "index",
-    "packages",
-    "apps",
-    "lib",
-    "dist",
-    "build",
-    "ts",
-    "js"
-  ])
   const expanded = value.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()
-  const rawParts = expanded.split(/[^a-z0-9]+/).filter((token) => token.length >= 2 && !stop.has(token))
+  const rawParts = expanded.split(/[^a-z0-9]+/)
   const out = new Set<string>()
   for (const part of rawParts) {
+    if (part.length < 2 || stopTokens.has(part)) continue
     const stemmed = stemPluralToken(part)
-    if (!stop.has(stemmed)) out.add(stemmed)
+    if (!stopTokens.has(stemmed)) out.add(stemmed)
   }
   return [...out]
 }
