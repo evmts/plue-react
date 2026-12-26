@@ -277,28 +277,28 @@ const analyzeTypeScript = (file: string, text: string, includeReferences: boolea
   const addImport = (node: ts.ImportDeclaration & { readonly moduleSpecifier: ts.StringLiteral }): void => {
     const clause = node.importClause
     const typeOnly = clause?.isTypeOnly ?? false
-    const names: Array<ReferencedName> = []
-    if (clause?.name !== undefined) names.push({ name: "default", typeOnly, line: lineOf(clause.name) })
+    const reference = add(node, node.moduleSpecifier.text, "import", typeOnly)
+    if (clause?.name !== undefined) {
+      reference.names.push({ name: "default", typeOnly, line: lineOf(clause.name) })
+      bindings.set(clause.name.text, reference)
+    }
     const named = clause?.namedBindings
-    if (named !== undefined && ts.isNamedImports(named)) {
+    if (named !== undefined && ts.isNamespaceImport(named)) {
+      bindings.set(named.name.text, reference)
+    } else if (named !== undefined) {
       for (const element of named.elements) {
-        names.push({
-          name: (element.propertyName ?? element.name).text,
-          typeOnly: typeOnly || element.isTypeOnly,
-          line: lineOf(element)
-        })
+        const name = (element.propertyName ?? element.name).text
+        reference.names.push({ name, typeOnly: typeOnly || element.isTypeOnly, line: lineOf(element) })
+        if (name === "default") bindings.set(element.name.text, reference)
       }
     }
     if (includeReferences) {
-      for (const name of names) {
+      for (const name of reference.names) {
         if (!name.typeOnly) {
           calls.push({ callee: `${node.moduleSpecifier.text}.${name.name}`, line: name.line, reference: true })
         }
       }
     }
-    const reference = add(node, node.moduleSpecifier.text, "import", typeOnly, names)
-    if (clause?.name !== undefined) bindings.set(clause.name.text, reference)
-    if (named !== undefined && ts.isNamespaceImport(named)) bindings.set(named.name.text, reference)
   }
 
   const addImportEquals = (
@@ -333,12 +333,29 @@ const analyzeTypeScript = (file: string, text: string, includeReferences: boolea
     declared.add(statement)
   }
 
+  /** TypeScript represents the left side of a destructuring assignment as an object literal. */
+  const destructuring = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isObjectBindingPattern(node.name)) {
+      return { pattern: node.name, value: node.initializer }
+    }
+    if (
+      ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isObjectLiteralExpression(node.left)
+    ) {
+      return { pattern: node.left, value: node.right }
+    }
+    return undefined
+  }
+
   /** The names an object pattern takes; keepKnown retains known properties beside rest or computed keys. */
-  const patternNames = (pattern: ts.ObjectBindingPattern, keepKnown = false): Array<ReferencedName> | undefined => {
+  const patternNames = (
+    pattern: ts.ObjectBindingPattern | ts.ObjectLiteralExpression,
+    keepKnown = false
+  ): Array<ReferencedName> | undefined => {
     const names: Array<ReferencedName> = []
-    for (const element of pattern.elements) {
-      const key = element.propertyName ?? element.name
-      const name = element.dotDotDotToken !== undefined
+    for (const element of ts.isObjectBindingPattern(pattern) ? pattern.elements : pattern.properties) {
+      const key = ts.isBindingElement(element) ? element.propertyName ?? element.name : element.name
+      const name = key === undefined || (ts.isBindingElement(element) && element.dotDotDotToken !== undefined)
         ? undefined
         : ts.isIdentifier(key) || ts.isStringLiteralLike(key) || ts.isNumericLiteral(key)
         ? key.text
@@ -367,10 +384,11 @@ const analyzeTypeScript = (file: string, text: string, includeReferences: boolea
       const key = parent.argumentExpression
       return ts.isStringLiteralLike(key) ? [{ name: key.text, typeOnly: false, line: lineOf(parent) }] : undefined
     }
-    if (ts.isVariableDeclaration(parent) && parent.initializer === value && ts.isObjectBindingPattern(parent.name)) {
-      return patternNames(parent.name)
-    }
-    return undefined
+    const source = destructuring(parent)
+    if (source?.value !== value) return undefined
+    // An assignment used as a value passes on the whole module.
+    if (ts.isBinaryExpression(parent) && !ts.isExpressionStatement(outermost(parent).parent)) return undefined
+    return patternNames(source.pattern)
   }
 
   /** The node an expression's value leaves through, past parentheses and type and non-null assertions. */
@@ -393,8 +411,28 @@ const analyzeTypeScript = (file: string, text: string, includeReferences: boolea
     reference.unnamed.push({ typeOnly: false, line: reference.line })
   }
 
+  /** The target of a destructured property is written, while a computed key or default value is read. */
+  const isPatternTarget = (node: ts.Node): boolean => {
+    const parent = node.parent
+    if (
+      ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && parent.left === node
+    ) {
+      return isPatternTarget(parent)
+    }
+    if (
+      (ts.isShorthandPropertyAssignment(parent) && parent.name === node) ||
+      (ts.isPropertyAssignment(parent) && parent.initializer === node) ||
+      ts.isSpreadAssignment(parent)
+    ) {
+      const pattern = parent.parent
+      return destructuring(pattern.parent)?.pattern === pattern
+    }
+    return false
+  }
+
   /** Whether an identifier refers to a value, rather than naming a declaration, a property or a label, or a type. */
   const isReference = (node: ts.Identifier): boolean => {
+    if (isPatternTarget(node)) return false
     const parent = node.parent as ts.Node & {
       readonly name?: ts.Node
       readonly propertyName?: ts.Node
@@ -431,11 +469,12 @@ const analyzeTypeScript = (file: string, text: string, includeReferences: boolea
         const called = ts.isCallExpression(value.parent) && value.parent.expression === value
         const callee = calleeText(node)
         if (!called && callee !== undefined) calls.push({ callee, line: lineOf(node), reference: true })
-      } else if (
-        ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isObjectBindingPattern(node.name)
-      ) {
-        for (const name of patternNames(node.name, true)!) {
-          calls.push({ callee: `${receiverText(node.initializer)}.${name.name}`, line: name.line, reference: true })
+      } else {
+        const source = destructuring(node)
+        if (source !== undefined) {
+          for (const name of patternNames(source.pattern, true)!) {
+            calls.push({ callee: `${receiverText(source.value)}.${name.name}`, line: name.line, reference: true })
+          }
         }
       }
     }
@@ -475,7 +514,8 @@ const analyzeTypeScript = (file: string, text: string, includeReferences: boolea
         )
       }
     } else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      const argument = node.arguments?.[0]
+      const first = node.arguments?.[0]
+      const argument = first === undefined ? undefined : unwrap(first)
       const literal = argument !== undefined && ts.isStringLiteralLike(argument) ? argument.text : undefined
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
         if (literal !== undefined) load(node, literal, "dynamic-import")
@@ -546,12 +586,20 @@ const esString = (node: EsNode | null | undefined): string | undefined => {
   return undefined
 }
 
+const esWrappers = [
+  "ParenthesizedExpression",
+  "ChainExpression",
+  "TSNonNullExpression",
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSTypeAssertion"
+]
+
 const esUnwrap = (node: EsNode): EsNode =>
-  ["ChainExpression", "TSNonNullExpression", "TSAsExpression", "TSSatisfiesExpression", "TSTypeAssertion"].includes(
-      node.type
-    )
-    ? esUnwrap(node.expression)
-    : node
+  esWrappers.includes(node.type) ? esUnwrap(node.expression) : node
+
+const esModuleSpecifier = (node: EsNode | undefined): string | undefined =>
+  node === undefined ? undefined : esString(esUnwrap(node))
 
 /** `try x`, and the other forms the compiler writes as calls, are no call the author wrote. */
 const isSynthesized = (node: EsNode): boolean =>
@@ -608,29 +656,24 @@ const analyzeVibe = (file: string, text: string, includeReferences: boolean): An
   const addImport = (node: EsNode): void => {
     if (node.source?.type !== "Literal" || typeof node.source.value !== "string") return
     const typeOnly = node.importKind === "type"
-    const names: Array<ReferencedName> = []
+    const reference = add(node, node.source.value, "import", typeOnly)
     for (const specifier of node.specifiers) {
-      if (specifier.type === "ImportDefaultSpecifier") {
-        names.push({ name: "default", typeOnly, line: lineOf(specifier) })
+      if (specifier.type === "ImportNamespaceSpecifier") {
+        bindings.set(specifier.local.name, reference)
+        continue
       }
-      if (specifier.type === "ImportSpecifier") {
-        names.push({
-          name: specifier.imported.name ?? specifier.imported.value,
-          typeOnly: typeOnly || specifier.importKind === "type",
-          line: lineOf(specifier)
-        })
-      }
+      const name = specifier.type === "ImportDefaultSpecifier"
+        ? "default"
+        : specifier.imported.name ?? specifier.imported.value
+      reference.names.push({ name, typeOnly: typeOnly || specifier.importKind === "type", line: lineOf(specifier) })
+      if (name === "default") bindings.set(specifier.local.name, reference)
     }
     if (includeReferences) {
-      for (const name of names) {
+      for (const name of reference.names) {
         if (!name.typeOnly) {
           calls.push({ callee: `${node.source.value}.${name.name}`, line: name.line, reference: true })
         }
       }
-    }
-    const reference = add(node, node.source.value, "import", typeOnly, names)
-    for (const specifier of node.specifiers) {
-      if (specifier.type !== "ImportSpecifier") bindings.set(specifier.local.name, reference)
     }
   }
 
@@ -650,6 +693,19 @@ const analyzeVibe = (file: string, text: string, includeReferences: boolean): An
     else if (isRequireImport(statement)) addImportEquals(statement)
     else continue
     declared.add(statement)
+  }
+
+  const destructuring = (node: EsNode): { pattern: EsNode; value: EsNode } | undefined => {
+    if (node.type === "VariableDeclarator" && node.init != null && node.id.type === "ObjectPattern") {
+      return { pattern: node.id, value: node.init }
+    }
+    if (
+      node.type === "AssignmentExpression" && node.operator === "=" &&
+      (node.left.type === "ObjectPattern" || node.left.type === "ObjectExpression")
+    ) {
+      return { pattern: node.left, value: node.right }
+    }
+    return undefined
   }
 
   /** The names an object pattern takes; keepKnown retains known properties beside rest or computed keys. */
@@ -675,32 +731,35 @@ const analyzeVibe = (file: string, text: string, includeReferences: boolean): An
 
   /** {@link analyzeTypeScript}'s `taken`: the names a member read, a string key or a destructuring takes from a module value. */
   const taken = (value: EsNode): Array<ReferencedName> | undefined => {
-    const parent = parents.get(value)
-    if (parent?.node.type === "MemberExpression" && parent.key === "object") {
+    // Module bindings are identifier children, never the program root.
+    const parent = parents.get(value)!
+    if (parent.node.type === "MemberExpression" && parent.key === "object") {
       const name = parent.node.computed ? esString(parent.node.property) : parent.node.property.name
       return name === undefined ? undefined : [{ name, typeOnly: false, line: lineOf(parent.node) }]
     }
+    const source = destructuring(parent.node)
+    if (source?.value !== value) return undefined
     if (
-      parent?.node.type === "VariableDeclarator" && parent.key === "init" && parent.node.id.type === "ObjectPattern"
-    ) {
-      return patternNames(parent.node.id)
-    }
-    return undefined
+      parent.node.type === "AssignmentExpression" &&
+      parents.get(outermost(parent.node))?.node.type !== "ExpressionStatement"
+    ) return undefined
+    return patternNames(source.pattern)
   }
 
   const outermost = (node: EsNode): EsNode => {
     const parent = parents.get(node)?.node
-    return parent !== undefined &&
-        ["ChainExpression", "TSNonNullExpression", "TSAsExpression", "TSSatisfiesExpression", "TSTypeAssertion"]
-          .includes(parent.type)
-      ? outermost(parent)
-      : node
+    return parent !== undefined && esWrappers.includes(parent.type) ? outermost(parent) : node
   }
 
   /** {@link analyzeTypeScript}'s `load`. */
   const load = (node: EsNode, specifier: string, form: "dynamic-import" | "require"): void => {
     const reference = add(node, specifier, form, false)
     reference.unnamed.push({ typeOnly: false, line: reference.line })
+  }
+
+  const isObjectPattern = (node: EsNode): boolean => {
+    const parent = parents.get(node)
+    return node.type === "ObjectPattern" || (parent !== undefined && destructuring(parent.node)?.pattern === node)
   }
 
   /** {@link analyzeTypeScript}'s `isReference`, from the key that holds the identifier. */
@@ -712,8 +771,9 @@ const analyzeVibe = (file: string, text: string, includeReferences: boolean): An
       case "TSQualifiedName":
         return key === "left"
       case "Property":
-        return (parent.computed && key === "key") ||
-          (parents.get(parent)?.node.type !== "ObjectPattern" && key === "value")
+        return (parent.computed && key === "key") || (key === "value" && !isObjectPattern(parents.get(parent)!.node))
+      case "SpreadElement":
+        return !isObjectPattern(parents.get(parent)!.node)
       case "ExportSpecifier":
         return key === "local" && (parents.get(parent)?.node.source ?? null) === null
       case "TSTypeReference":
@@ -754,9 +814,12 @@ const analyzeVibe = (file: string, text: string, includeReferences: boolean): An
         const called = parent.node.type === "CallExpression" && parent.key === "callee"
         const callee = esCallee(node)
         if (!called && callee !== undefined) calls.push({ callee, line: lineOf(node), reference: true })
-      } else if (node.type === "VariableDeclarator" && node.init != null && node.id.type === "ObjectPattern") {
-        for (const name of patternNames(node.id, true)!) {
-          calls.push({ callee: `${esReceiver(node.init)}.${name.name}`, line: name.line, reference: true })
+      } else {
+        const source = destructuring(node)
+        if (source !== undefined) {
+          for (const name of patternNames(source.pattern, true)!) {
+            calls.push({ callee: `${esReceiver(source.value)}.${name.name}`, line: name.line, reference: true })
+          }
         }
       }
     }
@@ -791,12 +854,12 @@ const analyzeVibe = (file: string, text: string, includeReferences: boolean): An
         qualifier ? [{ name: qualifier.name, typeOnly: true, line: lineOf(node) }] : []
       )
     } else if (node.type === "ImportExpression") {
-      const specifier = esString(node.source)
+      const specifier = esModuleSpecifier(node.source)
       if (specifier !== undefined) load(node, specifier, "dynamic-import")
     } else if ((node.type === "CallExpression" || node.type === "NewExpression") && !isSynthesized(node)) {
       const callee = esCallee(node.callee)
       const inner = esUnwrap(node.callee)
-      const literal = esString(node.arguments[0])
+      const literal = esModuleSpecifier(node.arguments[0])
       if (literal !== undefined) {
         if (callee !== undefined && isLoader(callee)) load(node, literal, "require")
         else if (inner.type === "CallExpression" && !isSynthesized(inner) && isCreateRequire(esCallee(inner.callee))) {

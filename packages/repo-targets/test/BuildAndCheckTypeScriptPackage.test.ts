@@ -875,6 +875,16 @@ describe("BuildAndCheckTypeScriptPackage option propagation", () => {
 })
 
 describe("BuildAndCheckTypeScriptPackage declaration failures", () => {
+  it("rejects benchHosts when benchProgram selects NodeBench", () => {
+    expect(() =>
+      BuildAndCheckTypeScriptPackage({
+        cwd: "packages/example",
+        benchProgram: Input.file("bench/run.mjs"),
+        benchHosts: ["linux"]
+      })
+    ).toThrow(/benchHosts.*benchProgram/)
+  })
+
   it("rejects a non-integer testTimeoutMs at declaration time, as the README's failure contracts state", () => {
     expect(() =>
       BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/smithers/flows/plan", testTimeoutMs: 1.5 })
@@ -987,6 +997,7 @@ it("forwards VitestBench options to the package bench target", () => {
     readme: extraDep
   })
   expect(Target.metadata(targets.bench).target).toBe("VitestBench")
+  expect(Target.metadata(targets.bench).hosts).toEqual(["linux"])
 })
 
 it("emits a NodeBench target when benchProgram is declared, with and without packageManager", () => {

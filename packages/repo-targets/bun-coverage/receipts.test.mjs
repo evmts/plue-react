@@ -13,7 +13,7 @@ const source = `function pick(value?: { text?: string }): string {
 globalThis.result = [pick(), pick({ text: "ok" })]
 `
 
-function fixture() {
+function fixture(mode = "run", phase = "exit") {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "smithers-coverage-receipts-")))
   assert.notEqual(root, realpathSync(process.cwd()))
   mkdirSync(join(root, "nested"))
@@ -26,11 +26,11 @@ function fixture() {
   const run = join(root, "run")
   directories(run)
   const identity = { id: "root", parent: null, runId: "regression", manifest: prepared.manifest.digest }
-  receipt(run, "expected", "root", identity)
-  receipt(run, "started", "root", identity)
+  receipt(run, "expected", "root", { ...identity, mode })
+  receipt(run, "started", "root", { ...identity, mode })
   receipt(run, "loads", "root", { ...identity, source: "nested/source.ts" })
   receipt(run, "coverage", "root", {
-    ...identity, phase: "exit", code: 0,
+    ...identity, phase, code: phase === "exit" ? 0 : null,
     coverage: { ...JSON.parse(JSON.stringify(context.__coverage__)), "types.d.ts": prepared.zero["types.d.ts"] }
   })
   return { root, run, prepared, identity }
@@ -55,6 +55,27 @@ test("collects real TypeScript coverage from an owning root outside cwd and publ
     const lines = readFileSync(join(directory, "lcov.info"), "utf8").split(/\r?\n/)
     assert.ok(lines.includes(`SF:${join("nested", "source.ts")}`))
     assert.throws(() => receipt(run, "expected", "root", identity), { code: "EEXIST" })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("refuses globalAfterAll for a run registration even with a successful exit", async () => {
+  const { root, run, prepared, identity } = fixture("run", "globalAfterAll")
+  try {
+    receipt(run, "exits", "root", { ...identity, code: 0 })
+    await assert.rejects(collect(run, prepared, identity.runId, identity.id), /Invalid collection phase/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("accepts globalAfterAll for a test registration", async () => {
+  const { root, run, prepared, identity } = fixture("test", "globalAfterAll")
+  try {
+    receipt(run, "exits", "root", { ...identity, code: 0 })
+    const result = await collect(run, prepared, identity.runId, identity.id)
+    assert.ok(result.summary.statements.covered > 0)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

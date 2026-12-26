@@ -37,6 +37,20 @@ test("reads every failed target the known-red verdict printed, once each", () =>
   ])
 })
 
+test("reads newly red targets from drive-letter paths", () => {
+  const source = String.raw`C:\work\ci-known-red.json`
+  const log = `package suites (windows-latest)\tWorkspace targets\tnewly red, no matching failure in ${source}: //a:test`
+  assert.deepEqual(failedTargets(log), [{ label: "//a:test", platform: "win32" }])
+})
+
+test("reads known red targets when a directory contains parentheses", () => {
+  const log = [
+    "known red (/work/build (1)/ci-known-red.json): //b:test",
+    "known red (/work/build (1)/ci-known-red.json): //c:test trailing text"
+  ].join("\n")
+  assert.deepEqual(failedTargets(log), [{ label: "//b:test", platform: "linux" }])
+})
+
 test("judges each red on the platform of the job that printed it", () => {
   const label = "//packages/smithers/build/build-cli:test"
   const line = (job) => `${job}\tWorkspace targets\t2026-09-28T04:00:00Z known red (.github/ci-known-red.json): ${label}`

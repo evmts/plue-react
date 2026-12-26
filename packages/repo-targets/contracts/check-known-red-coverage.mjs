@@ -20,7 +20,8 @@ import { parseArgs } from "node:util"
 import { pathToFileURL } from "node:url"
 import { parse } from "@smthrs/build-cli/KnownRed"
 
-const verdictLine = /(?:newly red, no matching failure in [^:]+|known red \([^)]*\)): (\/\/\S+)\s*$/
+// Match through the path to the final label separator since paths can contain ":" and ")".
+const verdictLine = /(?:newly red, no matching failure in .+|known red \(.*\)): (\/\/\S+)\s*$/
 const labelCharacter = /[\w./@+:-]/
 
 const jobPlatform = (line, fallback) => {

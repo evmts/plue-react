@@ -405,6 +405,23 @@ describe("check: rootImportsOnly", () => {
 describe.each(["tsx", "vibe"])("import escape forms in .%s", (extension) => {
   const path = `src/Boundary.${extension}`
 
+  it("forbidNames checks default aliases like direct default imports and leaves named aliases alone", () => {
+    const rule: ImportRule = { kind: "forbidNames", modules: ["react"], names: ["useState"], because }
+    expect(violations([rule], {
+      [path]: [
+        "import React from \"react\"",
+        "import { default as R, Children as C } from \"react\"",
+        "React.useState(0)",
+        "R.useState(0)",
+        "R.useMemo(() => 0)",
+        "register(C)"
+      ].join("\n")
+    })).toEqual([
+      `${path}:3 uses React.useState from "react" (forbidNames) #0`,
+      `${path}:4 uses R.useState from "react" (forbidNames) #0`
+    ])
+  })
+
   it.each<ImportRule>([
     { kind: "forbid", files: ["src/**/*.tsx", "src/**/*.vibe"], modules: ["effect", "effect/**"], because },
     { kind: "forbidHostModules", files: ["src/**/*.tsx", "src/**/*.vibe"], because },

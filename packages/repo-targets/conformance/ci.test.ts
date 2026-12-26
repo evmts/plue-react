@@ -220,9 +220,8 @@ describe("ci conformance", () => {
     // programs colocated with the packages they teach, and the eval suites
     // live beside what they measure: the benchmark rigs under the agent
     // harness and the review seeded-bug suite under the review flow. All are
-    // private and unpublished;
-    // the agent regression suite is the one nested member the universe
-    // derivation names as a non-library.
+    // private and unpublished. The inventory names the agent regression
+    // suite and SWE-bench as non-libraries and keeps both in the manifest list.
     //
     // Widened again (2026-11-11, a5af12ec5327): `.smithers/flows/review` is
     // `@smthrs/review`, the review flow whose package root exports its rounds
