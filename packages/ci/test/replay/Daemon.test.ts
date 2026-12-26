@@ -90,14 +90,20 @@ const repository = (jobs: Jobs): string => {
 /** The real generator in place of the test one: its targets are the ones `smithers-ci` runs. */
 const generating = { ...parts("none"), files } as unknown as ReplayParts<never>
 
-const replay = async (root: string, confined: () => Probe, allowDocker: boolean) => {
+const replay = async (
+  root: string,
+  confined: () => Probe,
+  allowDocker: boolean,
+  environment?: Readonly<Record<string, string | undefined>>
+) => {
   const said: Array<string> = []
   const host = Layer.mergeAll(
     Layer.succeed(Options, {
       smthrs: [smthrs],
       reruns: 1,
       prepare: (checkout) => Effect.sync(() => linkTargets(checkout)),
-      confine: confined
+      confine: confined,
+      environment
     }),
     Layer.succeed(Progress, { say: (line) => Effect.sync(() => void said.push(line)) })
   )
@@ -193,6 +199,8 @@ describe("a step on a machine with no jail", () => {
     return { log, path: `${tools}:${process.env["PATH"]}` }
   }
   const refusal = "bwrap is not on PATH (install the bubblewrap package)"
+  // This fixture represents a trusted local replay even when the test runner itself requires a jail.
+  const trustedPerson = () => ({ PATH: process.env["PATH"], DOCKER_HOST: process.env["DOCKER_HOST"] })
 
   it("starts a stand-in that refuses with one line where docker is, in the baseline and as a target", async () => {
     const out = directory("out")
@@ -207,7 +215,7 @@ describe("a step on a machine with no jail", () => {
 
     const { report, said } = await withPerson(
       { DOCKER_HOST: "unix:///var/run/docker.sock", PATH: path },
-      () => replay(root, () => ({ refusal, trustedRepository: true }), false)
+      () => replay(root, () => ({ refusal, trustedRepository: true }), false, trustedPerson())
     )
 
     const counts = { hit: 0, ran: 1, failed: 3, skipped: 0 }
@@ -236,7 +244,7 @@ describe("a step on a machine with no jail", () => {
 
     const { report, said } = await withPerson(
       { DOCKER_HOST: host, PATH: path },
-      () => replay(root, () => ({ refusal, trustedRepository: true }), true)
+      () => replay(root, () => ({ refusal, trustedRepository: true }), true, trustedPerson())
     )
 
     const counts = { hit: 0, ran: 2, failed: 0, skipped: 0 }

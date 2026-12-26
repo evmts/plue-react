@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema"
 import { spawnSync } from "node:child_process"
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -203,9 +204,19 @@ describe("the links a step's home starts with", () => {
     const tool = join(directory("person"), ".vm")
     mkdirSync(tool)
     const asked = () => ({ refusal: "no bubblewrap", trustedRepository: true, homes: [{ path: ".vm", target: tool }] })
-    const places = await Effect.runPromise(
-      confine(work, asked, () => Effect.void, [], false).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+    const prepare = (environment: Readonly<Record<string, string | undefined>>) =>
+      Effect.runPromise(
+        confine(work, asked, () => Effect.void, [], false, environment).pipe(
+          Effect.scoped,
+          Effect.provide(NodeServices.layer)
+        )
+      )
+    // Simulate both controller policies independently of the machine running Vitest.
+    await expect(prepare({ SMITHERS_CI_REQUIRE_JAIL: "1" })).rejects.toThrow(
+      "the replay requires a jail: no bubblewrap"
     )
+    expect(existsSync(join(work, "home"))).toBe(false)
+    const places = await prepare({})
     expect(places.baseline.links).toEqual([{ path: ".vm", target: tool }])
     for (const home of [places.baseline.home, places.normal.home, places.fast.home, places.normal.template]) {
       expect(readlinkSync(join(home, ".vm"))).toBe(tool)

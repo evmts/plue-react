@@ -150,12 +150,16 @@ jobs:
     const workflow = readFileSync(join(root, ".github", "workflows", "smithers-ci.yml"), "utf8")
     const steps = (parseYaml(workflow) as {
       readonly jobs: {
-        readonly ci: { readonly steps: ReadonlyArray<{ readonly name?: string; readonly run?: string }> }
+        readonly ci: {
+          readonly steps: ReadonlyArray<{ readonly name?: string; readonly shell?: string; readonly run?: string }>
+        }
       }
     }).jobs.ci.steps
-    expect(steps.find((one) => one.name === "Generated files are up to date")?.run).toMatch(
-      / smithers-ci apply --check --allow-docker$/
-    )
+    // Both hosted runners install the checker outside the checkout before selecting project tools.
+    expect(steps.find((one) => one.name === "Generated files are up to date")).toMatchObject({
+      shell: "bash",
+      run: "node \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smithers-ci apply --check --allow-docker"
+    })
     expect((await spawn(bin, ["apply", "--check", "--allow-docker"], root, env)).code).toBe(0)
     expect((await spawn(bin, ["apply", "--check"], root, env)).code).toBe(3)
   }, replayLimit)
