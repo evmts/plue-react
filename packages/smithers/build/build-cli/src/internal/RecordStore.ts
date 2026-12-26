@@ -5,10 +5,10 @@
  *
  * A record is written one line per path, sorted, after one line that holds
  * what the record says of the run as a whole, and compressed with gzip. It is
- * parsed one line at a time, streaming larger records from the file.
- * The whole record is never parsed as one value. A record whose bytes do
- * not have its digest, or whose lines are not the paths the entry counts,
- * is no record: the step runs again.
+ * read back one line at a time from the compressed stream: the whole record
+ * is never parsed as one value. A record whose bytes do not have its digest,
+ * or whose lines are not the paths the entry counts, is no record: the step
+ * runs again.
  *
  * @since 1.0.0
  */
@@ -330,6 +330,7 @@ export const read = async (
     if (!stats.isFile() || stats.size !== reference.bytes) return undefined
     const hash = createHash("sha256")
     const count = { bytes: 0 }
+    // Decode small records in memory and stream larger ones. Both parse one line at a time.
     // Read one extra byte to detect growth. A positional read leaves the stream at zero
     // if the file needs another read or expands beyond the small-record budget.
     let small: Buffer | undefined
