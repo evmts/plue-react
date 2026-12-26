@@ -17,6 +17,7 @@
 import { $schemaErrorMatcher } from "vibelang-runtime"
 
 import { ERROR_REFERENCE_URL, type SmithersErrorCode } from "./ErrorCode.ts"
+import { isSmithersErrorInstance } from "./ErrorShape.ts"
 
 /**
  * Construction options for a {@link SmithersError}.
@@ -152,16 +153,14 @@ Object.defineProperty(SmithersError.prototype, Symbol.for("nodejs.util.inspect.c
 /**
  * Whether `value` is a {@link SmithersError}.
  *
- * This refinement uses `instanceof` only. It does not detect an instance
- * produced by a duplicate copy of this package.
+ * This refinement uses the local constructor. It returns `false` for an
+ * instance from a duplicate copy or if a proxy throws during `instanceof`.
  *
  * @param value - Any value to classify using this module's constructor identity.
  * @returns Whether the value is an instance of this class or one of its subclasses.
  * @category refinements
  * @since 1.0.0
  */
-export const isSmithersError = (value: unknown): value is SmithersError => value instanceof SmithersError
+export const isSmithersError = (value: unknown): value is SmithersError => isSmithersErrorInstance(value, SmithersError)
 
-// The structural refinement catches what a caller's getter throws, which is
-// JavaScript's catch, so it lives in a TypeScript module (D282).
-export { hasSmithersErrorShape } from "./ErrorShape.ts"
+export { hasSmithersErrorShape, type SmithersErrorShape } from "./ErrorShape.ts"

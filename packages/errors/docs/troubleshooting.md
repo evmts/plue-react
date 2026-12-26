@@ -38,9 +38,9 @@ undefined".
 An error raised without context has no `details` at all, which is deliberate:
 it keeps `details: undefined` out of every log line and JSON payload.
 
-**Fix.** Read it optionally: `error.details?.["reason"]`. The type already says
-`Readonly<Record<string, unknown>> | undefined`, so this is a compile error
-under `strict` before it is a runtime one.
+**Fix.** For a local `SmithersError`, read `error.details?.["reason"]`. After
+`hasSmithersErrorShape`, `details` can be any non-array object. Check
+`error.details && "reason" in error.details` before reading `error.details.reason`.
 
 ## Mutating the record I passed does not change error.details
 

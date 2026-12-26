@@ -1,13 +1,42 @@
 /**
- * The structural refinement of a {@link SmithersError}, written in
- * TypeScript because it must catch what a caller's property getter throws: a
- * `.vibe` file's `catch` receives typed failures only (VibeLang D282).
+ * TypeScript helpers for catching exceptions from property getters and
+ * proxy traps while classifying errors.
  *
  * @since 1.0.0
  */
 
-import { isSmithersErrorCode } from "./ErrorCode.ts"
+import { isSmithersErrorCode, type SmithersErrorCode } from "./ErrorCode.ts"
 import type { SmithersError } from "./SmithersError.vibe"
+
+/**
+ * The fields checked across module copies. A foreign error can have these
+ * fields without an Effect tag or a `toJSON` method.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface SmithersErrorShape extends Error {
+  readonly code: SmithersErrorCode
+  readonly summary: string
+  readonly docsUrl: string
+  readonly details?: object | undefined
+}
+
+/**
+ * Check the local constructor without importing it back into this module at
+ * runtime. A proxy can throw during the prototype lookup.
+ *
+ * @throws {never}
+ * @private
+ * @since 1.0.0
+ */
+export const isSmithersErrorInstance = (value: unknown, ErrorClass: typeof SmithersError): boolean => {
+  try {
+    return value instanceof ErrorClass
+  } catch {
+    return false
+  }
+}
 
 /**
  * Whether `value` has the structural fields of a {@link SmithersError}.
@@ -16,7 +45,7 @@ import type { SmithersError } from "./SmithersError.vibe"
  * another module instance and needs more assurance than a forgeable `name`
  * check. The value must still be an `Error` with a code from the documented
  * closed vocabulary and string summary and documentation URL fields.
- * `details`, when present, must be a non-null object.
+ * `details` must be undefined or a non-null, non-array object.
  *
  * Inspecting the value runs caller code: a property getter, or a proxy trap
  * reached by the prototype lookup, belongs to whoever built the error. Every
@@ -28,13 +57,14 @@ import type { SmithersError } from "./SmithersError.vibe"
  * @category refinements
  * @since 1.0.0
  */
-export const hasSmithersErrorShape = (value: unknown): value is SmithersError => {
+export const hasSmithersErrorShape = (value: unknown): value is SmithersErrorShape => {
   try {
     if (!(value instanceof Error)) return false
-    const details = (value as SmithersError).details
-    return isSmithersErrorCode((value as SmithersError).code) &&
-      typeof (value as SmithersError).summary === "string" &&
-      typeof (value as SmithersError).docsUrl === "string" &&
+    const candidate = value as Error & Record<string, unknown>
+    const details = candidate.details
+    return isSmithersErrorCode(candidate.code) &&
+      typeof candidate.summary === "string" &&
+      typeof candidate.docsUrl === "string" &&
       (details === undefined || (typeof details === "object" && details !== null && !Array.isArray(details)))
   } catch {
     return false

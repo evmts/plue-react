@@ -14,9 +14,9 @@ import { hasSmithersErrorShape, isSmithersError } from "@smthrs/errors"
 
 ## Use isSmithersError by default
 
-`isSmithersError` is `value instanceof SmithersError` and nothing else. It is
-exact, it accepts every subclass, and it cannot be forged by an object that
-merely looks right:
+`isSmithersError` checks `value instanceof SmithersError` and accepts every
+subclass. It returns `false` if the prototype lookup throws, including for a
+revoked proxy.
 
 ```ts
 isSmithersError(new SmithersError("INVALID_INPUT", "x")) // true
@@ -64,7 +64,7 @@ point. Deduplicating installed versions does not remove this boundary.
 - carry a `code` that `isSmithersErrorCode` accepts, so a string outside the
   two documented codes is refused,
 - carry `summary` and `docsUrl` as strings,
-- carry `details` that is either absent or a non-null, non-array object.
+- omit `details` or set it to `undefined` or a non-null, non-array object.
 
 ```ts
 const error = new SmithersError("INVALID_INPUT", "x")
@@ -74,9 +74,9 @@ isSmithersError(error) // false, the prototype is gone
 hasSmithersErrorShape(error) // true, every field still checks out
 ```
 
-It narrows to `SmithersError`, and `error.code` narrows to
-`SmithersErrorCode`, so a `switch` after it is exhaustive even though the value
-came from outside.
+The guard narrows an unknown value to `SmithersErrorShape`. Its `code` is a
+`SmithersErrorCode`, so you can switch exhaustively on it. A matching error
+can lack `_tag` and `toJSON()`. Use `isSmithersError` for those members.
 
 ## What the structural check still refuses
 
@@ -111,10 +111,8 @@ The same holds for a revoked proxy and for a proxy whose prototype lookup
 throws. This is what keeps the refinement usable in a `catch`: one that threw
 would replace the failure being classified with the accessor's error.
 
-What it cannot refuse is a deliberate forgery: a plain `Error` with all four
-fields set correctly passes. The refinement answers "this value is safe to
-read as a `SmithersError`", not "this value was raised by Smithers". Use it on
-values from a module boundary you trust, not on values from a network.
+A plain `Error` with matching fields passes. The check cannot establish where
+the error came from. Use it across module boundaries you trust.
 
 ## Build the same pair for your subclass
 
