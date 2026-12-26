@@ -29,7 +29,9 @@ plus what syncing needs.
   restarts a stopped shape. See [The sync policy](sync-policy.md).
 - **No skipped batch.** Every 2xx batch of the shape's log is read in full and
   checked before Electric sees it. Every member must be a valid change, control
-  or event message. An invalid member or a batch cut short stops the shape
+  or event message. Extra metadata is allowed, but a row with both an
+  `operation` and a `control` header is ambiguous. Send the change and the
+  control as separate messages. An invalid member or a batch cut short stops the shape
   before Electric takes its offset, so `reconnect` asks for the same batch again.
   A row the schema refuses stops the shape after Electric took its batch's
   offset, so `reconnect` starts the shape again from the last batch the

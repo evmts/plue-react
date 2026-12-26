@@ -56,8 +56,11 @@ test.each([
   expect(rowsIn(body)).toBeUndefined()
 })
 
-// The control and event schemas ignore excess fields, so only dispatch order keeps a malformed row from passing as one.
+// Reject mixed discriminators even when each individual envelope would be valid.
 test.each([
+  { key: "a", value: { id: "a" }, headers: { operation: "insert", control: "up-to-date" } },
+  { key: "a", value: { id: "a" }, headers: { operation: "delete", event: "move-out", patterns: [] } },
+  { headers: { control: "up-to-date", event: "move-in", patterns: [] } },
   { key: "a", headers: { control: "up-to-date" } },
   { headers: { operation: "insert", control: "up-to-date" } },
   { key: "a", value: { id: "a" }, headers: { event: "move-out", patterns: [] } },
@@ -69,4 +72,12 @@ test.each([
   expect(rowsIn(JSON.stringify([ambiguous, row, upToDate]))).toBeUndefined()
   expect(rowsIn(JSON.stringify([row, ambiguous, upToDate]))).toBeUndefined()
   expect(rowsIn(JSON.stringify([row, upToDate, ambiguous]))).toBeUndefined()
+})
+
+test("a snapshot permits extra metadata but rejects a change that is also a control", () => {
+  const metadata = { xmin: "1", xmax: "2", xip_list: [] }
+  const row = { key: "a", value: { id: "a" }, headers: { operation: "insert", relation: ["public", "notes"] } }
+  const mixed = { ...row, headers: { ...row.headers, control: "up-to-date" } }
+  expect(rowsIn(JSON.stringify({ metadata, data: [row] }), true)).toBe(1)
+  expect(rowsIn(JSON.stringify({ metadata, data: [row, mixed] }), true)).toBeUndefined()
 })

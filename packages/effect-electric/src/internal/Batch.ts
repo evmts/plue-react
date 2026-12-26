@@ -16,6 +16,9 @@ const changeMessage = Schema.is(Schema.Struct({
   value: record,
   old_value: Schema.optionalKey(record),
   headers: Schema.Struct({
+    // Schema.Struct allows extra metadata, but a change cannot also move a cursor or a shape.
+    control: Schema.optionalKey(Schema.Never),
+    event: Schema.optionalKey(Schema.Never),
     operation: Schema.Literals(["insert", "update", "delete"]),
     txids: Schema.optionalKey(Schema.Array(Schema.Natural)),
     lsn: Schema.optionalKey(unsignedInteger),
@@ -58,7 +61,7 @@ const isRecord = Schema.is(record)
 export const isMessage = (message: unknown): message is Record<string, unknown> => {
   if (!isRecord(message) || !isRecord(message.headers)) return false
   if ("key" in message || "operation" in message.headers) return changeMessage(message)
-  return "control" in message.headers ? controlMessage(message) : eventMessage(message)
+  return "control" in message.headers ? !("event" in message.headers) && controlMessage(message) : eventMessage(message)
 }
 
 // A progressive snapshot has its own transaction boundaries and carries changes in data, not a log cursor.
