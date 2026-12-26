@@ -328,4 +328,15 @@ def decideRetry (policy : Policy ω) (attempt : ω) (tag code : Option Text) (hi
 
 end Model
 
+theorem decide_retry_spent_is_exhausted {ω : Type} [Arith ω]
+    (p : Policy ω) (attempt : ω) (n : Nat) (tag code : Option Text)
+    (hint random elapsed : Option ω) (hc : Arith.count attempt = some n)
+    (hs : attemptsSpent p n = true) (hr : isNonRetryable p tag code = false) :
+    decideRetry p attempt tag code hint random elapsed = .giveUp .exhausted := by
+  have noDelay (e : Option ω) : nextDelay p attempt random e = none := by
+    by_cases hi : (issue p).isSome = true
+    · simp [nextDelay, hi]
+    · simp [nextDelay, hi, hc, delayOf, hs]
+  simp [decideRetry, hr, noDelay, stopReason]
+
 end FlowSpec

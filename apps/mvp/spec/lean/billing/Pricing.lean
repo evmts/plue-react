@@ -227,4 +227,13 @@ def vectors : List Nat :=
   (allInstances.flatMap fun inst => instanceSeconds.map (chargeMicroUsd2x inst)) ++
   (prorationInputs.flatMap fun (r, u, s) => [proratedCharge r u s, leaseRefund r u s])
 
+theorem lease_refund_zero_at_or_after_expiry (reserved used seconds : Nat)
+    (hs : 0 < seconds) (hu : seconds ≤ used) : leaseRefund reserved used seconds = 0 := by
+  unfold leaseRefund
+  apply Nat.sub_eq_zero_of_le
+  calc
+    reserved = proratedCharge reserved seconds seconds :=
+      (proratedCharge_full reserved seconds hs).symm
+    _ ≤ proratedCharge reserved used seconds := proratedCharge_monotone reserved seconds hu
+
 end Pricing
