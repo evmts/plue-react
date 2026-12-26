@@ -670,6 +670,23 @@ describe("SafeFs.resolveDirectory", () => {
       .rejects.toThrow(/resolves outside the workspace/)
   })
 
+  it("reads a confined directory across native buffers and rejects the first entry past its limit", async () => {
+    const names = Array.from({ length: 260 }, (_, index) => `file-${index}`)
+    for (const name of names) await write(`src/${name}`, name)
+    const target = at("src")
+    const options = { root: await canonical(), directoryEntries: names.length }
+    const entry = await SafeFs.resolveDirectory(target, options)
+    const listed = await SafeFs.listDirectory(target, entry!, options)
+    expect(listed.map((child) => child.name).sort()).toEqual([...names].sort())
+    await expect(SafeFs.listDirectory(target, entry!, { ...options, directoryEntries: names.length - 1 }))
+      .rejects.toThrow("directory contains more than 259 entries")
+    const controller = new AbortController()
+    const reading = SafeFs.listDirectory(target, entry!, { ...options, signal: controller.signal })
+    setImmediate(() => controller.abort(new Error("stop the listing")))
+    await expect(reading).rejects.toThrow("stop the listing")
+    expect((await SafeFs.listDirectory(target, entry!, options)).length).toBe(names.length)
+  })
+
   it("lists an unchanged confined directory", async () => {
     await write("src/a.ts", "inside\n")
     const target = at("src")
