@@ -375,6 +375,10 @@ const prepareBundle = async (entry, { logLevel = "warning", outdir = resolve(pac
     absWorkingDir: packageRoot,
     bundle: true,
     splitting: true,
+    // Shrink the chunks each CLI start reads. Keep names for errors and
+    // bound line lengths so source excerpts stay useful.
+    minifyWhitespace: true,
+    lineLimit: 240,
     chunkNames: "chunk-[name]-[hash]",
     format: "esm",
     platform: "node",
@@ -403,7 +407,7 @@ const writeBundle = ({ result, outdir }) => {
   for (const file of result.outputFiles) {
     const used = new Set()
     const text = file.text
-      .replace(/__smthrsOriginMeta\(("(?:[^"\\]|\\.)*"),\s*/g, (call, key) => {
+      .replace(/__smthrsOriginMeta\s*\(\s*("(?:[^"\\]|\\.)*")\s*,\s*/g, (call, key) => {
         used.add(JSON.parse(key))
         return call
       })

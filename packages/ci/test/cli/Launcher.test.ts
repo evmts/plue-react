@@ -12,6 +12,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -945,6 +946,25 @@ describe("installed launcher subprocess behavior and parity", () => {
     })
     expect(checkoutRun.status, checkoutRun.stderr).toBe(0)
     expect(JSON.parse(checkoutRun.stdout)).not.toHaveProperty("mode", "native")
+  })
+
+  it("keeps the package chain for every inlined module location in compact CLI chunks", () => {
+    const directory = join(packageRoot, "dist", "bundle")
+    if (!existsSync(join(directory, "cli.js"))) return
+
+    let origins = 0
+    for (const file of readdirSync(directory)) {
+      if (!file.endsWith(".js")) continue
+      const text = readFileSync(join(directory, file), "utf8").replaceAll("\\\n", "")
+      const table = /^const __smthrsChains = (.+);$/m.exec(text)
+      expect(table, file).not.toBeNull()
+      const chains = JSON.parse(table![1]!)
+      for (const match of text.matchAll(/__smthrsOriginMeta\s*\(\s*"([^"]+)"/g)) {
+        expect(Object.hasOwn(chains, match[1]!), file).toBe(true)
+        origins++
+      }
+    }
+    expect(origins).toBeGreaterThan(0)
   })
 
   it("matches checkout inventory --json byte-for-byte through the real built dist/bundle/cli.js", () => {
