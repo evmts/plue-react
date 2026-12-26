@@ -1,8 +1,12 @@
 import { reconstruct } from "./reconstruct.mjs"
 import { gate } from "../../../../.smithers/flows/factory/gate.mjs"
-import { execute, implementation } from "./runtime.mjs"
 import { digest, prepare, verify } from "./repository.mjs"
 import { readFileSync } from "node:fs"
+
+// Workspace flows import .vibe sources, including in fresh CLI and MCP processes.
+// The standalone host resolves compiled JavaScript and needs no source loader.
+if (import.meta.resolve("@smthrs/flows").endsWith(".ts")) await import("vibelang/register")
+const { execute, implementation } = await import("./runtime.mjs")
 
 const gateFiles = ["gate.mjs", "verify.mjs"].map((f) =>
   readFileSync(new URL("../../../../.smithers/flows/factory/" + f, import.meta.url))
