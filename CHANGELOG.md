@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-492 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+495 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **build-cli:** reject malformed benchmark counts and remove unused selection paths ([4ae9ec5774](https://github.com/smithersai/smithers/commit/4ae9ec57740f92e3c500b31e4c134e9ea8654588))
 - **ci:** report Vitest file timings from Node test entrypoints ([57fbb912a9](https://github.com/smithersai/smithers/commit/57fbb912a95222242459cc89bb45e0840a769a55))
 - **ci:** mirror grouped release tests in the local runner ([e1415f2ee8](https://github.com/smithersai/smithers/commit/e1415f2ee899c5d3084917c5a5bf30e0bd804308))
 - **build-cli:** keep stream types portable and record reviewed retry diagnostics ([91bc85da0d](https://github.com/smithersai/smithers/commit/91bc85da0d18e6ecd07efd5be75d5c1a0cfbe026))
@@ -259,6 +260,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** project standalone replay plans before serialization ([40c0a1121a](https://github.com/smithersai/smithers/commit/40c0a1121aad683c7ddd2c9f2df59cba7414d3b3))
 - **journal:** run independent live permit tests concurrently ([60bfd34134](https://github.com/smithersai/smithers/commit/60bfd341349125e12cb1f79dc7bb8cd6fe3d85b9))
 - **ci:** skip printing successful apply preflight plans ([89aa55bdeb](https://github.com/smithersai/smithers/commit/89aa55bdeb430836008e0e5cd6b6f75bf9005704))
 - **journal:** reduce repeated scans of streamed output ([86a5acd28f](https://github.com/smithersai/smithers/commit/86a5acd28f9f60c64664bed75c0800853f3c6043))
@@ -405,6 +407,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📝 Documentation
 
+- **build:** keep record decoding details local to the reader ([fbb20a2751](https://github.com/smithersai/smithers/commit/fbb20a27512e63f59868f7f65f2f8ebbbea1d72a))
 - distinguish Lean proof audits from fixture integrity checks ([a17be19e38](https://github.com/smithersai/smithers/commit/a17be19e381c817661e83628161f96641ac535e2))
 - map Lean projects to proofs and differential tests ([874f1e70c6](https://github.com/smithersai/smithers/commit/874f1e70c66b24a8dd991d89663104c45a7fba9b))
 - **build:** cover the files measured by pnpm and Bun installs ([0b78276ed0](https://github.com/smithersai/smithers/commit/0b78276ed0f03736397b0b2c42d3326a8d688fd4))
