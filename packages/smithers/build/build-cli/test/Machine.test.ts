@@ -1527,10 +1527,13 @@ describe("the temporary directory of a machine as /tmp", () => {
       const mounts = Machine.mountsOf(machine.tmp, sight, recorder)
       const names = Machine.inSight(mounts.map(([path]) => path)).map((entry) => Path.basename(entry)).sort()
       if ("bwrap" in host) {
-        // With TMPDIR outside /tmp the view may be empty. Preserve exact names, including whitespace.
-        const list = [process.execPath, "-p", "JSON.stringify(require('node:fs').readdirSync('/tmp').sort())"]
+        // A child Node process writes V8 coverage into the private /tmp after listing it.
+        // Use a read-only probe. NUL delimiters preserve whitespace and an empty view.
+        const list = ["find", "/tmp", "-mindepth", "1", "-maxdepth", "1", "-print0"]
         const [command, ...args] = Machine.withOwnTmp(host.bwrap, machine, list, sight, recorder)
-        expect(execFileSync(command, args, { encoding: "utf8" })).toBe(JSON.stringify(names) + "\n")
+        const output = execFileSync(command, args, { encoding: "utf8", env: { PATH: path } })
+        expect(output.split("\0").filter(Boolean).sort()).toEqual(names.map((name) => `/tmp/${name}`))
+        expect((await Fs.readdir(machine.tmp)).filter((name) => !names.includes(name))).toEqual([])
       } else {
         for (const name of names) await Fs.mkdir(Path.join(machine.tmp, name))
       }
