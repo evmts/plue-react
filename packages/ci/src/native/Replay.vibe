@@ -475,7 +475,7 @@ const replayIn = <R>(
       if (known !== undefined) return known
       const plan = ["ci", ...patterns, "--plan", "--format", "json", "--workspace", copy]
       const [command, ...args] = held(place, [copy], [smthrs, ...plan])
-      const environment = buildEnvironment(place, "plan")
+      const environment = { ...buildEnvironment(place, "plan"), SMITHERS_CI_RECEIPT: "replay-inputs" }
       const planned = try planOutput(command, args, copy, environment, stepLimit, stall)
       const inputs = Schema.decodeUnknownEffect(Schema.fromJsonString(PlannedInputs))(planned) catch effect () => {
         throw failure("command-failed", `smthrs ci --plan printed no plan: ${reasonOf({ stdout: planned, stderr: "" })}`)
@@ -537,7 +537,8 @@ const replayIn = <R>(
         const [program, ...args] = held(places.trial, [inspectionCopy], [
           planner, ...command, "--plan", "--format", "json", "--workspace", inspectionCopy
         ])
-        const output = try planOutput(program, args, inspectionCopy, buildEnvironment(places.trial, "plan"), stepLimit, stall)
+        const environment = { ...buildEnvironment(places.trial, "plan"), SMITHERS_CI_RECEIPT: "replay-actions" }
+        const output = try planOutput(program, args, inspectionCopy, environment, stepLimit, stall)
         return Schema.decodeUnknownEffect(Schema.fromJsonString(SelectionPlan))(output) catch effect () => {
           throw failure("command-failed", "the repository's smthrs printed no target selection plan")
         }
@@ -674,7 +675,7 @@ const replayIn = <R>(
     ) {
       const plan = ["ci", ...patterns, "--plan", "--format", "json", "--workspace", copy]
       const [command, ...args] = held(place, [copy], [smthrs, ...plan])
-      // Only the score comparison consumes PrintedPlan. Install and selection need other fields.
+      // Only the score comparison consumes PrintedPlan. Install and selection request their own fields.
       const environment = { ...buildEnvironment(place, "plan"), ...cacheEnv, SMITHERS_CI_RECEIPT: "replay-plan" }
       const planned = try planOutput(command, args, copy, environment, stepLimit, stall)
       const printed = Schema.decodeUnknownEffect(Schema.fromJsonString(PrintedPlan))(planned) catch effect () => {

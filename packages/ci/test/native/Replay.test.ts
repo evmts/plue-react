@@ -517,7 +517,7 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
     const calls = keep(temporary("selectors"))
     const planner = fakeSmthrs([
       "case \" $* \" in *\" --plan \"*)",
-      `  echo "$(git rev-parse HEAD) $*" >> ${calls}/plans`,
+      `  echo "$(git rev-parse HEAD) $SMITHERS_CI_RECEIPT $*" >> ${calls}/plans`,
       `  echo '{"roots":["//:a"],"targets":[{"label":"//:a","key":"k"}]}'`,
       "  exit 0;; esac",
       `echo '{"ok":true,"counts":{"hit":0,"ran":1,"failed":0,"skipped":0},"results":[{"label":"//:a","status":"ran","key":"k","durationMs":1}]}' > "$results"`
@@ -546,7 +546,10 @@ jobs:
     const expected = ["test //:a", "test //:a --include-exclusive", "build //:a", "ci //:a", "ci //:a", "ci //:a"]
     expect(plans).toHaveLength(2 * expected.length)
     for (const { commit } of result.commits) {
-      expect(plans.filter((line) => line?.startsWith(commit))).toEqual(expected.map((args) => `${commit} ${args}`))
+      const named = expected.map((args, i) =>
+        `${commit} ${i === expected.length - 1 ? "replay-inputs" : "replay-actions"} ${args}`
+      )
+      expect(plans.filter((line) => line?.startsWith(commit))).toEqual(named)
     }
   })
 
@@ -682,7 +685,7 @@ jobs:
       "  [ \"$SMITHERS_CI_RECEIPT\" = replay-plan ] || exit 42",
       "  echo \"invalid second plan\"",
       "else",
-      "  [ \"$SMITHERS_CI_RECEIPT\" != replay-plan ] || exit 43",
+      "  [ \"$SMITHERS_CI_RECEIPT\" = replay-inputs ] || exit 43",
       `  touch "${seen}/planned"`,
       `  echo '{"targets":[]}'`,
       "fi",

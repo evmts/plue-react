@@ -1501,6 +1501,24 @@ const writeReceipt = (file: FileHandle, source: string, config: RuntimeConfig): 
     )
   )
 
+/** Native install planning needs the declaration kind to distinguish explicit lockfiles from glob matches. */
+const replayInputs = (plan: CiPlan) => ({
+  targets: plan.targets.map(({ declaredInputs }) => ({
+    declaredInputs: declaredInputs.map(({ declaration, files }) => ({
+      declaration: { _tag: declaration._tag },
+      files: files.map(({ path }) => ({ path }))
+    }))
+  }))
+})
+
+/** Compare each verb's actions with the merged plan, retaining the key supplied by that planner. */
+const replayActions = (plan: Planner.Plan | CiPlan | PackageExec.PlanReport) => ({
+  roots: plan.roots,
+  targets: plan.targets.map((item) =>
+    "key" in item ? { label: item.label, key: item.key } : { label: item.label, keyPreview: item.keyPreview }
+  )
+})
+
 /** Replay compares these fields, whether the plan came with a run or a separate planning request. */
 const replayPlan = (plan: Pick<CiPlan, "pattern" | "roots" | "targets">) => ({
   verb: "ci",
@@ -1725,12 +1743,16 @@ const executeWithResults = async <A extends Outcome>(
     reporter.close()
   }
   if (!isSummary(outcome)) {
-    // The apply preflight consumes only the exit status on success. The complete plan
-    // has already been built, and refusals still take the error path above.
-    if (options.plan && "edges" in outcome && outcome.verb === "ci") {
+    if (options.plan) {
       const environment = environmentOf(config)
-      if (environment["SMITHERS_CI_PLAN_CHECK"] === "1") return undefined
-      if (environment["SMITHERS_CI_RECEIPT"] === "replay-plan") return context.ok(replayPlan(outcome))
+      const receipt = environment["SMITHERS_CI_RECEIPT"]
+      if ("edges" in outcome && outcome.verb === "ci") {
+        // Apply needs only the exit status. Failures still take the error path above.
+        if (environment["SMITHERS_CI_PLAN_CHECK"] === "1") return undefined
+        if (receipt === "replay-plan") return context.ok(replayPlan(outcome))
+        if (receipt === "replay-inputs") return context.ok(replayInputs(outcome))
+      }
+      if (receipt === "replay-actions") return context.ok(replayActions(outcome))
     }
     return settle(context, config, outcome)
   }

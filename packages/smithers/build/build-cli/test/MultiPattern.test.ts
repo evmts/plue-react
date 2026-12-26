@@ -53,6 +53,17 @@ export const Package = S.Package({ targets: {
 } })
 `
   )
+  await write(root, "inputs/yarn.lock", "lock")
+  await write(root, "inputs/examples/yarn.lock", "fixture")
+  await write(
+    root,
+    "inputs/PACKAGE.ts",
+    `import { Smithers as S } from "@smthrs/targets"
+export const Package = S.Package({ targets: {
+  locks: S.Shell.Test({ shell: "true", data: [S.file("yarn.lock"), S.glob("examples/*")] })
+} })
+`
+  )
   const git = (...args: ReadonlyArray<string>) => NodeChildProcess.execFileSync("git", ["-C", root, ...args])
   git("init", "-q")
   git("add", "-A")
@@ -108,6 +119,43 @@ describe("multiple patterns", () => {
     const executed = await serve(root, ["ci", "//packages/a:unit", "--json"], options)
     expect(executed.exitCode, executed.logs).toBe(0)
     expect(JSON.parse(executed.output).ok).toBe(true)
+  })
+
+  it("keeps explicit lockfiles distinct from fixture glob matches for native installs", async () => {
+    const options = { environment: { ...process.env, SMITHERS_CI_RECEIPT: "replay-inputs" } }
+    const args = ["ci", "//inputs:locks", "--plan", "--json"]
+    const compact = await serve(root, args, options)
+    expect(compact.exitCode, compact.logs).toBe(0)
+    const plan = JSON.parse(compact.output)
+    expect(plan.targets).toHaveLength(1)
+    expect(Object.keys(plan.targets[0])).toEqual(["declaredInputs"])
+    expect(plan.targets[0].declaredInputs).toEqual(expect.arrayContaining([
+      { declaration: { _tag: "File" }, files: [{ path: "inputs/yarn.lock" }] },
+      { declaration: { _tag: "Glob" }, files: [{ path: "inputs/examples/yarn.lock" }] }
+    ]))
+    const test = ["test", ...args.slice(1)]
+    expect(await serve(root, test, options)).toEqual(await serve(root, test))
+  })
+
+  it.each(["ci", "test", "lint"])("preserves the roots and action keys of %s for native selection", async (verb) => {
+    const options = { environment: { ...process.env, SMITHERS_CI_RECEIPT: "replay-actions" } }
+    const args = [verb, "//packages/a/...", "//packages/c/...", "--plan", "--json"]
+    const ordinary = await serve(root, args)
+    const compact = await serve(root, args, options)
+    expect(ordinary.exitCode, ordinary.logs).toBe(0)
+    expect(compact.exitCode, compact.logs).toBe(0)
+    const full = JSON.parse(ordinary.output)
+    expect(full.targets.length).toBeGreaterThan(0)
+    expect(JSON.parse(compact.output)).toEqual({
+      roots: full.roots,
+      targets: full.targets.map((item: Record<string, unknown>) =>
+        "key" in item ? { label: item.label, key: item.key } : { label: item.label, keyPreview: item.keyPreview }
+      )
+    })
+    const invalid = [...args, "//packages/b:missing"]
+    const refused = await serve(root, invalid, options)
+    expect(refused.exitCode).toBe(1)
+    expect(refused).toEqual(await serve(root, invalid))
   })
 
   it("returns only the score inputs for an explicit replay plan, preserving keys, order and errors", async () => {
