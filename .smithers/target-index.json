@@ -144741,6 +144741,10 @@
         "path": "packages/repo-targets/conformance/readWorkspaceInventory.ts"
       },
       {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/workspace-packages.mjs"
+      },
+      {
         "kind": "pnpm-workspace",
         "path": "pnpm-workspace.yaml"
       },

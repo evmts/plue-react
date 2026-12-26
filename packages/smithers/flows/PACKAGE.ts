@@ -48,6 +48,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
     Smithers.file("//packages/smithers/build/vitest.config.ts"),
     // The barrel test derives the public namespace from each package's group.
     Smithers.file("//packages/repo-targets/conformance/readWorkspaceInventory.ts"),
+    Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
     Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
   ]
 })
