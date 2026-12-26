@@ -134,6 +134,19 @@ for (const [surface, redact] of [["journal", Redaction.redact], ["diagnostic", R
   })
 }
 
+it("checks the current policy after ordinary text and after a matching rule changes", () => {
+  const token = `smm_${tail}`
+  const machine = Redaction.defaultRules.find((rule) => rule.id === "smithers-machine-token")!
+  const rule = { ...machine }
+  const options = { rules: [rule] }
+  expect(Redaction.redact("step.completed", options)).toBe("step.completed")
+  expect(Redaction.redact(token, options)).toBe(Redaction.placeholder)
+  rule.pattern = /other/g
+  expect(Redaction.redact(token, options)).toBe(token)
+  rule.pattern = new RegExp(machine.pattern.source, machine.pattern.flags)
+  expect(Redaction.redact(token, options)).toBe(Redaction.placeholder)
+})
+
 it("preserves custom policies, contextual-name aliases and preceding custom rules", () => {
   const token = `smm_${tail}`
   const custom = { id: "assignment", pattern: new RegExp(token, "g"), replace: "CUSTOM" }

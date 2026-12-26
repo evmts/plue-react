@@ -43,6 +43,14 @@ const cleanPayload = {
   metrics: { durationMs: 142, cacheHit: true, bytes: 8192 }
 }
 
+const workflowEvents = Array.from({ length: 32 }, (_, step) => ({
+  runId: "monitor-workflow",
+  stepId: "heartbeat-" + step,
+  eventType: "step.completed",
+  status: "succeeded",
+  summary: "healthy running"
+}))
+
 const secretPayload = {
   stepId: "deploy",
   headers: {
@@ -113,6 +121,12 @@ describe("@smthrs/journal", () => {
 
     await bench("Redaction.redact (secrets)", () => {
       redactFn(secretPayload)
+    }).run(opts)
+  })
+
+  test("Redaction.redact ordinary workflow events", async ({ bench }) => {
+    await bench("Redaction.redact (32 workflow events)", () => {
+      redactFn(workflowEvents)
     }).run(opts)
   })
 

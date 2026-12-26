@@ -1170,10 +1170,17 @@ const ruleShape = (rule: Rule): string =>
 
 const smithersShapes = defaultRules
   .filter((rule) => rule.id.startsWith("smithers-"))
-  .map((rule) => ({ shape: ruleShape(rule), rewrite: rule.rewrite, pattern: new RegExp(rule.pattern.source) }))
+  .map((rule) => ({
+    id: rule.id,
+    shape: ruleShape(rule),
+    rewrite: rule.rewrite,
+    pattern: new RegExp(rule.pattern.source)
+  }))
 
 const isSmithersRule = (rule: Rule): boolean =>
-  smithersShapes.some((known) => known.rewrite === rule.rewrite && known.shape === ruleShape(rule))
+  smithersShapes.some((known) =>
+    known.id === rule.id && known.rewrite === rule.rewrite && known.shape === ruleShape(rule)
+  )
 
 const contextualIds = new Set([
   "private-key-block",
@@ -1243,9 +1250,14 @@ const redactSmithersContexts = (
     return placeholder
   }
   if (!rule.id.startsWith("smithers-")) return value
-  const shape = ruleShape(rule)
-  const known = smithersShapes.find((known) => known.rewrite === rule.rewrite && known.shape === shape)
-  if (known === undefined || !known.pattern.test(value)) return value
+  // Ordinary keys and values miss the non-global probe. Only serialize a rule
+  // after that probe hits. Still check the full shape on every hit because a
+  // custom policy can reuse an id and rewrite with a different pattern.
+  const matched = smithersShapes.some((known) =>
+    known.id === rule.id && known.rewrite === rule.rewrite && known.pattern.test(value) &&
+    known.shape === ruleShape(rule)
+  )
+  if (!matched) return value
   const pem = privateKeyBlock.test(value)
   onProtected?.(value, index, pem)
   if (pem) return placeholder
