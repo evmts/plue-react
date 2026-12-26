@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-392 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+395 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -199,6 +199,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** reuse compiler state between app typechecks ([fc4aa05f68](https://github.com/smithersai/smithers/commit/fc4aa05f68cace0643454c669a5aed2a73a0ba27))
 - **ci:** reuse verified Build CLI batches and fix release checks ([32741963f1](https://github.com/smithersai/smithers/commit/32741963f1927ff5bda3815b688920bd635818e6))
 - **ci:** avoid saving extra reports for disposable replay builds ([2dbfcc0463](https://github.com/smithersai/smithers/commit/2dbfcc0463f450849514eb430ea5ca162f6665f4))
 - **ci:** send compact aggregate plans to the inventory reader ([118f30e1e3](https://github.com/smithersai/smithers/commit/118f30e1e32ff097c1a35edba57d93c8a64d8aba))
@@ -304,6 +305,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📝 Documentation
 
+- use public model imports and explain the in-memory replay boundary ([c54cb398e8](https://github.com/smithersai/smithers/commit/c54cb398e875e1536900c5e695c8585a82c360ca))
 - align Effect peer guidance with all 53 published manifests ([51eb4d7732](https://github.com/smithersai/smithers/commit/51eb4d7732c40ed162f70f5329f21e6bbef3a621))
 - **effect-electric:** record batch validation and release notes ([11dfdacd0b](https://github.com/smithersai/smithers/commit/11dfdacd0b73ff3eb99bd3251cf1e777c63120d9))
 - verify build targets, public SDK imports and local replay examples ([35d593f06a](https://github.com/smithersai/smithers/commit/35d593f06a3ec13e84b820d183946ba800ea475f))
@@ -325,6 +327,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test:** prove package invariants for replay, parsing and scheduling ([62ea6e6e0c](https://github.com/smithersai/smithers/commit/62ea6e6e0c77c216a46bc39463841aca37ebc155))
 - **test:** retain the published board when an image fails validation ([6382e398b9](https://github.com/smithersai/smithers/commit/6382e398b9aff9a164a6152ded2a776a6c2d9139))
 - **test:** cover link decoding, evaluation fixtures, budgets and provenance ([c5b6d5bf20](https://github.com/smithersai/smithers/commit/c5b6d5bf200b2d881b778a5180525f59f4999e72))
 - **test:** cover historical trace diagnostics and flow input boundaries ([e483baa7cb](https://github.com/smithersai/smithers/commit/e483baa7cbb94ab26ac69252262c7da868b35652))
