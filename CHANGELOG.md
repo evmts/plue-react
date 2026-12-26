@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-475 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+476 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **build-cli:** verify unreadable files with and without exclusive creation ([23896d9865](https://github.com/smithersai/smithers/commit/23896d98653328b1adf75ff31656eb6c8380e730))
 - **build-cli:** retain bounded retry causes and case times in CI diagnostics ([c62151dd4e](https://github.com/smithersai/smithers/commit/c62151dd4ea5d5b27323fc33032ac3e162110fc0))
 - **build-cli:** retry slow caches across changing keys and reject incomplete timing records ([09b7961561](https://github.com/smithersai/smithers/commit/09b7961561c1a21cd377f43540e33ca8aa711c93))
 - **ci:** keep the launcher visible to confined native and replay tests ([b4e70f2cd1](https://github.com/smithersai/smithers/commit/b4e70f2cd17b208bc36e1c0608f9a89146bc5073))
