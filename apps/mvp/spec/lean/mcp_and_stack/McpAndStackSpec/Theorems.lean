@@ -81,6 +81,13 @@ theorem agent_never_changes (actor : Actor) (acts : actor.agent = true) :
     mayChange actor = false ∧ mayConfigure actor = false := by
   simp [mayChange, mayConfigure, acts]
 
+/-- Delegation keeps the person's read and retry permissions, but never permits a change or configuration. -/
+theorem delegated_permissions (actor : Actor) :
+    let delegated := { actor with agent := true }
+    mayRead (some delegated) = mayRead (some actor) ∧ mayRetryAny delegated = mayRetryAny actor ∧
+      mayChange delegated = false ∧ mayConfigure delegated = false := by
+  exact ⟨rfl, rfl, agent_never_changes { actor with agent := true } rfl⟩
+
 /-- A change is the agent's exactly when someone acts for the person. -/
 theorem viaOf_agent_iff (actor : Actor) : viaOf actor = .agent ↔ actor.agent = true := by
   cases h : actor.agent <;> simp [viaOf, h]
