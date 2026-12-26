@@ -5,9 +5,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import { execFile } from "node:child_process"
 import { existsSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { failsHere } from "../../src/contract/Inventory.vibe"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
@@ -17,8 +20,8 @@ import { Options, Progress } from "../../src/replay/index.vibe"
 import { noCiBefore, noCommitBefore } from "../../src/replay/Summary.vibe"
 import { text } from "../../src/report/index.vibe"
 import { unconfined } from "../replay/place.ts"
-import { brokenInstall, installScript, ownFiles, smthrs } from "./own.ts"
-import { commit, git, repository } from "./repo.ts"
+import { brokenInstall, installScript, ownFiles as filesFor } from "./own.ts"
+import { commit, git, repository, temporary } from "./repo.ts"
 import { rows, scoreKeeping } from "./support.vibe"
 
 const made: Array<string> = []
@@ -27,6 +30,16 @@ const keep = (root: string): string => {
   return root
 }
 afterAll(() => made.forEach((root) => rmSync(root, { recursive: true, force: true })))
+
+// Parity exercises the source launcher. Here every install uses the same
+// freshly built CLI, while each replay still owns its homes and target caches.
+const stage = keep(temporary("warm-cli"))
+const smthrs = join(stage, "cli/bin/smithers.mjs")
+const ownFiles = () => filesFor(smthrs)
+beforeAll(async () => {
+  const script = fileURLToPath(new URL("./stageBuildCli.mjs", import.meta.url))
+  await promisify(execFile)(process.execPath, [script, stage])
+}, 120_000)
 
 const parts: ReplayParts<Host> = {
   read,

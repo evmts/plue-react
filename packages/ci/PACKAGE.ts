@@ -132,6 +132,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
     "scripts/site/onboarding-prompt.md",
     "spec/lean/lifecycle/*",
     "test/**/*.mjs",
+    Smithers.file("//packages/smithers/scripts/build-bundle.mjs"),
     "test/fixtures/*.json",
     "test/fixtures/closure-zig/**",
     // test/replay runs keyring.py in the jail and smithers.sh as the replay's smthrs.
@@ -206,7 +207,9 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       ],
       testData: [
         ...sharedPartData,
-        "vitest.part-native.config.ts"
+        "vitest.part-native.config.ts",
+        "test/native/stageBuildCli.mjs",
+        Smithers.file("//packages/smithers/scripts/build-bundle.mjs")
       ],
       reads: workspaceSources,
       deps: [toolCaches],

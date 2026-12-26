@@ -175,6 +175,7 @@ describe("//packages/ci testParts isolation and root labels", () => {
       "packages/ci/test/cache/SelfHosted.test.ts",
       "packages/ci/test/closure/zig/Graph.test.ts",
       // Part-private fixtures & helper scripts
+      "packages/ci/test/native/stageBuildCli.mjs",
       "packages/ci/test/cli/stopped.mjs",
       "packages/ci/test/cli/restarted.mjs",
       "packages/ci/test/cli/smthrs-left.sh",
@@ -265,6 +266,16 @@ describe("//packages/ci testParts isolation and root labels", () => {
     }
 
     // Private fixtures never cross-invalidate unrelated parts.
+    // A bundle-builder edit must invalidate native replay even when the helper itself is unchanged.
+    const builder = Input.file("//packages/smithers/scripts/build-bundle.mjs")
+    expect(parts.testNative.sources).toContainEqual(builder)
+    const stage = "packages/ci/test/native/stageBuildCli.mjs"
+    expect(allInputSets.testNative.has(stage)).toBe(true)
+    for (const key of ["testCli", "testReplay", "testRest"] as const) {
+      expect(parts[key].sources).not.toContainEqual(builder)
+      expect(allInputSets[key].has(stage)).toBe(false)
+    }
+
     expect(allInputSets.testCli.has("packages/ci/test/cli/stopped.mjs")).toBe(true)
     expect(allInputSets.testCli.has("packages/ci/test/cli/smthrs-left.sh")).toBe(true)
     expect(allInputSets.testReplay.has("packages/ci/test/cli/stopped.mjs")).toBe(false)

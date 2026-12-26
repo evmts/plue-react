@@ -66562,6 +66562,15 @@
         "exclude": []
       },
       {
+        "kind": "glob",
+        "pattern": "packages/ci/test/native/stageBuildCli.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/build-bundle.mjs"
+      },
+      {
         "kind": "file",
         "path": "packages/ci/vitest.part-native.config.ts"
       }
