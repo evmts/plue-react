@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-489 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+491 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -258,6 +258,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **journal:** run independent live permit tests concurrently ([60bfd34134](https://github.com/smithersai/smithers/commit/60bfd341349125e12cb1f79dc7bb8cd6fe3d85b9))
+- **ci:** skip printing successful apply preflight plans ([89aa55bdeb](https://github.com/smithersai/smithers/commit/89aa55bdeb430836008e0e5cd6b6f75bf9005704))
 - **journal:** reduce repeated scans of streamed output ([86a5acd28f](https://github.com/smithersai/smithers/commit/86a5acd28f9f60c64664bed75c0800853f3c6043))
 - **build:** decode small observed records without a stream pipeline ([a4eb010689](https://github.com/smithersai/smithers/commit/a4eb010689214b5495fa60898e3008bfd0cf45a4))
 - **ci:** stage the release CLI once for native warm-start replays ([8f95562e85](https://github.com/smithersai/smithers/commit/8f95562e853f262969c50e92fdd21fd088c90cde))
