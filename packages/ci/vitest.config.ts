@@ -99,4 +99,21 @@ export const suite = (part: {
     }
   })
 
+/** Keep the nested launcher visible under Linux confinement in every part that replays a repository. */
+export const replaySuite = (part: Parameters<typeof suite>[0]) => {
+  const config = suite(part)
+  return {
+    ...config,
+    test: {
+      ...config.test,
+      // Static paths let the Smithers planner include each setup file in every unit's key.
+      globalSetup: [
+        "../repo-targets/test-utils/coverage-teardown.mjs",
+        "../repo-targets/test-utils/test-process-environment.mjs",
+        "./test/cli/replayHome.ts"
+      ]
+    }
+  }
+}
+
 export default suite()

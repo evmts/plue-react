@@ -200,6 +200,11 @@ describe("//packages/ci testParts isolation and root labels", () => {
       testRest: attrsOf(CiPackage.testRest)
     } as const
 
+    // A glob can make a setup file readable but still force the planner to run the whole suite.
+    for (const part of Object.values(parts)) {
+      expect(part.sources).toContainEqual(Input.file("test/cli/replayHome.ts"))
+    }
+
     const testSets = {
       testCli: await expandUnder(root, parts.testCli.tests),
       testReplay: await expandUnder(root, parts.testReplay.tests),

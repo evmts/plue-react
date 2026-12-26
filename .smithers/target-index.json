@@ -66371,13 +66371,13 @@
         "exclude": []
       },
       {
+        "kind": "file",
+        "path": "packages/ci/test/cli/replayHome.ts"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/ci/vitest.part-cli.config.ts",
         "exclude": []
-      },
-      {
-        "kind": "file",
-        "path": "packages/ci/test/cli/replayHome.ts"
       },
       {
         "kind": "glob",
@@ -66553,6 +66553,10 @@
         "exclude": []
       },
       {
+        "kind": "file",
+        "path": "packages/ci/test/cli/replayHome.ts"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/ci/vitest.part-native.config.ts",
         "exclude": []
@@ -66718,6 +66722,10 @@
         "kind": "glob",
         "pattern": "packages/ci/vitest.shortfall.ts",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/test/cli/replayHome.ts"
       },
       {
         "kind": "glob",
@@ -66926,6 +66934,10 @@
         "kind": "glob",
         "pattern": "packages/ci/vitest.shortfall.ts",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/test/cli/replayHome.ts"
       },
       {
         "kind": "glob",

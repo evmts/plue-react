@@ -106,7 +106,14 @@ const sharedTestHelpers = Smithers.glob("test/{cli,native,replay}/**/*.{ts,vibe}
 })
 
 // Shared runtime entrypoints and Vitest base configuration read by every part.
-const sharedPartData = ["bin/*.mjs", "vitest.config.ts", "vitest.shortfall.ts"] as const
+// The shared configuration names the replay hook. Declare it explicitly so the planner can
+// trace setup dependencies and preserve per-file reuse, even in the part that only imports the config.
+const sharedPartData = [
+  "bin/*.mjs",
+  "vitest.config.ts",
+  "vitest.shortfall.ts",
+  Smithers.file("test/cli/replayHome.ts")
+] as const
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts } = BuildAndCheckTypeScriptPackage({
   reads: [...workspaceSources, cacheModule],
@@ -158,7 +165,6 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       testData: [
         ...sharedPartData,
         "vitest.part-cli.config.ts",
-        Smithers.file("test/cli/replayHome.ts"),
         "test/cli/*.mjs",
         "test/cli/*.sh",
         "test/fixtures/*.json"

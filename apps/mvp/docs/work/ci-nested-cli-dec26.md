@@ -30,3 +30,13 @@ The repository drift gate caught the missing replayHome.ts file entry
 in the generated index. Regenerated it with the targetIndex writer.
 The original gate failed and the updated index passed all 59 targets,
 including 57 reused results. No other index entries changed.
+
+Native and replay tests also start nested repository checks. Both parts
+now use the CLI part's Linux replay home. In a confined Linux checkout
+under /home/runner with HOME set to /smthrs/home, the same four focused
+cases that lost their launcher passed twice with the original mounts.
+
+The planner reads the shared Vitest configuration even for the remaining
+part. Declare replayHome.ts as a file in the shared inputs so it can
+trace setup without combining an entire suite. Comparing the four plans
+preserved all 356 files, 101 test groups and four coverage merges.
