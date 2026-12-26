@@ -29,6 +29,10 @@ const standard = BuildAndCheckTypeScriptPackage({
     "README.md",
     "CHANGELOG.md",
     "docs/**/*.md",
+    // PackageConventions follows these README links outside the harness package.
+    Smithers.file("//RELEASE_SUPPORT.md"),
+    Smithers.file("//.smithers/flows/test/fixtures/scripted-judge.ts"),
+    Smithers.file("//packages/smithers/agent/README.md"),
     "test/calibration/*.json",
     "test/fixtures/batched-replies/*.md",
     "test/fixtures/external/**",

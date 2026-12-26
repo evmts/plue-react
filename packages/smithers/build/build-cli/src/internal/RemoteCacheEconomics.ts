@@ -690,11 +690,12 @@ export const openEconomicsStore = async (options: {
     recordPendingMiss: (key, atMs = performance.now()) => {
       if (!adaptiveEnabled) return
       const id = keyId(key)
+      // A repeated miss refreshes its insertion order without taking another slot.
+      pendingMisses.delete(id)
       if (pendingMisses.size >= maxPendingMisses) {
         const oldest = pendingMisses.keys().next().value
         if (oldest !== undefined) pendingMisses.delete(oldest)
       }
-      pendingMisses.delete(id)
       pendingMisses.set(id, atMs)
     },
     consumePendingMiss: (key, atMs = performance.now()) => {
@@ -876,7 +877,8 @@ export const openEconomicsStore = async (options: {
         ep !== undefined && ep.metadataSamples >= 2 && ep.metadataLatencyMs !== undefined &&
         ep.metadataLatencyMs > threshold
       ) {
-        const streak = k?.skipStreak ?? a?.skipStreak ?? 0
+        // Rotating among known keys must still allow the action to probe for recovery.
+        const streak = Math.max(k?.skipStreak ?? 0, a?.skipStreak ?? 0)
         if (streak >= options.policy.probeEverySkips) {
           if (k !== undefined) k.skipStreak = 0
           if (a !== undefined) a.skipStreak = 0

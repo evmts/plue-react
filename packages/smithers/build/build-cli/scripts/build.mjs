@@ -1,7 +1,7 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs"
 import { dirname, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { compilePackage, copyInputDeclarations } from "../../../../repo-targets/scripts/build-library.mjs"
+import { compilePackage, copyInputDeclarations, emptyDirectory } from "../../../../repo-targets/scripts/build-library.mjs"
 import { compileCommonJs } from "../../../scripts/compile-commonjs.mjs"
 import { buildObserve } from "./build-observe.mjs"
 
@@ -15,7 +15,7 @@ const files = (directory) =>
     return entry.isDirectory() ? files(path) : [path]
   })
 
-rmSync(resolve(packageRoot, "dist"), { recursive: true, force: true })
+emptyDirectory(resolve(packageRoot, "dist"))
 // tsc, or vibelang when VibeLang sources are in reach; it prints its diagnostics.
 try {
   compilePackage(packageRoot, { timeoutMs: 600_000 })
