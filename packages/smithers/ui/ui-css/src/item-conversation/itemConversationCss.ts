@@ -7,6 +7,7 @@
  * two columns from 768 pixels, the column 256 pixels wide; narrower, it
  * stacks under the main column.
  */
+import { linkFocus } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 export const itemConversationCss = `
@@ -22,7 +23,7 @@ export const itemConversationCss = `
 .sui-item-aside-title { color:${t.mutedForeground}; font-size:${t.fontSizeCompact}; font-weight:650; }
 .sui-item-aside-link { min-width:0; color:${t.primary}; font-family:${t.fontMono}; text-decoration:none; border-radius:${t.radiusControl}; overflow-wrap:anywhere; }
 .sui-item-aside-link:hover { color:${t.primary}; text-decoration:underline; text-underline-offset:3px; }
-.sui-item-aside-link:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+.sui-item-aside-link:focus-visible { ${linkFocus} }
 .sui-item-conv-events { position:relative; margin:0; padding:0 0 0 14px; list-style:none; display:grid; gap:10px; }
 .sui-item-conv-events::before { content:""; position:absolute; top:0; bottom:0; left:24px; width:2px; background:${t.border}; }
 .sui-item-conv-event { position:relative; min-width:0; display:flex; align-items:center; gap:8px; color:${t.mutedForeground}; font-size:${t.fontSizeCompact}; }
@@ -41,7 +42,7 @@ export const itemConversationCss = `
 .sui-item-conv-reason { color:${t.destructive}; }
 .sui-item-conv-external { margin-left:auto; color:${t.primary}; text-decoration:none; border-radius:${t.radiusControl}; }
 .sui-item-conv-external:hover { text-decoration:underline; text-underline-offset:3px; }
-.sui-item-conv-external:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+.sui-item-conv-external:focus-visible { ${linkFocus} }
 @media (max-width:960px) {
   .sui-item-aside-link { display:inline-flex; align-items:center; min-width:32px; min-height:${t.controlHeight}; max-width:100%; }
   .sui-item-conv-external { display:inline-flex; align-items:center; min-width:32px; min-height:${t.controlHeight}; }

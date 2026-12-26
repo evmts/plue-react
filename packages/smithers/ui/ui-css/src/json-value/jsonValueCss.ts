@@ -1,10 +1,11 @@
 /** The value disclosure's sheet: a quiet summary row and a scrolling monospace body. */
+import { insetFocus } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 export const jsonValueCss = `
 .sui-json-value { min-width:0; border:1px solid ${t.border}; border-radius:${t.radiusControl}; background:${t.card}; }
 .sui-json-value-summary { display:flex; align-items:center; gap:8px; padding:4px 8px; cursor:pointer; font-size:${t.fontSizeCompact}; color:${t.mutedForeground}; list-style-position:inside; }
-.sui-json-value-summary:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; border-radius:${t.radiusControl}; }
+.sui-json-value-summary:focus-visible { ${insetFocus} border-radius:${t.radiusControl}; }
 @media (max-width:960px) { .sui-json-value-summary { min-height:${t.controlHeight}; box-sizing:border-box; } }
 .sui-json-value-label { font-weight:650; color:${t.foreground}; }
 .sui-json-value-size { font-variant-numeric:tabular-nums; }

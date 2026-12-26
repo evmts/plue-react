@@ -3,6 +3,9 @@
 
 /* Each file's name stays put while its diff scrolls under it. The card token keeps it opaque; nothing else covers it. */
 .changed-file.changed-file { gap: 0; }
+/* `j` and `k` land on a file below the sticky page header, with the ring the other controls have. */
+.changed-file, .changed-file-name { scroll-margin-top: 68px; }
+.changed-file:focus-visible { outline: 2px solid var(--ring-border, var(--brand, #0f766e)); outline-offset: 2px; }
 /* The card is the diff's frame: one surface, not a box in a box. */
 .changed-file .sui-diff { margin: 0 -14px -14px; border: 0; border-radius: 0 0 var(--r-2, 10px) var(--r-2, 10px); }
 .changed-file-name {
@@ -20,5 +23,7 @@
 
 .commit-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
 .commit-list-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; min-width: 0; }
-.commit-list-headline { margin-right: auto; overflow-wrap: anywhere; }
+/* The author and SHA stay together: beside the headline, or on a phone on the line under it. */
+.commit-list-headline { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .commit-list-sha { font-family: var(--sui-font-mono, monospace); }
+@media (max-width: 640px) { .commit-list-headline { flex-basis: 100%; } }

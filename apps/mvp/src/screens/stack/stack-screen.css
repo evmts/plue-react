@@ -5,19 +5,27 @@
   flex-direction: column;
 }
 
+/* One column no wider than the page: a long title or an issue's name in a select wraps or shrinks inside it. */
+.stack-screen [data-slot="page-body"] { grid-template-columns: minmax(0, 1fr); }
+
 .stack-sign-in [data-slot="card-content"] { display: flex; justify-content: center; }
 
 .stack-not-sent { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
 .stack-not-sent-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
-.stack-not-sent-label { margin-right: auto; overflow-wrap: anywhere; }
+/* A label wraps beside its controls; on a phone it takes a line of its own, and they share the next. */
+.stack-not-sent-label { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 
 /* Needs an issue (decision 0153): open TODOs with no issue, each with Attach to issue. */
 .stack-needs-issue { display: flex; flex-direction: column; gap: 0.5rem; }
 .stack-needs-issue-title { margin: 0; font-size: 0.875rem; font-weight: 600; }
 .stack-needs-issue-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
 .stack-needs-issue-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
-.stack-needs-issue-label { margin-right: auto; overflow-wrap: anywhere; }
-.stack-needs-issue-select { width: auto; max-width: 100%; }
+.stack-needs-issue-label { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.stack-needs-issue-select { flex: 0 1 auto; width: 14rem; }
+@media (max-width: 640px) {
+  .stack-needs-issue-label, .stack-not-sent-label { flex-basis: 100%; }
+  .stack-needs-issue-select { flex: 1 1 0; width: 0; }
+}
 
 .todo-stage-strip { margin-bottom: 1rem; }
 .todo-draft-after {
@@ -25,15 +33,9 @@
   align-items: center;
   gap: 0.6rem;
   margin-top: 0.5rem;
-  font-size: 0.875rem;
+  font-size: 13px;
   color: var(--text-muted);
 }
-.todo-draft-after select {
-  flex: 1;
-  min-width: 0;
-  padding: 0.35rem 0.5rem;
-  border-radius: var(--radius-sm, 0.375rem);
-  border: 1px solid var(--border);
-  background: var(--surface, transparent);
-  color: inherit;
-}
+.todo-draft-after select { flex: 1; }
+/* It belongs to the draft above it: nearer to that card than to what follows. */
+.stack-screen .todo-draft-after { margin-top: -0.5rem; }

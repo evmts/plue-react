@@ -26,6 +26,34 @@ their native agent implementations until the
 test bodies execute. The selection fixture verifies the real opt-in gates and
 rejects eager implementation imports while collecting the declarations.
 
+## Refund after a crash
+
+`43-refund-after-crash.ts` kills a worker with SIGKILL after a payment provider
+recorded a refund and before the worker heard back. A second worker over the
+same SQLite file finishes the run: it reuses the agent's recorded answer,
+retries through a provider outage, and adopts the refund it finds. The agent
+and the provider are local, so it needs no key.
+
+From `packages/smithers/agent`, with a database path that does not exist yet:
+
+```sh
+node --import vibelang/register examples/43-refund-after-crash.ts "$(mktemp -d)/refunds.sqlite"
+```
+
+In a project that installs the published `@smthrs/*` packages, copy both `43-`
+files and drop the `--import` flag. In the printed summary, `resumed.agentCalls`
+is 0 and `refunds` holds one entry per ticket.
+
+To reuse the pattern for your own provider:
+
+- Put the key `Action.once` hands you on the object you create, and look the
+  object up by that key alone. Two tickets here refund the same amount.
+- Make `find` fail when it cannot tell. Reading the 503 as "not made" would
+  refund `order-1001` twice.
+- Keep the `idempotencyKey` on the action. Without it the second worker refuses
+  with `IrreversibleRetryRequiresIdempotencyKey`: the refund exists but the run
+  has failed, and a person has to check the provider before starting a new one.
+
 ## Use cases
 
 `use-cases/` holds 1.0 ports of the 0.x examples that patterns.smithers.sh

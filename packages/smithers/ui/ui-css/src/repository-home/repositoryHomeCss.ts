@@ -3,6 +3,7 @@
  * an example's code card, card grids, a stats strip, releases, the ask band, and the live blocks' counts and panels.
  * It reflows by the home's own width (a container query), so a narrow column reads like a phone.
  */
+import { insetFocus, linkFocus } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 const soft = (color: string, percent = 10) => `color-mix(in srgb, ${color} ${percent}%, ${t.card})`;
@@ -12,7 +13,7 @@ export const repositoryHomeCss = `
 .sui-link-tabs > a { padding:8px 0 10px; margin-bottom:-1px; border-bottom:2px solid transparent; color:${t.mutedForeground}; font-size:13px; font-weight:650; text-decoration:none; }
 .sui-link-tabs > a:hover { color:${t.foreground}; }
 .sui-link-tabs > a[aria-current="page"] { color:${t.foreground}; border-bottom-color:${t.foreground}; }
-.sui-link-tabs > a:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; border-radius:${t.radiusControl}; }
+.sui-link-tabs > a:focus-visible { ${linkFocus} border-radius:${t.radiusControl}; }
 .sui-repository-home { min-width:0; container-type:inline-size; display:flex; flex-direction:column; gap:56px; color:${t.foreground}; }
 .sui-rh-section { min-width:0; display:flex; flex-direction:column; gap:24px; }
 .sui-rh-section-head { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; }
@@ -42,7 +43,8 @@ export const repositoryHomeCss = `
 .sui-rh-skeleton-short { width:60%; }
 .sui-repository-home-apps { min-width:0; display:flex; flex-wrap:wrap; gap:8px; }
 .sui-repository-home-apps > .sui-repository-home-block { align-items:flex-start; }
-.sui-repository-home a:focus-visible, .sui-repository-home button:focus-visible, .sui-rh-code-body:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+.sui-repository-home a:focus-visible, .sui-repository-home button:focus-visible { ${linkFocus} }
+.sui-repository-home .sui-rh-code-body:focus-visible { ${insetFocus} }
 
 .sui-rh-hero { position:relative; display:flex; flex-direction:column; align-items:flex-start; padding:32px 0 4px; }
 .sui-rh-hero::before { content:""; position:absolute; inset:-24px 0 auto; height:320px; z-index:-1; pointer-events:none; background:radial-gradient(60% 80% at 10% 0%, ${t.primarySoft}, transparent 70%); }

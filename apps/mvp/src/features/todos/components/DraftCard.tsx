@@ -49,6 +49,7 @@ export function DraftCard({ draft }: { readonly draft: Draft }) {
       <span>Stack after</span>
       <select
         aria-label="Stack after"
+        className="sui-input"
         value={afterValueOf(draft.after)}
         disabled={stopped || view?.committing.includes(draft.id) === true}
         onChange={(event) => actions.setAfter(draft.id, parseAfterChoice(event.currentTarget.value))}

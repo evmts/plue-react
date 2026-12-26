@@ -28,7 +28,7 @@ button.sui-avatar { margin:0; padding:0; border:0; font-family:inherit; cursor:p
 .sui-avatar-stack > li + li { margin-left:-6px; }
 .sui-avatar-stack > li:hover, .sui-avatar-stack > li:focus-within { z-index:1; }
 .sui-avatar-stack .sui-avatar { box-shadow:0 0 0 2px var(--sui-avatar-ring, ${t.background}); }
-.sui-avatar-stack button.sui-avatar:focus-visible, .sui-avatar-more:focus-visible { outline:none; box-shadow:0 0 0 2px var(--sui-avatar-ring, ${t.background}), 0 0 0 4px ${t.ringBorder}; }
+.sui-avatar-stack button.sui-avatar:focus-visible, .sui-avatar-more:focus-visible { outline:2px solid transparent; box-shadow:0 0 0 2px var(--sui-avatar-ring, ${t.background}), 0 0 0 4px ${t.ringBorder}; }
 .sui-avatar-more { width:auto; min-width:24px; padding:0 6px; background:${t.surface2}; color:${t.mutedForeground}; }
 @media (max-width:960px) {
   button.sui-avatar { min-width:32px; min-height:${t.controlHeight}; }

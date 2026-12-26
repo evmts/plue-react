@@ -6,6 +6,7 @@
  * compact badge. The Open and Closed tabs read as GitHub's: the current one
  * in the foreground, the other muted.
  */
+import { insetFocus, linkFocus } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 export const issuesViewCss = `
@@ -18,7 +19,7 @@ export const issuesViewCss = `
 .sui-issues-filter { display:inline-flex; align-items:center; gap:6px; border-radius:${t.radiusControl}; color:${t.mutedForeground}; font-weight:650; text-decoration:none; }
 .sui-issues-filter:hover { color:${t.foreground}; }
 .sui-issues-filter[aria-current='page'] { color:${t.foreground}; }
-.sui-issues-filter:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+.sui-issues-filter:focus-visible { ${linkFocus} }
 .sui-issues-filter .sui-state-icon { color:currentColor; }
 .sui-issues-filter-count { font-variant-numeric:tabular-nums; }
 @media (max-width:960px) {
@@ -28,7 +29,7 @@ export const issuesViewCss = `
 .sui-issues-skeleton { height:18px; }
 .sui-issues-list { margin:0; padding:0; list-style:none; }
 .sui-issues-view[data-size='inline'] .sui-issues-list { max-height:320px; overflow-y:auto; }
-.sui-issues-list:focus-visible { outline:none; box-shadow:inset 0 0 0 2px ${t.ringBorder}; }
+.sui-issues-list:focus-visible { ${insetFocus} }
 .sui-issues-row { min-width:0; display:flex; align-items:flex-start; gap:10px; padding:10px 14px; border-bottom:1px solid ${t.border}; }
 .sui-issues-row:last-child { border-bottom:none; }
 .sui-issues-row:hover { background:${t.hoverSubtle}; }
@@ -38,13 +39,13 @@ export const issuesViewCss = `
 .sui-issues-title { min-width:0; color:${t.foreground}; font-size:15px; font-weight:650; overflow-wrap:anywhere; }
 .sui-issues-link { text-decoration:none; border-radius:${t.radiusControl}; }
 .sui-issues-link:hover { color:${t.primary}; }
-.sui-issues-link:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+.sui-issues-link:focus-visible { ${linkFocus} }
 .sui-issues-pending, .sui-issues-triage { min-height:18px; padding:0 6px; font-size:11px; }
 .sui-issues-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:${t.mutedForeground}; font-size:${t.fontSizeCompact}; }
 .sui-issues-number { font-variant-numeric:tabular-nums; }
 .sui-issues-meta-link { color:${t.mutedForeground}; font-family:${t.fontMono}; text-decoration:none; border-radius:${t.radiusControl}; overflow-wrap:anywhere; }
 .sui-issues-meta-link:hover { color:${t.primary}; text-decoration:underline; text-underline-offset:3px; }
-.sui-issues-meta-link:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+.sui-issues-meta-link:focus-visible { ${linkFocus} }
 @media (max-width:960px) {
   .sui-issues-link, .sui-issues-meta-link { display:inline-flex; align-items:center; min-height:${t.controlHeight}; min-width:32px; }
 }

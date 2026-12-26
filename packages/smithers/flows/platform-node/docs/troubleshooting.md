@@ -21,6 +21,23 @@ cancellation both with no listeners and with two hosts listening for `SIGUSR2`.
 Worker threads do not receive process signals; see
 [Node's worker restrictions](https://nodejs.org/api/worker_threads.html).
 
+## A `.vibe` flow fails with `plan_changed` and nobody edited it
+
+**Symptom.** An unfinished run of a VibeLang flow resumes with:
+
+```text
+The rebuilt plan differs from the recorded plan; start a new execution
+```
+
+**Cause.** A plan identifies a callback by its compiled source. The run started
+on a host that loads `.vibe` files through `vibelang/register` and resumed on
+one that bundles them with esbuild, or the other way round. esbuild rewrites
+the parentheses VibeLang emits around a returned `|>` expression, so a callback
+that uses `|>` reads as a different one. No step runs again.
+
+**Fix.** Finish the run on a host that loads the flow the way it started, or
+start a new execution.
+
 ## A filesystem call fails with `ENOTSUP`
 
 **Symptom.** An atomic operation fails with:

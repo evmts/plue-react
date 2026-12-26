@@ -35,6 +35,11 @@ and `vaultCss`) and CSS id constant, `tokens` / `SmithersUiTokens`, `cn` /
 For a standalone host, prepend `workflowUiThemeCss` from `@smthrs/ui-styleguide`
 to supply the theme tokens and global element styles. Token fallbacks reproduce
 the default light palette; theme tokens enable all shared light/dark palettes.
+Sheets take their keyboard focus indicator from `src/focus.ts`: `focusRing` for a
+bordered control, `linkFocus` for a link and `insetFocus` for a row or tab in a
+box that clips or scrolls. Each draws a solid outline, so it also shows in
+forced-colors mode.
+
 Canvas and sandbox focus rings follow `--ring` and `--ring-border`; sandbox
 identity labels follow `--font-mono`. Avatars and collaborator carets share the
 same lane palette, including host overrides from `--lane-0` to `--lane-5`.

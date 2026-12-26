@@ -20,8 +20,11 @@
   --success: #207770;
   --warning: #826601;
   --info: #345fb7;
+  --danger: #bc3036;
   --code-bg: #fdfdfd;
   --code-text: #403f53;
+  /* Edge of a button or field: 3:1 against every surface it sits on. */
+  --control-border: var(--text-faint);
   --shadow-rgb: 64 63 83;
   --shadow-2: 0 1px 2px rgb(var(--shadow-rgb) / 4%), 0 12px 32px rgb(var(--shadow-rgb) / 10%);
   --shadow-3: 0 4px 12px rgb(var(--shadow-rgb) / 10%), 0 24px 64px rgb(var(--shadow-rgb) / 16%);
@@ -43,6 +46,7 @@
     --success: #addb67;
     --warning: #ecc48d;
     --info: #82aaff;
+    --danger: #ff8585;
     --code-bg: #011627;
     --code-text: #d6deeb;
     --shadow-rgb: 0 0 0;
@@ -59,24 +63,26 @@ code, pre, kbd { font-family: var(--font-mono); }
 .wrap { width: min(1120px, calc(100% - 2.5rem)); margin-inline: auto; }
 
 /* ── Header ── */
-.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 1.1rem 0; }
-.mark { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 600; letter-spacing: -0.01em; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem 1rem; flex-wrap: wrap; padding: 0.8rem 0; }
+.mark { display: inline-flex; align-items: center; min-height: 2rem; gap: 0.6rem; font-weight: 600; letter-spacing: -0.01em; }
 .mark img { width: 26px; height: 26px; border-radius: 7px; }
 .nav { display: flex; flex-wrap: wrap; gap: 1.4rem; font-size: 0.92rem; color: var(--text-muted); }
-.nav a:hover { color: var(--text); }
+.nav a, .foot a { display: inline-flex; align-items: center; min-height: 1.75rem; }
+.nav a:hover, .foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── Buttons ── */
 .actions { display: flex; flex-wrap: wrap; gap: 0.7rem; justify-content: center; }
-.btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.72rem 1.25rem; border-radius: 999px; font-weight: 600; font-size: 0.95rem; border: 1px solid var(--text-faint); background: var(--surface); color: var(--text); transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), background 180ms var(--ease); }
+.btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.72rem 1.25rem; border-radius: 999px; font-weight: 600; font-size: 0.95rem; border: 1px solid var(--control-border); background: var(--surface); color: var(--text); transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), background 180ms var(--ease); }
 .btn:hover { box-shadow: var(--shadow-2); }
 @media (prefers-reduced-motion: no-preference) { .btn:hover { transform: translateY(-1px); } }
+.btn:active { box-shadow: none; transform: none; }
 .btn.primary { background: var(--brand); color: var(--brand-ink); border-color: transparent; }
 .btn.ghost { background: transparent; }
 .btn svg { width: 16px; height: 16px; }
 
 /* ── Hero ── */
 .hero { text-align: center; padding: 3.2rem 0 1.6rem; }
-.hero h1 { font-size: clamp(2.3rem, 6vw, 4.2rem); line-height: 1.02; letter-spacing: -0.035em; margin: 0 0 1rem; font-weight: 700; }
+.hero h1 { font-size: clamp(2.3rem, 6vw, 4.2rem); line-height: 1.02; letter-spacing: -0.035em; margin: 0 0 1rem; font-weight: 700; text-wrap: balance; }
 .hero h1 em { font-style: normal; color: var(--brand); }
 .hero p.sub { font-size: clamp(1.05rem, 1.6vw, 1.3rem); color: var(--text-muted); max-width: 44rem; margin: 0 auto 1.8rem; line-height: 1.5; }
 .hero .fine { margin-top: 1rem; font-size: 0.85rem; color: var(--text-faint); }
@@ -91,8 +97,11 @@ code, pre, kbd { font-family: var(--font-mono); }
 .hero.home .btn svg { width: 18px; height: 18px; }
 
 /* ── Footer ── */
-.foot { margin-top: auto; padding: 2.5rem 0 2rem; font-size: 0.85rem; color: var(--text-faint); display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; justify-content: center; }
-.foot a:hover { color: var(--text); }
+.foot { margin-top: auto; padding: 2.5rem 0 2rem; font-size: 0.85rem; color: var(--text-faint); display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1.6rem; justify-content: center; }
+
+@media (pointer: coarse) {
+  .mark, .nav a, .foot a { min-height: 44px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

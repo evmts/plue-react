@@ -4,6 +4,7 @@
  * this lane injects. Rules follow the css contract:
  * sui- namespace only, colors only through the tokens bridge, no :root.
  */
+import { focusRing as solidFocusRing } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 export const CODING_ARTIFACTS_CSS_ID = "coding-artifacts";
@@ -28,7 +29,7 @@ export const artifactsCss = `
 .sui-snippet-code { font-family:${t.fontMono}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sui-snippet-copy { flex:none; display:inline-flex; align-items:center; height:22px; padding:0 8px; border:1px solid ${t.input}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:${t.fontSizeCompact}; cursor:pointer; }
 .sui-snippet-copy:hover { background:${t.secondary}; }
-.sui-snippet-copy:focus-visible { ${focusRing} }
+.sui-snippet-copy:focus-visible { ${solidFocusRing} }
 
 .sui-pkginfo { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid ${t.border}; border-radius:${t.radius}; background:${t.card}; color:${t.foreground}; }
 .sui-pkginfo-header { display:flex; align-items:baseline; gap:8px; min-width:0; }

@@ -171,6 +171,8 @@ export function PullScreen({ tab }: { readonly tab: PullTab }) {
                 )
                 : compared.status === "failed"
                 ? <Card><CardContent><EmptyState title="Couldn't load files" /></CardContent></Card>
+                : compared.files.length === 0
+                ? <Card><CardContent><EmptyState title="No files" /></CardContent></Card>
                 : <ChangedFiles files={compared.files} />}
             </section>
           )}

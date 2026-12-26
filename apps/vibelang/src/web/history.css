@@ -1,12 +1,14 @@
 /* The mythical history's page (wiki/designs/mythical/, the designer's mh-* rules): a maximized pane over the frame. */
 .vl-app[data-surface="history"] { min-height: 100vh; }
-.vl-docs.mh-pane { display: flex; flex-direction: column; position: fixed; inset: 60px 0 0; border-radius: 0; border-width: 1px 0 0; }
+.vl-docs.mh-pane { display: flex; flex-direction: column; position: fixed; inset: var(--vl-header-height) 0 0; border-radius: 0; border-width: 1px 0 0; }
 .vl-docs-bar a.vl-docs-toggle { text-decoration: none; }
 .mh-pane-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* One column no wider than the pane: a long commit title is cut, never the page's left or right edge. */
+.mh-pane-body .sui-page-body, .mh-epics { grid-template-columns: minmax(0, 1fr); }
 .mh-mono { font-family: var(--font-mono); }
 .mh-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mh-toolbar .sui-input { flex: 1 1 140px; max-width: 260px; }
-.mh-toolbar-end { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; }
+.mh-toolbar-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mh-toolbar .sui-badge a { color: inherit; text-decoration: none; }
 .mh-epics { display: grid; gap: 10px; }
 .mh-commits { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--r-1, 6px); overflow: hidden; }

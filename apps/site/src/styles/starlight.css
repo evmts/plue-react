@@ -77,7 +77,7 @@
 	--sl-color-bg-sidebar: var(--sm-paper);
 	--sl-color-accent-low: #e2efea;
 	--sl-color-accent-high: #0b5b57;
-	--sl-color-bg-inline-code: rgb(33 29 24 / 6%);
+	--sl-color-bg-inline-code: rgb(33 29 24 / 5%);
 }
 
 :focus-visible { outline-color: var(--sm-focus); }

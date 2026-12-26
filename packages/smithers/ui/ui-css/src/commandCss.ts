@@ -1,3 +1,4 @@
+import { insetFocus } from "./focus.ts";
 import { tokens as t } from "./tokens.ts";
 
 /** The house interaction speed, as in uiCss.ts. */
@@ -14,17 +15,18 @@ export const kbdCss = `
 /**
  * `SegmentedControl`'s sheet: one border around, hairline dividers between,
  * the checked option on the strong brand tint, a disabled one struck through.
- * The focus ring is inset because the group clips its corners.
+ * The focus ring is inset because the group clips its corners. Options wider
+ * than the page scroll inside the group.
  */
 export const segmentedControlCss = `
-.sui-segmented { display:inline-flex; align-items:stretch; height:${t.controlHeight}; border:1px solid ${t.borderStrong}; border-radius:${t.radiusControl}; overflow:hidden; background:${t.card}; }
+.sui-segmented { display:inline-flex; align-items:stretch; max-width:100%; height:${t.controlHeight}; border:1px solid ${t.borderStrong}; border-radius:${t.radiusControl}; overflow:auto hidden; scrollbar-width:none; background:${t.card}; }
 .sui-segmented[data-size='sm'] { height:var(--ctl-h-sm, 28px); }
 .sui-segmented-item { display:inline-flex; align-items:center; gap:6px; margin:0; padding:0 10px; border:0; background:${t.card}; color:${t.mutedForeground}; font:inherit; font-size:${t.fontSizeCompact}; white-space:nowrap; cursor:pointer; ${interaction} }
 @media (max-width:960px) { .sui-segmented { min-height:calc(${t.controlHeight} + 2px); } .sui-segmented-item { min-height:${t.controlHeight}; min-width:32px; } }
 .sui-segmented-item + .sui-segmented-item { border-left:1px solid ${t.borderStrong}; }
 .sui-segmented-item:hover:not(:disabled) { background:${t.secondary}; color:${t.foreground}; }
 .sui-segmented-item[aria-checked='true'] { background:${t.primarySoftStrong}; color:${t.foreground}; }
-.sui-segmented-item:focus-visible { outline:none; box-shadow:inset 0 0 0 1px ${t.ringBorder}, inset 0 0 0 3px ${t.ring}; }
+.sui-segmented-item:focus-visible { ${insetFocus} }
 .sui-segmented-item:disabled { color:${t.textFaint}; text-decoration:line-through; cursor:not-allowed; }
 `;
 

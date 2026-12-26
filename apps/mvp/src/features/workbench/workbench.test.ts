@@ -178,6 +178,14 @@ describe("WorkbenchShell presentation", () => {
     expect(html).not.toContain("Maintainer")
   })
 
+  test("a side pane with no chat and no activity takes the whole width", () => {
+    const layout = { pane: "workflow" as const, size: "side" as const, frame: "live" as const, audience: "contributor" as const, diffScope: "turn" as const }
+    const html = renderWorkbenchShell({ ...baseProps, activityBursts: [], workflow: undefined, layout })
+    expect(html).not.toContain('data-slot="workbench-chat-column"')
+    expect(html).toContain("grid-template-columns:minmax(0, 1fr)")
+    expect(html).toContain("No workflow run selected.")
+  })
+
   test("maximizing a pane hides the chat column and renders full workbench", () => {
     const html = renderWorkbenchShell({
       ...baseProps,

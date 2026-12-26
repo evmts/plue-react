@@ -5,6 +5,9 @@
   flex-direction: column;
 }
 
+/* One column no wider than the page: the search field shrinks, and a long title wraps, inside it. */
+.pulls-screen [data-slot="page-body"] { grid-template-columns: minmax(0, 1fr); }
+
 /* The quiet way back to the list sits at its own width at the column's left. */
 .pulls-screen [data-slot="page-body"] > .sui-button { justify-self: start; padding-inline: 0; }
 
@@ -31,3 +34,11 @@
 
 .pulls-screen .list-search-tools { display: flex; align-items: center; gap: 0.5rem; }
 .pulls-screen .list-search-tools input { flex: 1; min-width: 0; }
+
+@media (max-width: 640px) {
+  /* The page header wraps to several rows here, taller than the names' offset: a name stuck there hides behind it. */
+  .pulls-screen .changed-file-name { position: static; }
+  .pulls-screen :is(.changed-file, .changed-file-name) { scroll-margin-top: 13rem; }
+  /* A long flow name wraps, so its status stays on the screen. */
+  .pulls-screen .sui-run-list-flow { min-width: 9rem; white-space: normal; overflow-wrap: break-word; }
+}
