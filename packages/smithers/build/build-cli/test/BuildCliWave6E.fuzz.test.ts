@@ -1,7 +1,7 @@
 import { Fuzz } from "@smthrs/fuzz"
 import { Smithers as S } from "@smthrs/targets"
 import * as TargetIndexSchema from "@smthrs/targets/TargetIndex"
-import { Arbitrary, Effect, Schema } from "effect"
+import { Arbitrary, Cause, Effect, Schema } from "effect"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import * as Fs from "node:fs/promises"
@@ -608,21 +608,22 @@ describe("@smthrs/build-cli Wave-6E: Executor, Workspace, Owners, PackageTree, O
               // 2. ServiceSupervisor: exec readiness probe, SecretOrigin/secretUrls, and docker fake binary lifecycle
               const binDir = NodePath.join(root, "fake-bin")
               await Fs.mkdir(binDir, { recursive: true })
-              const dockerLog = NodePath.join(root, "docker.log")
+              const dockerExe = NodePath.join(binDir, "docker")
+              const containerId = "a".repeat(64)
+              // Use shell builtins so each simulated Docker command avoids a cold Node start.
               await writeExecutable(
-                NodePath.join(binDir, "docker"),
-                `#!${process.execPath}
-const fs = require("fs");
-const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(dockerLog)}, args.join(" ") + "\\n");
-if (args[0] === "create") { console.log("a".repeat(64)); process.exit(0); }
-if (args[0] === "start") { setTimeout(() => process.exit(0), 2500); return; }
-if (args[0] === "exec") { process.exit(${execReadyOk ? 0 : 1}); }
-if (args[0] === "stop" || args[0] === "rm" || args[0] === "kill") { process.exit(0); }
-process.exit(0);
+                dockerExe,
+                `#!/bin/sh
+printf '%s\\n' "$*" >> "$0.log"
+case "$1" in
+  create) printf '%s\\n' "${containerId}" ;;
+  start) exec sleep 2.5 ;;
+  exec) exit ${execReadyOk ? 0 : 1} ;;
+  stop|rm|kill) exit 0 ;;
+  *) exit 1 ;;
+esac
 `
               )
-              const dockerExe = NodePath.join(binDir, "docker")
               const secretSpec: ServiceSupervisor.ServiceSpec = {
                 key: `//:svc-secret-${slug}`,
                 cwd: root,
@@ -683,7 +684,9 @@ process.exit(0);
                 argv: [dockerExe, "create", "--rm", "alpine:latest", "sleep", "5"],
                 readiness: {
                   exec: ["true"],
-                  timeout: execReadyOk ? "3s" : "250ms"
+                  // The supervisor also applies this budget to container creation and
+                  // activation. Exercise a failing exec probe, even on busy workers.
+                  timeout: execReadyOk ? "3s" : "1s"
                 },
                 stop: { signal: "SIGTERM", grace: "200ms" }
               }
@@ -699,9 +702,14 @@ process.exit(0);
               if (execReadyOk) {
                 expect(dockerOutcome._tag).toBe("Success")
               } else {
-                expect(dockerOutcome._tag).toBe("Failure")
+                if (dockerOutcome._tag !== "Failure") throw new Error("Expected Docker readiness to fail")
+                expect(Cause.squash(dockerOutcome.cause)).toMatchObject({ reason: "readiness-timeout" })
               }
-              expect(await Fs.readFile(dockerLog, "utf8")).toContain("create")
+              const commands = (await Fs.readFile(`${dockerExe}.log`, "utf8")).trim().split("\n")
+              expect(commands[0]).toMatch(/^create --rm --name /)
+              expect(commands).toContain(`start --attach ${containerId}`)
+              expect(commands).toContain(`exec ${containerId} true`)
+              expect(commands.at(-1)).toBe(`rm -f ${containerId}`)
             })
             return true
           }),
