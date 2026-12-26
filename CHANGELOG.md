@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-499 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+500 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** mirror the shared repository test plan in the local runner ([8d90d821ee](https://github.com/smithersai/smithers/commit/8d90d821ee5a1a69780e957437a4a32dd9cc0a7b))
 - **platform-node:** keep printed code out of file denial diagnostics ([55619cdb0b](https://github.com/smithersai/smithers/commit/55619cdb0b54f6df86eac2e0e66d80aa5155677b))
 - **build-cli:** reject malformed benchmark counts and remove unused selection paths ([4ae9ec5774](https://github.com/smithersai/smithers/commit/4ae9ec57740f92e3c500b31e4c134e9ea8654588))
 - **ci:** report Vitest file timings from Node test entrypoints ([57fbb912a9](https://github.com/smithersai/smithers/commit/57fbb912a95222242459cc89bb45e0840a769a55))
