@@ -91,8 +91,9 @@ attempt that actually executed.
 
 Without `actionSnapshot`, handles remain in the execution's in-process map.
 Restore does not survive a restart, and replay still invokes snapshot and diff.
-`layerMemory` uses this fallback; a boundary implementation alone does not make
-the handle durable. `@smthrs/engine-store` persists the handle in the attempt
+`layerMemory` implements `actionSnapshot` for the lifetime of the execution.
+It skips boundary work on replay hits and retains the earliest handle across
+suspension. Closing the layer drops the handle. `@smthrs/engine-store` persists the handle in the attempt
 row, so its handles must be JSON values. If stored handles are pruned, the
 engine cannot recover the original world.
 

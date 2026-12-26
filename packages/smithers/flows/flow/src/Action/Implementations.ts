@@ -39,6 +39,7 @@ import type * as EffectDigest from "effect/crypto/Digest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import type * as Schema from "effect/Schema"
 import type { Scope } from "effect/Scope"
 import type { FlowInstance } from "../FlowRuntime/FlowInstance.ts"
 import type { FlowRuntime } from "../FlowRuntime/FlowRuntime.ts"
@@ -58,6 +59,13 @@ import { DuplicateImplementation } from "./DuplicateImplementation.ts"
  */
 export interface Implementation {
   readonly name: string
+  /** The contract captured by toLayer. Older hand-written entries have no declaration. */
+  readonly declaration?: {
+    readonly tier: string
+    readonly payloadSchema: Schema.Top
+    readonly successSchema: Schema.Top
+    readonly errorSchema: Schema.Top
+  }
   /** Semantic version attested by the implementation registration. */
   readonly implementationVersion?: string | undefined
   readonly action: (

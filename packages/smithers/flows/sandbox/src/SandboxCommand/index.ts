@@ -142,7 +142,7 @@ export const Run = (maxTimeoutSeconds: number = defaults.maxTimeoutSeconds) =>
  * those bounds.
  *
  * Provide it with `job.toLayer(SandboxCommand.operations(reach))`, and list
- * `job.flows` on a host that resolves an execution's flow by its tag.
+ * `job.hostFlows` on a host that resolves an execution's flow by its tag.
  *
  * @category constructors
  * @since 1.0.0-rc.17

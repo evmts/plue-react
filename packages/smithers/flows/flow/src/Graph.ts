@@ -61,7 +61,7 @@ import { Effects, GraphBuildError as GraphErrors, KeyMaterial, Node, type Plan, 
 import * as Context from "effect/Context"
 import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
-import type * as Schema from "effect/Schema"
+import * as Schema from "effect/Schema"
 import type * as Action from "./Action/Action.ts"
 import { TypeId as ActionTypeId } from "./Action/TypeId.ts"
 import * as Annotations from "./Flow/Annotations.ts"
@@ -1370,6 +1370,21 @@ const expandFlowCall = (builder: Builder, call: Call): void => {
   spliceCall(builder, call, callee, inputs, target, envelope)
 }
 
+// The synthesized entry already receives decoded input. A real call
+// accepts constructor input. Never ask a field codec to inspect a planned
+// proxy: construct just the omitted fields when other fields are references.
+const inlinePayload = (target: Flow.Any, call: Call, literal: boolean): unknown => {
+  const payload = call.payload
+  if (call.ast._tag !== "FlowCall" || Node.declaration(call.ast) === undefined || referenceOf(payload)) return payload
+  const schema = target.payloadSchema
+  if (literal) return schema.make(payload)
+  if (!isPlainObject(payload)) return payload
+  const missing = Object.entries(schema.fields).filter(([name]) => !Object.hasOwn(payload, name))
+  if (missing.length === 0) return payload
+  const defaults = Schema.Struct(Object.fromEntries(missing)).make({})
+  return { ...payload, ...defaults }
+}
+
 /**
  * Splices an inline callee's body beneath its call: the body, then the value
  * edge from it, then the call itself.
@@ -1384,7 +1399,7 @@ const spliceCall = (
   target: Flow.Any,
   envelope: Effects.Declaration | undefined
 ): void => {
-  const built = target.body(call.payload)
+  const built = target.body(inlinePayload(target, call, inputs.length === call.inputs.length + 1))
   const spliced = `${call.id}.flow`
   sequence(builder, [
     () =>

@@ -18,7 +18,9 @@ const outcomeNode = <A extends Outcome>(value: A): Node.Node<Node.Succeed<A>> =>
   const node = Node.succeed(value)
   Object.defineProperty(node.ast, OutcomeNodeTypeId, {
     configurable: false,
-    enumerable: false,
+    // A scheduling priority shallow-copies the AST. Symbols survive the
+    // spread without appearing in the serialized plan.
+    enumerable: true,
     value: value._tag,
     writable: false
   })
@@ -163,7 +165,7 @@ export const park: {
  * {@link park} ask the engine for a settlement other than "this value is the
  * answer". Shape alone is deliberately insufficient: ordinary success data
  * may legally contain the same `_tag` fields. Graph construction carries a
- * non-enumerable marker from the explicit authoring node to its hydrated
+ * symbol marker from the explicit authoring node to its hydrated
  * value, and encoded outcome records remain plain data until decoded by the
  * runtime surface that owns them.
  *

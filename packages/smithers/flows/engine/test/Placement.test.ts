@@ -717,6 +717,47 @@ it.effect("completed remote calls do not forward cancellation at scope close", (
       })
         .pipe(Effect.provideService(FlowRuntime.FlowInstance, parent))
       expect(result).toBe("done")
+      yield* Scope.close(parent.scope, Exit.void)
       expect(sent).toEqual(["placement/release"])
+    }).pipe(Effect.scoped)
+  ))
+
+it.effect("cancels an acknowledged discard once under its admitted ceilings when its parent stops", () =>
+  withCrypto(
+    Effect.gen(function*() {
+      const started = yield* Deferred.make<void>()
+      const stopped = yield* Deferred.make<void>()
+      const admitted = yield* Deferred.make<void>()
+      const b = yield* engineB(() =>
+        Deferred.succeed(started, undefined).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() => Deferred.succeed(stopped, undefined))
+        )
+      )
+      const requests: Array<object> = []
+      const sent: Array<string> = []
+      const a = yield* engineA(b, sent, observeInterrupt(requests))
+      const runtime = runtimeOf(a as never)
+      const parent = Flow.make("placement/submit", { payload: {}, body: () => Node.succeed(undefined) })
+      yield* runtime.register(parent, () =>
+        Effect.gen(function*() {
+          yield* Release.execute({ version: "later" }, { executionId: "discarded", discard: true }).pipe(
+            CapabilitySet.attenuate([]),
+            Effect.orDie,
+            onA(a)
+          )
+          yield* Deferred.succeed(admitted, undefined)
+          return yield* Effect.never
+        }))
+      const running = yield* parent.execute({}, { executionId: "submit" }).pipe(onA(a), Effect.forkChild)
+      yield* Deferred.await(admitted)
+      yield* Deferred.await(started)
+      expect(requests).toEqual([])
+      yield* runtime.interrupt(parent, "submit")
+      const exit = yield* Fiber.await(running)
+      expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+      yield* Deferred.await(stopped)
+      expect(sent).toEqual(["placement/releaseDiscard", "placement/releaseInterrupt"])
+      expect(requests).toEqual([{ executionId: "discarded", capabilityCeilings: [[]] }])
     }).pipe(Effect.scoped)
   ))

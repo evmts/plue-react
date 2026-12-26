@@ -14,8 +14,10 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as Filter from "effect/Filter"
 import { dual, identity } from "effect/Function"
+import * as Predicate from "effect/Predicate"
 import * as Scope from "effect/Scope"
 import { FlowInstance } from "../FlowRuntime/FlowInstance.ts"
+import { ExecutionOwner } from "../internal/ExecutionMiddleware.ts"
 import { CaptureDefects, SuspendOnFailure } from "./Annotations.ts"
 import { Complete, isResult, type Result, Suspended } from "./Result.ts"
 
@@ -38,7 +40,9 @@ export const intoResult = <A, E, R>(
     const instance = Context.get(context, FlowInstance)
     const captureDefects = Context.get(instance.flow.annotations, CaptureDefects)
     const suspendOnFailure = Context.get(instance.flow.annotations, SuspendOnFailure)
+    const owner = Context.getUnsafe(context, ExecutionOwner)
     return effect.pipe(
+      Effect.provideService(ExecutionOwner, owner?.executionId === instance.executionId ? owner : instance),
       // Acquire the child and install cleanup atomically. A body can signal
       // readiness before forkChild returns; interruption there must still
       // collect its cleanup failure instead of leaving it to supervision.
@@ -66,7 +70,13 @@ export const intoResult = <A, E, R>(
         ),
       Effect.interruptible,
       suspendOnFailure
-        ? Effect.catchCause((cause) => {
+        ? Effect.catchCause((cause: Cause.Cause<E>) => {
+          // Expired deadlines are terminal even on a resumed, annotated run.
+          if (
+            cause.reasons.some((reason) =>
+              Cause.isDieReason(reason) && Predicate.isTagged("@smthrs/flow/DeadlineExceeded")(reason.defect)
+            )
+          ) return Effect.failCause(cause)
           instance.suspended = true
           if (!Cause.hasInterruptsOnly(cause)) {
             instance.cause = Cause.die(Cause.squash(cause))
@@ -148,7 +158,9 @@ interface ActionRegion {
   suspendingChildren: number
 }
 
-const OpenActions = new WeakMap<FlowInstance["Service"], Set<ActionRegion>>()
+// All copies sharing the counter and latch must see the same regions.
+const openActions = Symbol.for("@smthrs/flow/Flow/OpenActions")
+type ActionState = FlowInstance["Service"]["actionState"] & { [openActions]?: Set<ActionRegion> }
 
 const EnclosingActions = Context.Reference<ReadonlyArray<ActionRegion>>(
   "@smthrs/flow/Flow/EnclosingActions",
@@ -179,11 +191,9 @@ export const wrapActionResult = <A, E, R>(
     const instance = Context.get(context, FlowInstance)
     const enclosing = Context.getUnsafe(context, EnclosingActions)
     const region: ActionRegion = { instance, suspendingChildren: 0 }
-    let open = OpenActions.get(instance)
-    if (!open) OpenActions.set(instance, open = new Set())
-    open.add(region)
-    const regions = open
-    const state = instance.actionState
+    const state: ActionState = instance.actionState
+    const regions = state[openActions] ??= new Set<ActionRegion>()
+    regions.add(region)
     if (state.count === 0) state.latch.closeUnsafe()
     state.count++
     return Effect.onExit(
@@ -206,7 +216,7 @@ export const wrapActionResult = <A, E, R>(
         if (!isSuspended) return Effect.asVoid(state.latch.release)
         // These ancestors cannot return until this suspended child returns.
         // Every waiter must exclude them, including waiters in sibling trees.
-        const ancestors = enclosing.filter((parent) => parent.instance === instance)
+        const ancestors = enclosing.filter((parent) => parent.instance.actionState === state)
         for (const parent of ancestors) parent.suspendingChildren++
         return Effect.andThen(
           state.latch.release,

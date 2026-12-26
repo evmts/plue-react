@@ -122,6 +122,10 @@ child on an engine you serve, or run the whole flow on the host.
 
 ## Place one action instead of a flow
 
+For a versioned declaration, pass `{ implementationVersion }` as the fourth
+argument to `PlacedAction.layer` and as the second argument to the holder's
+`action.toLayer`. Both registrations must match the declaration.
+
 When only one action must run elsewhere, implement it with
 `PlacedAction.layer(action, placement, body)` and serve
 `PlacedAction.served(action)` on the holder. The caller's plan is unchanged;

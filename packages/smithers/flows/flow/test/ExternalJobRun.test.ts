@@ -6,8 +6,22 @@
  */
 import { describe, expect, it } from "@effect/vitest"
 import { FlowEngine } from "@smthrs/engine"
-import { Action, ExternalJob, FlowRuntime } from "@smthrs/flow"
-import { Cause, Clock, type Duration, Effect, Exit, Fiber, Layer, Logger, Metric, Schema } from "effect"
+import { Action, ExternalJob, Flow, FlowRuntime, Interpreter } from "@smthrs/flow"
+import { Node } from "@smthrs/plan"
+import {
+  Cause,
+  Clock,
+  Context,
+  Deferred,
+  type Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Logger,
+  Metric,
+  Schema
+} from "effect"
 import { TestClock } from "effect/testing"
 import { withCrypto } from "./Crypto.ts"
 
@@ -38,6 +52,7 @@ const provider = (options: {
   readonly slowStart?: number
   readonly abandon?: boolean
   readonly stopFails?: boolean
+  readonly cancelDefect?: Error
   /** The status or collect read that refuses, once. */
   readonly refuses?: "status" | "collect"
 }) => {
@@ -86,6 +101,7 @@ const provider = (options: {
     cancel: (_handle, key) =>
       Effect.suspend(() => {
         calls.push(`cancel ${key}`)
+        if (options.cancelDefect !== undefined) return Effect.die(options.cancelDefect)
         return options.stopFails === true ? Effect.fail("cancel refused") : Effect.void
       }),
     ...(options.abandon === true
@@ -131,6 +147,209 @@ const turns = Effect.gen(function*() {
 })
 
 describe("ExternalJob run", () => {
+  for (const wait of [0, 10_000]) {
+    it.effect(`rejects a start returning exactly at the deadline with a ${wait}ms wait`, () =>
+      withCrypto(Effect.gen(function*() {
+        // A synchronous provider can use up the entire budget before the
+        // timer fiber gets a turn. Advance wall time inside start itself.
+        const clock = yield* Clock.Clock
+        let now = 0
+        const calls: Array<string> = []
+        const operations: ExternalJob.Operations<{ readonly value: string }, string, string, string, never> = {
+          start: (_, key) =>
+            Effect.sync(() => {
+              calls.push(`start ${key}`)
+              now = 10_000
+              return "handle"
+            }),
+          status: () => Effect.die("status after deadline"),
+          collect: () => Effect.die("collect after deadline"),
+          cancel: (handle, key) =>
+            Effect.sync(() => {
+              calls.push(`cancel ${handle} ${key}`)
+            }),
+          abandon: (_, key) =>
+            Effect.sync(() => {
+              calls.push(`abandon ${key}`)
+            })
+        }
+        const layer = Job.toLayer(operations).pipe(
+          Layer.provideMerge(Action.layerImplementations),
+          Layer.provideMerge(FlowEngine.layerMemory)
+        )
+        const exit = yield* Job.run({ value: "x" }, { executionId: "edge", operations, wait }).pipe(
+          Effect.provide(layer),
+          Effect.provideService(Clock.Clock, {
+            ...clock,
+            currentTimeMillis: Effect.sync(() => now),
+            currentTimeMillisUnsafe: () => now
+          }),
+          Effect.exit
+        )
+        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+          _tag: "@smthrs/flow/ExternalJobTimedOut",
+          key: "edge#g1"
+        })
+        expect(calls).toEqual(["start edge#g1", wait === 0 ? "abandon edge#g1" : "cancel handle edge#g1"])
+      })))
+  }
+
+  it.effect("preserves an unexpected rollback defect when inline work times out", () => {
+    const defect = new Error("cancel failed unexpectedly")
+    const p = provider({ answers: ["hold"], cancelDefect: defect })
+    return on(
+      p,
+      Effect.gen(function*() {
+        const running = yield* Effect.forkChild(Job.run({ value: "x" }, {
+          executionId: "rollback",
+          operations: p.operations,
+          wait: 10_000
+        }))
+        yield* turns
+        yield* TestClock.adjust(10_000)
+        const exit = yield* Fiber.await(running)
+        expect(Exit.isFailure(exit) && exit.cause.reasons.find(Cause.isDieReason)?.defect).toBe(defect)
+        expect(p.calls).toEqual(["start rollback#g1", "status rollback#g1 10000", "cancel rollback#g1"])
+      })
+    )
+  })
+
+  for (const wait of [10_000, 9_900]) {
+    it.effect(`keeps the first start deadline with a ${wait}ms wait`, () => {
+      const p = provider({ exitAt: 10_001 })
+      return on(
+        p,
+        Effect.gen(function*() {
+          const running = yield* Effect.forkChild(Job.run({ value: "a" }, {
+            executionId: "budget",
+            operations: p.operations,
+            wait
+          }))
+          yield* turns
+          yield* TestClock.adjust(wait)
+          yield* turns
+          yield* TestClock.adjust(10_001 - wait)
+          yield* turns
+          const exit = running.pollUnsafe()
+          expect(exit && Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+            _tag: "@smthrs/flow/ExternalJobTimedOut",
+            key: "budget#g1"
+          })
+          expect(p.calls).not.toContain("collect budget#g1")
+          expect(p.calls).toContain("cancel budget#g1")
+          expect(p.calls.filter((call) => call.startsWith("start "))).toHaveLength(wait === 10_000 ? 1 : 2)
+        })
+      )
+    })
+  }
+
+  for (const wait of [0, 100]) {
+    it.effect(`validates refined input and output with wait ${wait}`, () => {
+      const Checked = ExternalJob.make("test/checked", {
+        payload: { value: Schema.NonEmptyString },
+        handle: Schema.String,
+        success: Schema.NonEmptyString,
+        probe: { every: 10, max: 100 },
+        timeout: 1_000
+      })
+      let starts = 0
+      const operations = {
+        start: () =>
+          Effect.sync(() => {
+            starts++
+            return "handle"
+          }),
+        status: () => Effect.succeed({ _tag: "Exited" as const, exitCode: 0 }),
+        collect: () => Effect.succeed(""),
+        cancel: () => Effect.void
+      }
+      const layer = Checked.toLayer(operations).pipe(
+        Layer.provideMerge(Action.layerImplementations),
+        Layer.provideMerge(FlowEngine.layerMemory)
+      )
+      return withCrypto(
+        Effect.gen(function*() {
+          const invalid = yield* Effect.exit(Checked.run({ value: "" }, { executionId: "invalid", operations, wait }))
+          expect(Exit.isFailure(invalid) && Cause.squash(invalid.cause)).toBeInstanceOf(Schema.SchemaError)
+          expect(starts).toBe(0)
+          const output = yield* Effect.exit(
+            Checked.run({ value: "a" }, { executionId: "invalid-output", operations, wait })
+          )
+          expect(Exit.isFailure(output)).toBe(true)
+          expect(starts).toBe(1)
+        }).pipe(Effect.provide(layer))
+      )
+    })
+  }
+
+  it.effect("runs the original and annotated job calls as child executions", () =>
+    withCrypto(Effect.gen(function*() {
+      const p = provider({ answers: Array.from({ length: 3 }, () => ({ _tag: "Exited" as const, exitCode: 0 })) })
+      const parent = Flow.make("test/annotated-jobs", {
+        payload: {},
+        success: Schema.Unknown,
+        error: Job.errorSchema,
+        body: () =>
+          Node.all({
+            original: Job.call({ value: "a" }),
+            annotated: Job.annotate(Flow.CaptureDefects, true).call({ value: "b" }),
+            merged: Job.annotateMerge(Context.make(Flow.CaptureDefects, true)).call({ value: "c" })
+          })
+      })
+      const layer = Layer.merge(Interpreter.layer(parent), Job.toLayer(p.operations)).pipe(
+        Layer.provideMerge(Action.layerImplementations),
+        Layer.provideMerge(FlowEngine.layerMemory)
+      )
+      expect(yield* parent.execute({}).pipe(Effect.provide(layer))).toEqual({
+        original: "collected handle:a",
+        annotated: "collected handle:b",
+        merged: "collected handle:c"
+      })
+      expect(new Set(p.calls.filter((call) => call.startsWith("start "))).size).toBe(3)
+    })))
+
+  for (const phase of ["start", "status"] as const) {
+    for (const cancel of [true, false]) {
+      it.effect(`${cancel ? "cancels" : "retains"} inline work at ${phase} on ${cancel ? "parent interrupt" : "host shutdown"}`, () =>
+        withCrypto(Effect.gen(function*() {
+          const entered = yield* Deferred.make<void>()
+          const held = Effect.andThen(Deferred.succeed(entered, undefined), Effect.never)
+          const stops: Array<string> = []
+          const operations = {
+            start: () => phase === "start" ? held : Effect.succeed("handle"),
+            status: () => held,
+            collect: () => Effect.die("unexpected collect"),
+            cancel: () =>
+              Effect.sync(() => {
+                stops.push("cancel")
+              }),
+            abandon: () =>
+              Effect.sync(() => {
+                stops.push("abandon")
+              })
+          }
+          const step = Action.make("test/inline-step", { payload: {}, success: Schema.String })
+          const parent = Flow.make("test/inline-parent", {
+            payload: {},
+            success: Schema.String,
+            body: () => step.call({})
+          })
+          const layer = Layer.mergeAll(
+            Interpreter.layer(parent),
+            Job.toLayer(operations),
+            step.toLayer(() => Job.run({ value: "p" }, { executionId: "pending", operations }).pipe(Effect.orDie))
+          ).pipe(Layer.provideMerge(Action.layerImplementations), Layer.provideMerge(FlowEngine.layerMemory))
+          yield* Effect.gen(function*() {
+            const id = yield* parent.execute({}, { executionId: "parent", discard: true })
+            yield* Deferred.await(entered)
+            if (cancel) yield* parent.interrupt(id)
+            yield* turns
+          }).pipe(Effect.provide(layer))
+          expect(stops).toEqual(cancel ? [phase === "start" ? "abandon" : "cancel"] : [])
+        })))
+    }
+  }
+
   it.effect("collects work that ends within the wait in the step, and makes no execution of the job", () => {
     const p = provider({ answers: [{ _tag: "Exited", exitCode: 0 }] })
     return on(

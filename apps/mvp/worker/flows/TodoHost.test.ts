@@ -50,7 +50,7 @@ test("withTodos registers the todo run and a head's checks, and the object runs 
   // An external agent's step runs as its own child execution, with its two continuations (decision 0136).
   const todoFlows = [
     Todo.Todo,
-    ...TodoSession.Session.flows,
+    ...TodoSession.Session.hostFlows,
     TodoDrop.Drop,
     TodoBaseClosed.Invalidate,
     Checks.ChecksRun,

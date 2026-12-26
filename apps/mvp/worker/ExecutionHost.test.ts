@@ -1016,7 +1016,7 @@ describe("ExecutionHost over the compose Postgres", () => {
       BugReport.BugReport,
       SandboxCall.SandboxCall,
       SandboxKeep.Keep,
-      ...SandboxCommand.Command.flows,
+      ...SandboxCommand.Command.hostFlows,
       SecretFlows.Put,
       SecretFlows.Delete,
       ModelFlows.Put,

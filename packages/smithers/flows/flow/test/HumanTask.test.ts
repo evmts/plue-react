@@ -378,6 +378,13 @@ describe("HumanTask.isPrincipalAllowed", () => {
   })
 })
 
+const rankingAtLimit = (extra: number) => {
+  const options = Array.from({ length: 64 }, (_, index) => String(index).padEnd(4093, "x"))
+  // Array brackets, 63 commas and 64 pairs of quotes cost 193 bytes.
+  options[0] = options[0]!.slice(0, 4092 + extra)
+  return options
+}
+
 describe("HumanTask.validate", () => {
   it("accepts a string for ask and refuses anything else", () => {
     expect(HumanTask.validate("looks good", { kind: "ask" })).toBeUndefined()
@@ -407,6 +414,15 @@ describe("HumanTask.validate", () => {
       options: ["x".repeat(HumanTask.maxOptionBytes)]
     })).toContain("limits")
     expect(HumanTask.validate("ship", { kind: "select", options: [1 as never] })).toContain("limits")
+  })
+
+  it("requires the encoded permutation to fit the answer limit", () => {
+    for (const extra of [0, 1]) {
+      const options = rankingAtLimit(extra)
+      expect(Buffer.byteLength(JSON.stringify(options))).toBe(HumanTask.maxAnswerBytes + extra)
+      const complaint = HumanTask.validate([...options].reverse(), { kind: "rank", options })
+      expect(complaint === undefined).toBe(extra === 0)
+    }
   })
 
   it("accepts every permutation of the options for rank", () => {
@@ -1396,6 +1412,11 @@ describe("HumanTask gives up", () => {
       )
     }
     return Effect.all([
+      refused(
+        "human-rank-oversized",
+        { options: rankingAtLimit(1) },
+        HumanTask.validate(rankingAtLimit(1), { kind: "rank", options: rankingAtLimit(1) })!
+      ),
       refused("human-rank-absent", {}, "system/human-task was called as a rank with no options to choose from."),
       refused(
         "human-rank-empty",

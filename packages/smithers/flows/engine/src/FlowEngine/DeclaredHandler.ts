@@ -32,6 +32,18 @@ const failDeclared = (flow: Flow.Any, error: unknown) =>
       Effect.fail(error)
   })
 
+/** Preserve each failure site's annotations while checking the decoded error.
+ * @since 1.0.0
+ * @category error handling
+ */
+export const failDeclaredCause = (flow: Flow.Any, cause: Cause.Cause<unknown>) =>
+  Effect.forEach(cause.reasons, (reason) =>
+    Cause.isFailReason(reason)
+      ? failDeclared(flow, reason.error).pipe(Effect.catchCause((checked) =>
+        Effect.succeed(checked.reasons.map((validated) => validated.annotate(Cause.reasonAnnotations(reason))))
+      ))
+      : Effect.succeed([reason])).pipe(Effect.flatMap((reasons) => Effect.failCause(Cause.fromReasons(reasons.flat()))))
+
 /** Checks a round's success against the declared schema. A handoff round has none of its own. */
 const succeedDeclared = (flow: Flow.Any, value: unknown) =>
   Effect.flatMap(FlowRuntime.FlowInstance, (instance) =>
@@ -56,19 +68,8 @@ export const declaredHandler = (
     Effect.suspend(() => bounded(execute(payload, executionId))).pipe(
       // Schema validation must retain cause annotations: dispatch recorded the
       // failing node, action and actual attempt before it reached this boundary.
-      Effect.catchCause((cause) =>
-        Effect.forEach(cause.reasons, (reason) =>
-          Cause.isFailReason(reason)
-            ? failDeclared(flow, reason.error).pipe(Effect.catchCause((checked) =>
-              Effect.succeed(checked.reasons.map((validated) => validated.annotate(Cause.reasonAnnotations(reason))))
-            ))
-            : Effect.succeed([reason])).pipe(Effect.flatMap((reasons) =>
-              Effect.failCause(Cause.fromReasons(reasons.flat()))
-            ))
-      ),
-      Effect.flatMap((value) =>
-        succeedDeclared(flow, value)
-      ),
+      Effect.catchCause((cause) => failDeclaredCause(flow, cause)),
+      Effect.flatMap((value) => succeedDeclared(flow, value)),
       Flow.attenuateCapabilities(Flow.capabilityCeilings(flow.annotations)),
       Effect.updateContext((input) => {
         const caller = input.pipe(Context.omit(CurrentRegistrations))

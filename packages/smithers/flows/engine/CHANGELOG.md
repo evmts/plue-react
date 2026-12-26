@@ -4,6 +4,25 @@
 
 ### Fixed
 
+- Delayed wakes in the memory engine stay with the round that requested
+  them. A cancelled parent cancels the child it joined locally. Parked
+  runs cancelled during layer shutdown still run their cleanup.
+- The RPC example includes `StoreUnavailable` in its rejection type.
+- Waking a suspended memory retry continues the same attempt without
+  repeating the previous backoff.
+- A rejected child admission no longer leaves a cancellation on an unused
+  id or forwards a cancelled caller's request to an unrelated execution.
+- `PlacedAction.layer` forwards registration options. RPC and HTTP clients
+  can retry `StoreUnavailable` with the same id. Parent cancellation reaches
+  discarded remote children after acknowledgement.
+- Handoffs use registration services to decode payloads and check terminal
+  results against the originating flow. Registration detects cyclic waits
+  and releases failed admissions.
+- Memory preserves parked cleanup, compensable snapshots, retry budgets and
+  run-local action history. Cache reuse respects scope and TTL. Cancellation
+  and expiry end suspended work, and child settlements wake parked owners.
+  Retention protects joins and counts exhausted round budgets.
+- Dispatch checks expiration after backoff before starting another attempt.
 - A memory-engine round no longer ends interrupted when the registration
   serving it closes while another registration of the same flow tag is still
   open. Rounds now run in the engine's scope: a closing registration stops the

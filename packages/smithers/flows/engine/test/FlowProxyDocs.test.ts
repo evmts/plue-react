@@ -80,3 +80,22 @@ describe("FlowProxy documentation", () => {
     expect(example).toContain("fresh UUID")
   })
 })
+
+describe("engine recovery documentation", () => {
+  const prose = (name: string) => read(`../docs/${name}.md`).replace(/\s+/g, " ")
+
+  it("distinguishes typed submissions from remote control defects and documents ceiling forwarding", () => {
+    const ceilings = prose("concepts/capability-ceilings")
+    expect(ceilings).toContain("Execute and discard carry typed `ExecutionIdentityConflict` and `StoreUnavailable`")
+    expect(ceilings).toContain("resume or interrupt is a defect")
+    expect(ceilings).toContain("Automatic remote cancellation reuses the original request's `capabilityCeilings`")
+  })
+
+  it("documents in-process replay and restricts the depth bound to the fallback", () => {
+    const memory = prose("guides/test-in-memory")
+    expect(memory).toContain("implements `actionRetryOrigin`, `actionLatestAttempt`, and `actionSnapshot`")
+    const identity = prose("concepts/execution-identity")
+    expect(identity).toContain("Only the opaque fallback stops at depth 64")
+    expect(identity).toContain("JSON snapshots have no depth cap")
+  })
+})

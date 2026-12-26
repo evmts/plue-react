@@ -935,15 +935,15 @@ describe("SandboxCommand.make", () => {
     })
     class Unreachable extends Schema.TaggedError<Unreachable>()("test/Unreachable", {}) {}
     const Declared = SandboxCommand.make("test/declared", { target: Target, error: Unreachable })
-    expect(Declared.flows.map((flow) => flow._tag)).toEqual([
+    expect(Declared.hostFlows.map((flow) => flow._tag)).toEqual([
       "test/declared",
       "test/declared/launch",
       "test/declared/observe",
       "test/declared/stop"
     ])
     // A parked command's observation must register the durable stop alongside its other flows.
-    const cancellation = Option.getOrThrow(Context.getOption(Declared.flows[2]!.annotations, Flow.OnCancel))
-    expect(cancellation.flow).toBe(Declared.flows[3])
+    const cancellation = Option.getOrThrow(Context.getOption(Declared.hostFlows[2]!.annotations, Flow.OnCancel))
+    expect(cancellation.flow).toBe(Declared.hostFlows[3])
     expect(cancellation.executionId({ origin: "command-run", generation: 2 })).toBe("cancel:command-run#g2")
     const is = Schema.is(Declared.errorSchema)
     expect(is(new Unreachable())).toBe(true)

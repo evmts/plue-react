@@ -27,6 +27,12 @@ export const Renders = DurableQueue.make({
 the execution ID and occurrence ordinal also contribute to the queue item ID.
 Distinct offers of the same page create distinct items, including within one
 execution. Replaying the same occurrence derives the same ID for queue deduplication.
+Inside an action the dispatch key also contributes to the item ID. Top-level
+offers keep their original IDs. For an already outstanding nested offer from
+an older release, pass `{ identityVersion: "legacy" }` to `process` while
+draining that run. Old tokens cannot distinguish two dispatches that used
+the same key and ordinal. Avoid using legacy mode for new offers.
+
 Business-level deduplication across distinct offers or runs is the caller's job.
 `success` defaults to `Schema.Void` and `error` to `Schema.Never`.
 

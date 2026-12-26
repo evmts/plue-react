@@ -167,7 +167,11 @@ describe("Flow trampoline outcomes", () => {
   it.effect("constructs and round trips done", () =>
     Effect.gen(function*() {
       const node = Flow.done({ answer: 42 })
-      expect(node.ast).toEqual({ _tag: "Succeed", value: { _tag: "Done", value: { answer: 42 } } })
+      const wire = { _tag: "Succeed", value: { _tag: "Done", value: { answer: 42 } } }
+      const marked = { ...wire, [Symbol.for("@smthrs/flow/Flow/OutcomeNode")]: "Done" }
+      expect(node.ast).toEqual(marked)
+      expect({ ...node.ast }).toEqual(marked)
+      expect(JSON.parse(JSON.stringify(node.ast))).toEqual(wire)
       const value = (node.ast as { readonly value: Flow.Outcome }).value
       expect(value).toEqual({ _tag: "Done", value: { answer: 42 } })
       expect(yield* roundTrip(value)).toEqual(value)

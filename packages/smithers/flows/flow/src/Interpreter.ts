@@ -984,7 +984,7 @@ const resolveCallee = Effect.fnUntraced(function*(
   if (registerReachable !== undefined) yield* registerReachable(declaration as unknown as AnyWithProps)
 })
 
-/** Resolves an action's implementation, refusing a version it does not attest. @private */
+/** Resolves an action's implementation and verifies its declared contract. @private */
 const resolveImplementation = Effect.fnUntraced(function*(
   name: string,
   table: Implementations["Service"],
@@ -1005,13 +1005,13 @@ const resolveImplementation = Effect.fnUntraced(function*(
         "table this driver reads."
     )
   }
-  const refused = versionRefusal(name, node, ast, implementation.value)
+  const refused = implementationRefusal(name, node, ast, implementation.value)
   if (refused !== undefined) return yield* refused
   declarations.implementations.set(ast.action, implementation.value)
 })
 
-/** The refusal of an implementation whose version the declaration does not admit. @private */
-const versionRefusal = (
+/** Check the registered version, schemas and tier before scheduling any dispatch. @private */
+const implementationRefusal = (
   name: string,
   node: Graph.GraphNode,
   ast: Extract<Node.Ast, { readonly _tag: "ActionCall" }>,
@@ -1041,7 +1041,32 @@ const versionRefusal = (
         "Declare implementationVersion on Action.make and attest the same version in toLayer."
     )
   }
-  if (declaredVersion === implementation.implementationVersion) return undefined
+  if (declaredVersion === implementation.implementationVersion) {
+    const registered = implementation.declaration
+    if (registered === undefined || registered === declaration) return undefined
+    const compatible = (field: "payloadSchema" | "successSchema" | "errorSchema") => {
+      const expected = ownDataProperty(declaration, field)
+      const actual = registered[field]
+      if (expected === actual) return true
+      if (!Schema.isSchema(expected)) return false
+      const identity = (schema: Schema.Top) => canonicalize(Node.schemaIdentity(schema, { onExcessProperty: "error" }))
+      // The wire document alone cannot distinguish e.g. NumberFromString from String.
+      return identity(expected) === identity(actual) &&
+        identity(Schema.toType(expected)) === identity(Schema.toType(actual))
+    }
+    if (
+      registered.tier === tier && compatible("payloadSchema") && compatible("successSchema") &&
+      compatible("errorSchema")
+    ) {
+      return undefined
+    }
+    return refusal(
+      name,
+      "implementation_declaration_mismatch",
+      node.id,
+      `Action "${ast.action}" has different schemas or execution tier from its registered implementation.`
+    )
+  }
   return refusal(
     name,
     "implementation_version_mismatch",
@@ -1656,6 +1681,30 @@ const combine = Effect.fnUntraced(function*(
   return dataRecord(members.map((member, index) => [member, values[index]]))
 })
 
+// Only pass a handoff through parents that forward their child's result
+// unchanged. A map, a join, or a subsequent step would consume it as data.
+// Only structural value edges can advance the walk. Each node has one
+// such parent at most, and KeyMaterial.dependencies deduplicates readers.
+const tailCall = (walk: Walk, id: string): boolean => {
+  const pending = [id]
+  while (pending.length > 0) {
+    const child = pending.pop()!
+    for (const reader of walk.readers.get(child) ?? []) {
+      const ast = walk.byId.get(reader)!.ast
+      const position = walk.sources.get(reader)?.indexOf(child) ?? -1
+      if (
+        position < 0 || !(
+          (ast._tag === "FlowCall" && ast.mode === "inline") ||
+          (ast._tag === "AndThen" && position === 1) ||
+          (ast._tag === "Branch" && position > 0) || ast._tag === "Catch"
+        )
+      ) return false
+      pending.push(reader)
+    }
+  }
+  return true
+}
+
 /**
  * A flow call: a handoff settles as the next round's outcome, a `.child()`
  * boundary as its own execution, and an inline call as the body graph
@@ -1672,7 +1721,23 @@ const settleCall = (
   if (ast.mode === "handoff") return handOff(walk, node, ast)
   if (ast.mode === "boundary") return runChild(walk, node)
   const spliced = children[0]
-  if (spliced !== undefined) return settleNode(walk, spliced)
+  if (spliced !== undefined) {
+    const body = settleNode(walk, spliced)
+    // The synthesized entry is settled by the registered round. Only real
+    // calls promise their continuations a decoded success value.
+    if (Node.declaration(ast) === undefined) return body
+    return Effect.flatMap(body, (value) => {
+      if (!Outcome.isOutcome(value)) return Effect.succeed(value)
+      if (value._tag !== "To") return settleOutcome(value)
+      if (tailCall(walk, node.id)) return Effect.succeed(value)
+      return Effect.fail(refusal(
+        walk.name,
+        "unsupported_call",
+        node.id,
+        `Inline flow "${ast.flow}" handed off before its caller finished. Use .child() to await the next round.`
+      ))
+    })
+  }
   return Effect.fail(refusal(
     walk.name,
     "unsupported_call",

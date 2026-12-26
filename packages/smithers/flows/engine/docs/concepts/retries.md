@@ -22,9 +22,9 @@ highest persisted attempt for this step key and continues from there whenever
 that number is above the one the caller passed. A value that is not a safe
 integer is rejected with a warning and the caller's number is used instead.
 
-The in-memory engine implements it from the settlements it holds, so a flow
-re-driven after a park replays its recorded attempts without sleeping their
-backoff again. Without that member the counter is in-process, which is correct
+The in-memory engine keeps the number even when an attempt suspends. Waking
+that attempt continues it without repeating the preceding backoff.
+Without that member the counter is in-process, which is correct
 only for a store that keeps no attempt rows: every re-drive starts at attempt 1
 and re-sleeps the ladder of the attempts it replays.
 
@@ -65,6 +65,10 @@ failure.
 | Policy expired      | Decodes and propagates the final declared failure; annotates `retry.stopReason` as `"expired"`.   |
 | Non-retryable       | Decodes and propagates the original failure; annotates `retry.stopReason` as `"nonRetryable"`.    |
 
+The engine checks the clock again after backoff. An attempt may start exactly
+at expiration. A later wake returns the previous failure with an `expired`
+stop reason and the number of the last attempt that actually ran.
+
 When retries stop, the action's declared error channel is preserved, so typed
 recovery, including a graph `Catch`, can handle the final business failure.
 The action span records `retry.stopReason` and the one-based `retry.attempt`.
@@ -92,9 +96,9 @@ engine snapshots before each executing attempt, diffs afterward, and restores
 the earliest snapshot before a retry. This survives a process restart only
 when the driver implements `Encoded.actionSnapshot` and persists the supplied
 `ActionExecuteOptions.snapshot` handle before executing the action. That
-contract also skips boundary work for journal replay. Without it, restoration
-is process-local; `layerMemory` uses that fallback, and `@smthrs/engine-store`
-implements the durable contract. See
+contract also skips boundary work for journal replay. `layerMemory` implements
+the hook in process, so handles survive suspension. `@smthrs/engine-store`
+persists them across restarts. See
 [Run a compensable action](../guides/compensable-actions.md).
 
 ## What is not a retry

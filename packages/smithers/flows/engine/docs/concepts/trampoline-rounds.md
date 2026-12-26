@@ -21,6 +21,11 @@ target's own payload schema, derives the next round's execution id, and runs
 it. One `execute` call therefore answers with the LINEAGE's value, and every
 round underneath keeps its own identity.
 
+Payload decoding uses the target registration's services, with caller
+overrides taking precedence. The final success or declared failure must
+also satisfy the originating flow's decoded schema. Different wire encodings
+are compatible when their decoded values match. A mismatch is a defect.
+
 With `discard: true`, admission returns round 0's execution id and the engine
 follows handoffs in the flow registration's scope. Closing the submitting
 caller's scope does not stop that work. Keep the registration open while the

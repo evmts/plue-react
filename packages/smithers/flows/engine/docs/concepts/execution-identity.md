@@ -34,9 +34,9 @@ conflicting reuses fail from `Flow.execute` with typed `ExecutionIdentityConflic
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `"flow"`    | The id already belongs to a different flow declaration. Answering would hand one flow's value to another flow's schemas. |
 | `"payload"` | The id already belongs to a different payload. The recorded result answers the first payload's question, not this one's. |
-| `"lineage"` | A durable row with the id belongs to another trampoline lineage.                                                         |
-| `"round"`   | A durable row with the id belongs to another round ordinal.                                                              |
-| `"parent"`  | A durable row with the id belongs to another predecessor round.                                                          |
+| `"lineage"` | The id belongs to another trampoline lineage.                                                                            |
+| `"round"`   | The id belongs to another round ordinal.                                                                                 |
+| `"parent"`  | The id belongs to another predecessor round.                                                                             |
 
 For JSON-encodable payloads, `layerMemory` encodes both rebuilt snapshots
 with `Flow.payloadSnapshot` (every `Set` and `Map` sorted, then
@@ -49,10 +49,12 @@ array order and length do.
 If codec construction or encoding fails, memory compares the rebuilt snapshots
 instead: arrays and plain objects (including null-prototype objects accepted
 by `Schema.declare`) are structural; other objects require the same reference.
-Leaves use `Object.is`, with positive and negative zero also equal. In both
-comparisons, reference equality is checked
-first, then recursion stops at depth 64 and refuses any remaining unequal
-references. Equal structures beyond that bound can therefore conflict.
+Leaves use `Object.is`, with positive and negative zero also equal. Only the
+opaque fallback stops at depth 64, after checking reference equality. Equal
+structures beyond that bound can conflict. JSON snapshots have no depth cap.
+
+A successor id still addresses that round for polling, resumption, and
+cancellation. Starting a new lineage with it fails with `field: "lineage"`.
 
 The durable driver compares persisted JSON payloads structurally, without this
 depth bound or an opaque-reference fallback.

@@ -7,12 +7,23 @@
 
 import * as Context from "effect/Context"
 import type * as Effect from "effect/Effect"
+import type { FlowInstance } from "../FlowRuntime/FlowInstance.ts"
+
+/** Live cancellation state shared with action instances of the same run.
+ * @private
+ * @since 1.0.0
+ */
+export const ExecutionOwner = Context.Reference<FlowInstance["Service"] | undefined>(
+  "@smthrs/flow/internal/ExecutionOwner",
+  { defaultValue: () => undefined }
+)
 
 /** Internal execution wrapper.
  * @private
  * @since 1.0.0
  */
 export interface ExecutionMiddleware {
+  readonly boundary?: boolean
   readonly wrap: (
     payload: unknown,
     body: Effect.Effect<unknown, unknown, unknown>

@@ -847,6 +847,7 @@ describe("a flow's behavior is its body", () => {
       | "duplicate_node_id"
       | "unresolved_action"
       | "implementation_version_mismatch"
+      | "implementation_declaration_mismatch"
       | "missing_implementation_version"
       | "unresolved_reference"
       | "unsupported_call"

@@ -3,7 +3,7 @@ import { Action, Flow, FlowRuntime, Graph, Interpreter } from "@smthrs/flow"
 import { Node, Plan } from "@smthrs/plan"
 import { Cause, Context, Effect, Exit, Layer, Schema } from "effect"
 import { withCrypto } from "./Crypto.ts"
-import { layerMemory, makeInstance } from "./MemoryFlowRuntime.ts"
+import { layerMemory, layerWired, makeInstance } from "./MemoryFlowRuntime.ts"
 
 const declaration = (implementationVersion?: string) =>
   Action.make("version/read", {
@@ -80,6 +80,78 @@ describe("declared implementation versions", () => {
       expect(after.nodes[2]?.key).not.toBe(before.nodes[2]?.key)
       const legacy = Graph.drafts(build())[1]?.material.body as { declaration: Record<string, unknown> }
       expect(Object.hasOwn(legacy.declaration, "implementationVersion")).toBe(false)
+    })))
+
+  it.effect("checks the registered schemas and tier, including for unversioned declarations", () =>
+    withCrypto(Effect.gen(function*() {
+      const expected = declaration()
+      const entry = Flow.make("version/contract", {
+        payload: {},
+        success: Schema.String,
+        body: () => expected.call({})
+      })
+      let calls = 0
+      const execute = Effect.sync(() => {
+        calls++
+      })
+      const equivalents = declaration().annotate(Action.CurrentAttempt, 1)
+      const incompatible = [
+        Action.make("version/read", { payload: {}, success: Schema.NumberFromString })
+          .toLayer(() => Effect.as(execute, 42)),
+        Action.make("version/read", { payload: {}, success: Schema.Boolean })
+          .toLayer(() => Effect.as(execute, true)),
+        Action.make("version/read", { payload: { id: Schema.String }, success: Schema.String })
+          .toLayer(() => Effect.as(execute, "unexpected")),
+        Action.make("version/read", { payload: {}, success: Schema.String, error: Schema.Number })
+          .toLayer(() => Effect.as(execute, "unexpected")),
+        Action.make("version/read", { payload: {}, success: Schema.String, tier: "irreversible" })
+          .toLayer(() => Effect.as(execute, "unexpected"))
+      ]
+      for (const implementation of incompatible) {
+        const exit = yield* Effect.exit(
+          entry.execute({}).pipe(Effect.provide(
+            layerWired(Layer.merge(Interpreter.layer(entry), implementation))
+          ))
+        )
+        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+          code: "implementation_declaration_mismatch"
+        })
+      }
+      expect(calls).toBe(0)
+      expect(
+        yield* entry.execute({}).pipe(Effect.provide(layerWired(Layer.merge(
+          Interpreter.layer(entry),
+          equivalents.toLayer(() => Effect.as(execute, "ok"))
+        ))))
+      ).toBe("ok")
+      expect(calls).toBe(1)
+    })))
+
+  it.effect("refuses a partial declaration even when its name and tier match the registry", () =>
+    withCrypto(Effect.gen(function*() {
+      const registered = declaration()
+      const entry = Flow.make("version/partial", {
+        payload: {},
+        success: Schema.String,
+        body: () => Node.actionCall<string>({ tier: registered.tier }, registered.name, {})
+      })
+      let calls = 0
+      const implementation = registered.toLayer(() =>
+        Effect.sync(() => {
+          calls++
+          return "unexpected"
+        })
+      )
+      const exit = yield* Effect.exit(
+        entry.execute({}).pipe(
+          Effect.provide(layerWired(Layer.merge(Interpreter.layer(entry), implementation)))
+        )
+      )
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+        code: "implementation_declaration_mismatch",
+        node: "root.flow"
+      })
+      expect(calls).toBe(0)
     })))
 
   it.effect("preflights every node against the actual registry before any action dispatch", () =>
