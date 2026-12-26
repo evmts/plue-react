@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-495 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+497 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **platform-node:** keep printed code out of file denial diagnostics ([55619cdb0b](https://github.com/smithersai/smithers/commit/55619cdb0b54f6df86eac2e0e66d80aa5155677b))
 - **build-cli:** reject malformed benchmark counts and remove unused selection paths ([4ae9ec5774](https://github.com/smithersai/smithers/commit/4ae9ec57740f92e3c500b31e4c134e9ea8654588))
 - **ci:** report Vitest file timings from Node test entrypoints ([57fbb912a9](https://github.com/smithersai/smithers/commit/57fbb912a95222242459cc89bb45e0840a769a55))
 - **ci:** mirror grouped release tests in the local runner ([e1415f2ee8](https://github.com/smithersai/smithers/commit/e1415f2ee899c5d3084917c5a5bf30e0bd804308))
@@ -260,6 +261,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** bound native replay plans to install and selection inputs ([b4fcaf9f0b](https://github.com/smithersai/smithers/commit/b4fcaf9f0bbb28c27402dd96da2f3e79a6c595e4))
 - **ci:** project standalone replay plans before serialization ([40c0a1121a](https://github.com/smithersai/smithers/commit/40c0a1121aad683c7ddd2c9f2df59cba7414d3b3))
 - **journal:** run independent live permit tests concurrently ([60bfd34134](https://github.com/smithersai/smithers/commit/60bfd341349125e12cb1f79dc7bb8cd6fe3d85b9))
 - **ci:** skip printing successful apply preflight plans ([89aa55bdeb](https://github.com/smithersai/smithers/commit/89aa55bdeb430836008e0e5cd6b6f75bf9005704))
