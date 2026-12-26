@@ -48,6 +48,26 @@ describe("DigestIndexFile.load trusts only well-formed rows", () => {
     expect([...index.rows]).toEqual([["/abs/file", { status: "status-1", digest, settled: true }]])
   })
 
+  it("keeps the last row at each key without marking the loaded map dirty", async () => {
+    const root = await workspace()
+    await writeRows(root, [
+      ["/abs/a", "old", digest],
+      ["/abs/b", "other", digest],
+      ["/abs/a", "new", "0".repeat(64)]
+    ])
+    const file = DigestIndexFile.path(root, ".flows")
+    const before = await Fs.readFile(file, "utf8")
+    const { index, lines } = await loadLogged(root)
+    expect(lines).toEqual([])
+    expect([...index.rows.keys()]).toEqual(["/abs/a", "/abs/b"])
+    expect(index.rows.get("/abs/a")).toEqual({ status: "new", digest: "0".repeat(64), settled: true })
+    await DigestIndexFile.save(root, ".flows", index)
+    expect(await Fs.readFile(file, "utf8")).toBe(before)
+    index.rows.set("/abs/a", { status: "edited", digest, settled: true })
+    await DigestIndexFile.save(root, ".flows", index)
+    expect((await loadLogged(root)).index.rows.get("/abs/a")?.status).toBe("edited")
+  })
+
   it.each([
     ["rows that are not an array", { "/abs/file": ["status", digest] }],
     ["a row that is not a triple", [["/abs/file", "status"]]],
@@ -56,6 +76,9 @@ describe("DigestIndexFile.load trusts only well-formed rows", () => {
     ["an empty status", [["/abs/file", "", digest]]],
     ["a status that is not a string", [["/abs/file", 7, digest]]],
     ["a digest that is not hex SHA-256", [["/abs/file", "status", "B".repeat(64)]]],
+    ["a short digest", [["/abs/file", "status", digest.slice(1)]]],
+    ["a long digest", [["/abs/file", "status", digest + "0"]]],
+    ["a malformed final row", [["/abs/a", "ok", digest], ["/abs/b", "bad", digest.slice(1) + "\n"]]],
     ["a digest that is not a string", [["/abs/file", "status", 1]]]
   ])("ignores the index with %s", async (_name, rows) => {
     const root = await workspace()

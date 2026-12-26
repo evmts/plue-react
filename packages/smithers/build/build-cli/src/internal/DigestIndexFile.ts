@@ -43,7 +43,7 @@ export const maximumRows = 500_000
 /** The largest index file read; a larger one is ignored. */
 const maximumBytes = 512 * 1024 * 1024
 
-const digestPattern = /^[0-9a-f]{64}$/
+const nonHex = /[^0-9a-f]/
 
 /**
  * Cache subtree sealed against writes from every confined tool.
@@ -68,10 +68,6 @@ export const path = (root: string, cacheDirectory: string): string =>
  */
 class LoadedRows extends Map<string, SafeFs.DigestRow> {
   changed = false
-  constructor(rows: ReadonlyArray<readonly [string, SafeFs.DigestRow]>) {
-    super()
-    for (const [file, row] of rows) super.set(file, row)
-  }
   override set(file: string, row: SafeFs.DigestRow): this {
     this.changed = true
     return super.set(file, row)
@@ -89,17 +85,20 @@ class LoadedRows extends Map<string, SafeFs.DigestRow> {
 
 const checksum = (rows: string): string => createHash("sha256").update(rows).digest("hex")
 
-const rowsOf = (value: unknown): Array<readonly [string, SafeFs.DigestRow]> | undefined => {
+const rowsOf = (value: unknown): LoadedRows | undefined => {
   if (!Array.isArray(value)) return undefined
-  const rows: Array<readonly [string, SafeFs.DigestRow]> = []
+  const rows = new LoadedRows()
   for (const row of value) {
     if (!Array.isArray(row) || row.length !== 3) return undefined
     const [file, status, digest] = row as Array<unknown>
     if (typeof file !== "string" || !NodePath.isAbsolute(file)) return undefined
     if (typeof status !== "string" || status === "") return undefined
-    if (typeof digest !== "string" || !digestPattern.test(digest)) return undefined
-    rows.push([file, { status, digest, settled: true }])
+    if (typeof digest !== "string" || digest.length !== 64 || nonHex.test(digest)) return undefined
+    rows.set(file, { status, digest, settled: true })
   }
+  // Only publish a complete, validated map. Initial insertion is not a
+  // change by the planner, even when the last of two duplicate keys wins.
+  rows.changed = false
   return rows
 }
 
@@ -153,7 +152,7 @@ export const load = async (
   }
   const rows = rowsOf(decoded)
   if (rows === undefined) return ignored("malformed row")
-  return { ...SafeFs.makeDigestIndex(), rows: new LoadedRows(rows) }
+  return { ...SafeFs.makeDigestIndex(), rows }
 }
 
 /**
