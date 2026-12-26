@@ -13,8 +13,8 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as Stream from "effect/Stream"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { trackingWebSocketConstructor } from "./harness/dropWebSocket.ts"
+import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest"
+import { SocketState, trackingWebSocketConstructor } from "./harness/dropWebSocket.ts"
 import { emitSignals, launchRun } from "./harness/servedRun.ts"
 import { servedSuite } from "./harness/servedSuite.ts"
 
@@ -25,13 +25,23 @@ afterAll(() => suite.stop())
 
 describe("case15 WebSocket drop and reconnect", () => {
   it("ends the follow stream when the socket dies and replays the outage from the cursor", async () => {
-    const sockets = trackingWebSocketConstructor(suite.server().token)
     const credential = suite.server().token
+    const sockets = trackingWebSocketConstructor(credential)
+    const started = Date.now()
+    let stage = "launch"
+    onTestFailed(() =>
+      console.error("WebSocket recovery progress", {
+        stage,
+        elapsedMs: Date.now() - started,
+        connections: sockets.opened(),
+        state: sockets.latestState()
+      })
+    )
 
-    const runId = await suite.remoteWith(
-      { credential, sockets },
+    const runId = await suite.remote(
       Effect.gen(function*() {
         const run = yield* launchRun("case15", suite.server().root)
+        stage = "initial signals"
         yield* emitSignals(run.runId, 5, "before")
         return run.runId
       })
@@ -39,6 +49,7 @@ describe("case15 WebSocket drop and reconnect", () => {
 
     // A live follower on its own connection. `follow` is the default, so this
     // stream stays open until the server or the socket ends it.
+    stage = "follow admissions"
     const followed = await suite.remoteWith(
       { credential, sockets },
       Effect.gen(function*() {
@@ -61,10 +72,14 @@ describe("case15 WebSocket drop and reconnect", () => {
           while (admittedBefore < 5) yield* Effect.sleep(10)
         }).pipe(Effect.timeout("15 seconds"))
         const beforeDrop = [...collected]
-        yield* Effect.promise(() => sockets.dropLatest("abrupt"))
+        stage = "close socket"
+        const drop = yield* Effect.promise(() => sockets.dropLatest("abrupt")).pipe(Effect.timeout("15 seconds"))
+        expect(drop).toEqual({ stateBefore: SocketState.open, cut: true })
+        stage = "settle follower"
         // The stream must SETTLE. A follower that hangs on a dead socket is the
         // defect this case exists for, so the timeout is the assertion.
         const settled = yield* Effect.exit(Effect.timeout(Fiber.await(fiber), "15 seconds"))
+        stage = "release follower"
         return { beforeDrop, settled: Exit.isSuccess(settled) }
       })
     )
@@ -73,10 +88,15 @@ describe("case15 WebSocket drop and reconnect", () => {
     expect(followed.settled).toBe(true)
 
     const cursor = followed.beforeDrop[followed.beforeDrop.length - 1]!
-    const openedAfterDrop = sockets.opened()
 
     // The outage: more events land while nobody is following.
-    await suite.remoteWith({ credential, sockets }, emitSignals(runId, 5, "during"))
+    stage = "outage signals"
+    await suite.remote(emitSignals(runId, 5, "during"))
+
+    // Only the two readers share this tracker. Opening the writer client
+    // during the outage cannot satisfy the reconnect assertion.
+    const openedAfterDrop = sockets.opened()
+    stage = "replay from cursor"
 
     const replayed = await suite.remoteWith(
       { credential, sockets },
@@ -86,6 +106,7 @@ describe("case15 WebSocket drop and reconnect", () => {
       })
     )
 
+    stage = "verify replay"
     expect(sockets.opened()).toBeGreaterThan(openedAfterDrop)
     expect(replayed.map((event) => event.sequence)).toEqual(
       replayed.map((_, index) => cursor + 1 + index)

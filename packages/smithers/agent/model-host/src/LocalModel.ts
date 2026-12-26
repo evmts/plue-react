@@ -121,7 +121,7 @@ export const localModelCatalog = (
   return {
     models: [...ConfiguredModel.servableModels(LOCAL_BUILTIN_MODELS, credentials, options)],
     credentials,
-    seats: ConfiguredModel.modelSeatsOf("local").filter((seat) => seat !== "chat")
+    seats: [...ConfiguredModel.modelSeatsOf("local")]
   }
 }
 

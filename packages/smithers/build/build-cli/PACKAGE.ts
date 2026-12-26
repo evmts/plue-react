@@ -9,12 +9,22 @@ import {
 import { Smithers } from "@smthrs/targets"
 import { rootInvariantsConfig, rootJSDocConfig } from "../../../../PACKAGE.ts"
 import { sourceFiles, testHelpers } from "./SourceInputs.ts"
+import { observerSuites } from "./TestPolicy.ts"
 
 const cwd = "packages/smithers/build/build-cli"
 const workspaceSources = WorkspaceSources({ cwd })
 const sources = Smithers.glob("src/**/*.ts")
 const javascript = Smithers.glob("src/**/*.js")
 const tests = Smithers.glob("test/**/*.test.ts")
+// The glob stops at this fixture's package boundary, but Vitest's discovery includes its test.
+const fixtureTest = Smithers.file("test/fixtures/target-body/test/value.test.ts")
+const testSetup = [
+  // Vitest loads these hooks before every unit. A helper glob alone does not identify a setup file.
+  Smithers.file("test/helpers/HostSdkEnvironment.ts"),
+  Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),
+  Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
+  Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs")
+]
 const helpers = Smithers.glob("test/helpers/**/*.ts")
 /** Runnable examples; `test/examples.test.ts` imports and runs each one. */
 const examples = Smithers.glob("examples/**/*.ts")
@@ -51,7 +61,84 @@ const importRules = ImportRules({
  * on a result that predated the edit.
  */
 const fixtures = Smithers.glob("test/fixtures/**/*")
-const routedFixture = Smithers.file("test/fixtures/force-spec/.github/PACKAGE.ts")
+// Globs stop at nested packages. These fixtures are copied or queried as
+// workspaces. ci-inventory checks the list against an unscoped scan. The
+// nested test itself is already an explicit input through fixtureTest.
+const nestedFixtures = [
+  "chain-exec/Dockerfile",
+  "chain-exec/PACKAGE.ts",
+  "chain-exec/WORKSPACE.ts",
+  "chain-exec/docker-bake.hcl",
+  "chain-exec/foundry.toml",
+  "chain-exec/hello.txt",
+  "chain-exec/mise.toml",
+  "chain-exec/package.json",
+  "chain-exec/src/Counter.sol",
+  "chain-exec/test/Counter.t.sol",
+  "chain-exec/yarn.lock",
+  "force-spec/.github/PACKAGE.ts",
+  "force-spec/.smithers/WORKSPACE.ts",
+  "force-spec/.smithers/agents.ts",
+  "force-spec/.smithers/sandbox.ts",
+  "force-spec/.storybook/PACKAGE.ts",
+  "force-spec/PACKAGE.ts",
+  "force-spec/data/PACKAGE.ts",
+  "force-spec/package.json",
+  "force-spec/patches/PACKAGE.ts",
+  "force-spec/playwright/PACKAGE.ts",
+  "force-spec/smithers.d.ts",
+  "force-spec/src/Apps/Auction/PACKAGE.ts",
+  "force-spec/src/Apps/Order2/PACKAGE.ts",
+  "force-spec/src/Apps/Settings/PACKAGE.ts",
+  "force-spec/src/PACKAGE.ts",
+  "force-spec/src/Server/PACKAGE.ts",
+  "force-spec/workflows/adding-a-new-app-route/PACKAGE.ts",
+  "force-spec/workflows/beep/PACKAGE.ts",
+  "force-spec/workflows/fix-sentry-issue/PACKAGE.ts",
+  "multi-repo-credentials/PACKAGE.ts",
+  "multi-repo-credentials/WORKSPACE.ts",
+  "multi-repo-credentials/child/PACKAGE.ts",
+  "multi-repo-credentials/child/WORKSPACE.ts",
+  "multi-repo/PACKAGE.ts",
+  "multi-repo/README.md",
+  "multi-repo/WORKSPACE.ts",
+  "multi-repo/broken/PACKAGE.ts",
+  "multi-repo/broken/WORKSPACE.ts",
+  "multi-repo/child/.gitignore",
+  "multi-repo/child/PACKAGE.ts",
+  "multi-repo/child/README.md",
+  "multi-repo/child/WORKSPACE.ts",
+  "steps-form/.github/PACKAGE.ts",
+  "steps-form/Cargo.toml",
+  "steps-form/PACKAGE.ts",
+  "steps-form/WORKSPACE.ts",
+  "steps-form/package.json",
+  "target-body/.gitignore",
+  "target-body/PACKAGE.ts",
+  "target-body/README.md",
+  "target-body/WORKSPACE.ts",
+  "target-body/dep/package.json",
+  "target-body/dprint.json",
+  "target-body/eslint.config.js",
+  "target-body/package.json",
+  "target-body/pnpm-lock.yaml",
+  "target-body/src/value.ts",
+  "target-body/test/node.test.mjs",
+  "target-body/tsconfig.build.json",
+  "target-body/tsconfig.json",
+  "target-body/vitest.config.ts",
+  "viem-node-spec/WORKSPACE.ts",
+  "viem-node-spec/environments/PACKAGE.ts",
+  "viem-node-spec/examples/PACKAGE.ts",
+  "viem-node-spec/package.json",
+  "viem-node-spec/pnpm-lock.yaml",
+  "viem-node-spec/pnpm-workspace.yaml",
+  "viem-node-spec/site/PACKAGE.ts",
+  "viem-node-spec/smithers.d.ts",
+  "viem-node-spec/src/PACKAGE.ts",
+  "viem-node-spec/src/package.json",
+  "viem-node-spec/vectors/PACKAGE.ts"
+].map((path) => Smithers.file(`test/fixtures/${path}`))
 
 /** `Docs.test.ts` reads the package documentation, so it is key material. */
 const prose = Smithers.glob("docs/**/*.md")
@@ -114,14 +201,50 @@ const check = Smithers.Typecheck({
 }).provide(lib, ...Object.values(workspaceSources))
 
 const test = Smithers.Vitest({
-  tests: [tests],
+  tests: [tests, fixtureTest],
+  // Integration fixtures create repositories and resolve the standalone Cargo toolchain.
+  tools: [Smithers.Host.bin("git"), Smithers.Host.bin("jj"), Smithers.Host.bin("cargo")],
   sources: [
     sources,
     javascript,
     examples,
     helpers,
     fixtures,
-    routedFixture,
+    ...nestedFixtures,
+    // GuidePackageExamples runs code from the parent build package’s documentation.
+    Smithers.file("//packages/smithers/build/docs/concepts/labels.md"),
+    Smithers.file("//packages/smithers/build/docs/concepts/inputs.md"),
+    Smithers.file("//packages/smithers/build/docs/concepts/dependencies.md"),
+    Smithers.file("//packages/smithers/build/docs/reference/targets/standard-package.md"),
+    Smithers.file("//packages/smithers/build/docs/workspace/structure.md"),
+    // LintProgram runs the real ESLint and TypeScript configuration.
+    Smithers.file("eslint.config.js"),
+    Smithers.file("tsconfig.lint.json"),
+    Smithers.file("tsconfig.json"),
+    rootJSDocConfig,
+    rootInvariantsConfig,
+    // Lifecycle and remote CAS tests launch the build CLI from a source checkout.
+    Smithers.file("//pnpm-workspace.yaml"),
+    Smithers.file("//packages/smithers/package.json"),
+    Smithers.file("//packages/smithers/bin/smithers.mjs"),
+    Smithers.file("//packages/smithers/bin/launcher.mjs"),
+    Smithers.file("//packages/smithers/bin/apart.mjs"),
+    Smithers.file("//packages/smithers/bin/dangling-workspace-links.mjs"),
+    Smithers.file("//packages/smithers/bin/bundle-origin.mjs"),
+    Smithers.file("//packages/smithers/src/cli/Argv.ts"),
+    Smithers.file("//packages/smithers/src/internal/NodeVersion.ts"),
+    Smithers.file("//packages/smithers/src/internal/Failure.ts"),
+    Smithers.file("//packages/smithers/src/Version.ts"),
+    // RecordedCalls and BuildObserve import the builder. FetchZig also runs the downloader.
+    Smithers.file("scripts/build-observe.mjs"),
+    Smithers.file("scripts/fetch-zig.mjs"),
+    Smithers.file("//packages/testing/src/ProcessTable.ts"),
+    // The Lean differential test runs check.mjs and checks a digest of these files.
+    Smithers.glob("spec/lean/remote_cache/*.lean"),
+    Smithers.file("spec/lean/remote_cache/check.mjs"),
+    Smithers.file("spec/lean/remote_cache/lakefile.toml"),
+    Smithers.file("spec/lean/remote_cache/lean-toolchain"),
+    ...testSetup,
     prose,
     readme,
     sweep,
@@ -409,12 +532,16 @@ const securityReview = Smithers.SecurityReview({
  * `smthrs-observe` as the recorder (`test` records with strace).
  */
 const testObserve = Smithers.Vitest({
-  tests: [
-    Smithers.file("test/ObservedReadsExecution.test.ts"),
-    Smithers.file("test/MachineExecution.test.ts"),
-    Smithers.file("test/ObserveSupervisor.test.ts")
+  tests: observerSuites.map((file) => Smithers.file(file)),
+  sources: [
+    sources,
+    javascript,
+    helpers,
+    fixtures,
+    ...testSetup,
+    Smithers.file("TestPolicy.ts"),
+    Smithers.file("vitest.config.ts")
   ],
-  sources: [sources, javascript, helpers, fixtures, Smithers.file("TestPolicy.ts"), Smithers.file("vitest.config.ts")],
   config: Smithers.file("vitest.observe.config.ts"),
   environment: "node",
   env: { SMTHRS_OBSERVE_WITH: "smthrs-observe" },

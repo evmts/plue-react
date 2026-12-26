@@ -548,6 +548,19 @@ test("release.yml's publish job names every step once", () => {
   assert.deepEqual(duplicated, [])
 })
 
+test("release tests use the filesystem helper visible inside the sandbox", () => {
+  const steps = parse(workflow("release.yml")).jobs.publish.steps
+  const assignments = steps.filter((step) => step.run?.includes("SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"))
+  const setup = assignments.at(-1)?.run ?? ""
+  const install = setup.indexOf(
+    'install -m 0755 "$RUNNER_TEMP/smithers-native/smithers-jj-export" /usr/local/bin/smithers-jj-export'
+  )
+  const select = setup.indexOf(
+    `echo 'SMITHERS_WORKSPACE_JJ_EXPORT_BINARY=/usr/local/bin/smithers-jj-export' >> "$GITHUB_ENV"`
+  )
+  assert.ok(install >= 0 && select > install, "select the installed helper after copying it")
+})
+
 test("every toolchain step in ci.yml's required test job also runs in release.yml", () => {
   // release-gates.test.mjs proves the release runs every CI gate. This proves
   // the release gives them the same machine. ci.yml installs ripgrep, bubblewrap,

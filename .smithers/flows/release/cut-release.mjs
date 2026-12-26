@@ -16,7 +16,8 @@
  * tree's flows and declarations, so any landing since their last regeneration
  * that added a flow, a source file or a test drifts them, and the release's
  * "Factory projection drift" and "Target index drift" gates check that drift.
- * The cut regenerates all three from the tree it is cutting.
+ * The cut refreshes the CLI and API reference pages before the llms bundle,
+ * then regenerates the projections from the updated tree.
  *
  * The script writes and then re-reads. Writing and verifying are separate
  * passes on purpose: the check is the same one `release.yml` runs, so a cut
@@ -73,15 +74,22 @@ export const nextCommands = (version) => [
   }`
 ]
 
-/** The generator behind `//apps/site:cliData`, which the Site gate checks. */
-const siteCliDataScript = "apps/site/scripts/gen-cli-data.mjs"
+// The CLI reference reads the captured help. Both references must be current
+// before the llms bundle is generated. Use the same order for the drift checks.
+const siteGenerators = [
+  { key: "siteCliData", label: "CLI data", script: "apps/site/scripts/gen-cli-data.mjs" },
+  { key: "siteCliReference", label: "CLI reference", script: "apps/site/scripts/gen-cli-reference.mjs" },
+  { key: "siteApiReference", label: "API reference", script: "apps/site/scripts/ingest-reference.mjs" },
+  { key: "siteLlms", label: "llms bundle", script: "apps/site/scripts/generate-llms.mjs" }
+]
 
-/**
- * The generator of `apps/site/public/llms-full.txt`, which the Site gate also
- * checks. The bundle repeats the reference pages, and the bump rewrites the
- * release those pages quote, so a cut that left it alone shipped a stale one.
- */
-const siteLlmsScript = "apps/site/scripts/generate-llms.mjs"
+const siteSteps = (options, check) => siteGenerators
+  .filter(({ key }) => options[key])
+  .map(({ label, script }) => ({
+    name: `${check ? "verify" : "regenerate"} the site ${label}`,
+    command: process.execPath,
+    args: check ? [script, "--check"] : [script]
+  }))
 
 /**
  * The checked-in output of each workspace generator a cut regenerates, keyed
@@ -113,7 +121,12 @@ const smthrs = (name, args) => ({ name, command: "pnpm", args: ["exec", "smthrs"
  */
 export const steps = (
   version,
-  options = { bunLock: true, siteCliData: true, siteLlms: true, factoryProjection: true, targetIndex: true }
+  options = {
+    bunLock: true,
+    ...Object.fromEntries(siteGenerators.map(({ key }) => [key, true])),
+    factoryProjection: true,
+    targetIndex: true
+  }
 ) => [
   {
     name: "set the workspace version",
@@ -137,20 +150,7 @@ export const steps = (
       args: ["install", "--lockfile-only", "--ignore-scripts"]
     }]
     : []),
-  ...(options.siteCliData
-    ? [{
-      name: "regenerate the site CLI data",
-      command: process.execPath,
-      args: [siteCliDataScript]
-    }]
-    : []),
-  ...(options.siteLlms
-    ? [{
-      name: "regenerate the site llms bundle",
-      command: process.execPath,
-      args: [siteLlmsScript]
-    }]
-    : []),
+  ...siteSteps(options, false),
   ...(options.factoryProjection
     ? [smthrs("regenerate the factory projection", ["target", "//:factoryProjection", "--write"])]
     : []),
@@ -165,20 +165,7 @@ export const steps = (
     command: process.execPath,
     args: [".smithers/flows/release/generate-changelog.mjs", "--check", "--version", version]
   },
-  ...(options.siteCliData
-    ? [{
-      name: "verify the site CLI data",
-      command: process.execPath,
-      args: [siteCliDataScript, "--check"]
-    }]
-    : []),
-  ...(options.siteLlms
-    ? [{
-      name: "verify the site llms bundle",
-      command: process.execPath,
-      args: [siteLlmsScript, "--check"]
-    }]
-    : []),
+  ...siteSteps(options, true),
   ...(options.factoryProjection ? [smthrs("verify the factory projection", ["lint", "//:factoryProjection"])] : []),
   ...(options.targetIndex ? [smthrs("verify the target index", ["lint", "//:targetIndex"])] : []),
   { name: "verify every documentation stamp", command: process.execPath, args: [".smithers/flows/release/lane-checks.mjs", "docs-all"] },
@@ -314,8 +301,7 @@ export const main = (argv, root = repoRoot) => {
   )
   const present = {
     bunLock: trackedPath(root, "bun.lock"),
-    siteCliData: trackedPath(root, siteCliDataScript),
-    siteLlms: trackedPath(root, siteLlmsScript),
+    ...Object.fromEntries(siteGenerators.map(({ key, script }) => [key, trackedPath(root, script)])),
     factoryProjection: trackedPath(root, generatedOutputs["//:factoryProjection"]),
     targetIndex: trackedPath(root, generatedOutputs["//:targetIndex"])
   }

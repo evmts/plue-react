@@ -56,6 +56,25 @@ describe("the count of results not stored", () => {
     expect(receipt.results[1]).not.toHaveProperty("discardedTestKey")
   })
 
+  it("projects only a final failure fingerprint into the portable receipt", () => {
+    const failedTestKey = "b".repeat(64)
+    const row = {
+      ...stored.results[0]!,
+      status: "failed" as const,
+      failedTestKey,
+      error: "FAIL test/private.test.ts > title"
+    }
+    const receipt = receiptOf({
+      ...stored,
+      ok: false,
+      counts: { hit: 0, ran: 1, failed: 1, skipped: 0 },
+      results: [row, { ...stored.results[1]!, failedTestKey }]
+    })
+    expect(receipt.results[0]?.failedTestKey).toBe(failedTestKey)
+    expect(receipt.results[1]).not.toHaveProperty("failedTestKey")
+    expect(JSON.stringify(receipt)).not.toContain("private")
+  })
+
   it("puts the most common reason first, and equal counts in reason order", () => {
     expect(Executor.notStoredCounts(["b", "c", "a", "c", "b", "c"])).toEqual([
       { reason: "c", count: 3 },
