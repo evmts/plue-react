@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-383 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+389 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -62,6 +62,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **flow:** preserve typed external job annotations across packages ([c01c146afb](https://github.com/smithersai/smithers/commit/c01c146afb07ccab70757b8e7886ba46e39968da))
+- **effect-electric:** reject mixed message types before advancing the log offset ([64b23115a7](https://github.com/smithersai/smithers/commit/64b23115a703dab41705b80c376dd91e7f2f2e8e))
 - **ci:** reject expired cobuild renewals and handle transport failures ([615eec32eb](https://github.com/smithersai/smithers/commit/615eec32eb66205c7c57deb8c70348450166c2d5))
 - **model:** join anonymous argument fragments for a single open tool call ([682f19d252](https://github.com/smithersai/smithers/commit/682f19d252abc4f4bd786dee7c11254f7b0ea6ef))
 - **release:** link annotated tags to their commits in the changelog ([2d6e7ba580](https://github.com/smithersai/smithers/commit/2d6e7ba5808ba79780f4168f1b4d8a6e396c6b29))
@@ -300,6 +302,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📝 Documentation
 
+- **effect-electric:** record batch validation and release notes ([11dfdacd0b](https://github.com/smithersai/smithers/commit/11dfdacd0b73ff3eb99bd3251cf1e777c63120d9))
 - verify build targets, public SDK imports and local replay examples ([35d593f06a](https://github.com/smithersai/smithers/commit/35d593f06a3ec13e84b820d183946ba800ea475f))
 - show how to verify three Effect workspace quickstarts ([37c17d681a](https://github.com/smithersai/smithers/commit/37c17d681a0b196e77cc24d3cebe079f89b92eae))
 - **site:** explain rc.29 with short workflow and CLI examples ([cdb4c4c442](https://github.com/smithersai/smithers/commit/cdb4c4c4423259a9c02f9c03f36a799d59019bdf))
@@ -319,6 +322,9 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test:** retain the published board when an image fails validation ([6382e398b9](https://github.com/smithersai/smithers/commit/6382e398b9aff9a164a6152ded2a776a6c2d9139))
+- **test:** cover link decoding, evaluation fixtures, budgets and provenance ([c5b6d5bf20](https://github.com/smithersai/smithers/commit/c5b6d5bf200b2d881b778a5180525f59f4999e72))
+- **test:** cover historical trace diagnostics and flow input boundaries ([e483baa7cb](https://github.com/smithersai/smithers/commit/e483baa7cbb94ab26ac69252262c7da868b35652))
 - **build:** refresh the generated index for documentation and Flow test inputs ([6e00bc2c6b](https://github.com/smithersai/smithers/commit/6e00bc2c6b5d3907fa0922c1f6c75eff46125a89))
 - **test:** cover database name limits and SQL comment boundaries ([caf39a101e](https://github.com/smithersai/smithers/commit/caf39a101e8dab29655e3b288a392c7cff534935))
 - **test:** cover digest index deletion, stream offsets and descriptor contracts ([784dea8401](https://github.com/smithersai/smithers/commit/784dea8401a08e806ad8c6cc2f836f1ffce971e5))
