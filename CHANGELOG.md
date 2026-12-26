@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-497 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+499 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -261,6 +261,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** schedule repository and app tests in one Smithers plan ([32716f9f1f](https://github.com/smithersai/smithers/commit/32716f9f1f67739b6a26de24f30bd5c1850e74aa))
+- **build:** reduce repeated executable planning work ([c3d64a3f6a](https://github.com/smithersai/smithers/commit/c3d64a3f6aff0c28bb5d9c1c5c48f7ec02410491))
 - **ci:** bound native replay plans to install and selection inputs ([b4fcaf9f0b](https://github.com/smithersai/smithers/commit/b4fcaf9f0bbb28c27402dd96da2f3e79a6c595e4))
 - **ci:** project standalone replay plans before serialization ([40c0a1121a](https://github.com/smithersai/smithers/commit/40c0a1121aad683c7ddd2c9f2df59cba7414d3b3))
 - **journal:** run independent live permit tests concurrently ([60bfd34134](https://github.com/smithersai/smithers/commit/60bfd341349125e12cb1f79dc7bb8cd6fe3d85b9))
