@@ -95090,6 +95090,14 @@
         "exclude": []
       },
       {
+        "kind": "file",
+        "path": "eslint.invariants.js"
+      },
+      {
+        "kind": "file",
+        "path": "eslint.jsdoc.js"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/smithers/agent/registry/README.md",
         "exclude": []
@@ -123922,8 +123930,11 @@
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-capability",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-database",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-flow",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-jj",
-      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal"
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-keys",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-plan"
     ],
     "source": {
       "file": "packages/smithers/flows/kernel/PACKAGE.ts"
@@ -123991,8 +124002,11 @@
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-capability",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-database",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-flow",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-jj",
-      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal"
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-keys",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-plan"
     ],
     "source": {
       "file": "packages/smithers/flows/kernel/PACKAGE.ts"
@@ -124184,8 +124198,11 @@
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-capability",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-database",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-flow",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-jj",
-      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal"
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-keys",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-plan"
     ],
     "source": {
       "file": "packages/smithers/flows/kernel/PACKAGE.ts"
@@ -124239,8 +124256,11 @@
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-capability",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-database",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-flow",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-jj",
-      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal"
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-keys",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-plan"
     ],
     "source": {
       "file": "packages/smithers/flows/kernel/PACKAGE.ts"
@@ -124454,6 +124474,35 @@
     }
   },
   {
+    "label": "//packages/smithers/flows/kernel:sources-packages-smithers-flows-flow",
+    "package": "packages/smithers/flows/kernel",
+    "name": "sources-packages-smithers-flows-flow",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/flow/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/flow/{tsconfig,jsconfig,vibe.config}.json",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/kernel/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//packages/smithers/flows/kernel:sources-packages-smithers-flows-jj",
     "package": "packages/smithers/flows/kernel",
     "name": "sources-packages-smithers-flows-jj",
@@ -124506,6 +124555,64 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/flows/journal/{tsconfig,jsconfig,vibe.config}.json",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/kernel/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/flows/kernel:sources-packages-smithers-flows-keys",
+    "package": "packages/smithers/flows/kernel",
+    "name": "sources-packages-smithers-flows-keys",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/keys/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/keys/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/keys/{tsconfig,jsconfig,vibe.config}.json",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/kernel/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/flows/kernel:sources-packages-smithers-flows-plan",
+    "package": "packages/smithers/flows/kernel",
+    "name": "sources-packages-smithers-flows-plan",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/plan/src/**",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/plan/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/plan/{tsconfig,jsconfig,vibe.config}.json",
         "exclude": []
       }
     ],
@@ -124599,8 +124706,11 @@
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-capability",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-crypto",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-database",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-flow",
       "//packages/smithers/flows/kernel:sources-packages-smithers-flows-jj",
-      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal"
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-journal",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-keys",
+      "//packages/smithers/flows/kernel:sources-packages-smithers-flows-plan"
     ],
     "source": {
       "file": "packages/smithers/flows/kernel/PACKAGE.ts"

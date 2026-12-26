@@ -42,7 +42,10 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   testData: [
     "test/fixtures/**",
     "CHANGELOG.md",
+    // LintSidecars.test.ts loads the package config and both shared rule modules.
     "eslint.config.js",
+    Smithers.file("//eslint.invariants.js"),
+    Smithers.file("//eslint.jsdoc.js"),
     "README.md",
     "docs/**/*.md",
     // Docs.test.ts resolves every repository path quoted in the changelog.

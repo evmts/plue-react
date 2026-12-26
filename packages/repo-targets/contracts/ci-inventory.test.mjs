@@ -499,7 +499,8 @@ test("confined suites declare the fixtures, manifests and documentation their ca
       "//packages/repo-targets/src/BuildAndCheckTypeScriptPackage.ts"
     ],
     ["smithers/flows/run-store:test", "test/fixtures/artifact-esm.mjs", "test/fixtures/artifact-cjs.cjs"],
-    ["smithers/agent/registry:test", "docs/api.md"],
+    ["smithers/agent/registry:test", "docs/api.md", "eslint.config.js", "//eslint.invariants.js", "//eslint.jsdoc.js"],
+    ["smithers/flows/kernel:test", "//packages/smithers/flows/flow/src/Fault.ts"],
     [
       "smithers/agent/std:test", "test/fixtures/webfetch/article.html", "test/fixtures/websearch/exa-success.json",
       "//packages/smithers/flows/test/SpawnSpecifiers.ts"
