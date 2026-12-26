@@ -5,6 +5,8 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "../node_modules/.cache/typecheck/worker.tsbuildinfo",
     "skipLibCheck": true,
     // ChatApi renders generated views with `@smthrs/ui`'s presentation bundle (worker/ViewRealm.ts), so it compiles that
     // package's root, its components included, from source.

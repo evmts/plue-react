@@ -148,4 +148,17 @@ def firstInvalid : List (Text × Num) → Option Text
   | [] => none
   | (name, value) :: rest => if isPositiveInteger value then firstInvalid rest else some name
 
+theorem first_invalid_append (entries suffix : List (Text × Num)) :
+    firstInvalid (entries ++ suffix) =
+      (match firstInvalid entries with
+       | some name => some name
+       | none => firstInvalid suffix) := by
+  induction entries with
+  | nil => rfl
+  | cons entry rest ih =>
+    rcases entry with ⟨name, value⟩
+    cases h : isPositiveInteger value with
+    | false => simp [firstInvalid, h]
+    | true => simpa [firstInvalid, h] using ih
+
 end McpProtocolSpec

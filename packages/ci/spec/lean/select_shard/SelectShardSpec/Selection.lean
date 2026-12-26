@@ -125,4 +125,16 @@ def Counts.testRecall (counts : Counts) : Option Float :=
 def Counts.changeRecall (counts : Counts) : Option Float :=
   if counts.failures = 0 then none else some (counts.caughtChanges.toFloat / counts.failedChanges.toFloat)
 
+theorem chosen_from_at_count_cutoff (settings : Settings) (entries : List Score)
+    (index : Nat) (h : settings.countCutoff ≤ index) :
+    chosenFrom settings index entries =
+      (entries.filter (fun entry => decide (settings.scoreCutoff ≤ entry.score))).map (·.target) := by
+  induction entries generalizing index with
+  | nil => rfl
+  | cons entry rest ih =>
+    have hk : keep settings index entry = decide (settings.scoreCutoff ≤ entry.score) := by
+      simp [keep, Nat.not_lt.mpr h]
+    rw [chosenFrom, hk, ih (index + 1) (Nat.le_trans h (Nat.le_succ index)), List.filter_cons]
+    by_cases hs : settings.scoreCutoff ≤ entry.score <;> simp [hs]
+
 end SelectShardSpec

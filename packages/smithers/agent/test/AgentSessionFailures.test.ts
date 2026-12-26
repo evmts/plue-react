@@ -3803,11 +3803,15 @@ describe("retained module completion evidence", () => {
       { mode: "wrong-child", message: "The retained module launch is not bound to this run" },
       { mode: "unfinished", message: "The retained native module has not completed" },
       { mode: "missing-wait", message: "Only a retained module event wait can complete: parked/none/agents/notes" },
-      { mode: "changed-wait", message: "Only a retained module event wait can complete: parked/approval/agents/notes" }
+      { mode: "changed-wait", message: "Only a retained module event wait can complete: parked/approval/agents/notes" },
+      {
+        mode: "lost-then-approval",
+        message: "Only a retained module event wait can complete: parked/approval/agents/notes"
+      }
     ] as const
   )("refuses completion with typed persistence evidence: $mode", async ({ mode, message }) => {
     const record = recorder()
-    let following = false
+    let waitReads = 0
     const payload = mode === "invalid-marker" ?
       null :
       mode === "wrong-digest" ?
@@ -3836,9 +3840,12 @@ describe("retained module completion evidence", () => {
         waiting: () =>
           Effect.sync(() => {
             if (mode === "missing-wait") return Option.none()
-            if (mode === "changed-wait" && !following) {
-              following = true
-              return Option.none()
+            waitReads++
+            if (mode === "changed-wait" && waitReads === 1) return Option.none()
+            if (mode === "lost-then-approval") {
+              if (waitReads === 1) return Option.some(eventWait)
+              if (waitReads === 2) return Option.none()
+              return Option.some({ ...eventWait, reason: "approval" })
             }
             return Option.some({
               ...eventWait,
@@ -3881,11 +3888,19 @@ describe("retained module completion evidence", () => {
   it("retries when native polling clears the wait at the first writer transaction", async () => {
     const record = recorder()
     let transactions = 0
+    let cleared = false
     const receipt = await withExecutor(record, {
       reenterModules: [flowId],
       runtime: { getRun: () => Effect.succeed({ ...launchInput.run, status: "parked", planId }) },
       engineState: {
-        waiting: () => Effect.sync(() => transactions === 1 ? Option.none() : Option.some(eventWait))
+        waiting: () =>
+          Effect.sync(() => {
+            if (transactions === 1 && !cleared) {
+              cleared = true
+              return Option.none()
+            }
+            return Option.some(eventWait)
+          })
       },
       notifications: { pending: () => Effect.succeed([]) },
       runs: { get: () => Effect.succeed(child) },

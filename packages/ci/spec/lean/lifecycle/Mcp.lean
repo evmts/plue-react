@@ -101,4 +101,10 @@ def vectors : List Nat :=
       let third := step second.1 c true
       (encode first.2 * 65538 + encode second.2) * 65538 + encode third.2
 
+theorem empty_newline_flush (p : Pending) (units : Nat) :
+    step (step p units false).1 0 true = step p units true := by
+  change (some 0, some ((append (append p units) 0).getD 0)) =
+    (some 0, some ((append p units).getD 0))
+  rw [split_invariant, Nat.add_zero]
+
 end Mcp

@@ -89,3 +89,22 @@ it("retains annotation overrides on lowered signatures", () => {
   expect(Flow.isFlow(base)).toBe(true)
   expect(Flow.isFlow(undefined)).toBe(false)
 })
+
+it("replaces an earlier placement and keeps the latest one when collaborators are rebound", () => {
+  const base = Markdown.lowerMarkdown({ name: "replaced", flows: ["helper"] }, "Prompt")
+  const first = Flow.within(base, Placement.sandbox({ profile: "first" }))
+  const second = Flow.within(first, Placement.sandbox({ profile: "second" }))
+  const rebound = Flow.withFlows(second, ["replacement"])
+
+  expect(Option.isNone(Annotations.getOption(base.annotations, Annotations.Placement))).toBe(true)
+  expect(Option.getOrUndefined(Annotations.getOption(first.annotations, Annotations.Placement))).toEqual(
+    Placement.sandbox({ profile: "first" })
+  )
+  for (const signature of [second, rebound]) {
+    expect(Option.getOrUndefined(Annotations.getOption(signature.annotations, Annotations.Placement))).toEqual(
+      Placement.sandbox({ profile: "second" })
+    )
+  }
+  expect(second.flows).toEqual(["helper"])
+  expect(rebound.flows).toEqual(["replacement"])
+})

@@ -301,4 +301,9 @@ def vectors : List Int :=
   runObserved traceCoalesceAndPatientWaiter ++
   runObserved traceLastWaiterOrphanAbortAndRejoin
 
+theorem promise_settle_idempotent (s : State) :
+    step (step s .promiseSettle) .promiseSettle = step s .promiseSettle := by
+  cases he : s.hasEntry <;> cases ha : s.aborted <;>
+    simp [step, stepPromiseSettle, he, ha]
+
 end OperationGroup

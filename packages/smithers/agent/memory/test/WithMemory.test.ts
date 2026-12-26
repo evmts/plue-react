@@ -32,17 +32,26 @@ const passthrough = (name: string) =>
   })
 
 const author = passthrough("author")
-const leaf = passthrough("leaf")
+const leaf = Flow.make("leaf", {
+  payload: { goal: Schema.String, path: Schema.String, seat: Schema.optionalKey(Schema.String) },
+  success: Schema.Unknown,
+  body: (task) => Node.succeed(task)
+})
+const continuation = Flow.make("continue", {
+  payload: { plan: Schema.Unknown, result: Schema.Unknown, round: Schema.Number, remaining: Schema.Number },
+  success: Schema.Unknown,
+  body: () => Node.succeed(null)
+})
 const envelope: Trellis.Envelope = { fuel: 2, depth: 2, fanout: 2 }
 
-// A trellis is one `@smthrs/flow` declaration whose payload is the `{ input }`
-// struct every flow payload is, so the prompt is entered as a field.
+// Trellis forwards its input to the author, which expects a prompt object.
+const prompt = { input: { input: "ship it" } }
 const planned = (flow: Trellis.TrellisFlow<unknown>): ReadonlyArray<string> =>
-  Graph.nodes(Graph.build(flow, { input: "ship it" })).map((node) => `${node.kind}:${node.id}`)
+  Graph.nodes(Graph.build(flow, prompt)).map((node) => `${node.kind}:${node.id}`)
 
 /** How many calls to the flow tagged `tag` a trellis round declares. */
-const calls = (flow: Trellis.TrellisFlow<unknown>, payload: unknown, tag: string): number =>
-  Graph.nodes(Graph.build(flow, payload as never)).filter((node) =>
+const calls = (flow: Trellis.TrellisFlow<unknown>, payload: typeof Trellis.Payload.Type, tag: string): number =>
+  Graph.nodes(Graph.build(flow, payload)).filter((node) =>
     node.kind === "FlowCall" && (node.ast as { readonly flow?: string }).flow === tag
   ).length
 
@@ -267,7 +276,7 @@ describe("WithMemory", () => {
 
     // Node for node, the same graph: an annotation is metadata, not identity.
     // The author call is named so the equality cannot pass on two empty plans.
-    expect(calls(plain, { input: "ship it" }, "author")).toBe(1)
+    expect(calls(plain, prompt, "author")).toBe(1)
     expect(planned(scoped)).toEqual(planned(plain))
     expect(WithMemory.policyOf(scoped)).toEqual(policy)
     expect(WithMemory.policyOf(plain)).toBeUndefined()
@@ -278,19 +287,18 @@ describe("WithMemory", () => {
   })
 
   it("builds the same plan round with a continuation as the plain trellis does", () => {
-    const round = { input: "ship it", round: { plan: { agent: { goal: "a" } }, round: 1, remaining: 2, rounds: [] } }
-    const plain = Trellis.make({ author, leaf, continue: author, envelope })
-    const scoped = MemoryTrellis.make({ author, leaf, continue: author, envelope, memory: policy })
+    const round = { ...prompt, round: { plan: { agent: { goal: "a" } }, round: 1, remaining: 2, rounds: [] } }
+    const plain = Trellis.make({ author, leaf, continue: continuation, envelope })
+    const scoped = MemoryTrellis.make({ author, leaf, continue: continuation, envelope, memory: policy })
     const nodes = (flow: Trellis.TrellisFlow<unknown>) =>
       Graph.nodes(Graph.build(flow, round)).map((node) => `${node.kind}:${node.id}`)
 
-    // The plan round calls the leaf and then the continuation (the author flow
-    // here); the scoped continuation is metadata on the same call.
-    expect([calls(plain, round, "leaf"), calls(plain, round, "author")]).toEqual([1, 1])
+    // The plan round calls the leaf and then the continuation.
+    expect([calls(plain, round, "leaf"), calls(plain, round, "continue")]).toEqual([1, 1])
     expect(nodes(scoped)).toEqual(nodes(plain))
     expect(WithMemory.policyOf(scoped)).toEqual(policy)
     // The continuation the trellis calls is the scoped one.
-    const scopedParts = MemoryTrellis.parts({ author, leaf, continue: author, envelope, memory: policy })
+    const scopedParts = MemoryTrellis.parts({ author, leaf, continue: continuation, envelope, memory: policy })
     expect(WithMemory.policyOf(scopedParts.continue!)).toEqual(policy)
     expect(MemoryTrellis.parts({ author, leaf, envelope, memory: policy })).not.toHaveProperty("continue")
   })

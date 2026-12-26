@@ -35,10 +35,12 @@ Name `@next` explicitly: `latest` still points at an older release candidate.
 smithers-migrate
 ```
 
-That plans. It reads the project, decides what each unit of work would be, writes `.smithers-migrate/report.md`, and changes nothing else. Read the report, then decide whether to apply:
+That plans. It reads the project, decides what each unit of work would be, writes `.smithers-migrate/report.md`, and changes nothing else. Read the report before deciding whether to apply the changes.
+
+For an Anthropic seat, configure `ANTHROPIC_API_KEY` in your environment and set `MIGRATION_MODEL` to the model ID you want to use. The next command edits the project and makes model calls.
 
 ```sh
-ANTHROPIC_API_KEY=... smithers-migrate --apply --seat anthropic:<model>
+smithers-migrate --apply --seat "anthropic:${MIGRATION_MODEL:?Set MIGRATION_MODEL first}"
 ```
 
 ## Modes
@@ -88,7 +90,7 @@ On Linux, TypeScript 7.0.2 can print `context canceled` when its syntax-only com
 
 Commit `report.md`. It is the record of what the tool changed, what it could not translate, and what a person still has to decide.
 
-Read the verification output before you commit it. Each command's last 12 KB of stdout and stderr is captured verbatim into `report.json` and rendered into `report.md`, and a failing install or test suite in a 0.x project prints whatever it prints: a registry token, a value read from `.env`, a CI credential. The tool does not redact it, because it cannot tell a secret from a stack frame.
+Review both reports before committing. For each verification command, `report.json` stores up to the last 12 KB of stdout and stderr separately. The journal's [redaction rules](https://github.com/smithersai/smithers/blob/main/packages/smithers/migrate/docs/concepts/report.md#verification-output-is-redacted-then-captured) mask known credential formats before storage. Other sensitive text can remain. The Verification section of `report.md` summarizes the commands and warns when output was captured.
 
 ## What a unit is allowed to write
 

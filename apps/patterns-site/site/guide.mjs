@@ -23,10 +23,19 @@ export function library(guide, cards, saved) {
     const triggers = [tags.triggerGroup]
     if (tags.installed) triggers.push("installed")
     if (tags.hasApproval) triggers.push("approval")
-    el.querySelector(".badges").innerHTML = [tags.topic, ...triggers].map(key =>
+    const badges = el.querySelector(".badges"), actions = el.querySelector(".pattern-actions")
+    badges.innerHTML = [tags.topic, ...triggers].filter(key => key !== "installed").map(key =>
       `<span>${esc(labels.get(key))}</span>`).join("") + (tags.installed ? "" : "<span>Skill draft</span>")
+    if (tags.installed) {
+      const ready = `<span class="ready">${esc(labels.get("installed"))}</span>`
+      const kind = el.querySelector(".kind")
+      if (kind) kind.insertAdjacentHTML("afterend", ready)
+      else badges.insertAdjacentHTML("afterbegin", ready)
+    }
+    // Actions come before metadata and source links, on screen and in tab order.
+    actions.after(badges, ...el.querySelectorAll(".source"))
     if (card.name === "Eval suite") {
-      el.querySelector(".pattern-actions").insertAdjacentHTML("afterbegin",
+      actions.querySelector("[data-pattern=insert]").insertAdjacentHTML("afterend",
         '<button class="btn" data-action="project-evals">Project evals</button>')
     }
     const link = el.querySelector("[data-pattern=link]")
@@ -43,7 +52,18 @@ export function library(guide, cards, saved) {
     catalog.append(...sections.toSorted((a, b) => query ? best(a) - best(b) || 0 : 0))
   }
   const active = {}
+  const filters = guide.querySelector("#filter-toggle"), facets = guide.querySelector("#facets")
+  const results = guide.querySelector("#show-results"), clear = guide.querySelector("#clear-filters")
+  // Small screens collapse topics and triggers. Wider ones always show them and hide the button.
+  const expanded = () => filters.getClientRects().length > 0 && guide.classList.contains("filters-open")
+  function expand(open) {
+    guide.classList.toggle("filters-open", open)
+    filters.setAttribute("aria-expanded", String(open))
+  }
+  const firstAction = () => catalog.querySelector(
+    `.card:not([hidden]) [data-pattern=${guide.classList.contains("insert-only") ? "insert" : "open"}]`)
   function apply() {
+    const focused = catalog.contains(document.activeElement)
     const query = search.value.trim().toLowerCase()
     let visible = 0
     for (const { el, card, topic, triggers } of entries) {
@@ -55,11 +75,22 @@ export function library(guide, cards, saved) {
     }
     rank(query)
     for (const section of sections) {
-      section.hidden = !section.querySelector(".card:not([hidden])")
+      const shown = section.querySelectorAll(".card:not([hidden])").length
+      section.hidden = !shown
+      section.querySelector(".grid").classList.toggle("single", shown === 1)
     }
-    guide.querySelector("#visible-count").textContent = visible + (visible === 1 ? " pattern" : " patterns")
-    guide.querySelector("#empty").style.display = visible ? "none" : "block"
+    const count = visible + (visible === 1 ? " pattern" : " patterns")
+    guide.querySelector("#visible-count").textContent = count
+    results.textContent = "Show " + count
+    guide.querySelector("#empty").style.display = visible ? "none" : "grid"
+    const chosen = ["topic", "trigger"].filter(kind => active[kind] !== "all").length
+    const badge = guide.querySelector("#filter-count")
+    badge.textContent = chosen
+    badge.hidden = !chosen
+    filters.setAttribute("aria-label", chosen ? `Filters, ${chosen} applied` : "Filters")
     guide.scrollTop = 0
+    // An agent can search while a card holds focus. Reordering cards drops it.
+    if (focused && !catalog.contains(document.activeElement)) search.focus()
   }
   function choose(kind, key) {
     active[kind] = key
@@ -74,10 +105,50 @@ export function library(guide, cards, saved) {
       const button = event.target.closest("button")
       if (!button) return
       choose(kind, button.dataset[kind])
+      const top = guide.scrollTop
       apply()
+      // Keep the tapped pill in place while the open panel sits above the results.
+      if (kind !== "filter" && expanded()) guide.scrollTop = top
     }
   }
-  search.oninput = apply
+  search.oninput = () => {
+    expand(false)
+    apply()
+  }
+  function reset() {
+    search.value = ""
+    for (const kind of Object.keys(groups)) choose(kind, "all")
+    expand(false)
+    apply()
+  }
+  clear.onclick = () => {
+    reset()
+    search.focus()
+  }
+  filters.onclick = () => {
+    expand(!expanded())
+    guide.scrollTop = 0
+  }
+  function focusResults() {
+    expand(false)
+    guide.scrollTop = 0
+    const target = firstAction() ?? clear
+    target.focus()
+  }
+  results.onclick = focusResults
+  guide.addEventListener("keydown", event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const { key, target } = event
+    if (key === "Escape" && expanded() && (target === filters || facets.contains(target))) {
+      expand(false)
+      filters.focus()
+    } else if (key === "ArrowDown" && target === search) {
+      focusResults()
+    } else if (key === "ArrowUp" && (target === firstAction() || target === clear)) {
+      search.focus()
+    } else return
+    event.preventDefault()
+  })
   const mine = guide.querySelector("#my-flows"), toggle = guide.querySelector("[data-action=my-flows]")
   function show(own) {
     mine.innerHTML = own ? saved() : ""
@@ -88,12 +159,7 @@ export function library(guide, cards, saved) {
   }
   function open(insertOnly) {
     show(false)
-    search.value = ""
-    for (const kind of Object.keys(groups)) {
-      choose(kind, "all")
-      guide.querySelector(groups[kind]).scrollLeft = 0
-    }
-    apply()
+    reset()
     guide.classList.toggle("insert-only", insertOnly)
     guide.showModal()
     search.focus()

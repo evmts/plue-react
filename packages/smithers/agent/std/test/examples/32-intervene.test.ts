@@ -3,7 +3,9 @@ import { expect, it } from "@effect/vitest"
 import { Graph } from "@smthrs/flow"
 import { GraphBuildError, isFatalDiagnostic } from "@smthrs/plan/GraphBuildError"
 import * as Effect from "effect/Effect"
-import { dryPlan, intervene, main, plan } from "../../examples/32-intervene.ts"
+import { dryPlan, intervene, Job, main, plan } from "../../examples/32-intervene.ts"
+
+const job = Job.make({ path: "greeting.txt", from: "world", to: "Ada" })
 
 const literal = (node: Graph.GraphNode): Record<string, unknown> => {
   const first = node.draft.material.inputs[0]
@@ -68,7 +70,7 @@ it.effect("refuses the write when the approval answers anything else", () =>
   }))
 
 it("plans the approval ahead of the write", () => {
-  const graph = Graph.build(plan, { input: "greeting" })
+  const graph = Graph.build(plan, { input: job })
   const approval = approvals(graph)
 
   expect(approval).toHaveLength(1)
@@ -100,7 +102,7 @@ it("plans the approval ahead of the write", () => {
 })
 
 it("plans no write and no approval at all on a dry run", () => {
-  const graph = Graph.build(dryPlan, { input: "greeting" })
+  const graph = Graph.build(dryPlan, { input: job })
 
   expect(approvals(graph)).toEqual([])
   expect(writes(graph)).toEqual([])

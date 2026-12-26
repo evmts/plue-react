@@ -603,6 +603,18 @@ describe("findCommentByWrite", () => {
     expect(query(1).get("since")).toBeNull()
   })
 
+  it("returns the earliest marked comment even when later pages are out of reach", async () => {
+    github = await startGitHub()
+    github.comments.set(7, [
+      rawComment(1, 7, Issues.withWriteMarker("first", "w-1")),
+      ...Array.from({ length: RECONCILE_PAGES }, (_, i) => rawComment(i + 2, 7, "later"))
+    ])
+    github.pageSize = 1
+    const found = await run(Issues.findCommentByWrite("o", "r", 7, { writeId: "w-1" }))
+    expect(Option.getOrThrow(found).id).toBe(1)
+    expect(github.fixture.requests).toHaveLength(RECONCILE_PAGES)
+  })
+
   it(`fails rather than answer none when the thread is longer than ${RECONCILE_PAGES} pages`, async () => {
     github = await startGitHub()
     github.comments.set(7, Array.from({ length: RECONCILE_PAGES + 1 }, (_, i) => rawComment(i + 1, 7, "other")))

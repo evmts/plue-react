@@ -120,9 +120,9 @@ Three things in the wiring are load-bearing:
   exported in step 2, over the `HttpClient` that `FetchHttpClient.layer`
   provides. Passing an `env` record as the second argument instead replaces
   the ambient environment outright.
-- `FlowEngine.layerMemory` runs the flow without durability, which is what a
-  first run wants. Production flows use a durable engine; see
-  [the engine API](/api/engine).
+- `FlowEngine.layerMemory` keeps results in memory. The
+  [SQLite replay example](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/engine-store/docs/quickstart.md)
+  shows how two engines can share a journal across restarts.
 
 Run it once. Each invocation starts with an empty journal and can post
 another comment, even with the same `executionId`.
@@ -144,7 +144,8 @@ comment are `effect` functions, and `Viewer` is a `schema` declaration. A
 `.vibe` file reads no `process.env`, so both functions take the environment
 the client reads its token from, and both leave the `HttpClient` to the
 caller: provide `FetchHttpClient.layer` to reach GitHub, or a recording client
-as the test does.
+as the test does. Each call to `comment` builds a fresh in-memory engine.
+The test calls it twice with the same input and records two POSTs.
 
 This is `examples/quickstart.vibe`. `test/quickstart.test.vibe` runs it, and
 the package's docs check fails if this block and the file differ.
@@ -168,7 +169,7 @@ export effect function viewer(env: Environment) {
   return try client.request("GET", "/user", undefined, { schema: Viewer })
 }
 
-/** One comment, posted as a durable flow step. */
+/** One comment posted as a flow step. */
 export const CommentFlow = Flow.make("comment-flow", {
   payload: GitHub.Actions.CommentOnIssuePayload,
   success: GitHub.Actions.Comment,
@@ -181,7 +182,7 @@ const layer = (env: Environment) =>
     |> Layer.provideMerge(%, Action.layerImplementations)
     |> Layer.provideMerge(%, Layer.mergeAll(FlowEngine.layerMemory, GitHub.GitHubClient.layer({}, env), NodeCrypto.layer))
 
-/** Posts the comment; the engine journals the result under `executionId`. */
+/** Each call builds a fresh in-memory engine, so calling twice posts twice. */
 export effect function comment(env: Environment, input: typeof GitHub.Actions.CommentOnIssuePayload.Type) {
   const live = layer(env)
   return try scoped(effect {

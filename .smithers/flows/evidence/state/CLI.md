@@ -483,6 +483,29 @@ Only the host defines overviews. Each can name two to eight distinct ordinary
 topics in this scope with up to 40 distinct sources in total. There are at most
 64 questions including overviews.
 
+## Verify a push before calling it green
+
+Use a trusted topic that reads the full revision of `main` and the tested
+revision independently. Require both sources, set `match: [["main", "ci"]]`
+and `countMatched: true`, and configure the required CI jobs. After a push,
+ask for `{"topic":"release","refresh":true}` or run
+`node cli.mjs --config ./release.mjs release --refresh` with that configuration.
+
+1. Require `structuredContent.verdict === "verified"` and compare the subjects
+   to the full revision you intend to approve. A successful command can still
+   report `blocked` or `unknown`. If CI passed on the previous revision, expect
+   `unknown` and find `ci` in `progress.excluded`.
+2. Check every required job on the same attempt. A failed refresh can retain
+   the previous observation's time and detail. Wait for fresh evidence before
+   approving the revision.
+3. For a failed batch, use `failedTests` to identify the final failure. If
+   there is no match, report the failing target or shard. Keep discarded
+   attempts separate even when the batch label is identical.
+4. For a replay claim covering the full selected history, require
+   `passed === expected`, `incomplete === false` and `flaky === 0`.
+   A passing head can follow an earlier disagreement or two matching failures.
+   The replay covers only the selected job.
+
 ## Reproduce the checks
 
 From this directory run `node --test cli.test.mjs state.test.mjs` and

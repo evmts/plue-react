@@ -84,4 +84,17 @@ theorem fix_requeues_at_the_back {cfg : Config} {s : State} (inv : Inv cfg s) {c
     simp only [State.fixedNow, List.mem_map]
     exact ⟨d, dMember, by simp [other]⟩
 
+theorem fix_joins_behind_peers {cfg : Config} {s : State} (inv : Inv cfg s)
+    {c d : Change} (hc : c ∈ s.changes) (hf : c.status.isFixing = true)
+    (hd : d ∈ s.ready) (hp : d.priority = c.priority) :
+    let fresh : Change := { c with rev := c.rev + 1, seq := s.nextSeq, status := .queued }
+    fresh ∈ (s.fixed c.id c.attempts).ready ∧ fresh.before d = false := by
+  dsimp only
+  have fixed := fix_requeues_at_the_back inv hc hf
+  have hseq := fixed.2.1 d ((s.ready_exact d).mp hd).1
+  have later : ¬ s.nextSeq ≤ d.seq := by omega
+  constructor
+  · exact ((s.fixed c.id c.attempts).ready_exact _).mpr ⟨fixed.1, rfl⟩
+  · simp [Change.before, hp, later]
+
 end MergeQueue

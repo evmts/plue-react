@@ -264,10 +264,12 @@ const body = (input: typeof GitHub.Actions.CommentOnIssuePayload.Type) =>
   GitHub.Actions.CommentOnIssue.call({ ...input, body: "Triaged." })
 ```
 
-The [quickstart](../quickstart.md) shows the complete wiring: the flow, the
-implementation layer, and the client layer. The action fails with
-`Core.ActionFailure.IntegrationFailure`; when `outcomeUnknown` is set, the
-comment may already exist, so check the issue before posting again.
+The [quickstart](../quickstart.md) uses an in-memory engine. Running it
+again can post a second comment. `CommentOnIssue` never retries on its own.
+A GitHub rate limit produces a `RetryableIntegrationFailure`. A lost POST
+response produces an `IntegrationFailure` with `outcomeUnknown: true`, so
+check the issue before posting again. For a progress comment the engine can
+update, use [`UpsertComment`](../concepts/durable-actions.md#keyed-write-back).
 
 ## Write issues and comments idempotently
 
@@ -285,7 +287,7 @@ import { Effect, Option } from "effect"
 
 const { Issues } = GitHub
 
-// `writeId` and `since` are the step's own: a UUID, and when it first ran.
+// Keep the same UUID and a timestamp just before the first attempt.
 const openIssue = (writeId: string, since: string, retry: boolean) =>
   Effect.gen(function*() {
     if (retry) {
@@ -305,8 +307,15 @@ const openIssue = (writeId: string, since: string, retry: boolean) =>
 - `findIssueByWrite` searches the repository's issues, skipping pull
   requests; `findCommentByWrite` searches one issue's comments. Each returns
   the earliest-created match, so a copy posted after the original never wins.
-- Each finder reads at most `Actions.RECONCILE_PAGES` pages of items updated
-  since `since`. Keep `since` close to the first attempt.
+- Pass `author` to restrict either lookup to the login that made the write.
+  Keep the same `since` across attempts. A comment lookup can omit `since`
+  to search the thread from the beginning.
+- Both finders read at most `GitHub.Actions.RECONCILE_PAGES` pages. Issues
+  arrive newest first, so a truncated search can miss the original even
+  when it finds a copy. Comments arrive oldest first, so a match in the
+  pages already read is enough.
+- On `poll-failed` with `details.incomplete: true`, stop and inspect the
+  remote state. An incomplete search gives no permission to POST again.
 
 ## Add another endpoint
 

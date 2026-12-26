@@ -208,4 +208,18 @@ def resolveLink (source href : Text) (paths folders : List Text) : Option LinkTa
         some { kind := .tree, path := joinSlash stack.reverse }
       else some { kind := .blob, path := joinSlash stack.reverse }
 
+theorem resolve_link_trailing_slash_tree (source href : Text) (paths folders : List Text)
+    (target : LinkTarget) (trailing : (bareOf href).getLast? = some 47)
+    (resolved : resolveLink source href paths folders = some target) : target.kind = .tree := by
+  unfold resolveLink at resolved
+  split at resolved
+  · cases resolved
+  · split at resolved
+    · cases resolved
+    · split at resolved
+      · cases resolved
+      · simp [trailing] at resolved
+        cases resolved
+        rfl
+
 end RepoPathsSpec

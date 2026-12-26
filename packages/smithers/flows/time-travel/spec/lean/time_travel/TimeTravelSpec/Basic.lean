@@ -87,4 +87,11 @@ def State.Sorted (s : State) (run : String) : Prop :=
 def State.ArchiveBelow (s : State) : Prop :=
   ∀ entry ∈ s.archived, entry.2 < s.generation entry.1.run
 
+theorem journal_append_other_run (s : State) (run : String) (r : Record)
+    (different : r.run ≠ run) :
+    ({ s with records := s.records ++ [r] }).journal run = s.journal run := by
+  change (s.records ++ [r]).filter (fun a => decide (a.run = run)) = s.journal run
+  rw [List.filter_append]
+  simp [State.journal, different]
+
 end TimeTravelSpec

@@ -97,3 +97,24 @@ jobs:
     })
   })
 })
+
+describe("host program lookup boundaries", () => {
+  it("compares whole path segments and lists an aliased host directory once", () => {
+    const base = mkdtempSync(join(tmpdir(), "inventory-path-"))
+    try {
+      const root = join(base, "repo")
+      const sibling = join(base, "repo-tools")
+      const dotted = join(root, "..tools")
+      for (const directory of [root, sibling, dotted]) mkdirSync(directory)
+      for (const directory of [sibling, dotted]) writeFileSync(join(directory, "tool"), "", { mode: 0o755 })
+      symlinkSync(dotted, join(base, "dotted-alias"))
+      symlinkSync(sibling, join(base, "sibling-alias"))
+      const entries = [dotted, join(base, "dotted-alias"), join(base, "sibling-alias"), sibling]
+      const search = hostPath(root, entries.join(delimiter))
+      expect(search.path).toBe(realpathSync(sibling))
+      expect(search.program("tool")).toBe(realpathSync(join(sibling, "tool")))
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+})

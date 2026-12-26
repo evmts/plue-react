@@ -38,4 +38,19 @@ def isControl (c : Nat) : Bool := c ≤ 31 || (127 ≤ c && c ≤ 159)
 /-- `Text.clean`: every control character as U+FFFD, so a label cannot move a terminal's cursor. -/
 def clean (s : Str) : Str := s.map fun c => if isControl c then 0xFFFD else c
 
+theorem clean_escape (s : Str) : clean (escape s) = escape (clean s) := by
+  have unit (c : Nat) : clean (escapeUnit c) =
+      escapeUnit (if isControl c then 0xFFFD else c) := by
+    by_cases h₁ : c = 38 <;> try (subst c; rfl)
+    by_cases h₂ : c = 60 <;> try (subst c; rfl)
+    by_cases h₃ : c = 62 <;> try (subst c; rfl)
+    by_cases h₄ : c = 34 <;> try (subst c; rfl)
+    by_cases h₅ : c = 39 <;> try (subst c; rfl)
+    by_cases h : isControl c <;> simp [clean, escapeUnit, h, h₁, h₂, h₃, h₄, h₅]
+  induction s with
+  | nil => rfl
+  | cons c s ih =>
+    change clean (escapeUnit c ++ escape s) = escapeUnit (if isControl c then 0xFFFD else c) ++ escape (clean s)
+    rw [show clean (escapeUnit c ++ escape s) = clean (escapeUnit c) ++ clean (escape s) from by simp only [clean, List.map_append], unit, ih]
+
 end ReportReplaySpec

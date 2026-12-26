@@ -91,11 +91,13 @@ export const planExecutionBatches = <U extends SchedulableUnit>(
   if (selected.length === 0) return []
   const jobs = normalizePositiveInt(options.jobs, 1)
   const maxBatchSize = normalizePositiveInt(options.maxBatchSize, 1)
+  // Read the shared comparator once, outside the sort callbacks.
+  const compareLabels = byCodeUnit
   const weighted = selected.map((unit) => ({
     unit,
     weight: unitWeight(unit, options.durations)
   }))
-  weighted.sort((left, right) => right.weight - left.weight || byCodeUnit(left.unit.label, right.unit.label))
+  weighted.sort((left, right) => right.weight - left.weight || compareLabels(left.unit.label, right.unit.label))
 
   if (maxBatchSize === 1 || selected.length === 1) {
     return weighted.map((entry) => [entry.unit])
@@ -107,27 +109,42 @@ export const planExecutionBatches = <U extends SchedulableUnit>(
     () => ({ items: [], weight: 0 })
   )
 
+  // A min-heap of non-full bin indices replaces a scan of every bin per
+  // file. Equal weights still favor the earliest bin. Only the root changes
+  // and its weight can only increase, so one downward pass restores order.
+  const open = bins.map((_, index) => index)
+  const lighter = (a: number, b: number): boolean =>
+    bins[a]!.weight < bins[b]!.weight || (bins[a]!.weight === bins[b]!.weight && a < b)
   for (const entry of weighted) {
-    let best = -1
-    for (let i = 0; i < bins.length; i += 1) {
-      const bin = bins[i]!
-      if (bin.items.length >= maxBatchSize) continue
-      if (best === -1 || bin.weight < bins[best]!.weight) best = i
-    }
-    const chosen = bins[best]!
+    const chosen = bins[open[0]!]!
     chosen.items.push(entry.unit)
     chosen.weight += entry.weight
+    if (chosen.items.length === maxBatchSize) {
+      const last = open.pop()!
+      if (open.length === 0) break
+      open[0] = last
+    }
+    const root = open[0]!
+    let parent = 0
+    while (2 * parent + 1 < open.length) {
+      let child = 2 * parent + 1
+      if (child + 1 < open.length && lighter(open[child + 1]!, open[child]!)) child += 1
+      if (!lighter(open[child]!, root)) break
+      open[parent] = open[child]!
+      parent = child
+    }
+    open[parent] = root
   }
 
   const compareWithinBatch = (left: U, right: U): number => {
     const leftPos = options.targetOrder?.get(left.label)
     const rightPos = options.targetOrder?.get(right.label)
     if (leftPos !== undefined && rightPos !== undefined && leftPos !== rightPos) return leftPos - rightPos
-    return byCodeUnit(left.label, right.label)
+    return compareLabels(left.label, right.label)
   }
 
   for (const bin of bins) bin.items.sort(compareWithinBatch)
-  bins.sort((left, right) => right.weight - left.weight || byCodeUnit(left.items[0]!.label, right.items[0]!.label))
+  bins.sort((left, right) => right.weight - left.weight || compareLabels(left.items[0]!.label, right.items[0]!.label))
   return bins.map((bin) => bin.items)
 }
 
@@ -193,18 +210,26 @@ const suiteDurationMs = (suite: RawSuiteResult): number => {
   return 0
 }
 
+const assertionStatuses = new Set(["passed", "failed", "skipped", "pending", "todo", "disabled"])
+
+const validAssertion = (value: unknown): boolean =>
+  typeof value === "object" && value !== null && "status" in value &&
+  typeof value.status === "string" && assertionStatuses.has(value.status)
+
 const suiteFailureText = (suite: RawSuiteResult, fallback: string): string => {
   const messages: Array<string> = []
   if (typeof suite.message === "string" && suite.message.trim() !== "") messages.push(suite.message.trim())
   if (Array.isArray(suite.assertionResults)) {
     for (const raw of suite.assertionResults as ReadonlyArray<RawAssertionResult>) {
       if (raw.status !== "failed") continue
+      const before = messages.length
       if (Array.isArray(raw.failureMessages)) {
         for (const msg of raw.failureMessages) {
           if (typeof msg === "string" && msg.trim() !== "") messages.push(msg.trim())
         }
-      } else if (typeof raw.fullName === "string" && raw.fullName !== "") {
-        messages.push(`failed test: ${raw.fullName}`)
+      }
+      if (messages.length === before && typeof raw.fullName === "string" && raw.fullName.trim() !== "") {
+        messages.push(`failed test: ${raw.fullName.trim()}`)
       }
     }
   }
@@ -283,6 +308,12 @@ export const verifyVitestBatchReport = <U extends SchedulableUnit>(
     const suite = raw as RawSuiteResult
     if (typeof suite.name !== "string" || suite.name === "") {
       return allUnaccounted("the batch report contained a suite with no path", true)
+    }
+    if (
+      suite.assertionResults !== undefined &&
+      (!Array.isArray(suite.assertionResults) || !suite.assertionResults.every(validAssertion))
+    ) {
+      return allUnaccounted("the batch report contained invalid assertion results", true)
     }
     const unit = unitByPath.get(canonicalPathKey(options.cwd, suite.name))
     if (unit === undefined) {

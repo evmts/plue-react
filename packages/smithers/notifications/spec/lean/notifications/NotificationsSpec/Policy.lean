@@ -413,4 +413,12 @@ def isOpen (notice : Versions) : Bool := notice.dismissedVersion < notice.versio
 def isUnread (notice : Versions) : Bool := notice.readVersion < notice.version
 def isHidden (notice : Versions) : Bool := notice.version ≤ notice.hiddenVersion
 
+theorem open_after_erases_own_record (policy : Policy) (earlier later : List AlertEntry) (entry : AlertEntry)
+    (own : isOwnRecord entry.eventType = true) :
+    openAfter policy (earlier ++ entry :: later) = openAfter policy (earlier ++ later) := by
+  simp only [openAfter, List.foldl_append, List.foldl_cons]
+  cases entry.payload with
+  | none => rfl
+  | some payload => simp [observe, own]
+
 end NotificationsSpec

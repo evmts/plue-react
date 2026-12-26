@@ -62,4 +62,16 @@ decreasing_by
 /-- The text its chunks hold: `parts.join("")`. -/
 def reassemble (chunks : List Text) : Text := chunks.flatten
 
+theorem cut_le_size_succ (size : Nat) (text : Text) : cut size text ≤ size + 1 := by
+  unfold cut
+  by_cases h : size < text.length
+  · rw [if_pos h]
+    split
+    · split
+      · exact Nat.le_refl _
+      · exact Nat.le_succ size
+    · exact Nat.le_succ size
+  · rw [if_neg h]
+    exact Nat.le_trans (Nat.le_of_not_gt h) (Nat.le_succ size)
+
 end WikiSpillSpec

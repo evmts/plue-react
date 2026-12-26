@@ -5551,24 +5551,19 @@ export const make = (
           // drive's claim. Checked outside it, a steer could wake the run in
           // between, and a body that launched the next module beside this
           // marker failed the run on every later drive (#4958).
-          let remaining = 100
-          const attempt = journal.transact(Effect.gen(function*() {
+          const close = Effect.fnUntraced(function*(retryMissingWait: boolean) {
             const run = yield* runtime.getRun(input.runId)
-            if (["completed", "failed", "cancelled"].includes(run.status)) {
-              return { _tag: "Terminal", runId: input.runId, status: run.status } as const
-            }
             const waiting = yield* engineState.waiting(input.runId)
+            // Native polling can clear the event wait between observation and this writer.
+            // Release the writer before polling again. No intent has been recorded yet.
+            if (
+              retryMissingWait && run.status === "parked" && Option.isNone(waiting) &&
+              options.reenterModules?.includes(run.flowId)
+            ) return undefined
             if (
               run.status !== "parked" || Option.isNone(waiting) || waiting.value.reason !== "event" ||
               !options.reenterModules?.includes(run.flowId)
             ) {
-              // Native polling can clear the wait before the writer acquires the
-              // lock. Retry only transient states and sleep outside the transaction.
-              if (
-                remaining > 0 && options.reenterModules?.includes(run.flowId) &&
-                ["accepted", "parked", "running"].includes(run.status) &&
-                (Option.isNone(waiting) || waiting.value.reason === "event")
-              ) return undefined
               return yield* Effect.fail(
                 new PersistenceError({
                   operation: "AgentSession.requestComplete",
@@ -5657,16 +5652,27 @@ export const make = (
               })
             )
             return yield* runtime.requestResume(input.runId)
-          }))
-          let sequence = yield* attempt
-          while (sequence === undefined) {
-            remaining--
+          })
+          // Share one bounded polling budget across observation and the atomic recheck.
+          for (let poll = 0;; poll++) {
+            const run = yield* runtime.getRun(input.runId)
+            if (["completed", "failed", "cancelled"].includes(run.status)) {
+              return { _tag: "Terminal", runId: input.runId, status: run.status } as const
+            }
+            const waiting = yield* engineState.waiting(input.runId)
+            const ready = run.status === "parked" && Option.isSome(waiting) && waiting.value.reason === "event"
+            const canPoll = poll < 100 && options.reenterModules?.includes(run.flowId) &&
+              ["accepted", "parked", "running"].includes(run.status) &&
+              (Option.isNone(waiting) || waiting.value.reason === "event")
+            if (ready || !canPoll) {
+              const sequence = yield* journal.transact(close(ready && poll < 100))
+              if (sequence !== undefined) {
+                yield* takeUpOfferedResume(input.runId, sequence)
+                return { _tag: "Accepted", receiptId: input.receiptId, runId: input.runId } as const
+              }
+            }
             yield* Effect.sleep("10 millis")
-            sequence = yield* attempt
           }
-          if (typeof sequence !== "number") return sequence
-          yield* takeUpOfferedResume(input.runId, sequence)
-          return { _tag: "Accepted", receiptId: input.receiptId, runId: input.runId } as const
         }).pipe(Effect.mapError((cause) =>
           new PersistenceError({
             operation: "AgentSession.requestComplete",

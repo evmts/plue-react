@@ -68,8 +68,8 @@ test('the one-shot demo clearly identifies sample evidence and rejects unknown t
   }
 })
 
-test('an interactive MCP client can initialize, ping, discover and call the demo before EOF', async t => {
-  const child = spawn(process.execPath, [cli, '--mcp'], { timeout: 10_000 })
+function session(t, ...args) {
+  const child = spawn(process.execPath, [cli, '--mcp', ...args], { timeout: 10_000 })
   t.after(() => child.kill())
   const closed = once(child, 'close')
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
@@ -80,6 +80,15 @@ test('an interactive MCP client can initialize, ping, discover and call the demo
     assert.equal(reply.jsonrpc, '2.0')
     return reply.result
   }
+  const close = async () => {
+    child.stdin.end()
+    assert.deepEqual(await closed, [0, null])
+  }
+  return { exchange, close }
+}
+
+test('an interactive MCP client can initialize, ping, discover and call the demo before EOF', async t => {
+  const { exchange, close } = session(t)
   const hello = await exchange(initialize, 1)
   assert.equal(hello.protocolVersion, '2025-06-18')
   assert.deepEqual(hello.capabilities, { tools: {} })
@@ -96,8 +105,67 @@ test('an interactive MCP client can initialize, ping, discover and call the demo
   assert.match(result.content[0].text, /Sample build/)
   assert.ok(result.content[0].text.includes('Answered at ' + result.structuredContent.asOf))
   assert.ok(result.content[0].text.includes('Observed ' + result.structuredContent.evidence[0].observedAt))
-  child.stdin.end()
-  assert.deepEqual(await closed, [0, null])
+  await close()
+})
+
+test('final verification follows a push, a failed check and a lost receipt in one MCP session', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'state-push-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const config = join(dir, 'release.mjs')
+  writeFileSync(config, `
+    import { readFile } from 'node:fs/promises'
+    import { createReader } from ${JSON.stringify(new URL('./State.ts', import.meta.url).href)}
+    const required = ['main', 'ci']
+    export default () => createReader({
+      now: () => 1000,
+      sources: required.map(id => ({
+        id, label: id, owner: 'team', url: 'https://example.org/' + id, ttlMs: 1000,
+        read: async () => JSON.parse(await readFile(new URL(id + '.json', import.meta.url), 'utf8'))
+      })),
+      topics: { release: { label: 'Release', required, match: [required], countMatched: true } }
+    })
+  `)
+  const save = (id, at, subject, status = 'pass') => writeFileSync(join(dir, id + '.json'), JSON.stringify({
+    at, subject, status, detail: id + ' ' + status, references: [{ label: id, path: '/' + id + '/' + at }]
+  }))
+  const old = 'a'.repeat(40)
+  const head = old.slice(0, -1) + 'b'
+  save('main', 900, old)
+  save('ci', 900, old)
+  const { exchange, close } = session(t, '--config', config)
+  await exchange(initialize, 1)
+  await exchange(ready + request(2, 'ping'), 2)
+  const check = async (id, verdict, refresh = true) => {
+    const result = await exchange(call(id, { topic: 'release', refresh }), id)
+    assert.equal(result.isError, false)
+    assert.equal(result.structuredContent.verdict, verdict)
+    assert.ok(result.content[0].text.startsWith('Release — ' + verdict))
+    return result.structuredContent
+  }
+  await check(3, 'verified')
+  save('main', 910, head)
+  const behind = await check(4, 'unknown')
+  assert.match(behind.headline, /1\/2 checks passed/)
+  assert.deepEqual(behind.conflicts, [['main', 'ci']])
+  assert.deepEqual(behind.progress, { passed: 1, total: 2, excluded: ['ci'] })
+  save('ci', 920, head, 'fail')
+  assert.equal((await check(5, 'blocked')).evidence[1].status, 'fail')
+  // A successful one-shot query can also report a blocked release.
+  const once = JSON.parse(run(['--config', config, 'release', '--refresh']).stdout)
+  assert.equal(once.structuredContent.verdict, 'blocked')
+  save('ci', 930, head)
+  assert.equal((await check(6, 'verified')).progress.passed, 2)
+  rmSync(join(dir, 'ci.json'))
+  const lost = (await check(7, 'unknown')).evidence[1]
+  assert.equal(lost.status, 'unavailable')
+  assert.equal(lost.subject, head)
+  assert.equal(lost.observedAt, new Date(930).toISOString())
+  assert.equal(lost.references, undefined)
+  assert.match(lost.detail, /^Last known: ci pass/)
+  save('ci', 940, head, 'fail')
+  const recovered = await check(8, 'blocked', false)
+  assert.equal(recovered.evidence[1].references[0].url, 'https://example.org/ci/940')
+  await close()
 })
 
 test('only local argv selects a trusted reader, whose cache persists until refresh', t => {

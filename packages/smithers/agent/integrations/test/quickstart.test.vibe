@@ -4,7 +4,7 @@ import { comment, viewer } from "../examples/quickstart.vibe"
 
 const env = { SMITHERS_GITHUB_TOKEN: "test-token" }
 
-/** A GitHub that records each request and answers the two the walkthrough makes. */
+/** A GitHub that records each request and answers the walkthrough requests. */
 const github = () => {
   const seen: Array<{ method: string; path: string; authorization: string | undefined }> = []
   const http = HttpClient.make((request, url) => effect {
@@ -34,4 +34,14 @@ it.effect("posts the comment once, as a flow step", effect () => {
     expect(try posted).toEqual({ id: 1, url: "https://api.github.com/repos/owner/repo/issues/comments/1" })
   }
   expect(seen.map((request) => `${request.method} ${request.path}`)).toEqual(["POST /repos/owner/repo/issues/1/comments"])
+})
+
+it.effect("posts again when a fresh in-memory layer reuses the execution ID", effect () => {
+  const { http, seen } = github()
+  const input = { owner: "owner", repo: "repo", issueNumber: 1, body: "Hello from Smithers." }
+  provide HttpClient.HttpClient = http {
+    try comment(env, input)
+    try comment(env, input)
+  }
+  expect(seen.map((request) => request.method)).toEqual(["POST", "POST"])
 })

@@ -8,6 +8,8 @@
   <link rel="icon" href="./favicon.svg">
   <link rel="stylesheet" href="./studio.css">
   <link rel="stylesheet" href="./create-flow.css">
+  <link rel="stylesheet" href="./picker.css">
+  <link rel="stylesheet" href="./editor-polish.css">
   <script type="module" src="./studio.mjs"></script>
 </head>
 <body>
@@ -118,10 +120,13 @@
         <button data-action="close" data-icon="close" title="Close guide"></button>
       </div>
       <nav class="toolbar" aria-label="Pattern filters">
-        <label class="lookup guide-search">
-          <i data-icon="search"></i>
-          <input id="search" type="search" autofocus placeholder="Search patterns…" autocomplete="off" aria-label="Search patterns">
-        </label>
+        <div class="guide-find">
+          <label class="lookup guide-search">
+            <i data-icon="search"></i>
+            <input id="search" type="search" autofocus placeholder="Search patterns…" autocomplete="off" aria-label="Search patterns">
+          </label>
+          <button class="btn" id="filter-toggle" type="button" data-icon="settings" aria-expanded="false" aria-controls="facets">Filters<span id="filter-count" hidden></span></button>
+        </div>
         <div class="filters" role="group" aria-label="Filter by category">
           <button class="filter active" data-filter="all" aria-pressed="true">All</button>
           <button class="filter" data-filter="primitive" aria-pressed="false">Primitives</button>
@@ -129,14 +134,15 @@
           <button class="filter" data-filter="recipe" aria-pressed="false">Use cases</button>
         </div>
       </nav>
-      <div class="facets">
+      <div class="facets" id="facets">
         <div class="pills" role="group" aria-label="Topics" id="topics"></div>
         <div class="pills" role="group" aria-label="Triggers" id="triggers"></div>
+        <button class="btn primary" id="show-results" type="button"></button>
       </div>
     </div>
     <div class="guide-body">
       <div id="catalog"></div>
-      <div class="empty" id="empty">No patterns match that search.</div>
+      <div class="empty" id="empty"><p>No matching patterns</p><button class="btn" id="clear-filters" type="button">Clear all</button></div>
     </div>
     <section id="my-flows" aria-label="My flows" hidden></section>
   </dialog>

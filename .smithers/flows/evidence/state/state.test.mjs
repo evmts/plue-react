@@ -2181,6 +2181,43 @@ test('grouped retries identify the failing file only from a verified package ind
   assert.deepEqual(read().discardedGroups, [])
 })
 
+test('grouped retries and final failures on separate shards retain separate file evidence', () => {
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const parent = '//pkg:test'
+  const label = parent + '#test/Batch.test.ts'
+  const discarded = 'a'.repeat(64)
+  const failed = 'b'.repeat(64)
+  // Both rows carry stale evidence for the opposite outcome. Only the
+  // measured retry and the final failure on their own shards should count.
+  const retry = { label, status: 'ran', durationMs: 100, notStored: reason,
+    discardedTestKey: discarded, failedTestKey: failed, parts: { ms: { failedConfinement: 40 } } }
+  const final = { label, status: 'failed', durationMs: 200,
+    failedTestKey: failed, discardedTestKey: discarded }
+  const parts = [
+    shard(0, { results: [retry], counts: { ran: 1, hit: 0, failed: 0, skipped: 0 },
+      notStored: [{ reason, count: 1 }] }),
+    shard(1, { ok: false, results: [final], counts: { ran: 0, hit: 0, failed: 1, skipped: 0 }, notStored: [] })
+  ]
+  const config = { testGroups: new Set([parent]), testFiles: new Map([['pkg', new Map([
+    [discarded, 'test/Retried.test.ts'], [failed, 'test/Final.test.ts']
+  ])]]) }
+  const read = shards => workspaceResults(2, shards, new Map(), config)
+  for (const fingerprint of [failed, undefined]) {
+    final.failedTestKey = fingerprint
+    const result = read(parts)
+    assert.deepEqual(read(parts.toReversed()), result)
+    assert.equal(result.complete, true)
+    assert.deepEqual([result.rows, result.ran, result.hit, result.failed, result.skipped], [2, 1, 0, 1, 0])
+    assert.deepEqual(result.causes, [['confinement', 1]])
+    assert.deepEqual(result.discardedGroups, [{ file: 'pkg/test/Retried.test.ts', ms: 40, shard: 0 }])
+    assert.deepEqual(result.failedTests, fingerprint ? [{ file: 'pkg/test/Final.test.ts', ms: 200, shard: 1 }] : [])
+    assert.deepEqual(result.discardedTests, [])
+    assert.deepEqual(result.failedAttempts, [{ name: 'target', ms: 40, shard: 0 }])
+    assert.deepEqual(result.failedShards, [{ shard: 1, count: 1, examples: [{ name: 'target', ms: 200, shard: 1 }] }])
+    assert.doesNotMatch(JSON.stringify(result), /Batch|a{64}|b{64}/)
+  }
+})
+
 test('grouped retry samples are distinct, bounded and independent of shard order', () => {
   const parent = '//pkg:unit'
   const reason = 'it passed, but failed when confined to its declared inputs'
@@ -2633,4 +2670,26 @@ test('replay rejects misbound history, scope and contradictory or unsafe totals'
   expected.history[2] = expected.history[1]
   report.commits[1].commit = report.commits[0].commit
   assert.equal(replayResults(expected, report), undefined)
+})
+
+test('a clean replay head preserves earlier failures, omissions and disputes', () => {
+  const failed = { ok: false, counts: { hit: 0, ran: 2, failed: 1, skipped: 0 }, wallMs: 100 }
+  const skipped = { ok: true, counts: { hit: 1, ran: 1, failed: 0, skipped: 1 }, wallMs: 100 }
+  const headOnly = {
+    expected: 2, pairs: 2, passed: 1, bothFailed: 0, disputed: 0, hits: 4, ran: 2, skipped: 0,
+    stopped: false, flaky: 0, otherJobs: 4, incomplete: false, headPassed: true
+  }
+  for (const [name, prior, totals, outcome] of [
+    ['reported mismatch', { mismatches: [{ reason: 'private' }] }, { mismatches: 1 }, { disputed: 1 }],
+    ['baseline failed', { baseline: failed }, {}, { disputed: 1 }],
+    ['both failed', { baseline: failed, normal: failed }, {}, { bothFailed: 1, hits: 2, ran: 3 }],
+    ['normal skipped', { normal: skipped }, {}, { incomplete: true, hits: 3, skipped: 1 }],
+    ['omitted step', { notReplayed: ['private'] }, {}, { incomplete: true }],
+    ['flaky run', {}, { flaky: 1 }, { passed: 2, flaky: 1 }]
+  ]) {
+    const { expected, report } = trial()
+    Object.assign(report.commits[0], prior)
+    Object.assign(report, totals)
+    assert.deepEqual(replayResults(expected, report), { ...headOnly, ...outcome }, name)
+  }
 })

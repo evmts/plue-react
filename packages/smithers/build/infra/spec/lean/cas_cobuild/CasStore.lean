@@ -521,4 +521,13 @@ def casTrace : List CasAction := [
 
 def vectors : List Nat := runCasTrace casTrace
 
+theorem r2_put_noninsert_preserves_state
+    (st : CasState) (d payload size : Nat)
+    (h : (r2Put st d payload size).2 ≠ .inserted) :
+    (r2Put st d payload size).1 = st := by
+  by_cases hSize : size > maxArtifactBodyBytes
+  · simp only [r2Put, if_pos hSize]
+  · simp only [r2Put, if_neg hSize] at h ⊢
+    cases hSlot : st d <;> simp_all
+
 end CasStore

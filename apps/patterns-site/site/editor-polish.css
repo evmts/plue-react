@@ -1,0 +1,120 @@
+/* Header, canvas controls, block library and inspector. */
+
+/* Header. The brand gives up its spare width so the Connect label fits on laptops. */
+#top #name:hover:not(:focus) { background: var(--paper) }
+@media (min-width: 1280px) and (max-width: 1399px) {
+  #top .connect-label { display: inline }
+  #top .brand { flex-basis: 232px }
+  #top .filename { margin-left: 0 }
+  #top .history { margin: 0 }
+}
+
+/* Library */
+#library .lookup {
+  position: sticky; top: 0; z-index: 2; flex: none; margin: 4px 0 -5px; padding: 10px 0 8px;
+  background: var(--surface); box-shadow: -6px 0 var(--surface), 6px 0 var(--surface);
+}
+/* A focused control stops below the pinned search. */
+#library :is(#shelf-filter button, #new-component, .tile, .check-tile, a) { scroll-margin-top: 76px }
+#library #palette h3 { color: color-mix(in srgb, var(--ink) 72%, var(--muted)); font-size: 11px; letter-spacing: .07em }
+#library #palette section + section { margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--line) }
+#library .tile svg:last-child { opacity: .6 }
+#library :is(.tile, .check-tile):active { cursor: grabbing }
+#library .tile:active { box-shadow: 0 0 var(--stroke) }
+#library :is(.tile, .check-tile):focus-visible { z-index: 1 }
+@media (hover: hover) {
+  #library .tile:hover { background: color-mix(in srgb, var(--stroke) 16%, var(--tint)); border-color: var(--tone) }
+  #library .tile:hover svg:last-child { opacity: 1 }
+  #library #shelf-filter button:hover { color: var(--ink) }
+}
+@media (max-width: 1250px) {
+  #library #shelf-filter button { padding: 0 3px }
+}
+
+/* Inspector */
+#inspector :is(.type-label, .component-label) {
+  padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--stroke, var(--line)) 60%, var(--surface));
+  border-radius: 10px; background: var(--tint, var(--paper));
+}
+#inspector :is(.component-heading strong, .checks-editor > strong, .bindings > strong) { font-weight: 610 }
+#inspector .danger:hover { background: color-mix(in srgb, #b0483e 12%, transparent) }
+
+/* Quiet controls answer the pointer and the keyboard the same way everywhere. */
+@media (hover: hover) {
+  :is(#library, #inspector) .btn:not(:disabled, .primary):hover,
+  #canvas :is(.tools > .btn, .tools > .menu-anchor > .btn, .setup-live):hover,
+  #top .split > .btn:hover,
+  #library .lookup input:hover,
+  #inspector :is(input, textarea, select):not(:disabled, [aria-invalid=true]):hover {
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  }
+}
+:is(#library, #inspector) :is(a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px }
+#canvas .zoom button:focus-visible, #top #modes button:focus-visible { outline-offset: -2px }
+
+/* Touch. The header keeps its height: taller buttons use the space between its rows. */
+@media (max-width: 640px), (pointer: coarse) {
+  #top > .btn, #top > .split > .btn { height: 44px; min-width: 44px }
+  #top #play-options { width: 36px; min-width: 36px }
+  #top :is(.filename, .history) button { min-width: 36px; min-height: 36px }
+  #top .history button { min-height: 44px }
+  :is(#library, #inspector) .heading button { min-width: 44px; min-height: 44px }
+  #library #palette :is(.tile, .check-tile), #library #new-component { height: 44px }
+  #library #shelf-filter button { min-height: 40px }
+  #library .lookup input { height: 44px; font-size: 16px }
+  #library .lookup kbd { display: none }
+  #inspector :is(.config, .config-actions) :is(.btn, .danger) { height: 44px }
+}
+@media (max-width: 640px), (pointer: coarse) and (max-width: 950px) {
+  body #top { padding-top: 5px; row-gap: 3px }
+}
+@media (max-width: 359px) {
+  #top .history button { min-width: 26px }
+}
+@media (pointer: coarse) and (min-width: 951px) {
+  #top #modes { height: 44px }
+}
+
+/* Canvas controls. On a phone these sizes leave the area for the flow unchanged. */
+@media (max-width: 640px) and (min-height: 481px), (pointer: coarse) and (min-height: 481px) {
+  #canvas .tools > .btn, #canvas .tools > .menu-anchor > .btn { height: 44px; min-width: 44px }
+  #canvas .zoom { padding: 0 }
+  #canvas .zoom button, #canvas #zoom-menu { min-height: 44px }
+  #canvas .setup-live { height: 46px }
+}
+@media (pointer: coarse) and (min-width: 641px) and (min-height: 481px) {
+  #canvas .zoom button { min-width: 44px }
+}
+@media (max-width: 640px) and (min-height: 481px) {
+  body:not([data-workspace=debug]) .zoom, #canvas .setup-live { bottom: 10px }
+  #canvas #count { bottom: 24px }
+}
+@media (min-width: 390px) and (max-width: 640px) and (min-height: 481px) {
+  #canvas .zoom button:not(#percent) { min-width: 36px }
+  #canvas #percent { min-width: 40px }
+}
+/* Zoom and Set up Live share one row down to 320px. */
+@media (max-width: 389px) {
+  #canvas #percent { min-width: 34px }
+}
+@media (max-width: 360px) {
+  #canvas .zoom { left: 7px }
+  #canvas .setup-live { right: 7px }
+}
+/* A short screen has no spare height, so only the tap area grows. */
+@media (pointer: coarse) and (max-height: 480px) {
+  #canvas .tools > .btn, #canvas .tools > .menu-anchor > .btn, #canvas .zoom button { position: relative }
+  #canvas .tools > .btn::after, #canvas .tools > .menu-anchor > .btn::after, #canvas .zoom button::after {
+    content: ""; position: absolute; inset: -5px 0;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  #top > .btn.primary { border-color: #3f8a6d }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #library .tile, #library .tile svg:last-child, #top button, #canvas :is(.tools, .zoom) button,
+  :is(#library, #inspector) :is(.btn, input, textarea, select) {
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease, opacity .14s ease;
+  }
+}

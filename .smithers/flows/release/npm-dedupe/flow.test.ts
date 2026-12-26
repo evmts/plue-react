@@ -40,3 +40,9 @@ test("the payload maps to the module's argument array", () => {
 test("a budget that is not a positive integer is refused before any install", async () => {
   assertModuleFailed(await run({ maxPackages: 0 }, "release-npm-dedupe-budget"))
 })
+
+// Dropping a zero budget would run the check on the module's default instead of refusing it.
+test("a zero budget reaches the module and each option maps on its own", () => {
+  assert.deepEqual(argv({ maxPackages: 0 }), ["--max-packages", "0"])
+  assert.deepEqual(argv({ keepTmp: true }), ["--keep-tmp"])
+})

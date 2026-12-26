@@ -21,7 +21,7 @@ import {
   type PinnedCorpus,
   type PinnedRepoEntry
 } from "./BenchmarkSchema.ts"
-import { groupChronologically } from "./Chronology.ts"
+import { type CommitBucket, groupChronologically } from "./Chronology.ts"
 import type { MandatoryPolicy, PredictiveObservation } from "./Contract.ts"
 import { canonicalDigest, compareText, defaultMandatoryPolicy, isMandatoryTarget, matchesPattern } from "./Rules.ts"
 
@@ -528,7 +528,21 @@ export const auditChronology = (
   observations: ReadonlyArray<PredictiveObservation>,
   preHoldoutCutoffFrozen = true,
   noFinalTestTuning = true
-): ChronologyAudit => {
+): ChronologyAudit => groupAndAuditChronology(observations, preHoldoutCutoffFrozen, noFinalTestTuning).chronology
+
+/**
+ * Check inversions in the input order and return the same chronological runs
+ * used to count overlaps so historical evaluation only groups the data once.
+ *
+ * @category auditing
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const groupAndAuditChronology = (
+  observations: ReadonlyArray<PredictiveObservation>,
+  preHoldoutCutoffFrozen: boolean,
+  noFinalTestTuning: boolean
+): { readonly buckets: ReadonlyArray<CommitBucket>; readonly chronology: ChronologyAudit } => {
   let inversionsDetected = 0
   let prevAt = -Infinity
   for (const obs of observations) {
@@ -544,11 +558,12 @@ export const auditChronology = (
     if (bucket.completedAt > maxCompletedSoFar) maxCompletedSoFar = bucket.completedAt
   }
 
-  return {
+  const chronology = {
     strictlyMonotonic: inversionsDetected === 0,
     overlappingRunsBuffered,
     inversionsDetected,
     preHoldoutCutoffFrozen,
     noFinalTestTuning
   }
+  return { buckets, chronology }
 }

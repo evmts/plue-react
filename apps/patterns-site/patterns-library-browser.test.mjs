@@ -232,7 +232,11 @@ test("research workflows search finds exactly the ten runnable programs together
   await page.fill("#search", "Research workflows")
   const names = () => page.locator("#catalog .card:visible h3").allInnerTexts()
   assert.deepEqual((await names()).sort(), research.map(card => card.name).sort())
+  await page.click("#filter-toggle")
   await page.getByRole("button", { name: "Ready to run", exact: true }).click()
+  assert.equal(await page.innerText("#show-results"), "Show 10 patterns")
+  await page.click("#show-results")
+  assert.equal(await page.innerText("#filter-count"), "1")
   assert.equal((await names()).length, 10)
 })
 

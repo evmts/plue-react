@@ -71,7 +71,7 @@ Use **Skill settings** to set a custom skill name, activation description, allow
 
 ## Create a Workflow
 
-Select **Create a workflow** in the toolbar or [open the creator directly](https://flows.smithers.sh/?create). The creator follows the editor’s light or dark theme.
+Choose **New flow → Describe a workflow** or [open the creator directly](https://flows.smithers.sh/?create). The creator follows the editor’s light or dark theme.
 
 ### Describe
 
@@ -154,7 +154,7 @@ The Lean engineering specification covers gate, isolation, notification, classif
 
 ## Marketing videos
 
-Open **New flow → Patterns → Marketing**. Pick a format and choose **Play**.
+Open **New flow → Patterns** and select **Marketing**. On small screens, open **Filters**, select **Marketing**, then choose **Show results**. Pick a format and choose **Play**.
 
 | Pattern | Cut | Shots |
 |---|---|---|
@@ -179,7 +179,7 @@ The exported TypeScript and the CLI return the same ten-second cut list and WebV
 
 ### Try the ten research workflows
 
-Choose **New flow → Patterns** and search for `research workflows`.
+Choose **New flow → Patterns** and search for `research workflows`. Press **↓** in the search box to focus the first result. From there, **Enter** opens the flow and **↑** returns to search.
 **Ready to run** shows the full set of installed programs. Open a pattern
 and choose **Play** to inspect its example data. Replace the JSON with your
 own records and save the run to keep a copy of the result. The

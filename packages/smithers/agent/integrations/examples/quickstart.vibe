@@ -16,7 +16,7 @@ export effect function viewer(env: Environment) {
   return try client.request("GET", "/user", undefined, { schema: Viewer })
 }
 
-/** One comment, posted as a durable flow step. */
+/** One comment posted as a flow step. */
 export const CommentFlow = Flow.make("comment-flow", {
   payload: GitHub.Actions.CommentOnIssuePayload,
   success: GitHub.Actions.Comment,
@@ -29,7 +29,7 @@ const layer = (env: Environment) =>
     |> Layer.provideMerge(%, Action.layerImplementations)
     |> Layer.provideMerge(%, Layer.mergeAll(FlowEngine.layerMemory, GitHub.GitHubClient.layer({}, env), NodeCrypto.layer))
 
-/** Posts the comment; the engine journals the result under `executionId`. */
+/** Each call builds a fresh in-memory engine, so calling twice posts twice. */
 export effect function comment(env: Environment, input: typeof GitHub.Actions.CommentOnIssuePayload.Type) {
   const live = layer(env)
   return try scoped(effect {

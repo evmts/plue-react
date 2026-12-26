@@ -37,4 +37,14 @@ def format (cron : Cron) (includeSeconds : Bool) : String :=
   let segments := [cron.seconds, cron.minutes, cron.hours, cron.days, cron.months, cron.weekdays].map formatSegment
   " ".intercalate (if !includeSeconds && cron.seconds == [0] then segments.drop 1 else segments)
 
+theorem run_from_length_le (stride last : Nat) (values : List Nat) :
+    (runFrom stride last values).2.length ≤ values.length := by
+  induction values generalizing last with
+  | nil => simp [runFrom]
+  | cons value rest ih =>
+    unfold runFrom
+    split
+    · exact Nat.le_trans (ih value) (Nat.le_succ _)
+    · exact Nat.le_refl _
+
 end CronSpec

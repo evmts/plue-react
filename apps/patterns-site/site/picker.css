@@ -1,0 +1,160 @@
+/* Patterns dialog */
+#guide {
+  scrollbar-gutter: stable;
+  /* One height for every result count, so typing never resizes the dialog. */
+  &:has(#my-flows[hidden]) { height: 90dvh }
+
+  /* Header */
+  .guide-find { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 180px }
+  #filter-toggle, #show-results { display: none }
+  #filter-count {
+    min-width: 18px; padding: 0 5px; border-radius: 9px; background: #175e47; color: white;
+    font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+  }
+  .facets { gap: 6px 14px }
+  .pills { gap: 2px }
+  .pills button { min-height: 28px; padding: 3px 6px }
+  .pills button:not([aria-pressed=true]) { border-color: transparent }
+  .pills button:not([aria-pressed=true]):hover { border-color: var(--line) }
+
+  /* Sections */
+  .guide-body { padding: 20px 24px 36px }
+  .section { margin-bottom: 22px }
+  .section:last-child { margin-bottom: 0 }
+  .section-head { margin-bottom: 12px; padding-bottom: 0; border-bottom: 0 }
+  .section h2 { font-size: 16px; letter-spacing: -.025em }
+  .section-note { max-width: 640px; font-size: 12px }
+
+  /* Cards in a row share seven tracks: picture, kind, title, description,
+     actions, tags and sources. Titles and actions line up at any text length. */
+  .grid { gap: 0 14px }
+  .card {
+    display: grid; grid-row: span 7; grid-template: subgrid / minmax(0, 1fr); row-gap: 0; margin-bottom: 14px;
+  }
+  .card > :first-child { grid-row: 1 }
+  .diagram { height: 148px }
+  .card-body {
+    display: grid; grid-row: 2 / span 6; grid-template: subgrid / minmax(0, 1fr); row-gap: 0; padding: 14px 16px;
+  }
+  .meta { grid-row: 1; justify-content: flex-start; gap: 12px; margin-bottom: 5px; line-height: 17px }
+  .card h3 { grid-row: 2; margin-bottom: 4px; font-size: 16px }
+  .card p { grid-row: 3 }
+  .pattern-actions { grid-row: 4; align-self: start; margin-top: 12px }
+  .badges { grid-row: 5; gap: 0; margin-top: 11px }
+  .source { grid-row: 6; margin-top: 9px; padding-top: 5px }
+
+  .kind { padding: 0; border: 0; background: none; font-size: 10.5px }
+  .number { margin-left: auto; opacity: .85 }
+  .ready {
+    display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
+    color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .ready::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
+  }
+  .badges span:not(.ready) { padding: 0; border: 0; background: none; font-size: 12px; font-weight: 450 }
+  .badges span + span::before { content: "·"; margin-inline: 6px; color: var(--wire) }
+
+  .pattern-actions .btn { height: 36px; padding: 0 12px; font-size: 12.5px }
+  .pattern-actions .btn:not(.primary) { box-shadow: none }
+  .pattern-actions .btn.primary { font-weight: 600 }
+  [data-pattern=link] { height: 36px; color: var(--muted) }
+  [data-pattern=link]:hover { color: var(--accent) }
+  &.insert-only [data-pattern=insert] {
+    color: white; background: #175e47; border-color: #12563f;
+    &:hover { background: #124e3c }
+  }
+
+  .empty { justify-items: center; gap: 14px; padding: 72px 20px }
+  .empty p { color: var(--ink); font-size: 15px; font-weight: 570 }
+
+  /* A lone match uses the row: picture beside the text. */
+  @media (min-width: 560px) {
+    .grid.single { grid-template-columns: minmax(0, 1fr) }
+    .single .card { grid-row: auto; grid-template: auto / minmax(0, 5fr) minmax(0, 7fr) }
+    .single .card > :first-child {
+      height: auto; min-height: 120px; border-bottom: 0; border-right: 1px solid var(--line);
+    }
+    .single .diagram { display: grid; align-items: center }
+    .single .diagram svg { height: auto }
+    .single .card-body { display: flex; grid-row: 1; justify-content: center; padding: 18px 22px }
+    .single .card p { flex: none; max-width: 64ch }
+    .single .pattern-actions { align-self: stretch }
+  }
+
+  @media (pointer: coarse) {
+    .pills button { min-height: 40px; padding-inline: 10px }
+    .filter { height: 38px }
+    .guide-search input { height: 44px; font-size: 16px }
+    .guide-head .heading .btn { height: 40px }
+    [data-action=close] { min-width: 40px; min-height: 40px }
+    .pattern-actions .btn, [data-pattern=link] { height: 44px }
+    #clear-filters { height: 44px }
+    /* Taller pills wrap onto more rows on a tablet. */
+    @media (min-width: 721px) { --pinned: 290px }
+  }
+
+  /* Small screens pin the title, search and Filters. The rest scrolls. */
+  @media (max-width: 720px), (max-height: 600px) {
+    --pinned: 112px;
+    .guide-head .heading { padding: 4px 16px }
+    .guide-head .heading .btn { height: 40px }
+    [data-action=close] { min-width: 40px; min-height: 40px }
+    .guide-find {
+      position: sticky; top: 48px; z-index: 20; padding: 5px 16px 8px;
+      background: var(--surface); border-bottom: 1px solid var(--line);
+    }
+    .guide-search { position: relative; top: auto; min-width: 0; padding: 0; border: 0 }
+    .guide-search i { left: 11px }
+    .guide-search input { height: 44px; font-size: 16px }
+    #filter-toggle { display: inline-flex; flex: none; height: 44px; padding-inline: 11px; gap: 6px }
+    #filter-toggle:has(#filter-count:not([hidden])), &.filters-open #filter-toggle {
+      color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    }
+    .guide-head .filters { margin: 8px 16px 0 }
+    .filter { flex: 1; height: 38px }
+
+    &:not(.filters-open) .facets { display: none }
+    .facets {
+      flex-direction: column; align-items: stretch; gap: 12px; margin: 8px 16px 0; padding: 10px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    }
+    .pills { gap: 6px }
+    .pills button { min-height: 40px; padding: 0 10px }
+    .pills button:not([aria-pressed=true]) { border-color: var(--line) }
+    #show-results { display: inline-flex; height: 44px; scroll-margin-top: var(--pinned) }
+
+    .guide-body { padding: 12px 16px 28px }
+    .section-head { margin-bottom: 10px }
+    .pattern-actions .btn, [data-pattern=link] { height: 44px }
+    #clear-filters { height: 44px }
+    .empty { padding-block: 40px }
+  }
+  @media (max-width: 720px) {
+    .diagram { height: clamp(108px, 34vw, 148px); padding: 6px 10px }
+    .card-body { padding: 12px 14px }
+    .pattern-actions { margin-top: 10px }
+  }
+  @media (max-height: 360px) {
+    --pinned: 94px;
+    .guide-head .heading { padding-block: 2px }
+    .guide-head .heading .btn { height: 36px }
+    [data-action=close] { min-height: 36px }
+    .guide-find { top: 40px; padding-block: 2px 4px }
+  }
+  @media (max-width: 390px) {
+    .pattern-actions .btn { padding-inline: 8px }
+  }
+  @media (max-width: 370px) {
+    .heading .btn { padding-inline: 6px }
+    .pattern-actions { gap: 4px }
+    .pattern-actions .btn { padding-inline: 6px }
+    [data-pattern=link] { min-width: 44px }
+    .guide-head .heading, .guide-title { gap: 6px }
+    #filter-toggle svg, .heading .btn svg { display: none }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card { transition: none }
+  }
+}

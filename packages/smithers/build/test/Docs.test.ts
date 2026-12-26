@@ -254,6 +254,13 @@ describe("packages/smithers/build prose", () => {
     }
   })
 
+  it("names the manager-specific files measured by an install", () => {
+    const overview = read("docs/README.md")
+    for (const name of [...PackageManager.pnpmfileNames, "pnpm-workspace.yaml", PackageManager.bunfigName]) {
+      expect(overview).toContain("`" + name + "`")
+    }
+  })
+
   it("describes the install flow with the number of rounds it runs", () => {
     expect(Install.Install.maxRounds).toBe(1)
     // A page may say the flow used to trampoline: that history is why the

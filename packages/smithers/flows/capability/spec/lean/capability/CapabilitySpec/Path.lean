@@ -75,4 +75,19 @@ def forms (action : Selector) (resource : Text) : Option (List Text) :=
     else (normalizeRelative resource).map fun normal => [resource, normal]
   else some [resource]
 
+theorem fold_segments_clean (xs st ys : List Text)
+    (h : ∀ s ∈ st, s ≠ [] ∧ s ≠ dot ∧ s ≠ parent)
+    (f : foldSegments st xs = some ys) :
+    ∀ s ∈ ys, s ≠ [] ∧ s ≠ dot ∧ s ≠ parent := by
+  induction xs generalizing st with
+  | nil => simp only [foldSegments] at f; cases f; exact h
+  | cons s xs ih =>
+    simp only [foldSegments] at f; split at f
+    · exact ih _ h f
+    · rename_i hn; split at f
+      · cases st with
+        | nil => simp at f
+        | cons _ st => exact ih _ (List.forall_mem_cons.mp h).2 f
+      · rename_i hp; exact ih _ (List.forall_mem_cons.mpr ⟨⟨fun e => hn (.inl e), fun e => hn (.inr e), hp⟩, h⟩) f
+
 end CapabilitySpec

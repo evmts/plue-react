@@ -18,4 +18,11 @@ theorem nonpush_never_publishes (enabled branch defaultName : Bool) (read write 
 theorem disabled_never_publishes (push branch defaultName : Bool) (read write : String) :
     token true false push branch defaultName read write = "" := by simp [token]
 
+theorem publisher_token_nonempty_iff (enabled push branch defaultName : Bool)
+    (read write : String) :
+    token true enabled push branch defaultName read write ≠ "" ↔
+      (enabled && push && branch && defaultName) = true ∧ write ≠ "" := by
+  cases enabled <;> cases push <;> cases branch <;> cases defaultName <;>
+    simp [token]
+
 end GenerateApplySpec.Cache

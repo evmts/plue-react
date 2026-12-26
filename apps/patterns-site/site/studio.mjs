@@ -1778,6 +1778,9 @@ refreshConnectDialog()
 createFlow.restore()
 components.restore()
 new ResizeObserver(() => {
+  // Code hides a row of the phone header. Its temporary height must not
+  // overwrite a fitted or manually zoomed camera behind the source panel.
+  if (!sourcePanel.hidden) return
   paint()
   // Opening the inspector can queue a resize before a user or agent sets zoom.
   // Only refit if the dimensions have changed since that explicit command.
@@ -1787,7 +1790,7 @@ new ResizeObserver(() => {
 // Late fonts can wrap the toolbar without resizing the canvas. Keep a camera
 // that the person or an agent has moved.
 new ResizeObserver(() => {
-  if (world.style.transform === fitted) fit()
+  if (sourcePanel.hidden && world.style.transform === fitted) fit()
 }).observe($(".tools"))
 
 async function openLink() {

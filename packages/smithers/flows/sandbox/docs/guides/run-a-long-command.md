@@ -69,7 +69,10 @@ const layer = Layer.mergeAll(
 
 A host that reaches the box through another service, such as an RPC to the
 object that holds the container, implements `Commands` over that service.
-List `Install.flows` on a host that resolves an execution's flow by its tag.
+If the host looks up flows by tag, register `[Pipeline, ...Install.hostFlows]`.
+That includes the job itself and its `/launch`, `/observe` and `/stop` flows.
+The stop flow handles cancellation while the job is parked. The optional
+`Install.flows` metadata contains only string tags.
 
 ## What each operation does in the box
 

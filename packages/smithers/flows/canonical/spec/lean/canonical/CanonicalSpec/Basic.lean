@@ -189,4 +189,16 @@ def segmentText : Segment → Text
 /-- A path from the root as text: `$`, then each step. -/
 def pathText (segments : List Segment) : Text := 36 :: (segments.map segmentText).flatten
 
+theorem encoded_string_bytes_cutoff (text : Text) (bytes maximum : Nat)
+    (h : encodedStringBytes text none = some bytes) :
+    encodedStringBytes text (some maximum) =
+      (if bytes ≤ maximum then some bytes else none) := by
+  cases hbody : bodyBytesFrom false text with
+  | none => simp [encodedStringBytes, hbody] at h
+  | some body =>
+    have hb : body + 2 = bytes := by
+      simpa [encodedStringBytes, hbody, within] using h
+    by_cases hle : bytes ≤ maximum <;>
+      simp [encodedStringBytes, hbody, within, hb, hle]
+
 end CanonicalSpec
