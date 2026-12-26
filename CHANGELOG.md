@@ -39,10 +39,11 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-357 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+359 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
+- **evidence:** identify the failing test from the final Vitest attempt ([89325ee1fe](https://github.com/smithersai/smithers/commit/89325ee1fe666901f30e2722621695a0b8c26ace))
 - **evidence:** identify failing files in discarded test groups ([13f566bee1](https://github.com/smithersai/smithers/commit/13f566bee18a141b5c0609d8085e4ee48fbb6dd4))
 - **cache:** explain time spent restoring verified files ([a1cc23d5be](https://github.com/smithersai/smithers/commit/a1cc23d5be8a55e1f17d9f93f9c060179caddcab))
 - **evidence:** separate replay agreement from passing checks ([26735d6f8d](https://github.com/smithersai/smithers/commit/26735d6f8d4b5c335a7fffcab32d7384ad9f6f3d))
@@ -63,6 +64,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **cache:** decline a program start recorded before its supplying rename ([585089e202](https://github.com/smithersai/smithers/commit/585089e2028271f9c10e96403a357ed034292055))
 - **cache:** preserve pending timings and probe slow metadata across known keys ([3feb6cbf2e](https://github.com/smithersai/smithers/commit/3feb6cbf2e90d91225260f7f99cabf317b91696c))
 - **release:** regenerate CLI and API references before the site text bundle ([fed3190336](https://github.com/smithersai/smithers/commit/fed31903367c0cd12ef9a8eee6aeff9677a25cd0))
 - **release:** link annotated tags to their commits in the changelog ([2d6e7ba580](https://github.com/smithersai/smithers/commit/2d6e7ba5808ba79780f4168f1b4d8a6e396c6b29))
