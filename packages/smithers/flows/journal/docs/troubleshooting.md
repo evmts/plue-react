@@ -107,8 +107,11 @@ the service, or provide a real layer where one is required.
 
 ## sink_failed
 
-**What happened.** The database failed on a write path. The cause carries the
-underlying `DatabaseError`.
+**What happened.** A write, allocation read, or content fingerprint failed.
+An implicit `emitLossy` may need a fresh producer sequence after a previous
+write commits. If the allocation read fails, the call fails before queueing
+and `flush` has no loss to report for that entry. If the writer loses an
+accepted batch, `flush` reports that loss once.
 
 **What to change.** Read the cause first: a missing table is a composition
 problem, and a locked or unreadable file is an operational one. A transient

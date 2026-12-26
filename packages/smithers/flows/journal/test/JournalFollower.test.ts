@@ -9,7 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Journal } from "../src/Journal.ts"
-import { type Entry, Input, type RunId, type SourceId, type SourceSeq } from "../src/JournalEvent.ts"
+import { type Entry, Input, RunId, type SourceId, type SourceSeq } from "../src/JournalEvent.ts"
 import * as JournalGeneration from "../src/JournalGeneration.ts"
 import * as Migrations from "../src/Migrations.ts"
 import * as SqlJournal from "../src/SqlJournal.ts"
@@ -49,6 +49,45 @@ const gateFirstWrite = (reached: Deferred.Deferred<void>, release: Deferred.Defe
 }
 
 describe("mixed-channel followers", () => {
+  it.effect("retains pending reservations when recall first observes a peer's rewind", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      const reached = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const reader = Context.get(
+        yield* Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
+          Layer.provide(gateFirstWrite(reached, release))
+        )),
+        Journal
+      )
+      const peer = Context.get(yield* Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" })), Journal)
+      const other = RunId.make("unrelated")
+      const implicit = (id: RunId, payload: number) =>
+        new Input({ runId: id, sourceId: input(0).sourceId, eventType: "event", payload })
+      yield* sql`INSERT INTO flows_journal_generations (run_id, generation, after_seq) VALUES (${runId}, 1, -1)`
+      yield* Effect.gen(function*() {
+        expect(yield* reader.emitLossy(implicit(runId, 0))).toMatchObject({ _tag: "Accepted", seq: 0, sourceSeq: 0 })
+        yield* Deferred.await(reached)
+        yield* reader.emitLossy(implicit(other, 0))
+        yield* reader.recall!(runId)
+        for (const id of [runId, other]) {
+          expect(yield* reader.emitLossy(implicit(id, 1))).toMatchObject({ _tag: "Accepted", seq: 1, sourceSeq: 1 })
+        }
+        // The same identity reaches SQL through a peer first. A recall
+        // must leave the reader's reservation pending until its own batch settles.
+        yield* peer.emitDurableUnfenced(input(0))
+        yield* reader.recall!(runId)
+        expect(yield* reader.emitLossy(input(0))).toMatchObject({ _tag: "Duplicate", status: "pending", seq: 0 })
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)))
+      yield* reader.flush
+      expect(yield* reader.emitLossy(input(0))).toMatchObject({ _tag: "Duplicate", status: "committed", seq: 0 })
+      for (const id of [runId, other]) {
+        const page = yield* reader.entries({ runId: id, limit: 8 })
+        expect(page.entries.map(({ seq, sourceSeq, payload }) => [seq, sourceSeq, payload]))
+          .toEqual([[0, 0, 0], [1, 1, 1]])
+      }
+    }).pipe(Effect.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer)))))
+
   it.effect("coordinates pending implicit identities on a shared client before either batch commits", () =>
     Effect.scoped(Effect.gen(function*() {
       const reached = yield* Deferred.make<void>()

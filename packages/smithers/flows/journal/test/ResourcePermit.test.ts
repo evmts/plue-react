@@ -294,7 +294,48 @@ for (const outcome of ["lost", "failed"] as const) {
     }))
 }
 
-it.effect("retries when the SQL resource owner releases between a rejected claim and the lease read", () =>
+it.effect("waits when a peer wins the SQL claim after an empty lease read", () =>
+  Effect.gen(function*() {
+    const service = yield* SqlConsensus.make
+    const writer = yield* DurableWriter.DurableWriter
+    const requested = yield* Deferred.make<void>()
+    const resume = yield* Deferred.make<void>()
+    const attempted = yield* Deferred.make<void>()
+    // Pause the contender after its read but before its first write transaction.
+    const contender = yield* SqlConsensus.make.pipe(Effect.provideService(DurableWriter.DurableWriter, {
+      write: (body, options) =>
+        Deferred.succeed(requested, undefined).pipe(
+          Effect.andThen(Deferred.await(resume)),
+          Effect.andThen(writer.write(body, options)),
+          Effect.tap(() => Deferred.succeed(attempted, undefined))
+        )
+    }))
+    const key = "claim-race"
+    const work = yield* contender.withPermit(
+      key,
+      other,
+      alive,
+      service.guard(key, other).pipe(Effect.as("entered"))
+    ).pipe(Effect.forkChild)
+    yield* Deferred.await(requested)
+    yield* Effect.gen(function*() {
+      const now = yield* Clock.currentTimeMillis
+      const grant = yield* service.claim(key, owner, now)
+      if (grant._tag !== "Claimed") throw new Error("peer did not win the claim")
+      expect((yield* service.activate(key, owner, grant.grantedAtMs, now))._tag).toBe("Activated")
+    }).pipe(Effect.ensuring(Deferred.succeed(resume, undefined)))
+    yield* Deferred.await(attempted)
+    yield* service.guard(key, owner)
+    expect(work.pollUnsafe()).toBeUndefined()
+    yield* service.release(key, owner)
+    yield* TestClock.adjust("49 millis")
+    expect(work.pollUnsafe()).toBeUndefined()
+    yield* TestClock.adjust("1 millis")
+    expect(yield* Fiber.join(work)).toBe("entered")
+    expect((yield* Effect.flip(service.guard(key, other))).code).toBe("fence_lost")
+  }).pipe(Effect.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer))))
+
+it.effect("retries when the SQL resource owner releases before the lease read", () =>
   Effect.gen(function*() {
     const base = yield* Effect.service(SqlClient.SqlClient)
     const service = yield* SqlConsensus.make

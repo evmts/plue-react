@@ -964,7 +964,7 @@ describe("@smthrs/journal fuzz security & codec invariants", () => {
         matchObserved: Schema.Boolean
       })
     )
-    const report = await Effect.runPromise(
+    const run = (options: Fuzz.Options) =>
       Fuzz.run(
         arb,
         (cfg) => {
@@ -1030,7 +1030,8 @@ describe("@smthrs/journal fuzz security & codec invariants", () => {
             eventType: "flows.engine.run-decision",
             payload: { executionFact: { version: 1, baseline: "created", observation: rootObs } }
           })
-          // Null generation without gap ignored
+          // This unnamed decision has no generation. It breaks native
+          // coverage even without an explicit gap marker.
           inputs.push({
             executionId: "root-1",
             generation: null,
@@ -1127,12 +1128,28 @@ describe("@smthrs/journal fuzz security & codec invariants", () => {
             ...(cfg.treeVersionPresent ? { humanWaits: cfg.matchObserved ? expectedWaits : [rootObs] } : {})
           }
 
-          const folded = ExecutionFact.fold(inputs, "root-1", observed)
-          if (!Schema.is(ExecutionFact.Provenance)(folded.provenance)) return false
           const observedMatches = !cfg.treeVersionPresent || cfg.matchObserved
           const isClean = !cfg.includeUnknownDecision && !cfg.includeInterrupted && observedMatches
+          const recovered = cfg.includeGap || cfg.includeGenBump
+          const native = ExecutionFact.fold(inputs, "root-1", observed)
+          const verified = isClean && recovered
+          expect(Schema.is(ExecutionFact.Provenance)(native.provenance)).toBe(true)
+          expect(native.provenance.source).toBe(verified ? "events" : "unverified-observation")
+          expect(native.provenance.humanWaits).toBe(cfg.treeVersionPresent ? native.provenance.source : undefined)
+          expect(native.view).toEqual(observed)
+          if (verified) expect(native.provenance.baseline).toBe("legacy")
+
+          // Keep the positive case too. An unpositioned diagnostic does
+          // not mutate the lifecycle or require a replacement baseline.
+          const diagnostics = inputs.map((input) =>
+            input.generation === null ? { ...input, payload: { decision: "lease-reconfirmed" } } : input
+          )
+          const folded = ExecutionFact.fold(diagnostics, "root-1", observed)
+          if (!Schema.is(ExecutionFact.Provenance)(folded.provenance)) return false
           if (isClean && folded.provenance.source !== "events") return false
           if (!isClean && folded.provenance.source === "events") return false
+          expect(folded.view).toEqual(observed)
+          if (isClean) expect(folded.provenance.baseline).toBe(recovered ? "legacy" : "created")
 
           // Exercise foldControl
           const bridge: Array<ExecutionFact.BridgeEvent> = [
@@ -1157,7 +1174,15 @@ describe("@smthrs/journal fuzz security & codec invariants", () => {
             })
           }
           for (const inp of inputs) {
-            if (inp.gap || inp.generation === null) continue
+            if (inp.generation === null) continue
+            if (inp.gap) {
+              bridge.push({
+                runId: "ctrl-1",
+                kind: "control.engine.projection-gap",
+                payload: { executionId: inp.executionId, generation: inp.generation }
+              })
+              continue
+            }
             bridge.push({
               runId: "ctrl-1",
               kind: "control.engine.event",
@@ -1191,12 +1216,24 @@ describe("@smthrs/journal fuzz security & codec invariants", () => {
           if (cfg.controlMode === "conflictBound" && ctrlRes.provenance.source !== "unverified-observation") {
             return false
           }
+          // The bridge only copied positioned events. Its last generation-zero
+          // gap is stale if the native root has already advanced to one.
+          const bridgeCovered = isClean &&
+            (cfg.controlMode === "valid" || (cfg.controlMode === "projectionGap" && cfg.includeGenBump))
+          expect(ctrlRes.provenance.source).toBe(
+            cfg.controlMode === "missingBound" ? "legacy-observation" : bridgeCovered ? "events" : "unverified-observation"
+          )
+          expect(ctrlRes.view).toEqual(observed)
+          if (bridgeCovered) expect(ctrlRes.provenance).toEqual(folded.provenance)
           return true
         },
-        { seed: seed + 5, executions: mediumExecutions }
+        options
       )
-    )
-    assertFuzz(report)
+    // Seed 20261127 shrank to a cancelled root with no recovery and a control gap.
+    assertFuzz(await Effect.runPromise(run({
+      replay: "fuzz1:WzEwLDYsZmFsc2UsMTQ0NzE4OTAzMiwiVkxUazVzN0MydkN2NlFCc2ZvSjZQdEZIOTJvSUgtUEVYWk91ZWx4OFhmU1ZVelpyVE83NC0wQ29ibWlTRXlqTnoxd2Q3TE91RlRBIiwzNDc2NTk0ODYyLCIiLFswLDAsMCwwXSwiUmV0dXJuZWRGYWxzZSJd"
+    })))
+    assertFuzz(await Effect.runPromise(run({ seed: seed + 5, executions: mediumExecutions })))
   })
 
   it("EngineEvent constructors, decoders, relativePath, and node/plan schemas round-trip and reject foreign/unsupported/malformed inputs", async () => {
@@ -2451,7 +2488,7 @@ describe("@smthrs/journal SqlJournal fuzz invariants", () => {
           testForgetAndDigestFault: Schema.Boolean
         })
       )
-      const report = await Effect.runPromise(
+      const run = (options: Fuzz.Options) =>
         Fuzz.run(
           arb,
           ({ threshold, captureMode, channel, testForgetAndDigestFault }) =>
@@ -2553,6 +2590,13 @@ describe("@smthrs/journal SqlJournal fuzz invariants", () => {
                   if (captures < 1) return false
                 }
               }
+              if (captureMode !== "ok") {
+                expect(captures).toBe(1)
+                expect(Option.isNone(yield* j.latestCheckpoint(asRun("ac-run")))).toBe(true)
+              }
+              expect(obs?.barrierCount()).toBe(0)
+              expect(obs?.policyRunCount()).toBe(0)
+              expect(drains).toBe(0)
 
               if (testForgetAndDigestFault) {
                 // Exercise JournalGeneration.forget after manual truncation (including flows_journal_dedup)
@@ -2567,27 +2611,38 @@ describe("@smthrs/journal SqlJournal fuzz invariants", () => {
                   throw new Error(`afterForget: ${JSON.stringify(afterForget)}`)
                 }
 
-                // Exercise JournalDigest failure
+                // Live rows compare their contents directly. Only a compacted
+                // identity requires the digest service to verify a retry.
+                const digestFailure = new Error("digest unavailable")
                 const badDigestCtx = yield* Layer.build(
                   SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
                     Layer.provide(Layer.succeed(JournalDigest, {
-                      digest: () => Effect.fail(new Error("digest unavailable"))
+                      digest: () => Effect.fail(digestFailure)
                     })),
                     Layer.provide(Layer.succeedContext(db))
                   )
                 )
                 const badDigestJ = Context.get(badDigestCtx, Journal.Journal)
-                // Trigger contentFingerprint via duplicate comparison after cache miss
-                yield* badDigestJ.emitDurableUnfenced(mkInput("dig-run", "s1", "ev", { a: 1 }, { sourceSeq: 0 }))
+                const original = mkInput("dig-run", "s1", "ev", { a: 1 }, { sourceSeq: 0 })
+                yield* badDigestJ.emitDurableUnfenced(original)
                 const digRes = yield* Effect.result(
                   badDigestJ.emitDurableUnfenced(mkInput("dig-run", "s1", "ev", { a: 2 }, { sourceSeq: 0 }))
                 )
                 if (digRes._tag !== "Failure") throw new Error("digRes expected failure")
+                expect(digRes.failure.code).toBe("idempotency_conflict")
+                yield* Leases.hold(sql, original.runId, acOwner)
+                const tail = yield* j.emitDurableUnfenced(mkInput("dig-run", "s1", "ev", { a: 3 }, { sourceSeq: 1 }))
+                yield* j.checkpoint({ runId: original.runId, seq: tail.seq, state: null }, acOwner)
+                expect((yield* j.compact({ runId: original.runId }, acOwner)).deleted).toBe(1)
+                const fingerprint = yield* Effect.flip(badDigestJ.emitDurableUnfenced(original))
+                expect(fingerprint.code).toBe("sink_failed")
+                expect(fingerprint.cause).toBe(digestFailure)
+                expect(yield* j.emitDurableUnfenced(original)).toMatchObject({ _tag: "Duplicate", seq: 0 })
 
-                // Pre-seed floor for sink-run so DROP TABLE hits INSERT (sink_failed),
-                // while entries() hits read_failed.
+                // A committed write warms the run floor. The implicit producer
+                // floor expires at commit so the next admission must read SQL.
                 yield* j.emitDurableUnfenced(mkInput("sink-run", "s1", "seed", { x: 0 }))
-                yield* sql`DROP TABLE flows_journal_events`
+                yield* sql`ALTER TABLE flows_journal_events RENAME TO unavailable_events`
                 const readFail = yield* Effect.flip(
                   j.entries({ runId: asRun("unseen-run"), limit: 5 })
                 )
@@ -2596,22 +2651,46 @@ describe("@smthrs/journal SqlJournal fuzz invariants", () => {
                   j.emitDurableUnfenced(mkInput("sink-run", "s1", "ev", { x: 1 }))
                 )
                 if (durFail.code !== "sink_failed") throw new Error(`durFail: ${durFail.code}`)
-                yield* j.emitLossy(mkInput("sink-run", "s1", "ev", { x: 2 }))
+                const implicit = mkInput("sink-run", "s1", "ev", { x: 2 })
+                const refused = yield* Effect.flip(j.emitLossy(implicit))
+                expect(refused.code).toBe("sink_failed")
+                expect(refused.message).toBe("could not read journal allocation floor")
+                yield* j.flush
+
+                // An explicit producer sequence skips that read. Admission
+                // succeeds and the failed batch reaches exactly one flush.
+                const explicit = mkInput("sink-run", "s1", "ev", { x: 2 }, { sourceSeq: 1 })
+                expect(yield* j.emitLossy(explicit)).toMatchObject({ _tag: "Accepted", sourceSeq: 1 })
                 const lossyFail = yield* Effect.flip(j.flush)
                 if (lossyFail.code !== "sink_failed") throw new Error(`lossyFail: ${lossyFail.code}`)
+                expect(lossyFail.message).toBe("journal sink failed")
+                yield* j.flush
+
+                yield* sql`ALTER TABLE unavailable_events RENAME TO flows_journal_events`
+                expect(yield* j.emitLossy(explicit)).toMatchObject({ _tag: "Accepted", sourceSeq: 1 })
+                yield* j.flush
+                expect(yield* j.emitLossy(implicit)).toMatchObject({ _tag: "Accepted", sourceSeq: 2 })
+                yield* j.flush
+                const restored = yield* j.entries({ runId: explicit.runId, limit: 5 })
+                expect(restored.entries.map((entry) => entry.sourceSeq)).toEqual([0, 1, 2])
               }
 
-              void drains
               return true
             })).pipe(
               Effect.provide(TestClock.layer()),
               Effect.provideService(Metric.MetricRegistry, new Map()),
               Effect.provide(silentLog)
             ),
-          { seed: seed + 24, executions: process.env.SMITHERS_TEST_SQL === "postgres" ? 6 : 14 }
+          options
         )
-      )
-      assertFuzz(report)
+      // Seed 20261146 shrank to threshold two, lossy admission and a capture timeout.
+      assertFuzz(await Effect.runPromise(run({
+        replay: "fuzz1:WzMsMixmYWxzZSwyMzg2ODM1NDQ4LCJtMVVUcjVoZ0hwYTRydHZJaVVrRm1KWDNSUHciLDEwMDU0NzQxOCwiIixbMF0sIlByb3BlcnR5RXJyb3I6QHNtdGhycy9qb3VybmFsL0pvdXJuYWxFcnJvciJd"
+      })))
+      assertFuzz(await Effect.runPromise(run({
+        seed: seed + 24,
+        executions: process.env.SMITHERS_TEST_SQL === "postgres" ? 6 : 14
+      })))
     },
     180_000
   )

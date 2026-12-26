@@ -147,8 +147,8 @@ export interface SqlJournalOptions {
    * producer idempotency from memory.
    *
    * The index is a cache, never the authority, and a MISS costs a receipt, not
-   * correctness. On a miss for an explicit producer sequence the entry is
-   * admitted optimistically without any read: `emitLossy` returns `Accepted`
+   * correctness. Once the run floor is warm, a miss for an explicit producer
+   * sequence needs no read: `emitLossy` returns `Accepted`
    * where a resident entry would have returned `Duplicate`, and the insert
    * collapses onto the committed row through the unique index
    * `(run_id, source_id, source_seq)` rather than doubling it. A CHANGED retry
@@ -2651,9 +2651,13 @@ export const make = (
             if (state.sourceEvents.get(key)?.status !== "pending") retain(key, event)
           }
         }))
-        // A raw transaction has no managed commit hook. A cache miss is
-        // safe, but neither its rows nor its generation are known committed.
-        if (!registered && version === recalledGeneration.get(id) && current > version.generation) forgetRun(id)
+        // A raw transaction has no managed commit hook. Detach any delayed
+        // callbacks holding the old snapshot, but keep the last confirmed
+        // generation until a committed read verifies the new one.
+        if (!registered && version === recalledGeneration.get(id) && current > version.generation) {
+          recalledGeneration.set(id, { generation: version.generation })
+          forgetRun(id)
+        }
         yield* Effect.annotateCurrentSpan({ recalled: entries.size })
       })
     )

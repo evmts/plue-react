@@ -107,6 +107,8 @@ startup read retained (the latest `sourceEventCache` entries), and what
 one statement. A newer generation invalidates old identities and allocation
 floors. Managed transactions publish the result at commit. A raw transaction
 without a commit hook can invalidate stale entries but cannot warm this cache.
+Once a reader detects a rewind, delayed callbacks from older recalls cannot
+restore archived identities. Pending lossy entries keep their reservations.
 
 `recorded(input)` answers the same question for a caller that would emit
 durably: `true` when an entry with the producer identity (`sourceId` and
@@ -808,6 +810,13 @@ human waits. Current observations include the additive `treeVersion: 1`,
 `parentPolicy`, and redacted `waiting.request`/`waiting.point` metadata. Detached
 subtrees do not roll their questions into an ancestor's status. A settled wait
 leaves the derived open-wait set.
+
+A lifecycle decision with an unknown generation or an invalid sequence
+interrupts verification until a new complete fact establishes a legacy
+baseline. A known diagnostic such as `lease-reconfirmed` without a generation
+leaves the baseline intact. Only exact string decision names qualify.
+Unused sequence numbers are harmless. `foldControl` checks native event
+identifiers and positions before attributing facts to the bound execution.
 
 `Provenance.humanWaits` distinguishes covered events from legacy or unverified
 observations. Old version-1 facts lacking these fields cannot establish tree-wait

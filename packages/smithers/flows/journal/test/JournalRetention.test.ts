@@ -543,7 +543,7 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
     }))
 
   effect(
-    "keeps cache hits and implicit producer sequences off every admission read",
+    "answers cached retries without SQL and refreshes the implicit producer floor after each flush",
     () =>
       Effect.gen(function*() {
         const queries: Array<string> = []
@@ -556,17 +556,15 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
           expect((yield* service.emitLossy(input(0)))._tag).toBe("Duplicate")
           expect(queries).toEqual([])
 
-          queries.length = 0
-          yield* service.emitLossy(
-            new Input({
-              runId: run,
-              sourceId: source,
-              eventType: "implicit",
-              payload: { value: 1 }
-            }, { disableChecks: true })
-          )
-          expect(queries.some((query) => query.includes("WHERE event_id"))).toBe(false)
-          yield* service.flush
+          const implicit = new Input({ runId: run, sourceId: source, eventType: "implicit", payload: { value: 1 } })
+          for (const sourceSeq of [1, 2]) {
+            queries.length = 0
+            expect(yield* service.emitLossy(implicit)).toMatchObject({ _tag: "Accepted", sourceSeq })
+            expect(queries.some((query) => query.includes("WHERE event_id"))).toBe(false)
+            expect(queries.filter((query) => query.includes("MAX(source_seq) + 1"))).toHaveLength(1)
+            expect(queries.some((query) => query.includes("MAX(seq) + 1"))).toBe(false)
+            yield* service.flush
+          }
         }).pipe(
           Effect.provide(journal(
             { capacity: 64, overflow: "reject", sourceEventCache: 2 },
