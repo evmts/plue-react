@@ -799,6 +799,11 @@ const durable: Scope = { header: false, diagnostic: false }
 
 const urlCredentials = /\b([a-z][a-z0-9+.-]{0,30}:\/\/[^\s:@/]*):(?!\[REDACTED\]@)[^\s/?#"'`\\]*@/gi
 const urlCredentialsSource = urlCredentials.source
+const jwt =
+  /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-])([A-Za-z0-9_-]*?)\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g
+const jwtSource = jwt.source
+const credentialSource = credentialNames.source
+const diagnosticSource = diagnosticNames.source
 
 // Smithers credential words. Keep the patterns non-global for repeated tests.
 const machineToken = /smm_[A-Za-z0-9_-]{43,}/
@@ -925,8 +930,7 @@ export const defaultRules: ReadonlyArray<Rule> = [
     // Check the three segments once per token before looking for a header.
     // Starting at every `-eyJ` would rescan a malformed token's entire tail.
     // Preserve any prefix so a JWT following a hyphen still gets redacted.
-    pattern:
-      /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-])([A-Za-z0-9_-]*?)\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
+    pattern: jwt,
     replace: "$1[REDACTED_TOKEN]"
   },
   {
@@ -1472,6 +1476,14 @@ const applyRule = (text: string, rule: Rule): string => {
   if (
     rule.id === "url-credentials" && rule.pattern.source === urlCredentialsSource &&
     (!text.includes("://") || !text.includes("@"))
+  ) return text
+  // Long unbroken output is expensive to scan for names and dotted tokens.
+  // These separators are mandatory even in a quoted or multiline assignment.
+  if (rule.id === "jwt" && rule.pattern.source === jwtSource && !text.includes(".")) return text
+  if (
+    rule.id === "assignment" &&
+    (rule.pattern.source === credentialSource || rule.pattern.source === diagnosticSource) &&
+    !text.includes(":") && !text.includes("=")
   ) return text
   if (candidate(rule.pattern)?.test(text) === false) return text
   return rule.rewrite === undefined ? text.replace(rule.pattern, rule.replace ?? placeholder) : rule.rewrite(text)
@@ -2076,6 +2088,9 @@ export const lineRedactor = (rules: ReadonlyArray<Rule> = diagnosticRules): Line
     if (ambiguous) return true
     const probeRules = selected.filter((rule) => !isSmithersRule(rule))
     if (!redactString(text + continuationProbe, probeRules).endsWith(continuationProbe)) return true
+    // Only protected values need a second probe against each contextual rule.
+    // Ordinary lines already passed the continuation probe above.
+    if (protectedValues.length === 0) return false
     const contexts = selected.filter(isContextualRule)
     for (const { value, pem } of protectedValues) {
       const probe = value + continuationProbe

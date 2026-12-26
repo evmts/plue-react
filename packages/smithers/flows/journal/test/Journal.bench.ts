@@ -138,6 +138,16 @@ describe("@smthrs/journal", () => {
     }).run(opts)
   })
 
+  test("Redaction.lineRedactor 64 KiB of plain SSH output", async ({ bench }) => {
+    // Same line length as the two-channel CLI streaming regression, including the newline.
+    const line = "o".repeat(1023)
+    await bench("lineRedactor (64 x 1 KiB lines)", () => {
+      const lr = makeLineRedactor()
+      for (let i = 0; i < 64; i++) lr.line(line)
+      lr.flush()
+    }).run(opts)
+  })
+
   test("SqlJournal emitDurableUnfenced single event", async ({ bench }) => {
     await bench("emitDurableUnfenced", () => runPromise(emitDurableOne)).run(opts)
   })

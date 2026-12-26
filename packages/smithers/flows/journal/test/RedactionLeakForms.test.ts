@@ -380,6 +380,26 @@ describe("redactDiagnostic", () => {
 })
 
 describe("lineRedactor", () => {
+  it("keeps custom rules with built-in names active on plain stream lines", () => {
+    for (const id of ["jwt", "assignment"]) {
+      const stream = Redaction.lineRedactor([{ id, pattern: /ZqSynthetic7Secret4Value9/g }])
+      expect(stream.line(secret)).toEqual(["[REDACTED]"])
+    }
+  })
+
+  it("recognizes assignments and dotted tokens after long ordinary output", () => {
+    const stream = Redaction.lineRedactor()
+    const plain = "o".repeat(1023)
+    const token = "eyJ" + "a".repeat(12) + ".payload.signature"
+    expect(stream.line(plain)).toEqual([plain])
+    stream.part("password")
+    expect(stream.line(" => " + secret)).toEqual(["password => [REDACTED]"])
+    stream.part(token.slice(0, 15))
+    expect(stream.line(token.slice(15))).toEqual(["[REDACTED_TOKEN]"])
+    expect(stream.line(plain)).toEqual([plain])
+    expect(stream.flush()).toEqual([])
+  })
+
   const stream = (text: string, redactor = Redaction.lineRedactor()) => {
     const out = text.split("\n").flatMap((line) => redactor.line(line))
     return [...out, ...redactor.flush()]
