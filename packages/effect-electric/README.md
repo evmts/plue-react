@@ -19,6 +19,8 @@ proposed npm name is `effect-electric`.
 
 ## Install
 
+For local development, run `node --version` and check for Node.js 26.15.1 or later.
+
 The package is private in this repository. Add it as a workspace dependency,
 with its peer dependencies at these exact versions. It depends on
 `@smthrs/effect-tanstack-db`, which comes with it.
@@ -67,9 +69,15 @@ const program = Effect.scoped(Effect.gen(function*() {
 }))
 ```
 
-[`examples/collection.ts`](examples/collection.ts) adds an `onInsert` that
-writes the row and waits for its transaction, and runs with
-`node examples/collection.ts` against a Postgres and Electric.
+To try [the runnable example](examples/collection.ts), point `DATABASE_URL` at
+a test Postgres database with logical replication and `ELECTRIC_URL` at the
+Electric service connected to it. The database user needs permission to create
+a schema. From `packages/effect-electric`, run `node examples/collection.ts`.
+
+The example creates a scratch schema, inserts a todo and waits for Electric to
+deliver the transaction. Look for `synced: true` and a row titled `Write the docs`.
+The example drops the schema when its scope closes.
+
 [`examples/proxy.ts`](examples/proxy.ts) mounts the shape proxy.
 
 ## Testing
