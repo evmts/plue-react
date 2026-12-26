@@ -21,7 +21,8 @@ import {
   defaultRequestTimeoutMs,
   defaultStaleLockMs,
   defaultTerminalTtlMs,
-  newOwnerNonce
+  newOwnerNonce,
+  type StoreResult
 } from "./CobuildProtocol.ts"
 
 /**
@@ -222,7 +223,14 @@ export const startLease = (options: {
     const wait = Math.max(1, Math.floor(delayMs))
     timer = setTimeout(() => {
       timer = undefined
-      void runBackgroundRenew()
+      const abort = new AbortController()
+      backgroundAbort = abort
+      // Only this timer starts background work. A successor runs on a
+      // later turn, after this promise and its cleanup have settled.
+      inFlightRenew = runBackgroundRenew(abort.signal).finally(() => {
+        inFlightRenew = undefined
+        backgroundAbort = undefined
+      })
     }, wait)
     timer.unref?.()
   }
@@ -235,13 +243,23 @@ export const startLease = (options: {
     }
     const sentMono = settings.now()
     const sentWall = settings.wallNow()
-    const reply = await store.send(cobuildId, "renew", owner, combineSignals(signal, leaseSignal))
+    let reply: StoreResult
+    try {
+      reply = await store.send(cobuildId, "renew", owner, combineSignals(signal, leaseSignal))
+    } catch {
+      // A rejected transport promise cannot establish ownership. Treat
+      // cancellation separately from an unexpected transport failure.
+      if (!signal?.aborted && !leaseSignal?.aborted) markLost()
+      return "lost"
+    }
     if (state !== "owned" || signal?.aborted || leaseSignal?.aborted) return "lost"
     if (reply.ok) {
       if (reply.state === "owned") {
         expiresAtMono = sentMono + settings.leaseTtlMs
         expiresAtWall = sentWall + settings.leaseTtlMs
-        return "owned"
+        // A delayed reply can arrive after its own grant has expired.
+        // Both deadlines start at send time, including the retry.
+        if (isClockValid()) return "owned"
       }
       markLost()
       return "lost"
@@ -258,39 +276,25 @@ export const startLease = (options: {
     return "retry"
   }
 
-  const runBackgroundRenew = async (): Promise<void> => {
-    if (state !== "owned" || leaseSignal?.aborted) return
-    const abort = new AbortController()
-    backgroundAbort = abort
-    const current = (async () => {
-      const outcome = await renewOnce(abort.signal)
-      if (state !== "owned" || leaseSignal?.aborted) return
-      if (outcome === "owned") {
-        scheduleRenew(settings.renewIntervalMs)
-        return
-      }
-      if (outcome === "retry") {
-        const left = remainingMs()
-        if (left <= 1) {
-          markLost()
-          return
-        }
-        scheduleRenew(Math.min(Math.max(10, Math.floor(settings.renewIntervalMs / 3)), Math.max(1, left / 2)))
-      }
-    })()
-    inFlightRenew = current
-    try {
-      await current
-    } finally {
-      if (inFlightRenew === current) inFlightRenew = undefined
-      if (backgroundAbort === abort) backgroundAbort = undefined
+  const runBackgroundRenew = async (signal: AbortSignal): Promise<void> => {
+    const outcome = await renewOnce(signal)
+    if (outcome === "lost" || state !== "owned" || leaseSignal?.aborted) return
+    if (outcome === "owned") {
+      scheduleRenew(settings.renewIntervalMs)
+      return
     }
+    const left = remainingMs()
+    if (left <= 1) {
+      markLost()
+      return
+    }
+    scheduleRenew(Math.min(Math.max(10, Math.floor(settings.renewIntervalMs / 3)), Math.max(1, left / 2)))
   }
 
   const stopRenewing = async (abortInFlight = false): Promise<void> => {
     clearTimer()
     if (abortInFlight) backgroundAbort?.abort()
-    if (inFlightRenew !== undefined) await inFlightRenew.catch(() => undefined)
+    if (inFlightRenew !== undefined) await inFlightRenew
     // A renewal that was in flight scheduled its successor before it resolved.
     clearTimer()
   }
@@ -318,14 +322,8 @@ export const startLease = (options: {
     async verifyForRemotePublish(signal): Promise<boolean> {
       if (signal?.aborted || leaseSignal?.aborted) return false
       if (store.kind === "local") return true
-      clearTimer()
-      if (inFlightRenew !== undefined) await inFlightRenew.catch(() => undefined)
-      clearTimer()
-      if (signal?.aborted || leaseSignal?.aborted) return false
-      if (!isClockValid()) {
-        markLost()
-        return false
-      }
+      await stopRenewing()
+      // renewOnce rechecks cancellation and both clocks after the wait.
       const attempt = await renewOnce(signal)
       if (attempt === "owned") {
         scheduleRenew(settings.renewIntervalMs)
