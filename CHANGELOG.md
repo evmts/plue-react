@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-434 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+435 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** declare the flows export test workspace reader ([08f1ac1f73](https://github.com/smithersai/smithers/commit/08f1ac1f7330dbf876886a9075468552ea3e54ca))
 - **ci:** keep parallel jobs out of retry histories and reuse policy checks ([f2c75d1e9f](https://github.com/smithersai/smithers/commit/f2c75d1e9f75280403373591edd75d6559ec54e4))
 - **ci:** wait for action dispatch before signaling and verify gateway peer ranges ([89920c7717](https://github.com/smithersai/smithers/commit/89920c7717dcc69b782a87ccaa37ca6e3af089be))
 - **ci:** run both local CLI entries in the generated recorder job ([b1c6f337ca](https://github.com/smithersai/smithers/commit/b1c6f337ca1f329fbbe6f32281f545f464cac0c5))
