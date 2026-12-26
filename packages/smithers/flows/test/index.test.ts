@@ -173,7 +173,7 @@ describe("barrel", () => {
     // `smithers-build`; it is a member nested under `packages/smithers/build`, and the
     // universe descends now, so it is named here like every other tooling
     // package. The private repo-targets package owns repository policy macros,
-    // the private agent regression suite is an evaluation tool, `ci` is the
+    // the agent regression and SWE-bench suites are evaluation tools, `ci` is the
     // smithers-ci executable, `smithers/app-core` is the principal-bound core
     // and client adapters, and `smithers/app-state` is the pure Lean-mirrored
     // reference state machine. (`comments` and `lemmascript` moved to standalone
@@ -182,6 +182,7 @@ describe("barrel", () => {
       "ci",
       "repo-targets",
       "rpc",
+      "smithers/agent/harness/benchmarks/swebench",
       "smithers/agent/regression",
       "smithers/app-core",
       "smithers/app-state",

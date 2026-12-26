@@ -67,7 +67,7 @@ const report = stage("report", {
   phase: Schema.String,
   input: Schema.Unknown,
   proposal: Schema.Unknown,
-  applied: Schema.Unknown,
+  applied: Schema.optionalKey(Schema.Unknown),
   dryRun: Schema.Boolean
 })
 

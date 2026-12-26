@@ -24,11 +24,17 @@ it("rejects coverage below the measured floors and accepts complete behavioral c
     await Fs.writeFile(
       Path.join(root, "vitest.config.mjs"),
       `import original from ${JSON.stringify(config)}
+import { resolve } from "node:path"
+// Run the probe in its own project, keeping the real setup hooks relative to the CLI package.
+const hook = (file) => resolve(original.root, file)
 export default {
   ...original,
+  root: process.cwd(),
   plugins: [],
   test: {
     ...original.test,
+    globalSetup: original.test.globalSetup.map(hook),
+    setupFiles: original.test.setupFiles.map(hook),
     include: ["probe.test.js"],
     coverage: { ...original.test.coverage, reportsDirectory: "coverage", reporter: ["text"] }
   }

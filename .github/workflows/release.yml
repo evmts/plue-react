@@ -463,7 +463,10 @@ jobs:
         with:
           tool: ripgrep@14.1.1
       - name: Install filesystem helper for sandboxed package tests
-        run: sudo install -m 0755 "$RUNNER_TEMP/smithers-native/smithers-jj-export" /usr/local/bin/smithers-jj-export
+        run: |
+          sudo install -m 0755 "$RUNNER_TEMP/smithers-native/smithers-jj-export" /usr/local/bin/smithers-jj-export
+          # Sandboxed tests can read the installed helper, but not RUNNER_TEMP.
+          echo 'SMITHERS_WORKSPACE_JJ_EXPORT_BINARY=/usr/local/bin/smithers-jj-export' >> "$GITHUB_ENV"
         shell: bash
       - name: Install system packages
         run: |

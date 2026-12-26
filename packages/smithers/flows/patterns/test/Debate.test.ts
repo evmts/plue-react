@@ -11,17 +11,18 @@ import { callsTo } from "./Graphs.ts"
 // One declaration per role, because a `@smthrs/flow` flow states the payload it
 // takes and the three roles take different ones. Counting calls by tag is what
 // the old `FlowCall` count meant.
-const participant = (tag: string) =>
+const common = { input: Schema.Unknown, transcript: Schema.Unknown }
+const participant = (tag: string, extra: Schema.Struct.Fields) =>
   Flow.make(tag, {
-    payload: { input: Schema.Unknown, transcript: Schema.Unknown, proponent: Schema.Unknown },
+    payload: { ...common, ...extra },
     success: Schema.Unknown,
     error: Schema.Unknown,
     body: ({ input }) => Node.succeed(input)
   })
 
-const proponent = participant("proponent")
-const opponent = participant("opponent")
-const judge = participant("judge")
+const proponent = participant("proponent", { round: Schema.Number })
+const opponent = participant("opponent", { round: Schema.Number, proponent: Schema.Unknown })
+const judge = participant("judge", {})
 
 describe("Debate", () => {
   it("declares bounded participant and judge calls", () => {

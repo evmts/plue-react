@@ -322,7 +322,7 @@ describe("MergeQueue", () => {
     Effect.gen(function*() {
       const ids = ["__proto__", "constructor", "toString", "normal"]
       const declared = ids.map((id) => ({ id, flow: land }))
-      const graph = Graph.build(MergeQueue.make({ members: declared, failurePolicy: "halt" }), "land")
+      const graph = Graph.build(MergeQueue.make({ members: declared, failurePolicy: "halt" }), { input: "land" })
       expect(literals(graph).map((value) => value.id)).toEqual(ids)
 
       const result = yield* MergeQueue.run("main", {
