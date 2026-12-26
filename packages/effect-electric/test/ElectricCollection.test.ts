@@ -1,6 +1,7 @@
 import { FetchError } from "@electric-sql/client"
 import { TestSchemas } from "@smthrs/database"
 import { Collection, LiveQuery, Persistence } from "@smthrs/effect-tanstack-db"
+import { BrowserCollectionCoordinator } from "@tanstack/browser-db-sqlite-persistence"
 import {
   Context,
   Effect,
@@ -1120,13 +1121,35 @@ describe.skipIf(!electricUp)("progressive", () => {
     const result = await run(Effect.gen(function*() {
       const { table, write } = yield* scratchTable
       for (const n of [1, 2, 3, 4]) yield* write({ id: `r${n}`, text: "x", n })
-      const notes = yield* notesOf(table, { syncMode: "progressive" })
+      const real = yield* ShapeSource.ShapeSource
+      const subsets = new Set<Response>()
+      const validated = yield* Latch.make(false)
+      const notes = yield* notesOf(table, {
+        syncMode: "progressive",
+        onValidatedResponse: (response) =>
+          Effect.sync(() => {
+            if (subsets.has(response) && response.bodyUsed) Latch.openUnsafe(validated)
+          })
+      }).pipe(Effect.provideService(ShapeSource.ShapeSource, {
+        request: (url, init) =>
+          real.request(url, init).pipe(
+            Effect.tap((response) =>
+              Effect.sync(() => {
+                if (response.ok && [...new URL(url).searchParams.keys()].some((key) => key.startsWith("subset__"))) {
+                  subsets.add(response)
+                }
+              })
+            )
+          )
+      }))
       const newest = yield* LiveQuery.make((q) =>
         q.from({ note: notes.tanstack }).orderBy(({ note }) => note.n, "desc").limit(2)
       )
       yield* newest.preload
       const first = ids(yield* newest.toArray)
       yield* notes.preload
+      yield* notes.currentApplied.pipe(Effect.timeout("5 seconds"))
+      yield* validated.await.pipe(Effect.timeout("5 seconds"))
       yield* write({ id: "r5", text: "x", n: 5 })
       yield* notes.awaitMatch(changeTo("r5"), "5 seconds")
       return { first, all: ids(yield* notes.toArray).sort() }
@@ -1175,6 +1198,69 @@ describe.skipIf(!electricUp)("persisted", () => {
     effect: Effect.Effect<A, E, Scope.Scope | Persistence.Persistence | ShapeSource.Faults>,
     start?: (switches: ShapeSource.Switches) => Effect.Effect<void>
   ) => Effect.scoped(effect).pipe(Effect.provide(persistenceOn(path)), Effect.provide(ShapeSource.layerFaulty(start)))
+
+  test.each([
+    { watcher: false, refuse: false },
+    { watcher: false, refuse: true },
+    { watcher: true, refuse: false },
+    { watcher: true, refuse: true }
+  ])("eviction waits for storage and reports rejection ($watcher, $refuse)", async ({ watcher, refuse }) => {
+    await run(Effect.gen(function*() {
+      const { table, write } = yield* scratchTable
+      yield* write({ id: "a", text: "one", n: 1 })
+      const path = databaseFile()
+      const device = `device-${crypto.randomUUID()}`
+      const id = `notes-${crypto.randomUUID()}`
+      let held = false
+      let entered = false
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      class BusyWriter extends BrowserCollectionCoordinator {
+        override async requestApplyCommittedTx(
+          ...args: Parameters<BrowserCollectionCoordinator["requestApplyCommittedTx"]>
+        ) {
+          if (held) {
+            entered = true
+            await gate
+            if (refuse) throw new Error("device refused reset")
+          }
+          return super.requestApplyCommittedTx(...args)
+        }
+      }
+      const service = yield* Layer.build(persistenceOn(path, device, () => new BusyWriter({ dbName: device })))
+      const writer = yield* faulty(persisted(table, id)).pipe(Effect.provide(service))
+      yield* writer.collection.preload
+      yield* eventually(() => storedRows(path, id) === 1)
+      yield* writer.faults.stall()
+      const caller = watcher
+        ? yield* faulty(persisted(table, id)).pipe(Effect.provide(yield* Layer.build(persistenceOn(path, device))))
+        : writer
+      yield* caller.collection.preload
+      yield* caller.faults.stall()
+      const before = (yield* writer.faults.sent).length
+      held = true
+      const reset = yield* caller.collection.evict.pipe(Effect.forkScoped({ startImmediately: true }))
+      try {
+        yield* eventually(() => entered)
+        expect(reset.pollUnsafe()).toBeUndefined()
+        expect(storedRows(path, id)).toBe(1)
+        expect(yield* writer.faults.sent).toHaveLength(before)
+      } finally {
+        release()
+      }
+      const exit = yield* Fiber.await(reset).pipe(Effect.timeout("5 seconds"))
+      if (refuse) {
+        expect(Exit.isFailure(exit) && exit.cause.toString()).toContain("SyncFailed")
+        expect(storedRows(path, id)).toBe(1)
+        expect(yield* writer.faults.sent).toHaveLength(before)
+      } else {
+        expect(Exit.isSuccess(exit)).toBe(true)
+        expect(storedRows(path, id)).toBe(0)
+      }
+    }))
+  })
 
   test.each([false, true])(
     "a watcher waits for installed coordinator receipts, including an empty shape (%s)",
@@ -1398,7 +1484,7 @@ describe.skipIf(!electricUp)("persisted", () => {
           yield* write({ id: "b", text: "two", n: 2 })
           yield* eventually(() => events.includes("Stopped:401"))
           yield* notes.evict
-          yield* eventually(() => storedRows(path, id) === 0)
+          expect(storedRows(path, id)).toBe(0)
           return ids(yield* notes.toArray)
         })
       )
@@ -1435,7 +1521,11 @@ describe.skipIf(!electricUp)("persisted", () => {
       const device = `device-${crypto.randomUUID()}`
       const id = `notes-${crypto.randomUUID()}`
       const writerPersistence = yield* Layer.build(persistenceOn(path, device))
-      const writer = yield* faulty(persisted(table, id)).pipe(Effect.provide(writerPersistence))
+      const writerScope = yield* Effect.acquireRelease(Scope.make(), (scope) => Scope.close(scope, Exit.void))
+      const writer = yield* faulty(persisted(table, id)).pipe(
+        Effect.provide(writerPersistence),
+        Scope.provide(writerScope)
+      )
       yield* writer.collection.preload
       yield* eventually(() => storedRows(path, id) === 1)
       const watcherPersistence = yield* Layer.build(persistenceOn(path, device))
@@ -1447,9 +1537,102 @@ describe.skipIf(!electricUp)("persisted", () => {
       // The server now refuses everyone, so the wipe's own new session brings nothing back.
       yield* writer.faults.refuse(403)
       yield* watcher.faults.refuse(403)
+      const events = yield* record(writer.collection)
       yield* watcher.collection.evict
-      yield* eventually(() => storedRows(path, id) === 0)
+      expect(storedRows(path, id)).toBe(0)
       yield* eventually(() => !watcher.collection.tanstack.has("a") && !writer.collection.tanstack.has("a"))
+      yield* eventually(() => events.includes("Stopped:403"))
+      yield* writer.faults.heal
+      yield* writer.collection.reconnect
+      yield* write({ id: "fresh", text: "two", n: 2 })
+      yield* watcher.collection.awaitRow((row) => row.id === "fresh", "5 seconds")
+      yield* watcher.faults.down()
+      const before = (yield* watcher.faults.sent).length
+      yield* Scope.close(writerScope, Exit.void)
+      const first = yield* watcher.faults.sent.pipe(
+        Effect.repeat({ until: (sent) => sent.length > before, schedule: Schedule.spaced("10 millis") }),
+        Effect.timeout("5 seconds")
+      )
+      expect(first[before]!.searchParams.has("handle")).toBe(true)
+      expect(first[before]!.searchParams.get("offset")).not.toBe("-1")
+      expect(ids(yield* watcher.collection.toArray).sort()).toEqual(["a", "fresh"])
+      expect(storedRows(path, id)).toBe(2)
+      const reopened = yield* program(
+        path,
+        Effect.gen(function*() {
+          const notes = yield* persisted(table, id)
+          yield* notes.restored
+          return ids(yield* notes.toArray).sort()
+        }),
+        (faults) => faults.down()
+      )
+      expect(reopened).toEqual(["a", "fresh"])
+    }))
+  })
+
+  test("a watcher promoted before any writer answers performs its pending reset offline", async () => {
+    await run(Effect.gen(function*() {
+      const { table, write } = yield* scratchTable
+      yield* write({ id: "a", text: "one", n: 1 })
+      const path = databaseFile()
+      const device = `device-${crypto.randomUUID()}`
+      const id = `notes-${crypto.randomUUID()}`
+      yield* program(
+        path,
+        Effect.gen(function*() {
+          const notes = yield* persisted(table, id)
+          yield* notes.preload
+          yield* eventually(() => storedRows(path, id) === 1)
+        })
+      )
+      const service = yield* Layer.build(persistenceOn(path, device))
+      // Hold the writer lock without a source. No peer can acknowledge the watcher's request.
+      const holder = yield* Effect.acquireRelease(Scope.make(), (scope) => Scope.close(scope, Exit.void))
+      const lock = Context.get(service, Persistence.Persistence).lock!
+      yield* Scope.provide(lock.hold(`persisted-sync:${id}`), holder)
+      const notes = yield* persisted(table, id).pipe(
+        Effect.provide(service),
+        Effect.provide(ShapeSource.layerFaulty((faults) => faults.stall()))
+      )
+      yield* notes.restored
+      yield* notes.sync.pipe(Stream.filter((event) => event._tag === "Sent"), Stream.runHead)
+      const reset = yield* notes.evict.pipe(Effect.forkScoped({ startImmediately: true }))
+      expect(reset.pollUnsafe()).toBeUndefined()
+      expect(storedRows(path, id)).toBe(1)
+      yield* Scope.close(holder, Exit.void)
+      yield* Fiber.join(reset).pipe(Effect.timeout("5 seconds"))
+      expect(storedRows(path, id)).toBe(0)
+      expect(yield* notes.toArray).toEqual([])
+    }))
+  })
+
+  test("a peer reset invalidates a previously certified watcher's currentApplied", async () => {
+    await run(Effect.gen(function*() {
+      const { table, write } = yield* scratchTable
+      yield* write({ id: "a", text: "one", n: 1 })
+      const path = databaseFile()
+      const device = `device-${crypto.randomUUID()}`
+      const id = `notes-${crypto.randomUUID()}`
+      const open = Effect.gen(function*() {
+        const service = yield* Layer.build(persistenceOn(path, device))
+        const tab = yield* faulty(persisted(table, id)).pipe(Effect.provide(service))
+        yield* tab.collection.preload
+        yield* tab.collection.currentApplied.pipe(Effect.timeout("5 seconds"))
+        yield* tab.faults.stall()
+        return tab
+      })
+      const writer = yield* open
+      const watcher = yield* open
+      yield* writer.collection.evict
+      yield* eventually(() => watcher.collection.tanstack.size === 0)
+      const waiting = yield* watcher.collection.currentApplied.pipe(Effect.forkScoped({ startImmediately: true }))
+      yield* Effect.yieldNow
+      expect(waiting.pollUnsafe()).toBeUndefined()
+      yield* write({ id: "b", text: "new", n: 2 })
+      yield* writer.faults.heal
+      yield* watcher.faults.heal
+      yield* Fiber.join(waiting).pipe(Effect.timeout("5 seconds"))
+      yield* watcher.collection.awaitRow((row) => row.id === "b", "5 seconds")
     }))
   })
 
@@ -1503,7 +1686,7 @@ describe.skipIf(!electricUp)("persisted", () => {
         Effect.gen(function*() {
           const notes = yield* persisted(table, id)
           yield* notes.evict
-          yield* eventually(() => storedRows(path, id) === 0)
+          expect(storedRows(path, id)).toBe(0)
           return ids(yield* notes.toArray)
         }),
         (switches) => switches.down()
@@ -1511,8 +1694,14 @@ describe.skipIf(!electricUp)("persisted", () => {
       const restored = yield* program(
         path,
         Effect.gen(function*() {
+          const faults = yield* ShapeSource.Faults
           const notes = yield* persisted(table, id)
           yield* notes.restored
+          const requests = yield* faults.sent.pipe(
+            Effect.repeat({ until: (sent) => sent.length > 0, schedule: Schedule.spaced("10 millis") }),
+            Effect.timeout("5 seconds")
+          )
+          expect(requests[0]!.searchParams.get("offset")).toBe("-1")
           return ids(yield* notes.toArray)
         }),
         (switches) => switches.down()

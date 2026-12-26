@@ -39,7 +39,6 @@ import * as Config from "effect/Config"
 import * as Context from "effect/Context"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
@@ -50,6 +49,7 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Result from "effect/Result"
 import * as Stream from "effect/Stream"
+import { type Outcome, proxyResponse, type Reason } from "./internal/Response.ts"
 
 /**
  * Where Electric is, and the credentials the proxy adds to every request.
@@ -219,20 +219,6 @@ export interface Options<R = never> extends Connection {
  */
 export const defaultMaxGuardedBodyBytes: number = 16 * 1024 * 1024
 
-// Closed, content-free causes of a 503 response, and of a guarded 502.
-type Reason =
-  | "sse_refused"
-  | "shape_refused"
-  | "electric_unavailable"
-  | "electric_503"
-  | "validate_failed"
-  | "validate_superseded"
-  | "replay_required"
-  | "guarded_body_too_large"
-
-// How a request ended: complete, aborted by the browser, failed while reading, or superseded by access.
-type Outcome = "complete" | "aborted" | "failed" | "superseded"
-
 // The Electric client's protocol parameters: the only browser parameters the proxy forwards. Every other one is
 // dropped, a subset request's `subset__*` included.
 const protocolParameters: ReadonlyArray<string> = [
@@ -306,26 +292,6 @@ export const config = (options: { readonly url?: string } = {}): Config.Config<C
     secretAs: Option.getOrUndefined(secretAs),
     sourceId: Option.getOrUndefined(sourceId)
   })))
-
-/**
- * Electric's headers that aren't passed on: `fetch` has already decoded the
- * body, so its encoding and length no longer hold, and the proxy is the
- * browser's own origin, so Electric's CORS headers would only open it to
- * other sites.
- */
-const dropped = (name: string) =>
-  name === "content-encoding" || name === "content-length" || name.startsWith("access-control-")
-
-/** Electric's headers that let a browser or CDN keep or revalidate a response; a `"no-store"` shape drops them. */
-const caching: ReadonlySet<string> = new Set([
-  "cache-control",
-  "etag",
-  "last-modified",
-  "age",
-  "surrogate-control",
-  "cdn-cache-control",
-  "expires"
-])
 
 /** What a `"no-store"` shape's every response says instead. */
 const noStore = { "cache-control": "private, no-store" } as const
@@ -567,179 +533,27 @@ export const make = <R = never>(
       yield* ended(503, "electric", "complete", "electric_unavailable")
       return HttpServerResponse.empty({ status: 503, headers: { "retry-after": "5", ...ownHeaders, ...noStore } })
     }
-    const { status, headers, stream } = response.value
-    yield* answered(status, "electric")
-    const responseHeaders = {
-      ...Object.fromEntries(
-        Object.entries(headers).filter(([key]) => !dropped(key) && (keeps || !caching.has(key)))
-      ),
-      ...ownHeaders
-    }
-    // Buffering and the current access check share one completion boundary, before any cursor is returned.
-    const buffered = yield* Effect.gen(function*() {
-      const validateRows = Effect.gen(function*() {
-        const valid = yield* Effect.result(
-          (options.rowAccess?.validate ?? Effect.succeed(true)).pipe(Effect.annotateLogs({ correlationId }))
-        )
-        if (Result.isFailure(valid) || !valid.success) {
-          yield* ended(
-            503,
-            "access",
-            Result.isFailure(valid) ? "failed" : "superseded",
-            Result.isFailure(valid) ? "validate_failed" : "validate_superseded"
-          )
-          return false
-        }
-        return true
-      })
-      const accessRefused = () =>
-        HttpServerResponse.empty({ status: 503, headers: { ...ownHeaders, ...noStore, "retry-after": "1" } })
-      // Idle polls must reconcile authority too: suppressed rows otherwise cannot generate the insert that wakes
-      // this subscriber after permission renewal. Bodyless responses have nothing left to buffer.
-      if ([204, 205, 304].includes(status)) {
-        if (options.rowAccess !== undefined && !(yield* validateRows)) return accessRefused()
-        yield* record({
-          status,
-          live,
-          phase,
-          startedAt,
-          bytes: 0,
-          outcome: "complete",
-          correlationId,
-          upstream: "electric"
-        })
-        return HttpServerResponse.empty({ status, headers: responseHeaders })
-      }
-      if (status === 200 && options.rowAccess !== undefined) {
-        const guard = options.rowAccess
-        // The body is counted as it arrives, before any of it is decoded as JSON: one oversized answer would otherwise
-        // be held whole, and again as parsed rows, even when the guard goes on to drop every row. Failing the read
-        // ends the stream, which cancels the upstream body. A limit that is no number admits nothing.
-        const limit = options.maxGuardedBodyBytes ?? defaultMaxGuardedBodyBytes
-        const decoder = new TextDecoder()
-        let size = 0
-        let text = ""
-        const read = yield* Stream.runForEach(stream, (chunk) => {
-          size += chunk.byteLength
-          if (!(size <= limit)) return Effect.fail("too_large" as const)
-          text += decoder.decode(chunk, { stream: true })
-          return Effect.void
-        }).pipe(Effect.result)
-        if (Result.isFailure(read) && read.failure === "too_large") {
-          yield* ended(502, "electric", "failed", "guarded_body_too_large")
-          return HttpServerResponse.empty({ status: 502, headers: ownHeaders })
-        }
-        const messages = Result.isFailure(read)
-          ? Option.none<unknown>()
-          : yield* Effect.try(() => JSON.parse(text + decoder.decode()) as unknown).pipe(Effect.option)
-        if (Option.isNone(messages) || !Array.isArray(messages.value) || guard.keyColumns.length === 0) {
-          yield* ended(502, "electric", "failed")
-          return HttpServerResponse.empty({ status: 502, headers: ownHeaders })
-        }
-        // The host takes its current authority snapshot only after buffering, before any payload is authorized.
-        // A cursor fence failure must withhold the entire cursor so a projection change cannot skip its deletes.
-        if (!(yield* validateRows)) return accessRefused()
-        let requiresReplay = false
-        const filtered = yield* Effect.try(() =>
-          (messages.value as Array<unknown>).flatMap((message: unknown) => {
-            if (typeof message !== "object" || message === null) throw new Error("invalid shape message")
-            if (Array.isArray(message)) throw new Error("invalid shape message")
-            // `old_value` holds a row's earlier column values (`replica=full`), which `allows` never sees: a delete
-            // would carry the whole row, and an update the values of a row the person could not read before.
-            const row = Object.fromEntries(Object.entries(message).filter(([key]) => key !== "old_value")) as {
-              readonly value?: Record<string, unknown>
-              readonly headers?: Record<string, unknown>
-            }
-            if (row.value === undefined) return [row]
-            if (
-              typeof row.value !== "object" || row.value === null ||
-              !guard.keyColumns.every((key) => Object.hasOwn(row.value!, key))
-            ) {
-              throw new Error("shape keys missing")
-            }
-            if (row.headers?.["operation"] === "delete") {
-              return [{ ...row, value: Object.fromEntries(guard.keyColumns.map((key) => [key, row.value![key]])) }]
-            }
-            if (guard.allows(row.value)) {
-              return [row]
-            }
-            if (guard.retryIfDenied?.(row.value) === true) requiresReplay = true
-            return []
-          })
-        ).pipe(Effect.option)
-        if (Option.isNone(filtered)) {
-          yield* ended(502, "electric", "failed")
-          return HttpServerResponse.empty({ status: 502, headers: ownHeaders })
-        }
-        if (requiresReplay) {
-          yield* ended(503, "access", "superseded", "replay_required")
-          return HttpServerResponse.empty({ status: 503, headers: { ...ownHeaders, ...noStore, "retry-after": "1" } })
-        }
-        const body = new TextEncoder().encode(JSON.stringify(filtered.value))
-        const guarded = HttpServerResponse.uint8Array(body, {
-          status,
-          headers: { ...responseHeaders, "content-type": "application/json" }
-        })
-        yield* record({
-          status,
-          correlationId,
-          upstream: "electric",
-          live,
-          phase,
-          startedAt,
-          bytes: body.byteLength,
-          outcome: "complete"
-        })
-        return guarded
-      }
-      // Any other successful answer (a 206 from a cache in between, a 201) would stream rows the guard never saw,
-      // with Electric's cursor. Only the forms above are permitted; an error status carries Electric's own error
-      // body and no rows, and streams below.
-      if (options.rowAccess !== undefined && status >= 200 && status < 300) {
-        yield* Stream.runDrain(stream).pipe(Effect.timeout("10 millis"), Effect.ignore)
-        yield* ended(502, "electric", "failed")
-        return HttpServerResponse.empty({ status: 502, headers: ownHeaders })
-      }
-      return undefined
-    }).pipe(
-      Effect.catchDefect(() =>
-        Effect.gen(function*() {
-          yield* ended(500, "access")
-          return HttpServerResponse.empty({ status: 500, headers: ownHeaders })
-        })
-      ),
-      Effect.onInterrupt(() => ended(499, "access", "aborted"))
-    )
-    if (buffered !== undefined) return buffered
-    // The body streams after this handler and its span end, outside its services, so the record runs with them.
-    const context = yield* Effect.context<never>()
-    let bytes = 0
-    const body = stream.pipe(
-      // Fetch represents a bodyless answer as null; Effect's stream adapter reports EmptyBodyError for it.
-      // Preserve that valid empty answer (notably a gateway's 503), while retaining real mid-body failures.
-      Stream.catch((error) => error.reason._tag === "EmptyBodyError" ? Stream.empty : Stream.fail(error)),
-      Stream.tap((chunk) => Effect.sync(() => (bytes += chunk.byteLength))),
-      Stream.onExit((exit) =>
+    yield* answered(upstreamStatus, "electric")
+    return yield* proxyResponse<R>({
+      response: response.value,
+      rowAccess: options.rowAccess,
+      limit: options.maxGuardedBodyBytes ?? defaultMaxGuardedBodyBytes,
+      keeps,
+      ownHeaders,
+      correlationId,
+      ended,
+      record: (bytes, outcome, reason) =>
         record({
-          status,
-          reason: status === 503 ? "electric_503" : undefined,
-          correlationId,
-          upstream: "electric",
+          status: upstreamStatus,
           live,
           phase,
           startedAt,
           bytes,
-          outcome: Exit.isSuccess(exit) ? "complete" : Exit.hasInterrupts(exit) ? "aborted" : "failed"
-        }).pipe(Effect.provideContext(context))
-      ),
-      // A bounded lookahead lets a finite upstream reply finish and release its
-      // connection even while the downstream holds its final chunk. Cancellation
-      // still interrupts the producer; larger replies keep backpressure.
-      Stream.buffer({ capacity: 1 })
-    )
-    return HttpServerResponse.stream(body, {
-      status,
-      headers: responseHeaders
+          outcome,
+          correlationId,
+          upstream: "electric",
+          reason
+        })
     })
   }).pipe(Effect.withSpan(name, { kind: "server" }))
 }

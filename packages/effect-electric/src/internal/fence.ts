@@ -71,3 +71,21 @@ export const fenced = <C extends SyncControls>(controls: C, open: () => boolean)
       : {})
   }
 }
+
+/**
+ * Electric treats readiness as a decoding receipt for a watcher. A retired session must not mark its
+ * replacement ready, even when its final batch contained no writes.
+ *
+ * @private
+ * @since 0.3.0
+ */
+export const fencedSession = <C extends SyncControls & { readonly markReady: () => void }>(
+  controls: C,
+  open: () => boolean
+): C =>
+  fenced({
+    ...controls,
+    markReady: () => {
+      if (open()) controls.markReady()
+    }
+  }, open)

@@ -302,6 +302,36 @@ describe("the faulty source", () => {
     expect(error._tag).toBe("RequestFailed")
   })
 
+  test.each([204, 205, 304])("body faults preserve bodyless %i responses", async (status) => {
+    const response = new Response(null, { status, headers: { "electric-offset": "1_0" } })
+    const answers = await Effect.runPromise(
+      Effect.gen(function*() {
+        const faults = yield* ShapeSource.Faults
+        const results: Array<Response> = []
+        for (const fault of [faults.cut(1), faults.drop(1), faults.corrupt()]) {
+          yield* fault
+          results.push(yield* request("/v1/shape"))
+        }
+        return results
+      }).pipe(
+        Effect.provide(ShapeSource.layerFaulty()),
+        Effect.provideService(ShapeSource.ShapeSource, { request: () => Effect.succeed(response) })
+      )
+    )
+    for (const answer of answers) expect(answer).toBe(response)
+  })
+
+  test("corrupt cancels a held original body", async () => {
+    const path = `/body-held?request=${crypto.randomUUID()}`
+    try {
+      const response = await faulty((faults) => Effect.andThen(faults.corrupt(), request(path)))
+      expect(await response.text()).toBe("[{")
+      await expect.poll(() => closedRequests.has(path)).toBe(true)
+    } finally {
+      heldResponses.get(path)?.()
+    }
+  })
+
   test("corrupt answers with the real status and headers, and a body cut short", async () => {
     const response = await faulty((faults) => Effect.andThen(faults.corrupt(), request("/v1/shape?offset=-1")))
     expect([response.status, response.headers.get("electric-offset"), await response.text()]).toEqual([

@@ -36,7 +36,6 @@ import {
   TimeoutWaitingForMatchError,
   TimeoutWaitingForTxIdError
 } from "@tanstack/electric-db-collection"
-import * as Clock from "effect/Clock"
 import * as Data from "effect/Data"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -44,14 +43,14 @@ import * as Latch from "effect/Latch"
 import * as Metric from "effect/Metric"
 import * as Option from "effect/Option"
 import * as PubSub from "effect/PubSub"
-import * as Schedule from "effect/Schedule"
+import type * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
-import { rowsIn } from "./internal/Batch.ts"
-import { fenced, type SyncControls } from "./internal/fence.ts"
-import { RequestFailed, ShapeSource } from "./ShapeSource.ts"
-import * as SyncPolicy from "./SyncPolicy.ts"
+import { eviction, resetToken } from "./internal/Eviction.ts"
+import { fencedSession } from "./internal/fence.ts"
+import { requests } from "./internal/Request.ts"
+import { type RequestFailed, ShapeSource } from "./ShapeSource.ts"
 
 /**
  * Electric's mapper between `snake_case` columns and `camelCase` fields,
@@ -184,7 +183,8 @@ export interface ElectricCollection<A extends object>
    * read. The next collection made over the same id restores nothing. A persisted collection nobody read yet evicts
    * what the device stored too. A program that watches (`Persistence`'s `lock`) writes nothing, so it asks the program
    * that stores the rows to evict through the coordinator, and evicts itself if it comes to write first. The rows leave
-   * it as that transaction arrives. Span `electric.shape.evict`.
+   * it as that transaction arrives. Waits for the reset receipt. A restore or commit failure dies with SyncFailed.
+   * Span `electric.shape.evict`.
    */
   readonly evict: Effect.Effect<void>
   /**
@@ -203,9 +203,6 @@ export interface ElectricCollection<A extends object>
     timeout: Duration.Input
   ) => Effect.Effect<void, AwaitTimeout | SyncFailed>
 }
-
-/** What a watching program publishes to ask the program that stores a collection's rows to evict them. */
-const EVICT_MESSAGE = "smithers:electric:evict"
 
 /**
  * The schema of an Electric collection's rows: a `Schema.Struct` that checks
@@ -264,21 +261,15 @@ export interface Options<A extends object, E, R> {
  * the shape's requests run with the services of the fiber that runs `make`,
  * and stop when the scope closes.
  *
- * Every synced row is decoded by `schema`. Electric sends an update's changed
- * columns only, so rows are decoded column by column: each column present
- * must decode. A row that doesn't stops the shape (`Stopped`, with no status).
- * Electric has taken that batch's offset by then, so `reconnect` ends the
- * shape's session and starts one from the last batch the collection committed:
- * the batch is asked for again, and no row in it is skipped.
+ * Electric sends only changed columns on updates. Each column present must
+ * decode with `schema`. A refused row stops the shape after Electric has
+ * taken its offset. `reconnect` resumes from the last committed batch so
+ * Electric asks for the refused row again.
  *
- * A 2xx batch of the shape's log (every response but progressive mode's
- * subset snapshots) is read in full before Electric sees it, because Electric
- * takes a response's offset before it reads the body. A body that breaks off failed
- * on the network, and the sync policy sends the request again. A body that
- * ends but isn't a whole batch (cut short, empty, or not Electric's), or that
- * lacks Electric's headers, stops the shape, with no status, before Electric
- * takes its offset, so `reconnect` sends the same request again and no row is
- * skipped.
+ * The adapter validates whole log batches and progressive snapshots before
+ * handing them to Electric. A broken connection invokes the retry policy.
+ * Malformed log data or missing headers stop the shape before Electric
+ * advances the cursor. A subset never replaces the accepted log cursor.
  *
  * Each request records one span, `electric.shape.request`, with no row
  * content: the collection's id, whether it is live, the offset it asked from,
@@ -301,156 +292,63 @@ export function make<A extends Row<unknown>, E = never, R = never>(
     const context = yield* Effect.context<R>()
     // Aborted when the scope closes, so no callback outlives the collection.
     const closing = new AbortController()
-    yield* Effect.addFinalizer(() => Effect.sync(() => closing.abort()))
     const run = <X, Y>(effect: Effect.Effect<X, Y, R>, signal: AbortSignal) =>
       Effect.runPromiseWith(context)(effect, { signal })
 
     // The latest event is replayed to each new subscriber: a status read after the fact is still the status.
     const events = yield* PubSub.unbounded<SyncEvent>({ replay: 1 })
     const applied = yield* PubSub.unbounded<void>()
-    const waitingForApplied = new Set<() => void>()
+    const waitingForApplied = new Set<(result: Effect.Effect<void>) => void>()
+    yield* Effect.addFinalizer(() =>
+      Effect.gen(function*() {
+        closing.abort()
+        for (const resume of waitingForApplied) resume(Effect.interrupt)
+        waitingForApplied.clear()
+        yield* PubSub.shutdown(events)
+        yield* PubSub.shutdown(applied)
+      })
+    )
     let accepted: { readonly handle: string | null; readonly offset: string | null } | undefined
     let decoded: typeof accepted
     let certified: typeof accepted
     let installed: { readonly kind?: string; readonly handle?: string; readonly offset?: string } | undefined
+    const current = () =>
+      accepted !== undefined && decoded === accepted && installed?.kind === "resume" &&
+      installed.handle === accepted.handle && installed.offset === accepted.offset
     const certify = () => {
-      if (
-        accepted !== undefined && certified !== accepted && decoded === accepted && installed?.kind === "resume" &&
-        installed.handle === accepted.handle && installed.offset === accepted.offset
-      ) {
+      if (!current()) return
+      for (const resume of waitingForApplied) resume(Effect.void)
+      waitingForApplied.clear()
+      // Reinstalling a cursor satisfies new waits without repeating its stream event.
+      if (certified !== accepted) {
         certified = accepted
-        for (const ready of waitingForApplied) ready()
-        waitingForApplied.clear()
         PubSub.publishUnsafe(applied, undefined)
       }
     }
-    const publish = (event: SyncEvent) =>
-      Effect.sync(() => {
-        if (event._tag === "Failed" || event._tag === "Stopped") accepted = undefined
-        return PubSub.publishUnsafe(events, event)
-      })
-    const woken = yield* Latch.make(false)
-    const restart = yield* Latch.make(false)
-    // The policy's wait, ended early by `reconnect`.
-    const policy = SyncPolicy.respectingRetryAfter(options.retry ?? SyncPolicy.defaultPolicy).pipe(
-      Schedule.modifyDelay(({ duration }) =>
-        Effect.raceFirst(Effect.sleep(duration), woken.await).pipe(Effect.as(Duration.zero))
-      )
-    )
+    const publish = (event: SyncEvent) => Effect.sync(() => PubSub.publishUnsafe(events, event))
     const source = yield* ShapeSource
-    const succeeded = (response: Response) =>
-      publish({ _tag: "Succeeded" }).pipe(
-        Effect.andThen(() => options.onValidatedResponse?.(response) ?? Effect.void)
-      )
+    const { request, woken } = yield* requests(options, source, publish, (batch) => {
+      accepted = batch
+    })
 
-    // One request: Electric's response, with a 2xx body read in full and checked first. Electric 1.5.28 takes a
-    // response's handle and offset from its headers before it parses the body, so a batch it then can't read would be
-    // skipped when the shape restarts (electric-client-offset-bug.md). Such a batch is answered `Unreadable`.
-    const attempt = (url: URL, init: RequestInit | undefined) =>
-      Effect.gen(function*() {
-        yield* publish({ _tag: "Sent" })
-        const response = yield* source.request(url.href, { ...init }).pipe(
-          Effect.tapError(() => publish({ _tag: "Failed" }))
-        )
-        yield* Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-        if (response.status >= 500 || response.status === 429) {
-          // Its body is read only to free the connection; a body that fails to read changes nothing.
-          yield* Effect.tryPromise(() => response.arrayBuffer()).pipe(Effect.ignore)
-          yield* publish({ _tag: "Failed", status: response.status })
-          // Its `retry-after` is the least the policy waits before the next attempt.
-          const retryAfterMs = SyncPolicy.retryAfterMs(
-            response.headers.get("retry-after"),
-            yield* Clock.currentTimeMillis
-          )
-          return yield* new RequestFailed({ status: response.status, retryAfterMs })
-        }
-        // Electric reads a 4xx itself.
-        if (!response.ok) {
-          accepted = undefined
-          return response
-        }
-        // A subset snapshot (`subset__` parameters, in progressive mode) answers an object, which Electric parses
-        // before it takes anything from it.
-        const subset = [...url.searchParams.keys()].some((key) => key.startsWith("subset__"))
-        // Electric refuses a 2xx of the shape's log without its headers (`MissingHeadersError`): such a response is
-        // answered `Unreadable` before Electric sees it, so it is never reported `Succeeded`.
-        const headless = !subset && requiredHeaders(url).some((name) => !response.headers.has(name))
-        // Older Electric servers answered 204, with no body, when nothing was new.
-        if (response.status === 204 || subset) {
-          if (headless) return new Unreadable({ status: response.status, bytes: 0 })
-          accepted = {
-            handle: response.headers.get("electric-handle"),
-            offset: response.headers.get("electric-offset")
-          }
-          yield* succeeded(response)
-          return response
-        }
-        // A body that breaks off failed on the network.
-        const body = yield* Effect.tryPromise({ try: () => response.arrayBuffer(), catch: () => new RequestFailed({}) })
-          .pipe(Effect.tapError(() => publish({ _tag: "Failed" })))
-        const rows = rowsIn(new TextDecoder().decode(body))
-        // Content-free: Electric's handle and offset, and counts.
-        yield* Effect.annotateCurrentSpan({
-          "electric.shape.handle": response.headers.get("electric-handle"),
-          "electric.shape.offset": response.headers.get("electric-offset"),
-          "electric.shape.bytes": body.byteLength,
-          "electric.shape.complete": rows !== undefined,
-          ...(rows === undefined ? {} : { "electric.shape.rows": rows })
-        })
-        if (rows === undefined || headless) return new Unreadable({ status: response.status, bytes: body.byteLength })
-        accepted = { handle: response.headers.get("electric-handle"), offset: response.headers.get("electric-offset") }
-        yield* succeeded(response)
-        return new Response(body, response)
-      }).pipe(Effect.withSpan("electric.shape.request", {
-        kind: "client",
-        attributes: {
-          "electric.collection": options.id,
-          "electric.shape.live": url.searchParams.get("live") === "true",
-          "electric.shape.request_offset": url.searchParams.get("offset")
-        }
-      }))
-
-    // A request the policy gave up on goes back to Electric as it failed, so Electric stops the shape. So does an
-    // unreadable batch, before Electric takes its offset: `reconnect` sends the same request again.
-    const request = (input: RequestInfo | URL, init: RequestInit | undefined) =>
-      attempt(
-        (() => {
-          const url = new URL(String(input))
-          if (source.cacheNamespace !== undefined) url.searchParams.delete("smithers-cache-namespace")
-          return url
-        })(),
-        init
-      ).pipe(
-        Effect.retry(policy),
-        Effect.catch((failure) =>
-          failure.status === undefined
-            ? Effect.fail(failure)
-            : Effect.succeed(new Response(null, { status: failure.status }))
-        ),
-        Effect.flatMap((answer) => answer instanceof Unreadable ? Effect.fail(answer) : Effect.succeed(answer))
-      )
-
-    // A stopped shape is a failure the sync policy can't wait out: logged and counted by the collection's kind and
-    // the status Electric or a proxy answered, never the shape's URL or a message. It waits for `reconnect`, which ends
-    // the session that stopped (unless `evict` replaced it already) and starts a new one, resuming from the last batch
-    // the collection committed. Electric never restarts the shape itself: restarted where it stopped, it would skip a
-    // batch whose offset it took before the stop (a row the schema refuses, a parser that throws), and
-    // @electric-sql/client 1.5.28 gives up for good after 50 stops in a row or one `MissingHeadersError`.
+    // Electric already took the offset when a row fails to decode. Hold its error handler until the session
+    // ends, so every replacement resumes from what the collection actually committed.
     const kind = options.id.split(":", 1)[0]!
     // Whether the current session stopped.
     let halted = false
-    const stopped = (error: Error) =>
+    let retired = Latch.makeUnsafe(false)
+    const stopped = (error: Error, ended: Latch.Latch) =>
       Effect.gen(function*() {
         const failure = syncFailed(error)
         const status = failure.status === undefined ? "none" : String(failure.status)
         halted = true
-        yield* restart.close
+        accepted = undefined
         yield* Metric.update(Metric.withAttributes(stops, { collection: kind, status }), 1)
         yield* Effect.logWarning("electric.shape.stopped").pipe(
           Effect.annotateLogs({ collection: kind, status, error: nameOf(failure.cause as Error) })
         )
         yield* publish({ _tag: "Stopped", error: failure })
-        yield* restart.await
+        yield* ended.await.pipe(Effect.withSpan("electric.shape.stopped.wait"))
       })
 
     const decode = Schema.decodeUnknownSync(columnwise(options.schema))
@@ -475,7 +373,7 @@ export function make<A extends Row<unknown>, E = never, R = never>(
       // The sync policy retries; Electric's own backoff never waits, and gives a failure straight to `onError`.
       backoffOptions: { initialDelay: 0, maxDelay: 0, multiplier: 1, maxRetries: 0 },
       // The object would restart the shape where it stopped (ShapeStreamOptions.onError), but its session has ended.
-      onError: (error) => run(stopped(error), closing.signal).then(() => ({})),
+      onError: (error) => run(stopped(error, retired), closing.signal).then(() => ({})),
       transformer: (row) => decode(row) as Row
     }
 
@@ -501,46 +399,33 @@ export function make<A extends Row<unknown>, E = never, R = never>(
       syncMode: options.syncMode ?? "eager",
       ...Object.fromEntries(Object.entries(handlers).filter(([, persist]) => persist !== undefined))
     } as never)
-    // The sync controls TanStack DB hands Electric's sync, kept for `evict`: with `persist`, the persisted collection's,
-    // so what `evict` writes reaches the device too. A program that watches gets controls that drop every write.
+    // A watcher gets controls that drop writes. Its installed cursor arrives through coordinator hydration.
     let controls: Parameters<typeof electricOptions.sync.sync>[0] | undefined
-    // Electric's sync session over them, which `evict`, and `reconnect` on a stopped shape, end and start again; each
-    // writes through a fence that closes when it ends, so a batch an ended session is still applying never lands.
     let session: Session | undefined
     let sessions = 0
-    // Set by `evict` on a persisted collection nobody read yet: its stored rows go once TanStack DB restores them and
-    // hands Electric's sync its controls (`controlled`).
-    let evicting = false
-    const controlled = yield* Latch.make(false)
-    // One transaction: every row goes, and the stored resume state says to start over (Electric's own `reset`, newer
-    // than any it stored before now). TanStack DB guards all four alike: once the collection is cleaned up, each does
-    // nothing.
-    const truncate = (sync: SyncControls) => {
-      sync.begin()
-      sync.truncate()
-      sync.metadata?.collection.set("electric:resume", { kind: "reset", updatedAt: Date.now() + 1 })
-      sync.commit()
+    const stopSession = () => {
+      // Close the fence before cleanup, including the whole time an asynchronous reset is outstanding.
+      sessions++
+      accepted = undefined
+      halted = false
+      const previous = session
+      session = undefined
+      try {
+        previous?.cleanup()
+      } finally {
+        Latch.openUnsafe(retired)
+      }
     }
-    // A program that watches has no sync metadata (internal/oneWriter.ts): its truncate would be dropped.
-    const watches = (sync: SyncControls) => options.persist !== undefined && sync.metadata === undefined
     const service = yield* Effect.serviceOption(Persistence.Persistence)
-    const coordinator =
-      options.persist !== undefined && Option.isSome(service) && Option.isSome(service.value.persistence)
-        ? service.value.persistence.value.coordinator
-        : undefined
-    const askWriterToEvict = () =>
-      coordinator?.publish(options.id, {
-        v: 1,
-        dbName: "",
-        collectionId: options.id,
-        senderId: coordinator.getNodeId(),
-        ts: Date.now(),
-        payload: { type: EVICT_MESSAGE }
-      })
+    const coordinator = options.persist !== undefined && Option.isSome(service) && service.value.lock !== undefined &&
+        Option.isSome(service.value.persistence)
+      ? service.value.persistence.value.coordinator
+      : undefined
     const startSession = (params: Parameters<typeof electricOptions.sync.sync>[0]) => {
       const current = ++sessions
       halted = false
-      session = electricOptions.sync.sync(fenced({
+      retired = Latch.makeUnsafe(false)
+      session = electricOptions.sync.sync(fencedSession({
         ...params,
         markReady: () => {
           params.markReady()
@@ -568,32 +453,37 @@ export function make<A extends Row<unknown>, E = never, R = never>(
         }
       }, () => current === sessions)) as Session
     }
+    const reset = eviction({
+      id: options.id,
+      coordinator,
+      start: () => startSession(controls!),
+      stop: stopSession,
+      failure: (cause) => new SyncFailed({ cause })
+    })
+    yield* Effect.addFinalizer(() => Effect.sync(reset.close))
     const collectionOptions = {
       ...electricOptions,
       sync: {
         ...electricOptions.sync,
         sync: (params: Parameters<typeof electricOptions.sync.sync>[0]) => {
           controls = params
-          if (evicting && watches(params)) askWriterToEvict()
-          if (evicting && !watches(params)) {
-            evicting = false
-            truncate(params)
-          }
-          startSession(params)
-          Latch.openUnsafe(controlled)
-          const first = session!
+          reset.attach(params)
           return {
-            ...first,
-            ...(first.loadSubset === undefined ? {} : { loadSubset: (demand: never) => session!.loadSubset!(demand) }),
-            cleanup: () => session!.cleanup()
+            ...session,
+            ...(options.syncMode === "progressive"
+              ? { loadSubset: (demand: never) => session?.loadSubset?.(demand) }
+              : {}),
+            cleanup: () => {
+              controls = undefined
+              reset.detach()
+            }
           }
         }
       },
       onSyncCommit: ({ getMetadata }: Collection.SyncCommit) => {
-        // Watchers install their writer's transactions through the database, not through their own source. Recovery
-        // needs its actual installed cursor to match the latest accepted response; resets and stale receipts cannot
-        // certify a newer failed request. Metadata also certifies empty shapes, which have no row change event.
+        // Metadata also certifies empty shapes, which have no row change event.
         installed = getMetadata("electric:resume") as typeof installed
+        reset.installed(getMetadata(resetToken))
         certify()
       }
     } as never
@@ -603,55 +493,41 @@ export function make<A extends Row<unknown>, E = never, R = never>(
         persist: options.persist
       }))
     const utils = collection.tanstack.utils
-    const evict = Effect.gen(function*() {
-      accepted = undefined
-      if (controls === undefined) {
-        // A persisted collection nobody read yet still holds what the device stored: starting it hands Electric's
-        // sync its controls once the stored rows are restored, and they go before the shape syncs from the start.
-        if (options.persist === undefined) return
-        evicting = true
-        collection.tanstack.startSyncImmediate()
-        return yield* controlled.await
-      }
-      // The session ends first, its requests aborted; then the rows and the resume state go, and a new session, whose
-      // start closes the old one's fence, syncs from the start (`offset=-1`) once its `ShapeSource` answers.
-      session!.cleanup()
-      if (watches(controls)) {
-        evicting = true
-        askWriterToEvict()
-      } else {
-        truncate(controls)
-      }
-      startSession(controls)
-    }).pipe(Effect.withSpan("electric.shape.evict", { attributes: { "electric.collection": options.id } }))
-    // Another program learned of a refusal while this one stores the rows: the wipe goes through here.
-    if (coordinator !== undefined) {
-      const off = coordinator.subscribe(options.id, (message) => {
-        const payload = message.payload as { readonly type?: unknown } | undefined
-        if (payload?.type === EVICT_MESSAGE && controls !== undefined && !watches(controls)) {
-          void run(evict, closing.signal)
+    const evict = Effect.suspend(() => {
+      if (controls === undefined && options.persist === undefined) return Effect.void
+      return reset.evict((failed) => {
+        const db = collection.tanstack
+        if (db.status === "error") {
+          failed()
+          return () => undefined
+        }
+        const off = db.on("status:error", failed)
+        try {
+          db.startSyncImmediate()
+          return off
+        } catch (cause) {
+          off()
+          throw cause
         }
       })
-      yield* Effect.addFinalizer(() => Effect.sync(off))
-    }
+    }).pipe(Effect.withSpan("electric.shape.evict", { attributes: { "electric.collection": options.id } }))
     self.current = {
       ...collection,
       sync: Stream.fromPubSub(events),
       applied: Stream.fromPubSub(applied),
       currentApplied: Effect.callback<void>((resume) => {
-        if (accepted !== undefined && certified === accepted) return resume(Effect.void)
-        const ready = () => resume(Effect.void)
-        waitingForApplied.add(ready)
-        return Effect.sync(() => waitingForApplied.delete(ready))
+        if (closing.signal.aborted) return resume(Effect.interrupt)
+        if (current()) return resume(Effect.void)
+        waitingForApplied.add(resume)
+        return Effect.sync(() => waitingForApplied.delete(resume))
       }),
       // The new session starts before `reconnect` returns, so a wait that follows it waits on that session.
       reconnect: Effect.gen(function*() {
         yield* woken.release
-        if (halted) {
-          session!.cleanup()
-          startSession(controls!)
+        if (halted && controls !== undefined && session !== undefined) {
+          stopSession()
+          startSession(controls)
         }
-        yield* restart.open
       }),
       evict,
       awaitTxId: (txid, timeout) => awaiting(() => utils.awaitTxId(txid, Duration.toMillis(timeout))),
@@ -697,17 +573,6 @@ interface Session {
   readonly cleanup: () => void
   readonly loadSubset?: (demand: never) => unknown
 }
-
-// The headers Electric 1.5.28 requires of a 2xx of the shape's log (`createFetchWithResponseHeadersCheck`). Its client
-// sends `live=true` on a live request and no `live` otherwise.
-const requiredHeaders = (url: URL): ReadonlyArray<string> => [
-  "electric-handle",
-  "electric-offset",
-  url.searchParams.get("live") === "true" ? "electric-cursor" : "electric-schema"
-]
-
-// A 2xx whose body isn't a whole batch (cut short, empty, or not Electric's), or that lacks Electric's headers.
-class Unreadable extends Data.TaggedError("Unreadable")<{ readonly status: number; readonly bytes: number }> {}
 
 // The schema with every field optional: an update carries only the columns that changed.
 const columnwise = (schema: RowSchema<unknown>): Schema.Codec<unknown> =>

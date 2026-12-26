@@ -69,9 +69,27 @@ test("retry-after is read as delay seconds or an HTTP date, capped, and ignored 
   expect(SyncPolicy.retryAfterMs("5", now)).toBe(5_000)
   expect(SyncPolicy.retryAfterMs(" 0 ", now)).toBe(0)
   expect(SyncPolicy.retryAfterMs("Mon, 02 Nov 2026 10:00:30 GMT", now)).toBe(30_000)
+  expect(SyncPolicy.retryAfterMs("Monday, 02-Nov-26 10:00:30 GMT", now)).toBe(30_000)
+  expect(SyncPolicy.retryAfterMs("Mon Nov  2 10:00:30 2026", now)).toBe(30_000)
+  expect(SyncPolicy.retryAfterMs("Sunday, 06-Nov-94 08:49:37 GMT", now)).toBe(0)
+  expect(SyncPolicy.retryAfterMs("Tue, 03 Nov 2026 10:00:00 GMT", now)).toBe(SyncPolicy.MAX_RETRY_AFTER_MS)
   expect(SyncPolicy.retryAfterMs("Mon, 02 Nov 2026 09:59:00 GMT", now)).toBe(0)
   expect(SyncPolicy.retryAfterMs("86400", now)).toBe(SyncPolicy.MAX_RETRY_AFTER_MS)
-  for (const malformed of [null, "", "-1", "1.5", "5s", "soon"]) {
+  for (
+    const malformed of [
+      null,
+      "",
+      "-1",
+      "1.5",
+      "5s",
+      "soon",
+      "2099-01-01T00:00:00Z",
+      "January 1 2099",
+      "Mon, 02 Nov 2026 10:00:30 UTC",
+      "Mon, 31 Feb 2026 10:00:30 GMT",
+      "Tue, 02 Nov 2026 10:00:30 GMT"
+    ]
+  ) {
     expect(SyncPolicy.retryAfterMs(malformed, now)).toBeUndefined()
   }
 })

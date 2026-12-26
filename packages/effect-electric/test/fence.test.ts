@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { fenced, type SyncControls } from "../src/internal/fence.ts"
+import { fenced, fencedSession, type SyncControls } from "../src/internal/fence.ts"
 
 // The controls an Electric collection's sync writes through: open, every call reaches TanStack DB's; closed by
 // `evict`, none does. Here TanStack DB's side is a record of the calls that reached it.
@@ -35,6 +35,19 @@ const drive = (sync: SyncControls) => {
 }
 
 describe("fenced", () => {
+  test("only the current Electric session can mark a watcher ready, including with no writes", () => {
+    const { calls, base } = controls()
+    const { metadata: _metadata, ...watcher } = base
+    let generation = 1
+    const retired = fencedSession(watcher, () => generation === 1)
+    generation++
+    const current = fencedSession(watcher, () => generation === 2)
+    retired.markReady()
+    expect(calls).toEqual([])
+    current.markReady()
+    expect(calls).toEqual(["markReady"])
+  })
+
   test("open, every write reaches TanStack DB's controls, and reads and readiness pass through", () => {
     const { calls, base } = controls()
     const sync = fenced(base, () => true)

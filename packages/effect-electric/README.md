@@ -29,15 +29,16 @@ with its peer dependencies at these exact versions. It depends on
     "@smthrs/effect-electric": "workspace:*",
     "@electric-sql/client": "1.5.28",
     "@tanstack/db": "0.15.1",
+    "@tanstack/db-sqlite-persistence-core": "0.4.11",
     "@tanstack/electric-db-collection": "0.6.2",
     "effect": "4.1.1"
   }
 }
 ```
 
-To use `persist`, add `@tanstack/db-sqlite-persistence-core` 0.4.11 and a
-host's persistence package, such as `@tanstack/browser-db-sqlite-persistence`
-0.2.36. The versions are exact because the package is tested against them. It
+The package root loads the SQLite persistence core even for an in-memory
+collection. To use `persist`, also add the host's persistence package, such as
+`@tanstack/browser-db-sqlite-persistence` 0.2.36. This library
 imports no Node built-in, so it runs in a browser, a Worker, Node and Bun.
 
 ## Quickstart
