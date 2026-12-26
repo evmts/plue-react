@@ -35,8 +35,8 @@ import type * as TurnLog from "./TurnLog.ts"
 /**
  * The routes a model server answers.
  *
- * `held` (GET) lists the keys turns wait on; `release` (POST, followed by the
- * key) releases one. Both are served only when the server has a gate.
+ * `held` (GET) lists the keys turns wait on. `release` (POST, followed by the
+ * URL-encoded key) releases one. Both are served only when the server has a gate.
  * `turns` (GET) answers the turn log's summary, with the held keys; it is
  * served only when the server has a log.
  *
@@ -368,7 +368,14 @@ const evaluation = (
     json(response, evaluationStatus(failure.value), { error: failure.value.message })
   })
 
-const releasable = /^[A-Za-z0-9._-]+$/
+const releaseKey = (encoded: string): string | undefined => {
+  try {
+    const key = decodeURIComponent(encoded)
+    return /^[A-Za-z0-9._ -]+$/.test(key) ? key : undefined
+  } catch {
+    return undefined
+  }
+}
 
 const route = (options: Options, request: IncomingMessage, response: ServerResponse): Effect.Effect<void> => {
   const { method, url = "" } = request
@@ -389,9 +396,9 @@ const route = (options: Options, request: IncomingMessage, response: ServerRespo
   if (gate !== undefined && method === "GET" && url === paths.held) {
     return Effect.map(gate.held(), (keys) => json(response, 200, keys))
   }
-  const key = url.slice(paths.release.length)
-  if (gate !== undefined && method === "POST" && url.startsWith(paths.release) && releasable.test(key)) {
-    return Effect.map(gate.release(key), () => void response.writeHead(204).end())
+  if (gate !== undefined && method === "POST" && url.startsWith(paths.release)) {
+    const key = releaseKey(url.slice(paths.release.length))
+    if (key !== undefined) return Effect.map(gate.release(key), () => void response.writeHead(204).end())
   }
   return Effect.sync(() => json(response, 404, { error: { message: `${method} ${url} is not served` } }))
 }
@@ -420,8 +427,9 @@ export const make = (options: Options): Effect.Effect<ModelServer, never, Scope.
 const serve = (
   options: Options,
   fork: (handler: Effect.Effect<void>) => Fiber.Fiber<void>
-): Effect.Effect<ModelServer, never, Scope.Scope> =>
-  Effect.acquireRelease(
+): Effect.Effect<ModelServer, never, Scope.Scope> => {
+  const hostname = options.hostname ?? "127.0.0.1"
+  return Effect.acquireRelease(
     Effect.callback<ReturnType<typeof createServer>>((resume) => {
       const server = createServer((request, response) => {
         const fiber = fork(
@@ -442,7 +450,6 @@ const serve = (
           if (!response.writableEnded) fiber.interruptUnsafe()
         })
       })
-      const hostname = options.hostname ?? "127.0.0.1"
       server.once("error", (error) => resume(Effect.die(error)))
       server.listen(options.port ?? 0, hostname, () => resume(Effect.succeed(server)))
     }),
@@ -453,5 +460,7 @@ const serve = (
       })
   ).pipe(Effect.map((server) => {
     const port = (server.address() as AddressInfo).port
-    return { url: `http://${options.hostname ?? "127.0.0.1"}:${port}` }
+    const host = hostname.includes(":") ? `[${hostname}]` : hostname
+    return { url: `http://${host}:${port}` }
   }))
+}

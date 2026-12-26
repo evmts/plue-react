@@ -265,6 +265,10 @@ const canonical = (value: unknown): string =>
 /** The input as data: the JSON round trip of what the call was given. */
 const data = (value: unknown): unknown => value === undefined ? null : JSON.parse(canonical(value)) as unknown
 
+/** Give the normalizer a copy and snapshot its result in case it retains that copy. */
+const normalizeInput = (normalize?: Normalize) => (operation: Operation, input: unknown) =>
+  normalize === undefined ? data(input) : data(normalize(operation, data(input)))
+
 const decoder = new TextDecoder()
 const encoder = new TextEncoder()
 const text = (chunks: ReadonlyArray<Uint8Array>): string => {
@@ -315,63 +319,60 @@ export const record = <C extends Container<any, any>>(
   options: RecordOptions = {}
 ): { readonly container: C; readonly calls: () => ReadonlyArray<Call> } => {
   const slots: Array<Call | undefined> = []
-  const normalize = options.normalize ?? ((_operation: Operation, input: unknown) => input)
+  const normalize = normalizeInput(options.normalize)
   const settle = (index: number, call: Call): Effect.Effect<void> =>
     Effect.suspend(() => {
       slots[index] = call
       return options.onCall === undefined ? Effect.void : options.onCall(call, index)
     })
-  const recorded = <A, E, R>(
-    operation: Operation,
-    input: unknown,
-    effect: Effect.Effect<A, E, R>,
-    output: (value: A) => unknown = data
-  ): Effect.Effect<A, E, R> =>
+  const recorded = <A, E, R>(operation: Operation, input: unknown, effect: Effect.Effect<A, E, R>) =>
     Effect.suspend(() => {
       const index = slots.push(undefined) - 1
-      const keyed = data(normalize(operation, data(input)))
+      const keyed = normalize(operation, input)
       return effect.pipe(
-        Effect.tap((value) => settle(index, { operation, input: keyed, output: output(value) })),
+        Effect.tap((value) => settle(index, { operation, input: keyed, output: data(value) })),
         Effect.tapError((error) => settle(index, { operation, input: keyed, failure: tagOf(error) }))
       )
     })
   const exec = (argv: Array<string>, execOptions: ExecOptions) =>
-    Effect.suspend(() => {
+    Effect.gen(function*() {
       const index = slots.push(undefined) - 1
-      const input = data(normalize("exec", execInput(argv, execOptions)))
+      const input = normalize("exec", execInput(argv, execOptions))
+      const process: Process<unknown, unknown> = yield* Effect.tapError(
+        live.exec(argv, execOptions),
+        (error) => settle(index, { operation: "exec", input, failure: tagOf(error) })
+      )
       const chunks: Record<"stdout" | "stderr", Array<Uint8Array>> = { stdout: [], stderr: [] }
       const answer: { exitCode?: number; exitFailure?: string; stdoutFailure?: string; stderrFailure?: string } = {}
-      const capture = (process: Process<unknown, unknown>, name: "stdout" | "stderr") =>
+      const capture = (name: "stdout" | "stderr") =>
         process[name]?.pipe(
           Stream.tap((chunk) => Effect.sync(() => chunks[name].push(chunk.slice()))),
           Stream.tapError((error) => Effect.sync(() => (answer[`${name}Failure` as const] = tagOf(error))))
         )
-      return Effect.flatMap(
-        Effect.tapError(
-          live.exec(argv, execOptions),
-          (error) => settle(index, { operation: "exec", input, failure: tagOf(error) })
-        ),
-        (process: Process<unknown, unknown>) =>
-          Effect.as(
-            Effect.addFinalizer(() =>
-              settle(index, {
-                operation: "exec",
-                input,
-                output: { stdout: text(chunks.stdout), stderr: text(chunks.stderr), ...answer } satisfies ExecAnswer
-              })
-            ),
-            {
-              // The live process's other members (kill, resize, pid) pass through unchanged.
-              ...process,
-              stdout: capture(process, "stdout"),
-              stderr: capture(process, "stderr"),
-              exitCode: process.exitCode.pipe(
-                Effect.tap((code) => Effect.sync(() => (answer.exitCode = code))),
-                Effect.tapError((error) => Effect.sync(() => (answer.exitFailure = tagOf(error))))
-              )
-            }
-          )
+      yield* Effect.addFinalizer(() =>
+        settle(index, {
+          operation: "exec",
+          input,
+          output: { stdout: text(chunks.stdout), stderr: text(chunks.stderr), ...answer } satisfies ExecAnswer
+        })
       )
+      const captured: Record<PropertyKey, unknown> = {
+        stdout: capture("stdout"),
+        stderr: capture("stderr"),
+        exitCode: process.exitCode.pipe(
+          Effect.tap((code) => Effect.sync(() => (answer.exitCode = code))),
+          Effect.tapError((error) => Effect.sync(() => (answer.exitFailure = tagOf(error))))
+        )
+      }
+      // A frozen process cannot serve as a proxy target with overridden streams.
+      return new Proxy({ ...process, ...captured }, {
+        get(_target, prop) {
+          if (Object.hasOwn(captured, prop)) return captured[prop]
+          // Getters and methods may read private fields on the live process.
+          const value: unknown = Reflect.get(process, prop)
+          return typeof value === "function" ? value.bind(process) : value
+        }
+      })
     })
   const own: Record<PropertyKey, unknown> = {
     running: recorded("running", null, live.running),
@@ -440,14 +441,14 @@ export const replay = <C extends Container<any, any>>(
   let next = 0
   // The index after the last unpolled call claimed: a polled call the recording lacks is answered from here on.
   let since = 0
-  const normalize = options.normalize ?? ((_operation: Operation, input: unknown) => input)
+  const normalize = normalizeInput(options.normalize)
   const secrets = secretValues(options.secrets ?? [])
   const polled = new Set<Operation>(options.polled ?? [])
   const matches = (call: Call, operation: Operation, key: string) =>
     call.operation === operation && canonical(redact(replaceSecrets(call.input, secrets))) === key
   const claim = (operation: Operation, input: unknown): Effect.Effect<Call> =>
     Effect.suspend(() => {
-      const key = canonical(redact(replaceSecrets(data(normalize(operation, data(input))), secrets)))
+      const key = canonical(redact(replaceSecrets(normalize(operation, input), secrets)))
       // Recorded polled calls before the next unpolled one may be passed over.
       let stop = next
       while (stop < recording.calls.length) {
