@@ -177,7 +177,7 @@ and [step keys and the model layer](./concepts.md#step-keys-and-the-model-layer)
 | `SuspendReason` | class | models | A serializable request to park the current engine frame. |
 | `SealedModelStep` | interface | models | A sealed model request and the complete digest-free material declared by the harness. |
 | `BoundaryIdentity` | interface | models | The durable identity of one journaled controller boundary. |
-| `DurableSchema` | type | models | A schema that decodes without services, the only kind a durable store can reconstruct a journaled value with. |
+| `DurableSchema` | type | models | A durable store must be able to encode a value when recording it and decode it during replay without asking for services. |
 | `RecordBoundary` | interface | models | One nondeterministic read the controller must perform exactly once per run. |
 | `Paid` | interface | models | One model's share of what a recorded boundary paid. |
 | `SpendPurpose` | type | models | What a paid engine call is for: `frame` (the agent's own model call), `compaction` (a compaction's summary call), `judge` (a supervisor reading), `marks` (compaction marks), `claim` (a completion check), `relevance` (a relevance reading, at run start or over recalled memory) and `reading` (an evaluator reading a cell's own flow call asked for). |
