@@ -39,10 +39,11 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-334 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+352 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
+- **evidence:** identify failing files in discarded test groups ([adc97539c5](https://github.com/smithersai/smithers/commit/adc97539c5e51896c6aac507a7c3e39a0dd68063))
 - **cache:** explain time spent restoring verified files ([a1cc23d5be](https://github.com/smithersai/smithers/commit/a1cc23d5be8a55e1f17d9f93f9c060179caddcab))
 - **evidence:** separate replay agreement from passing checks ([26735d6f8d](https://github.com/smithersai/smithers/commit/26735d6f8d4b5c335a7fffcab32d7384ad9f6f3d))
 - **evidence:** identify failing tests in discarded CI attempts without copying logs ([f747415816](https://github.com/smithersai/smithers/commit/f747415816dd93bd153982e2a4aba7d41a049932))
@@ -62,6 +63,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** index the RPC catalog dependencies and text source ([473af0843d](https://github.com/smithersai/smithers/commit/473af0843d89e35bbc7162ffe8f4861d0434acf7))
+- **release:** regenerate CLI and API references before the site text bundle ([fa1b0943c7](https://github.com/smithersai/smithers/commit/fa1b0943c7d5443fbe97ff66ecf0e81c23a060ce))
 - **release:** link annotated tags to their commits in the changelog ([2d6e7ba580](https://github.com/smithersai/smithers/commit/2d6e7ba5808ba79780f4168f1b4d8a6e396c6b29))
 - **database:** preserve SQLite failures after automatic rollback (#5524) ([fdaf1e1597](https://github.com/smithersai/smithers/commit/fdaf1e1597f98bced5f61d6b266ab15306cf0c2e))
 - **merge-queue:** retain a partial inbox line until its writer finishes (#5524) ([85fe802066](https://github.com/smithersai/smithers/commit/85fe8020666c68472f7a4b0763e863b2b0008eb9))
@@ -193,6 +196,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **factory:** load workspace flow runtime only when building ([b55fe2c7f5](https://github.com/smithersai/smithers/commit/b55fe2c7f55d5f3673a9702b98e4d6883ec9415d))
+- **ci:** reuse CLI test batches and bound child coverage collection ([a0863ecf19](https://github.com/smithersai/smithers/commit/a0863ecf1982d820fcb07673931f42b267abc9fd))
 - **ci:** avoid saving extra reports for disposable replay builds ([2dbfcc0463](https://github.com/smithersai/smithers/commit/2dbfcc0463f450849514eb430ea5ca162f6665f4))
 - **ci:** send compact aggregate plans to the inventory reader ([118f30e1e3](https://github.com/smithersai/smithers/commit/118f30e1e32ff097c1a35edba57d93c8a64d8aba))
 - **migrate:** declare the validation modules read by isolated dependency tests ([17f8a5f16b](https://github.com/smithersai/smithers/commit/17f8a5f16b464d8655efa3f5f47f1e3a7e928503))
@@ -314,6 +319,19 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **style(memory):** format the shared database migration test ([fc3560f3e2](https://github.com/smithersai/smithers/commit/fc3560f3e27486c58145fb5e2354a3f1d8ff5ca1))
+- Keep RPC model plans, card updates and journal cursors consistent with their consumers ([892b6987de](https://github.com/smithersai/smithers/commit/892b6987ded9ddc88d76360ce10bc05731f0fd6c))
+- Record reviewed declarations for error guards, testing utilities and CI replay ([686a536e9f](https://github.com/smithersai/smithers/commit/686a536e9fce496e2996ce7c18afa04a60dc526a))
+- Preserve process handles in recordings and support encoded hold keys and IPv6 model servers ([be384586e1](https://github.com/smithersai/smithers/commit/be384586e148d0833c75048a8e70b19e02c68e10))
+- Separate sealed replay keys from positional steps and retain execution aliases ([d7a58d4823](https://github.com/smithersai/smithers/commit/d7a58d4823bf592680b08ed406a8d067c8906a1f))
+- Preserve engine claims and replay outcomes and detect false passes in testing utilities ([ff2758e260](https://github.com/smithersai/smithers/commit/ff2758e260cffe4f8c64ffb8f2127fc8ee0747b7))
+- Keep timeout cleanup active when a fuzz launcher exits before its workers ([035aee081a](https://github.com/smithersai/smithers/commit/035aee081a97da0fbf70f13d065604c404d0f6c2))
+- Keep workspace inputs current and catch missing imports, tools and test evidence ([5293fcd446](https://github.com/smithersai/smithers/commit/5293fcd446e02094dc5ac52ab7a77fcfa3742de1))
+- Narrow foreign Smithers errors to verified fields and handle throwing prototypes ([ecda086f47](https://github.com/smithersai/smithers/commit/ecda086f472b7469feacc30bfff93574151ee1a9))
+- Give Factory an illustrated day and night theme across the repository and build views ([25d682cbf4](https://github.com/smithersai/smithers/commit/25d682cbf444c43cc7857af5d01d024fb6bc2b39))
+- Open Factory on GitHub-style repository code and explain mythical history with real builds ([ef2b1baeed](https://github.com/smithersai/smithers/commit/ef2b1baeed14d66bb825c84fc9c7e57a3bd9963b))
+- Rebuild tracked Smithers CI declarations and compare the resulting Git tree ([d61ad8e766](https://github.com/smithersai/smithers/commit/d61ad8e76609e5f5a3afff144ef4262f6bfac0ae))
+- Build, verify and review an executable Factory change stack on pinned Git inputs ([a2557357b1](https://github.com/smithersai/smithers/commit/a2557357b13d2ebc79dcaecda778c4e7c586af43))
 - **test(engine-store):** cover cancellation recovery and CLI retention (#5515) ([775970b9a5](https://github.com/smithersai/smithers/commit/775970b9a55c510ee1c94aa2cb40bea490c5bfd8))
 - **test(cli):** preserve process evidence and stop stalled commands on live run timeouts ([fa946a6b17](https://github.com/smithersai/smithers/commit/fa946a6b1709b7e3597ab59cc5b19163ba747353))
 - **test(ci):** replay predictive check ordering on fresh and restored runners ([3852e2d1f6](https://github.com/smithersai/smithers/commit/3852e2d1f676fe9c47d77d51fd1840682b06a877))
