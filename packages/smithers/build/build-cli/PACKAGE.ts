@@ -235,6 +235,10 @@ const test = Smithers.Vitest({
     Smithers.file("//packages/smithers/src/internal/NodeVersion.ts"),
     Smithers.file("//packages/smithers/src/internal/Failure.ts"),
     Smithers.file("//packages/smithers/src/Version.ts"),
+    // EffectResolutionRuntime invokes the release compiler and both of its local imports.
+    Smithers.file("//packages/smithers/scripts/compile-commonjs.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/build-library.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs"),
     // RecordedCalls and BuildObserve import the builder. FetchZig also runs the downloader.
     Smithers.file("scripts/build-observe.mjs"),
     Smithers.file("scripts/fetch-zig.mjs"),

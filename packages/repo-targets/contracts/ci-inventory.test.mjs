@@ -181,6 +181,9 @@ test("Build CLI confined units can read nested packages, reference models and te
     "packages/smithers/src/internal/NodeVersion.ts",
     "packages/smithers/src/internal/Failure.ts",
     "packages/smithers/src/Version.ts",
+    "packages/smithers/scripts/compile-commonjs.mjs",
+    "packages/repo-targets/scripts/build-library.mjs",
+    "packages/repo-targets/scripts/private-effect-adapters.mjs",
     "packages/testing/src/ProcessTable.ts",
     ...["check.mjs", "Main.lean", "OperationGroup.lean", "RemoteCircuit.lean", "lakefile.toml", "lean-toolchain"]
       .map((name) => `${cwd}/spec/lean/remote_cache/${name}`)
