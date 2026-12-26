@@ -3,8 +3,8 @@ title: "@smthrs/build"
 description: "Dependency installation as a keyed flow: the measure, fetch, and link actions behind smithers build, plus the runtime and package-manager seams that hold a host to what a workspace declared."
 ---
 
-`@smthrs/build` turns installing a project's dependencies into a build step you
-can plan, key, and cache. It exports the `install` flow and the two seams that
+`@smthrs/build` turns installing a project's dependencies into a build step
+with declared inputs. It exports the `install` flow and the two seams that
 flow runs against: the interpreter a workspace declared, and the package manager
 that does the work.
 
@@ -20,12 +20,18 @@ nothing keys what it produced, and a build that depends on `node_modules`
 depends on whatever the last person ran. `@smthrs/build` closes that hole with
 three declared actions in one round:
 
-1. **measure** records the content the install is keyed on: the lockfile digest
-   and the credential-free `.npmrc` digest.
-2. **fetch** populates the content-addressed store under `.flows/store/<manager>`
-   from the lockfile alone, without writing `node_modules`.
+1. **measure** records digests of the lockfile and the project's credential-free
+   `.npmrc`, if present. For pnpm it also records `pnpm-workspace.yaml` and
+   the active hook file (`.pnpmfile.mjs` takes precedence over `.pnpmfile.cjs`).
+   For Bun it records `bunfig.toml` and the patch files named in `bun.lock`.
+2. **fetch** populates the manager's store under `.flows/store/<manager>`.
 3. **link** reconciles `node_modules` from that store, offline where the manager
    supports it.
+
+For example, changing a Bun patch changes the measured input even when
+the lockfile still lists the same path. The store can supply previously
+downloaded packages. The install actions themselves run again on each build.
+See [how install measures inputs](concepts/install.md#measure).
 
 The manager version and the host platform are not content. They come from the
 `PackageManager` and `Runtime` services, which measure the host and fail when it
