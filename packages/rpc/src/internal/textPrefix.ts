@@ -1,4 +1,10 @@
 /**
+ * File cards and agent context lines share a UTF-16 size limit convention.
+ * Keep the last character whole when trimming either preview.
+ * @since 1.0.0
+ */
+
+/**
  * Cut at a positive UTF-16 budget without splitting a surrogate pair.
  * @since 1.0.0
  * @category utilities

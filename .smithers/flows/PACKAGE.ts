@@ -52,6 +52,17 @@ const check = Smithers.Typecheck({
   incremental: false,
   cwd
 }).provide(automationModules, customerOnboardingEvalInputs, testingPackage.check)
+// The coding host fingerprints its registry and bundled prompts on startup.
+const codingRegistryInputs = [
+  // `@smthrs/coding`'s export map: what `.smithers/flows/todo/flow.ts` resolves its steps to.
+  Smithers.file("//.smithers/flows/coding/package.json"),
+  Smithers.glob("//.smithers/flows/create-flow/**/flow.mdx"),
+  Smithers.file("//.smithers/flows/issue/repro/flow.mdx"),
+  Smithers.file("//.smithers/flows/issue/poc/flow.mdx"),
+  Smithers.file("//.smithers/flows/pr-triage/flow.mdx"),
+  Smithers.file("//.smithers/flows/review/change/flow.mdx")
+]
+// Workspace imports and the nested review and wiki packages are outside the flow glob.
 const suite = Smithers.NodeTest({
   runner: Smithers.testRunner([
     Smithers.file("//.smithers/flows/test/content.test.ts"),
@@ -82,7 +93,19 @@ const suite = Smithers.NodeTest({
     sources,
     Smithers.file("//.smithers/factory.json"),
     Smithers.file("//.smithers/workflows/dependency-updates.ts"),
+    Smithers.file("//package.json"),
+    Smithers.file("//pnpm-lock.yaml"),
     Smithers.file("//pnpm-workspace.yaml"),
+    Smithers.file("//.gitignore"),
+    ...codingRegistryInputs,
+    Smithers.file("//.smithers/target-index.json"),
+    Smithers.file("//packages/repo-targets/ci/shards.ts"),
+    Smithers.file("//packages/repo-targets/ci/timings.json"),
+    Smithers.file("//packages/repo-targets/scripts/workspace-root.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
+    Smithers.file("//packages/rpc/src/FlowAuthoring.ts"),
+    Smithers.file("//packages/smithers/build/build-cli/scripts/build-observe.mjs"),
+    Smithers.file("//.smithers/flows/tsconfig.json"),
     Smithers.file("//.smithers/flows/claude-sync/flow.vibe"),
     Smithers.file("//.smithers/flows/claude-sync/tsconfig.json"),
     Smithers.file("//.smithers/flows/rollout/refuse-unqualified.mjs"),
@@ -109,7 +132,7 @@ const suite = Smithers.NodeTest({
     Smithers.file("//packages/ci/scripts/site/onboarding-prompt.md")
   ],
   cwd
-}).provide(automationModules)
+}).provide(automationModules, ...Object.values(workspaceSources), reviewPackage.reviewSources, wikiPackage.wikiSources)
 
 // Lints flow sources; suites and fixtures are formatted, not linted.
 const lint = Smithers.EsLint({
@@ -290,13 +313,7 @@ const codingFiles = [
   sources,
   Smithers.glob("//.smithers/flows/**/*.mjs"),
   Smithers.glob("//.smithers/flows/coding/**/*.md"),
-  // `@smthrs/coding`'s export map: what `.smithers/flows/todo/flow.ts` resolves its steps to.
-  Smithers.file("//.smithers/flows/coding/package.json"),
-  Smithers.glob("//.smithers/flows/create-flow/**/flow.mdx"),
-  Smithers.file("//.smithers/flows/issue/repro/flow.mdx"),
-  Smithers.file("//.smithers/flows/issue/poc/flow.mdx"),
-  Smithers.file("//.smithers/flows/pr-triage/flow.mdx"),
-  Smithers.file("//.smithers/flows/review/change/flow.mdx"),
+  ...codingRegistryInputs,
   Smithers.file("//.smithers/flows/tsconfig.json")
 ]
 const codingSources = [

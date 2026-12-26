@@ -561,6 +561,32 @@ spent inside the discarded attempt. Link to that shard's verified receipt.
 The fallback is excluded. A remembered failure is reported separately as
 `prior confinement` and contributes no discarded time.
 
+To identify a failing test, pass a file index built from the verified
+revision. Key each package's index by the lowercase SHA-256 hex digest of
+its UTF-8 package-relative test path, with forward slashes. For grouped
+Vitest units, also supply the parent target labels you recognize.
+
+```ts
+const summary = workspaceResults(2, shards, names, {
+  testFiles: new Map([["packages/app", filesByDigest]]),
+  testGroups: new Set(["//packages/app:test"])
+})
+```
+
+Read `failedTests` for a failed verdict. Each entry has a verified `file`,
+a zero-based `shard` and the total target time in `ms`. This time can include
+other files and retries. The runner emits only a `failedTestKey` fingerprint
+from the final Vitest attempt. Older results can lack that fingerprint.
+
+When a retry passes, read `discardedTests` for regular targets and
+`discardedGroups` for batches.
+A suffix like `#test/First.test.ts` names the batch. The failing file might
+be different. Each group example includes the verified repository-relative
+`file`, zero-based `shard` and `ms` spent on the discarded group as a whole.
+The reader keeps up to four distinct files with the longest measured
+attempts. Missing timers, unrecognized groups and unmatched digests leave
+the file unattributed. Never display the suffix as a substitute.
+
 `confinement` ranks entire targets by duration. Older receipts can include a
 remembered failure in this group. The full duration includes successful work.
 `timeDetail` reports the discarded share of summed target time only when

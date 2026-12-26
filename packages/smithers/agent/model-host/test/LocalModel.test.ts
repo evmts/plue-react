@@ -71,6 +71,7 @@ describe("localModelCatalog", () => {
     const catalog = localModelCatalog({ CEREBRAS_API_KEY: "c", AI_GATEWAY_API_KEY: "g" })
     expect(catalog.models.map((model) => model.id)).toEqual(["cerebras", "jev"])
     expect(JSON.stringify(catalog)).not.toMatch(/"c"|"g"/)
+    expect(catalog.seats).toEqual([])
     expect(catalog.seats).not.toContain("chat")
     expect(catalog.credentials.find((row) => row.name === "CEREBRAS_API_KEY")?.present).toBe(true)
   })

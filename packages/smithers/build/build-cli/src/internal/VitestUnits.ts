@@ -298,13 +298,21 @@ export const expandVitestNode = async (
   // A failed confined run discards the entire report. Bound the retry without
   // narrowing any file's inputs. A 66-file replay group took 18 minutes in CI.
   const maxGroupSize = 8
-  if (
-    (broad.length === tests.length && broad.length <= maxGroupSize) ||
-    Buffer.byteLength(JSON.stringify(broad)) > 16_384
-  ) return parentNode
+  if (broad.length === tests.length && broad.length <= maxGroupSize) return parentNode
   const siblings = new Map<string, ReadonlyArray<string>>()
+  const batches: Array<ReadonlyArray<string>> = []
   for (let start = 0; start < broad.length; start += maxGroupSize) {
-    siblings.set(broad[start]!, broad.slice(start + 1, start + maxGroupSize))
+    const batch = broad.slice(start, start + maxGroupSize)
+    batches.push(batch)
+    siblings.set(batch[0]!, batch.slice(1))
+  }
+  // Each batch has its own command. Only the merge sees every report path.
+  // Check each list before registering any synthetic targets.
+  if (coverage) {
+    const reports = closures.filter(({ file, complete }) => complete || siblings.has(file)).map(({ file }) =>
+      Input.rootRelative(attrs.cwd, `//${unitBlobPath(blobBase!, parentNode.label, file)}`)
+    )
+    if ([...batches, reports].some((list) => Buffer.byteLength(JSON.stringify(list)) > 16_384)) return parentNode
   }
   for (const { file: unitFile, reached, complete: unitComplete } of closures) {
     const additionalFiles = unitComplete || !coverage ? [] : siblings.get(unitFile)

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { journeys } from "./cases.ts"
 import { accepts, operations } from "./cli.ts"
-import { sources } from "./sources.ts"
+import { excerpt, sources } from "./sources.ts"
 import { answerRequest, judgeRequest, judgeSchema, verdict } from "./suite.ts"
 
 function scenario(id: string) {
@@ -32,6 +32,13 @@ test("all journeys read shipped guidance and keep reference answers private", ()
     assert.ok(!review.system.includes("Pass me."))
     assert.deepEqual(JSON.parse(review.message).task, JSON.parse(prompt.message))
   }
+})
+
+test("the benchmark excerpt includes the shipped replay instructions without unrelated guides", () => {
+  const { content } = excerpt("benchmark")
+  assert.match(content, /^> .*git rev-list --first-parent --count --max-count=11 HEAD/)
+  assert.match(content, /warmup/)
+  assert.doesNotMatch(content, /## Feature guides/)
 })
 
 test("a tool receipt reaches the answer and independent review", () => {

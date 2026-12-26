@@ -949,7 +949,7 @@ describe.skipIf(process.platform === "win32")("revertPath restores clean tracked
     const snapshot = await cleanSnapshot(0o600)
     const shimDirectory = NodePath.join(outside, "git-shim")
     const log = NodePath.join(outside, "checkout-attempts.log")
-    const realGit = ChildProcess.execFileSync("which", ["git"], { encoding: "utf8" }).trim()
+    const realGit = ChildProcess.execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
     await Fs.mkdir(shimDirectory)
     const shim = NodePath.join(shimDirectory, "git")
     await Fs.writeFile(
