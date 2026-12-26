@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-403 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+404 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -331,6 +331,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(tui):** type the late workspace rejection as a pending failure ([713261887e](https://github.com/smithersai/smithers/commit/713261887eab73ed70fc297638e4c4d084f716ee))
 - **test(evidence):** distinguish failed retries, replay gaps and stale CI after a push ([47d345a9dd](https://github.com/smithersai/smithers/commit/47d345a9ddfd58276fcdbd9a02316096985bbf9e))
 - **test(release):** verify the model export guide and plan valid memory and edit calls ([135e4042be](https://github.com/smithersai/smithers/commit/135e4042bead2debf9b0ee36080e308fa01fc09e))
 - **test:** cover zero budgets, journal permissions and flow placement replacement ([35e85f20c0](https://github.com/smithersai/smithers/commit/35e85f20c0fd80096ec51e00678f1e4a79960d25))
