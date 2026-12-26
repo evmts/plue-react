@@ -52,7 +52,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-448 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+450 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -79,6 +79,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** defer DNS setup until a build needs hostname resolution ([40954dfea5](https://github.com/smithersai/smithers/commit/40954dfea555d00a92ae1115b465d26acc0d813d))
 - **ci:** supply the migration generator with its formatter config and plugins ([fd9ab69564](https://github.com/smithersai/smithers/commit/fd9ab6956466eb3fa32695d1355b3efbb98565b9))
 - **tui:** send a queued stop once after attaching its watch ([dd227bce77](https://github.com/smithersai/smithers/commit/dd227bce772a4bbda89ba012ba2119d7d1785903))
 - **ci:** match the kernel flow test dependency in bun.lock ([c82eacb463](https://github.com/smithersai/smithers/commit/c82eacb46325ce66c5806a2228af510a6a5afd78))
@@ -232,6 +233,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **build:** reduce repeated directory checks and frozen file key work ([d644bf1d02](https://github.com/smithersai/smithers/commit/d644bf1d02a3dcdf1094902ae5b9cbfd396e36b9))
 - **ci:** plan repeated native selectors once per checkout ([d9e88d89a8](https://github.com/smithersai/smithers/commit/d9e88d89a81d05e60ca029a789b9297eb03e0ded))
 - **build-cli:** resolve each CI pattern once per verb ([5cb8d77869](https://github.com/smithersai/smithers/commit/5cb8d77869d4af633907f6a2a5c7517ebef554d0))
 - **ci:** compact the split smithers-ci CLI without losing module origins ([15a5b843d7](https://github.com/smithersai/smithers/commit/15a5b843d7a9e2eff9693a7d84e0a9f1876296f0))
