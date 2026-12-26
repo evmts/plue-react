@@ -31,7 +31,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-340 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+341 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -185,6 +185,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** bound per-worker coverage for child repository tests ([66f02c8c26](https://github.com/smithersai/smithers/commit/66f02c8c262181669dbe59518c9539ee1e875802))
 - **ci:** declare repository tools, CLI launcher and nested test workspaces ([4912698798](https://github.com/smithersai/smithers/commit/49126987984c7a169aa07424bfff6b3bd47da217))
 - **ci:** declare confined CLI inputs and isolate coverage and host fixtures ([5727d2bfee](https://github.com/smithersai/smithers/commit/5727d2bfeeb1dd5e93b08fd1d4241bed7e52dde2))
 - **build:** preserve mounted outputs so confined libraries can be cached ([1b1fe39edb](https://github.com/smithersai/smithers/commit/1b1fe39edbbdbfc40a30a3204742d285f9d6c447))
