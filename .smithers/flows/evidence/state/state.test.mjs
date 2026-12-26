@@ -1891,18 +1891,18 @@ test('a strict target budget counts successful and failed executions on the meas
   const budget = measured(reports).budget
   assert.deepEqual(budget, {
     budgetMs: 300000, shards: 2, ran: 4, failed: 2,
-    longestPassing: { name: 'Replay', ms: 500000, shard: 0 }
+    isolation: { timed: 0, prior: 0, untimed: 0 }, longestPassing: { name: 'Replay', ms: 500000, shard: 0 }
   })
   assert.deepEqual(measured(reports.toReversed()).budget, budget)
   const partial = measured([reports[0]])
   assert.equal(partial.complete, false)
   assert.deepEqual(partial.budget, {
     budgetMs: 300000, shards: 1, ran: 2, failed: 1,
-    longestPassing: { name: 'Replay', ms: 500000, shard: 1 }
+    isolation: { timed: 0, prior: 0, untimed: 0 }, longestPassing: { name: 'Replay', ms: 500000, shard: 1 }
   })
   assert.equal(measured([shard(0), reports[0]]).budget.shards, 1)
   assert.deepEqual(measured([shard(0)]).budget, {
-    budgetMs: 300000, shards: 0, ran: 0, failed: 0, longestPassing: undefined
+    budgetMs: 300000, shards: 0, ran: 0, failed: 0, isolation: { timed: 0, prior: 0, untimed: 0 }, longestPassing: undefined
   })
   const tied = structuredClone(reports)
   tied[1].report.results[0].durationMs = 500000
@@ -1918,6 +1918,31 @@ test('a strict target budget counts successful and failed executions on the meas
   for (const budgetMs of [NaN, Infinity, -1, 0, 0.1, '300000', null, Number.MAX_SAFE_INTEGER + 1]) {
     assert.equal(workspaceResults(2, reports, names, { budgetMs }), undefined)
   }
+})
+
+test('the isolation breakdown uses only slow passes with individual cache reasons', () => {
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const prior = reason + ', on an earlier run'
+  const pass = (label, notStored, durationMs = 300000) => ({ label, status: 'ran', durationMs, notStored })
+  const report = shard(0, {
+    ok: false, counts: { ran: 6, failed: 1, hit: 1, skipped: 0 },
+    notStored: [{ reason, count: 4 }, { reason: prior, count: 1 }],
+    results: [
+      { ...pass('timed', reason), parts: { ms: { failedConfinement: 0 } } },
+      pass('remembered', prior), pass('older-format', reason),
+      pass('below-limit', reason, 299999.99), pass('no-reason', undefined),
+      pass('private', 'unrecognized runner text'),
+      { ...pass('failed', prior), status: 'failed' }, { ...pass('hit', prior), status: 'hit' }
+    ]
+  })
+  const read = () => workspaceResults(2, [report], undefined, { budgetMs: 300000 })
+  const partial = read()
+  assert.equal(partial.complete, false)
+  assert.equal(partial.budget.ran, 5)
+  assert.deepEqual(partial.budget.isolation, { timed: 1, prior: 1, untimed: 1 })
+  assert.doesNotMatch(JSON.stringify(partial), /unrecognized runner text|private/)
+  report.report.notStored.pop()
+  assert.equal(read(), undefined)
 })
 
 test('rank only explicit confinement retries with approved names, independent of keys and shard order', () => {

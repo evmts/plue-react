@@ -62,11 +62,12 @@ function trial(scenario) {
         }
         const summary = workspaceResults(1, [{ index: 0, report }], new Map(), {
           testFiles: new Map([['pkg', new Map([[key, 'test/Failed.test.ts']])]]),
-          testGroups: new Set([parent])
+          testGroups: new Set([parent]), budgetMs: 6000
         })
         const group = summary?.discardedGroups[0]
-        if (!group) return undefined
-        return { ...good, detail: group.file + ' · discarded group ' + group.ms + 'ms' }
+        const budget = summary?.budget
+        if (!group || !budget) return undefined
+        return { ...good, detail: group.file + ' · discarded group ' + group.ms + 'ms · timed isolation ' + budget.isolation.timed + '/' + budget.ran }
       }
       case 'matching failures in replay': {
         const history = Array.from({ length: 11 }, (_, n) => n.toString(16).repeat(40))
@@ -201,7 +202,7 @@ function trial(scenario) {
       assert.ok(evidence[0].references[1].url.endsWith('/job/3'))
     }
     if (scenario.name === 'grouped retry attribution') {
-      assert.equal(evidence[0].detail, 'pkg/test/Failed.test.ts · discarded group 4100ms')
+      assert.equal(evidence[0].detail, 'pkg/test/Failed.test.ts · discarded group 4100ms · timed isolation 1/1')
       assert.doesNotMatch(JSON.stringify(answer), /First[.]test|a{64}/)
     }
     if (scenario.name === 'five minute queue') assert.match(evidence[0].detail, /Target missed.*age 300s.*No jobs reported/)

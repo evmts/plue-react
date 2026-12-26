@@ -564,6 +564,21 @@ Hits and skips are excluded. Multiple executions can overlap and the same
 target can run on several shards. Zero observed misses cannot certify the
 whole workflow, which also includes queueing, setup and other jobs.
 
+To see where a shared cache alone would leave slow work, compare
+`budget.ran` with the sum of three counts in `budget.isolation`. Each
+counts successful executions at or above the limit with a cache refusal
+recorded on that row.
+
+- `timed` counts rows with a measured failed attempt under input isolation.
+- `prior` counts rows that explicitly cite an earlier failure.
+- `untimed` counts isolation refusals without a timer or an explicit date.
+  These can include remembered failures on older runners.
+
+For example, if 15 of 16 rows report isolation failures, investigate their
+declared inputs before estimating the benefit of shared caching. The
+remaining row might also be ineligible. Aggregate counts cannot tell you
+which targets they describe.
+
 Use `preparation` to answer how long Smithers took before executing targets.
 It identifies the received shard with the longest combined startup and
 planning time and returns `shard`, `startMs`, `planMs`, `totalMs` and a

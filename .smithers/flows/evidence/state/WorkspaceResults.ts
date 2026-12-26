@@ -57,6 +57,7 @@ export function workspaceResults(
   const overBudget = new Set<number>()
   let slowPassed = 0
   let slowFailed = 0
+  const isolation = { timed: 0, prior: 0, untimed: 0 }
   let longestPassing: Sample | undefined
   const confinement: Array<Sample> = []
   const failures: Array<Sample> = []
@@ -84,14 +85,17 @@ export function workspaceResults(
     if (!testFiles || typeof key !== "string" || !/^[a-f0-9]{64}$/.test(key)) return
     const separator = label.indexOf("#")
     const parent = separator < 0 ? label : label.slice(0, separator)
-    if (separator >= 0 && (!testGroups?.has(parent) ||
-      !/^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(label.slice(separator + 1))
-    )) return
+    if (
+      separator >= 0 && (!testGroups?.has(parent) ||
+        !/^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(label.slice(separator + 1)))
+    ) return
     const pkg = /^\/\/([\w./-]*):[\w.-]+$/.exec(parent)?.[1]
     if (pkg === undefined || pkg.includes("..") || pkg.startsWith("/")) return
     const file = testFiles.get(pkg)?.get(key)
-    if (!file || file.length > 180 || file.includes("..") ||
-      !/^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(file)) return
+    if (
+      !file || file.length > 180 || file.includes("..") ||
+      !/^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(file)
+    ) return
     return pkg ? pkg + "/" + file : file
   }
   const compare = (a: Sample, b: Sample) =>
@@ -131,6 +135,7 @@ export function workspaceResults(
     const examples: Array<Sample> = []
     const local = new Set<string>()
     let retries = 0
+    let priorFailures = 0
     for (const row of report.results) {
       if (!object(row) || typeof row.label !== "string" || !row.label || row.label.length > 1024) return undefined
       if (local.has(row.label)) return undefined
@@ -144,6 +149,7 @@ export function workspaceResults(
       totals[status]++
       if (status !== "ran" && status !== "failed") continue
       if (!duration(row.durationMs)) return undefined
+      if (status === "ran" && reason === "prior confinement") priorFailures++
       // Compare the original milliseconds. A run just below the limit
       // can round to the same display time as one that missed it.
       if (budgetMs !== undefined && row.durationMs >= budgetMs) {
@@ -151,6 +157,13 @@ export function workspaceResults(
         if (status === "failed") slowFailed++
         else {
           slowPassed++
+          // Only per-row evidence links a storage refusal to a slow pass.
+          // Older receipts can use the same reason for a remembered failure.
+          if (reason === "prior confinement") isolation.prior++
+          if (reason === "confinement") {
+            if (timing === undefined) isolation.untimed++
+            else isolation.timed++
+          }
           const sample = { name: displayName(row.label), ms: row.durationMs, shard: index }
           if (!longestPassing || compare(sample, longestPassing) < 0) longestPassing = sample
         }
@@ -233,6 +246,7 @@ export function workspaceResults(
       if (!Array.isArray(report.notStored) || report.notStored.length > 256) return undefined
       let total = 0
       let reportedRetries = 0
+      let reportedPrior = 0
       const distinct = new Set<string>()
       for (const item of report.notStored) {
         if (
@@ -244,9 +258,10 @@ export function workspaceResults(
         distinct.add(item.reason)
         const reason = reasons.get(item.reason) ?? "other"
         if (reason === "confinement") reportedRetries = item.count
+        if (reason === "prior confinement") reportedPrior = item.count
         unstored.set(reason, (unstored.get(reason) ?? 0) + item.count)
       }
-      if (retries > reportedRetries) return undefined
+      if (retries > reportedRetries || priorFailures > reportedPrior) return undefined
       if (retries < reportedRetries) retriesComplete = false
     }
   }
@@ -318,7 +333,7 @@ export function workspaceResults(
     detail,
     timeDetail,
     ...(budgetMs === undefined ? {} : {
-      budget: { budgetMs, shards: overBudget.size, ran: slowPassed, failed: slowFailed, longestPassing }
+      budget: { budgetMs, shards: overBudget.size, ran: slowPassed, failed: slowFailed, isolation, longestPassing }
     }),
     preparation,
     complete: seen.size === expected,
