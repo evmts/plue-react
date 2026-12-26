@@ -1,0 +1,14 @@
+{
+  "name": "port-4391",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=26.15.1" },
+  "scripts": {
+    "demo": "node --import ./register.mjs demo.ts",
+    "test": "node --import ./register.mjs --test test/*.test.ts",
+    "faults": "node test/faults.mjs",
+    "bench:decisions": "node --import ./register.mjs bench/decisions.ts",
+    "bench:guarantee": "node --import ./register.mjs bench/guarantee.ts",
+    "bench:stack": "node --import ./register.mjs bench/stack.ts"
+  }
+}

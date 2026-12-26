@@ -1,0 +1,11 @@
+{
+  "name": "port-4401-courier",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "bench": "node bench/bench.ts",
+    "demo": "node demo.ts"
+  }
+}
