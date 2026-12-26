@@ -513,6 +513,43 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
     expect(failure.message).toContain(reason)
   })
 
+  it("plans repeated selectors once per checkout and still verifies the combined actions", async () => {
+    const calls = keep(temporary("selectors"))
+    const planner = fakeSmthrs([
+      "case \" $* \" in *\" --plan \"*)",
+      `  echo "$(git rev-parse HEAD) $*" >> ${calls}/plans`,
+      `  echo '{"roots":["//:a"],"targets":[{"label":"//:a","key":"k"}]}'`,
+      "  exit 0;; esac",
+      `echo '{"ok":true,"counts":{"hit":0,"ran":1,"failed":0,"skipped":0},"results":[{"label":"//:a","status":"ran","key":"k","durationMs":1}]}' > "$results"`
+    ].join("\n"))
+    const workflow = `on: [push]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - run: smthrs test //:a
+      - run: smthrs test //:a --include-exclusive
+      - run: smthrs build //:a
+      - run: smthrs ci //:a
+`
+    const root = keep(makeOwnWith(planner, { ".github/workflows/ci.yml": workflow }))
+    commit(root, "change a", { "a.sh": "# changed\nexit 0\n" })
+    const result = await onNode(own(request(root, { commits: 2 }), partsFor("none"), "WORKSPACE.ts"))
+    expect(result.commits).toHaveLength(2)
+    expect(result.mismatches).toBe(0)
+    const plans = execFileSync("cat", [`${calls}/plans`], { encoding: "utf8" }).trim().split("\n")
+      .map((line) => line.split(" --plan")[0])
+    // Per commit, four distinct requests, the combined replay and install discovery.
+    const expected = ["test //:a", "test //:a --include-exclusive", "build //:a", "ci //:a", "ci //:a", "ci //:a"]
+    expect(plans).toHaveLength(2 * expected.length)
+    for (const { commit } of result.commits) {
+      expect(plans.filter((line) => line?.startsWith(commit))).toEqual(expected.map((args) => `${commit} ${args}`))
+    }
+  })
+
   it.each(["other action", "extra action"])("refuses a combined plan with an %s", async (difference) => {
     const workflow = ownFiles()[".github/workflows/ci.yml"]!.replace("ci '//:a' '//:b' '//:c'", "build '//...'")
     const requested = { roots: ["//:a"], targets: [{ label: "//:a", key: "build" }] }
