@@ -40,3 +40,14 @@ describe("lossyPath", () => {
     expect(Json.lossyPath(meta, "meta")).toBe("meta.hidden is a non-enumerable property")
   })
 })
+
+describe("lossyPath", () => {
+  it("reports a cycle after visiting a shared object twice", () => {
+    const shared = { score: 1 }
+    const circular: Array<unknown> = []
+    circular.push(circular)
+    const meta = { first: shared, second: shared, circular }
+
+    expect(Json.lossyPath(meta, "meta")).toBe("meta.circular[0] is circular")
+  })
+})

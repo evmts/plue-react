@@ -92,3 +92,21 @@ describe("TriggerError", () => {
     expect(bare.code).toBe("store")
   })
 })
+
+describe("TriggerError issue traversal", () => {
+  it("skips pathless siblings and preserves a zero array index", () => {
+    const failure = {
+      issue: {
+        path: ["jobs"],
+        issues: [
+          { issues: [] },
+          { path: [0], issue: { path: ["id"] } },
+          { path: [1], issue: { path: ["name"] } }
+        ]
+      }
+    }
+    const error = fromSchemaError("invalid_trigger", "Trigger declaration is invalid", failure)
+    expect(error.path).toBe("jobs.0.id")
+    expect(error.message).toContain("Trigger declaration is invalid at jobs.0.id:")
+  })
+})

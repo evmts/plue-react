@@ -29,3 +29,18 @@ describe("native call fact contract", () => {
     expect(CallFact.eventType).toBe("flows.harness.call-fact.v1")
   })
 })
+
+describe("native call result vocabulary", () => {
+  it("reserves the error code for failures", () => {
+    const isResult = Schema.is(CallFact.Result)
+    const success = { outcome: "success", value: { written: 1 } }
+    expect(isResult(success)).toBe(true)
+    expect(isResult({ ...success, message: "done" })).toBe(true)
+    expect(isResult({ ...success, code: "timeout" })).toBe(false)
+    expect(isResult({ ...success, code: undefined })).toBe(false)
+    const failure = { outcome: "failure", value: null }
+    expect(isResult(failure)).toBe(true)
+    expect(isResult({ ...failure, code: "timeout" })).toBe(true)
+    expect(isResult({ ...failure, code: undefined })).toBe(true)
+  })
+})

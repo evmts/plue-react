@@ -56,3 +56,16 @@ describe("schemaIssueMessage", () => {
     }
   })
 })
+
+describe("schemaIssueMessage", () => {
+  it("returns undefined when the first composite member has no message", () => {
+    expect(
+      schemaIssueMessage({
+        issue: {
+          annotations: { message: "parent message" },
+          issues: [{ path: ["first"] }, { path: ["second"], annotations: { message: "second message" } }]
+        }
+      })
+    ).toBeUndefined()
+  })
+})
