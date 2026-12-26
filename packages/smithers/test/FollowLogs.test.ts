@@ -62,11 +62,14 @@ it("drains completed run logs and exits even when the cursor is past the termina
     const started = await cli("flow", "start", "hello")
     expect(started.code, started.stdout + started.stderr).toBe(0)
     const { runId } = JSON.parse(started.stdout)
-    const followed = await cli("runs", "logs", runId, "--follow")
+    // Both readers observe the same terminal run, with independent cursors.
+    const [followed, empty] = await Promise.all([
+      cli("runs", "logs", runId, "--follow"),
+      cli("runs", "logs", runId, "--follow", "--after", "1000000")
+    ])
     expect(followed.code, followed.stdout + followed.stderr).toBe(0)
     expect(followed.stdout).toContain("control.run.completed")
     expect(followed.stdout).toContain("Checked the generated starter.")
-    const empty = await cli("runs", "logs", runId, "--follow", "--after", "1000000")
     expect(empty.code, empty.stdout + empty.stderr).toBe(0)
     expect(JSON.parse(empty.stdout)).toEqual([])
 
@@ -106,8 +109,12 @@ it("drains completed run logs and exits even when the cursor is past the termina
     const drained = await live
     expect(drained.code, drained.stdout + drained.stderr).toBe(0)
     expect(drained.stdout, drained.stdout + drained.stderr).toContain("control.run.cancelled")
-  } finally {
+  } catch (error) {
+    // Only an interrupted scenario can leave a run active. On success the
+    // last follower already observed cancellation of the only detached run.
     await cli("runs", "cancel-all")
+    throw error
+  } finally {
     if (process.env.SMITHERS_TEST_FOLLOW_PROGRESS === "1") {
       console.error("FollowLogs CLI stages", JSON.stringify(stages))
     }
