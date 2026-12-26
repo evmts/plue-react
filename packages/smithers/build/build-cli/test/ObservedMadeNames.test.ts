@@ -259,6 +259,35 @@ describe("what a record holds of the names a run made", () => {
     expect(ObservedReads.asRecord({ ...moved, made: "out" })).toBeUndefined()
   })
 
+  it("uses the paths from before the first step even when the first question had no names", () => {
+    count += 1
+    const root = Path.join(base, `primed-${count}`)
+    write(root, { "dir/文 a": "a", later: "b" })
+    git(root, "init", "--quiet", "--initial-branch=main")
+    git(root, "add", "dir/文 a")
+    const once = ObservedReads.heldByGitOnce(root)
+    expect(once([])).toEqual(new Set())
+    git(root, "rm", "--cached", "--quiet", "dir/文 a")
+    git(root, "add", "later")
+    expect([...once(["later", "dir", "dir/文 a", "dir"])!]).toEqual(["dir", "dir/文 a"])
+    expect([...once(["dir/文 a", "later"])!]).toEqual(["dir/文 a"])
+    expect(once([])).toEqual(new Set())
+  })
+
+  it("distinguishes a failed snapshot from an empty index after git starts tracking a file", () => {
+    count += 1
+    const root = Path.join(base, `empty-${count}`)
+    write(root, { later: "x" })
+    const failed = ObservedReads.heldByGitOnce(root)
+    expect(failed([])).toBeUndefined()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    const empty = ObservedReads.heldByGitOnce(root)
+    expect(empty([])).toEqual(new Set())
+    git(root, "add", "later")
+    expect(failed(["later"])).toBeUndefined()
+    expect(empty(["later"])).toEqual(new Set())
+  })
+
   it("asks git about many names at once without a command line too long for them", () => {
     count += 1
     const root = Path.join(base, `many-${count}`)

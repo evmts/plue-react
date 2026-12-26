@@ -4364,14 +4364,17 @@ export const heldByGit = (root: string) => (names: ReadonlyArray<string>): Reado
  * @since 1.0.0
  */
 export const heldByGitOnce = (root: string): (names: ReadonlyArray<string>) => ReadonlySet<string> | undefined => {
-  let commit: ReadonlySet<string> | null | undefined
+  // A build primes this with [] before any step can change the checkout.
+  // Take the snapshot then, but only decode and index its paths if a record
+  // actually asks about a name. A failed snapshot must stay failed too.
+  let commit: Buffer | ReadonlySet<string> | null | undefined
   return (names) => {
-    if (commit === undefined) {
-      const files = tracked(root, [])
-      commit = files === undefined ? null : withDirectories(files)
-    }
+    if (commit === undefined) commit = trackedBytes(root, []) ?? null
+    if (commit === null) return undefined
+    if (names.length === 0) return new Set()
+    if (Buffer.isBuffer(commit)) commit = withDirectories(trackedNames(commit))
     const held = commit
-    return held === null ? undefined : new Set(names.filter((name) => held.has(name)))
+    return new Set(names.filter((name) => held.has(name)))
   }
 }
 
@@ -4391,6 +4394,14 @@ const trackedBelow = (root: string, names: ReadonlyArray<string>): ReadonlyArray
 
 /** The files git tracks below `pathspecs`, or all of them for none; `undefined` where git cannot say. */
 const tracked = (root: string, pathspecs: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
+  const bytes = trackedBytes(root, pathspecs)
+  return bytes === undefined ? undefined : trackedNames(bytes)
+}
+
+const trackedNames = (bytes: Buffer): ReadonlyArray<string> =>
+  bytes.toString("utf8").split("\0").filter((file) => file !== "")
+
+const trackedBytes = (root: string, pathspecs: ReadonlyArray<string>): Buffer | undefined => {
   const asked = spawnSync(
     "git",
     // A command a configuration names never runs: a step may have written the repository's configuration.
@@ -4405,9 +4416,9 @@ const tracked = (root: string, pathspecs: ReadonlyArray<string>): ReadonlyArray<
       "--cached",
       ...(pathspecs.length === 0 ? [] : ["--", ...pathspecs])
     ],
-    { encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 }
+    { maxBuffer: 1024 * 1024 * 1024 }
   )
-  return asked.status === 0 ? asked.stdout.split("\0").filter((file) => file !== "") : undefined
+  return asked.status === 0 ? asked.stdout : undefined
 }
 
 /** Each file, and every directory above it. */
