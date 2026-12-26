@@ -51,3 +51,23 @@ describe("read-only time travel", () => {
     expect(result.code).toBe("invalid")
   })
 })
+
+it("rejects an empty run ID before reading journal evidence", async () => {
+  const guardedReader = TimeTravel.readOnly.pipe(Layer.provide([
+    Layer.succeed(
+      Journal.Journal,
+      Journal.makeNoop({ entries: () => Effect.die(new Error("unexpected journal read")) })
+    ),
+    CacheStore.layerNoop({ get: () => Effect.succeed(Option.none()) })
+  ]))
+  const result = await Effect.runPromise(
+    Effect.gen(function*() {
+      const service = yield* ReadOnlyTimeTravel
+      return yield* Effect.flip(service.inspect({ runId: "", frame: { lineageId: "lineage", seq: 1 } }, {
+        initial: 0,
+        reduce: (value) => value
+      }))
+    }).pipe(Effect.provide(guardedReader))
+  )
+  expect(result.code).toBe("invalid")
+})

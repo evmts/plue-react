@@ -42,3 +42,10 @@ describe("artifact digest boundary", () => {
       }
     }))
 })
+
+it.effect("preserves both endpoints of the digest address space", () =>
+  Effect.gen(function*() {
+    for (const digest of ["0".repeat(64), "f".repeat(64)]) {
+      expect(yield* ArtifactStore.validateDigest(digest)).toBe(digest)
+    }
+  }))
