@@ -2086,6 +2086,41 @@ test('only measured failed bodies contribute discarded time, never the fallback 
   assert.equal(read(), undefined)
 })
 
+test('a final failure resolves only through the matching package and approved group', () => {
+  const key = 'a'.repeat(64)
+  const file = 'test/wrong.test.ts'
+  const row = { label: '//pkg:test', status: 'failed', durationMs: 3500, failedTestKey: key }
+  const part = shard(0, { ok: false, results: [row], notStored: [],
+    counts: { failed: 1, ran: 0, hit: 0, skipped: 0 } })
+  const tests = new Map([[key, file]])
+  const testFiles = new Map([['pkg', tests]])
+  const read = (testGroups) => workspaceResults(2, [part], new Map(), { testFiles, testGroups })
+  const sample = [{ file: 'pkg/' + file, ms: 3500, shard: 0 }]
+  assert.deepEqual(read().failedTests, sample)
+  assert.deepEqual(read().discardedTests, [])
+  assert.deepEqual(workspaceResults(2, [part]).failedTests, [])
+  row.label = '//pkg:test#test/first.test.ts'
+  assert.deepEqual(read().failedTests, [])
+  const groups = new Set(['//pkg:test'])
+  assert.deepEqual(read(groups).failedTests, sample)
+  assert.doesNotMatch(JSON.stringify(read(groups)), /first.test|a{64}/)
+  for (const label of ['//other:test', '//pkg:test#../test/first.test.ts', '//pkg:test#bad']) {
+    row.label = label
+    assert.deepEqual(read(groups).failedTests, [])
+  }
+  row.label = '//pkg:test'
+  tests.set(key, 'test/../private.test.ts')
+  assert.deepEqual(read().failedTests, [])
+  tests.set(key, file)
+  row.failedTestKey = 'test/private.test.ts'
+  assert.deepEqual(read().failedTests, [])
+  row.failedTestKey = key
+  row.status = 'ran'
+  part.report.ok = true
+  part.report.counts = { failed: 0, ran: 1, hit: 0, skipped: 0 }
+  assert.deepEqual(read().failedTests, [])
+})
+
 test('discarded test names come only from the recorded package and measured retry', () => {
   const reason = 'it passed, but failed when confined to its declared inputs'
   const key = 'b'.repeat(64)

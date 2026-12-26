@@ -169,7 +169,11 @@ Older receipts without a timer cannot establish the discarded duration.
 A file batch uses the first file as its target label. When another file
 fails, the terminal names the relative paths reported by Vitest before
 the original error. This hint comes from redacted output and never changes
-the target identity, verdict or results file.
+the target identity or verdict. A failed Vitest target can include
+`failedTestKey` in its results file. This lowercase SHA-256 hex digest
+identifies the first recognized failing test path in the final attempt.
+Match it against UTF-8 package-relative paths with forward slashes at the
+tested revision. A failed group’s duration includes all its files.
 
 When the discarded run reports failed suites, the current `not cached`
 line lists recognized relative test paths from Vitest and storage matrix

@@ -65,6 +65,8 @@ export interface TargetReport {
    * no result; the summary counts those.
    */
   readonly notStored?: string | undefined
+  /** SHA-256 of the first recognized Vitest failure path in the run that returned a failed verdict. */
+  readonly failedTestKey?: string | undefined
   /** SHA-256 of the first recognized test path in a failed confined attempt before a passing fallback. */
   readonly discardedTestKey?: string | undefined
   /**

@@ -573,7 +573,13 @@ const summary = workspaceResults(2, shards, names, {
 })
 ```
 
-Read `discardedTests` for regular targets and `discardedGroups` for batches.
+Read `failedTests` for a failed verdict. Each entry has a verified `file`,
+a zero-based `shard` and the total target time in `ms`. This time can include
+other files and retries. The runner emits only a `failedTestKey` fingerprint
+from the final Vitest attempt. Older results can lack that fingerprint.
+
+When a retry passes, read `discardedTests` for regular targets and
+`discardedGroups` for batches.
 A suffix like `#test/First.test.ts` names the batch. The failing file might
 be different. Each group example includes the verified repository-relative
 `file`, zero-based `shard` and `ms` spent on the discarded group as a whole.
