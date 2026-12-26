@@ -1,0 +1,120 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><title>Bend time · Smithers Flows experiment 03</title>
+<style>
+:root{--i:#212923;--m:#5f6862;--l:#dedfd8;--a:#156348;--b:#fdebe6;--g:#ddf4e8;font:14px/1.5 Geist,system-ui,sans-serif;color:var(--i);background:#fffefa}
+*{box-sizing:border-box;margin:0}
+button{font:inherit;color:inherit;background:#fffefa;border:1px solid var(--l);border-radius:8px;padding:6px 10px;text-align:left;cursor:pointer}
+main{display:grid;grid-template-columns:minmax(330px,34%) 1fr}
+#graph{position:relative;min-height:490px;background:radial-gradient(var(--l) 1px,#f6f6ef 1px) 0 0/20px 20px}
+svg{position:absolute;width:100%;height:480px;stroke:var(--m)}
+path{vector-effect:non-scaling-stroke}
+.hot{stroke:var(--a);stroke-width:3}
+.node{position:absolute;width:30%;height:52px;font-size:12px;line-height:18px;transform:translate(-50%);background:var(--g)}
+.node b{display:block}
+.off{border-style:dashed;background:#fffefa;color:var(--m)}
+[aria-pressed=true]{outline:3px solid var(--a)}
+section{padding:16px 24px;border-bottom:1px solid var(--l)}
+#banner{background:var(--g)}#banner.bad{background:var(--b)}
+h1{font-size:25px;line-height:1.3}h2{font-size:17px}small{color:var(--m)}
+.lane{display:grid;grid-template-columns:100px 1fr 44px;gap:16px;align-items:center;font-size:13px}
+.track{position:relative;height:34px;background:repeating-linear-gradient(90deg,var(--l) 0 1px,transparent 1px 12.5%)}
+.track *{position:absolute;top:0;bottom:0}
+.track b,#scrub{width:100%}
+.bar{margin:7px 0;border-radius:4px;background:var(--g);border:1px solid var(--a)}
+.cut{background:var(--b);border-style:dashed}
+.head{border-left:2px solid}
+.tip{border-right:2px dashed;font:600 11px/14px system-ui;color:var(--a);padding-right:5px}
+input{accent-color:var(--a);margin:0}
+ol{padding:0;list-style:none}li button{width:100%;border:0}
+@media(max-width:800px){main{display:flex;flex-direction:column-reverse}}
+</style>
+<main><div id="graph" role="group" aria-label="Flow canvas"></div><div><section id="banner" aria-live="polite"></section><section><div id="lanes"></div><input id="scrub" type="range" min="0" aria-label="Frame"><p id="now" role="status"></p></section><section id="why"></section><section><small>← and → move one frame, or change a step’s time on its slider. Sample data. Nothing is sent.</small></section></div></main>
+<script>
+"use strict"
+// Runs the flow on a virtual clock. Outside answers come from a recorded tape
+// of [ms, value], so a replay never calls a service. Every read is tracked.
+const sec=ms=>(ms/1000).toFixed(1)+" s",show=v=>typeof v=="boolean"?v?"yes":"no":typeof v=="number"?v.toLocaleString("en-US"):`“${v}”`
+const SCALE=8000,LIMIT=3000,STEPS=[
+["request","Refund request",1,0],
+["order","Load order",0,1,"request"],
+["policy","Read policy",1,1,"request"],
+["amount","Read amount",2,1,"request",r=>+/[\d.,]*\d(?= ?€)/.exec(r("request"))[0].replace(",","")],
+["check","Over the limit?",1.5,2,"amount policy",r=>r("amount")>r("policy")],
+["approve","Approve refund",2,3,"check"],
+["refund","Send refund",1,4,"order check approve"],
+["reply","Send reply",1,5,"refund"]].map(([id,name,x,y,after,out])=>({id,name,x,y,after:after?.split(" ")??[],out}))
+const BAD={request:[0,"Bitte 2.140,00 € für ORD-7719 erstatten."],order:[820,2140],policy:[460,500],amount:[3400,2140],refund:[1240,"rf_30918"],reply:[1800,"sent"]}
+function run(tape){
+ const S={},events=[],queue=[]
+ for(const s of STEPS)S[s.id]={status:"Not started",reads:[]}
+ const log=(ms,id,status,text)=>{events.push({ms,id,status,text});if(status)S[id].status=status}
+ const at=(ms,fn)=>{queue.push({ms,fn});queue.sort((a,b)=>a.ms-b.ms)}
+ const end=(t,id,out,text)=>{Object.assign(S[id],{end:t,out});log(t,id,out===undefined?"Skipped":"Done",text);for(const s of STEPS)if(s.after.includes(id))begin(t,s)}
+ const begin=(t,{id,name,after,out})=>{
+  const me=S[id],[ms,value]=tape[id]??[],read=i=>{me.reads.push(i);return S[i].out}
+  if(after.some(i=>S[i].end===undefined))return
+  if(id=="approve"&&!read("check"))return end(t,id,undefined,name+" was skipped")
+  me.start=t;log(t,id,"Running",name+" started")
+  const done=(t,v,who=name)=>end(t,id,v,`${who} gave ${show(v)}`)
+  if(id=="check")done(t,out(read))
+  else if(!ms)log(t,id,"Waiting on you",name+" is waiting on a person")
+  else if(!out||ms<=LIMIT)at(t+ms,t=>done(t,value))
+  else{
+   at(t+LIMIT,t=>{me.cut=t;log(t,id,"Timed out",`${name} had no answer after ${sec(LIMIT)}`);done(t,out(read),"The backup reader")})
+   at(t+ms,t=>{me.late=t;log(t,id,"",`${name} answered ${show(value)} too late, so it was ignored`)})
+  }
+ }
+ S.request.start=0;end(0,"request",tape.request[1],"Refund request arrived")
+ while(queue.length){const q=queue.shift();q.fn(q.ms)}
+ const bad=S.approve.status=="Skipped"
+ return{tape,S,events,bad,text:bad?`Paid €${show(S.order.out)} and nobody was asked.`:"Stopped for approval. Nothing was paid."}
+}
+const set=(tape,id,ms)=>({...tape,[id]:[ms,tape[id][1]]})
+// The longest duration, to the millisecond, before the outcome changes.
+function tipping(tape,id){
+ const at=ms=>run(set(tape,id,ms)).bad;let lo=50,hi=SCALE
+ if(at(lo)==at(hi))return
+ while(hi-lo>1){const m=lo+hi>>1;at(m)==at(50)?lo=m:hi=m}
+ return lo
+}
+// Walks back from a step through the reads that decided it.
+function why(r,id){
+ const out=[],todo=[id]
+ for(const i of todo){
+  const v=r.S[i],{name,after}=STEPS.find(s=>s.id==i),mark=v.cut?"Timed out":v.status
+  for(const m of v.status=="Not started"?after.filter(a=>r.S[a].end===undefined):v.reads)if(!todo.includes(m))todo.push(m)
+  out.push({id:i,frame:Math.max(0,r.events.findLastIndex(e=>e.id==i&&e.status==mark)),text:v.cut?`${name} had no answer after ${sec(LIMIT)}, so a backup reader gave ${show(v.out)}. The real answer, ${show(r.tape[i][1])}, came at ${sec(v.late)} and was ignored.`:v.end>=0&&mark=="Done"?`${name} gave ${show(v.out)} at ${sec(v.end)}.`:`${name}: ${mark.toLowerCase()}.`})
+ }
+ return out
+}
+</script>
+<script>
+"use strict"
+const $=q=>document.querySelector(q),put=(q,s)=>{const e=$(q);if(e.was!=s)e.innerHTML=e.was=s},x=ms=>ms/SCALE*100+"%"
+let r,frame,sel="approve"
+const go=n=>{frame=Math.max(0,Math.min(r.events.length-1,n));paint()},load=tape=>{r=run(tape);go(99)}
+$("#lanes").innerHTML=STEPS.map(({id,name})=>`<div class="lane">${name}<div class="track"><b id="b${id}"></b><input type="range" id="${id}" min="0" step="50" aria-label="How long ${name} took"></div><small id="m${id}"></small></div>`).join("")
+function paint(){
+ const key=document.activeElement.id,st={},now=r.events[frame],chain=why(r,sel),hot=chain.map(c=>c.id)
+ const diff=Object.keys(BAD).filter(i=>BAD[i][0]!=r.tape[i][0]).map(i=>`${STEPS.find(s=>s.id==i).name} took ${sec(r.tape[i][0])}, not ${sec(BAD[i][0])}`)
+ for(const e of r.events.slice(0,frame+1))if(e.status)st[e.id]=e.status
+ $("#banner").className=r.bad?"bad":""
+ put("#banner",`<small>${diff[0]?"Replay of run":"Run"} r_9d04 · Refund request</small><h1>${r.text}</h1><p>${diff[0]?`If ${diff.join("; and ")}.${r.bad?"":" In the real run, the refund already went out. A replay can’t undo that."} <button id="z">Back to the real run</button>`:"Drag a slider to change how long that step took. The run replays from its recorded answers."}`)
+ for(const {id}of STEPS){
+  const v=r.S[id],e=$("#"+id),on=v.start>=0,ms=on&&r.tape[id]?.[0],tip=ms&&tipping(r.tape,id)
+  put("#b"+id,(on?`<i class="bar ${v.cut||v.end==null?"cut":""}" style="left:${x(v.start)};width:${x((v.late??v.end??SCALE)-v.start)}"></i>`:"")+(tip?`<i class="tip" style="right:calc(100% - ${x(v.start+tip)})">flips at ${sec(tip)}</i>`:"")+`<i class="head" style="left:${x(now.ms)}"></i>`)
+  put("#m"+id,ms?sec(ms):"")
+  e.hidden=!ms
+  if(ms){e.max=SCALE-v.start;e.value=ms;e.style=`left:calc(${x(v.start)} - 8px);width:calc(${x(SCALE-v.start)} + 16px)`;e.ariaValueText=sec(ms)+". "+r.text}
+ }
+ $("#scrub").max=r.events.length-1;$("#scrub").value=frame
+ put("#now",`<b>${now.text}</b> <small>Frame ${frame} of ${r.events.length-1} · ${sec(now.ms)}</small>`)
+ put("#why",`<h2>${sel=="approve"&&r.bad?"Why was nobody asked to approve this?":"Why?"}</h2><ol>${chain.map((c,i)=>`<li><button id="w${i}">${c.text}</button>`).join("")}</ol><small>${hot.length} of ${STEPS.length} steps decided this. Choose a step on the canvas to ask about it.</small>`)
+ const px=s=>17+s.x*33,py=s=>14+s.y*78
+ put("#graph",`<svg viewBox="0 0 100 480" preserveAspectRatio="none">${STEPS.flatMap(s=>STEPS.filter(p=>s.after.includes(p.id)).map(p=>`<path class="${hot.includes(p.id)&&hot.includes(s.id)?"hot":""}" d="M${px(p)} ${py(p)+52}L${px(s)} ${py(s)}"/>`)).join("")}</svg>`+STEPS.map(s=>{const q=st[s.id]??"Not started";return`<button class="node ${/N|S/.test(q)?"off":""}" id="n${s.id}" aria-pressed="${s.id==sel}" style="left:${px(s)}%;top:${py(s)}px"><b>${s.name}</b>${q}</button>`}).join(""))
+ if(key)$("#"+key)?.focus({preventScroll:true})
+}
+oninput=e=>{const {id,value}=e.target;id=="scrub"?go(+value):load(set(r.tape,id,+value||50))}
+onclick=e=>{const id=e.target.closest("button")?.id,k=id?.slice(1);if(id=="z")load(BAD);else if(id?.[0]=="w")go(why(r,sel)[k].frame);else if(k){sel=k;paint()}}
+onkeydown=e=>{if(e.target.matches("input")||e.metaKey||e.ctrlKey||e.altKey)return;const by={ArrowLeft:-1,ArrowRight:1}[e.key];if(by)go(frame+by)}
+load(BAD)
+</script>
