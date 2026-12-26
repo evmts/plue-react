@@ -89,6 +89,27 @@ describe("multiple patterns", () => {
     ])
   })
 
+  it("keeps the apply check quiet only after ci planned every pattern", async () => {
+    const options = { environment: { ...process.env, SMITHERS_CI_PLAN_CHECK: "1" } }
+    const args = ["ci", "//packages/a:unit", "//packages/c:fmt", "--plan", "--format", "json"]
+    const checked = await serve(root, args, options)
+    expect(checked.exitCode, checked.logs).toBe(0)
+    expect(checked.output.trim()).toBe("")
+
+    const invalid = [...args, "//packages/b:missing"]
+    const refused = await serve(root, invalid, options)
+    expect(refused.exitCode).toBe(1)
+    expect(refused).toEqual(await serve(root, invalid))
+    expect(refused.output + refused.logs).toContain("missing")
+
+    const testPlan = await serve(root, ["test", "//packages/a:unit", "--plan", "--json"], options)
+    expect(testPlan.exitCode, testPlan.logs).toBe(0)
+    expect(JSON.parse(testPlan.output).roots).toEqual(["//packages/a:unit"])
+    const executed = await serve(root, ["ci", "//packages/a:unit", "--json"], options)
+    expect(executed.exitCode, executed.logs).toBe(0)
+    expect(JSON.parse(executed.output).ok).toBe(true)
+  })
+
   it("plans ci over the union of every pattern", async () => {
     const { exitCode, output } = await serve(root, [
       "ci",

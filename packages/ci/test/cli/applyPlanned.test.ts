@@ -193,7 +193,8 @@ describe("the jobs Smithers build refuses", { timeout: 600_000 }, () => {
         "import { writeFileSync } from \"node:fs\"",
         "const cache = process.argv[process.argv.indexOf('--cache-dir') + 1]",
         "const { HOME, NODE_COMPILE_CACHE, NODE_DISABLE_COMPILE_CACHE } = process.env",
-        "const result = { cache, HOME, NODE_COMPILE_CACHE, NODE_DISABLE_COMPILE_CACHE }",
+        "const check = process.env.SMITHERS_CI_PLAN_CHECK",
+        "const result = { cache, HOME, NODE_COMPILE_CACHE, NODE_DISABLE_COMPILE_CACHE, check }",
         `writeFileSync(${JSON.stringify(report)}, JSON.stringify(result))`
       ].join("\n")
     )
@@ -203,6 +204,7 @@ describe("the jobs Smithers build refuses", { timeout: 600_000 }, () => {
       const result = JSON.parse(readFileSync(report, "utf8")) as {
         readonly HOME: string
         readonly cache: string
+        readonly check?: string
         readonly NODE_COMPILE_CACHE?: string
         readonly NODE_DISABLE_COMPILE_CACHE?: string
       }
@@ -214,8 +216,10 @@ describe("the jobs Smithers build refuses", { timeout: 600_000 }, () => {
       vi.stubEnv("NODE_DISABLE_COMPILE_CACHE", undefined)
       vi.stubEnv("NODE_COMPILE_CACHE", join(install, "ambient"))
       const custom = await probe("custom-cli")
+      expect(custom.check).toBeUndefined()
       expect(custom.NODE_COMPILE_CACHE).toBe(join(custom.cache, "node-compile-cache"))
       const direct = await probe("@smthrs/cli")
+      expect(direct.check).toBe("1")
       expect(direct.NODE_COMPILE_CACHE).toBeUndefined()
       expect(direct.NODE_DISABLE_COMPILE_CACHE).toBeUndefined()
       expect(direct.cache).not.toBe(custom.cache)

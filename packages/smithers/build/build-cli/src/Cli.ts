@@ -1446,7 +1446,7 @@ const failureMessage = (summary: Executor.Summary): string =>
  * renderer already told a person what failed, in which case only the exit
  * code remains to record. A green summary is the envelope's data, unless the
  * same renderer already drew it, in which case standard output stays empty.
- * An inert plan is always data.
+ * An inert plan is data unless apply asks only for its status.
  */
 const settle = <A extends Outcome>(
   context: Presentation & { readonly options: ReceiptOptions; readonly error: ErrorResult; readonly ok: SuccessResult },
@@ -1721,7 +1721,14 @@ const executeWithResults = async <A extends Outcome>(
   } finally {
     reporter.close()
   }
-  if (!isSummary(outcome)) return settle(context, config, outcome)
+  if (!isSummary(outcome)) {
+    // The apply preflight consumes only the exit status on success. The complete plan
+    // has already been built, and refusals still take the error path above.
+    if (options.plan && code === "ci_failed" && environmentOf(config)["SMITHERS_CI_PLAN_CHECK"] === "1") {
+      return undefined
+    }
+    return settle(context, config, outcome)
+  }
   const judged = judgeExecution(outcome, options.knownRed)
   const lines = "knownRed" in judged ? KnownRed.describe((judged as KnownRed.JudgedSummary).knownRed) : []
   if (lines.length > 0) terminalsOf(config).stderr.write(`${lines.join("\n")}\n`)
