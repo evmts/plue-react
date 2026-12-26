@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-388 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+394 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **model:** join anonymous argument fragments for a single open tool call ([682f19d252](https://github.com/smithersai/smithers/commit/682f19d252abc4f4bd786dee7c11254f7b0ea6ef))
 - **harness:** require service-free encoding for journaled readings ([233a60d766](https://github.com/smithersai/smithers/commit/233a60d766f550dfcbdedd9a342668fdcad46834))
 - **cache:** decline a program start recorded before its supplying rename ([585089e202](https://github.com/smithersai/smithers/commit/585089e2028271f9c10e96403a357ed034292055))
 - **cache:** preserve pending timings and probe slow metadata across known keys ([3feb6cbf2e](https://github.com/smithersai/smithers/commit/3feb6cbf2e90d91225260f7f99cabf317b91696c))
@@ -199,6 +200,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **time-travel:** overlap the live owner lease wait with other tests ([cf989f12c5](https://github.com/smithersai/smithers/commit/cf989f12c5c805b7fcc90562d16452b5e4347208))
 - **ci:** run the root flows suite from declared inputs with offline lockfile fixtures ([70652572a6](https://github.com/smithersai/smithers/commit/70652572a6f1ddcb50e428762adfaa6d059d14e7))
 - **ci:** schedule observed jobs and trace records in separate Vitest workers ([c0cfbe158f](https://github.com/smithersai/smithers/commit/c0cfbe158fb2267127284e5834b02ed0bcc5d05c))
 - **factory:** load workspace flow runtime only when building ([ff61619253](https://github.com/smithersai/smithers/commit/ff616192532b1363fac37f6a4cf9f4e8fad23187))
@@ -326,6 +328,10 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **proof:** characterize delegated read, retry and configuration permissions ([e6c92e8c87](https://github.com/smithersai/smithers/commit/e6c92e8c8779e6ea0364818d00a854b72b540514))
+- **test:** preserve script line endings and redact alarm error details ([83e2eb1d79](https://github.com/smithersai/smithers/commit/83e2eb1d79fd45c03be9e36f311392ea5c14ccb9))
+- **test:** verify suite path containment and bounded diagnostic composition ([dc0847ab3b](https://github.com/smithersai/smithers/commit/dc0847ab3bbe469dc9c3ebe4567ca0a866591bd0))
+- **test:** check review chapter numbering, interrupted requests and private exports ([8dc3f61283](https://github.com/smithersai/smithers/commit/8dc3f612835c6d8d990583847adb557dc5776b80))
 - **test(engine-store):** join crash recovery drives and verify the recording failure ([c3419f2ff4](https://github.com/smithersai/smithers/commit/c3419f2ff4ac5ff3a5cc37ebfe30c284a6185828))
 - **test:** exercise plugin decoding and bounded SQL error traversal ([9655d14417](https://github.com/smithersai/smithers/commit/9655d14417b65a40fdd5b45d845eae209b7c6dc5))
 - **test:** cover diagnostic paths, stored call results and view serialization ([f4336d80cf](https://github.com/smithersai/smithers/commit/f4336d80cfeb679afa5451588f944ef3ef096ead))
