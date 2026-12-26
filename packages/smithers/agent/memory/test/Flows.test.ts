@@ -45,7 +45,7 @@ describe("Flows", () => {
       effects: envelope,
       body: (input) => boundRecall.call(input)
     })
-    const diagnostics = Graph.diagnostics(Graph.build(sealed))
+    const diagnostics = Graph.diagnostics(Graph.build(sealed, { banks: ["flow-project"], query: "release" }))
     expect(diagnostics.filter((diagnostic) => diagnostic.code === "effect_tier_widening")).toEqual([])
   })
 
