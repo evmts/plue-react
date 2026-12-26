@@ -17,7 +17,7 @@
 import type * as Evaluator from "@smthrs/model/Evaluator"
 import * as Model from "@smthrs/model/Model"
 import type { ModelRequest } from "@smthrs/model/ModelRequest"
-import { NodeHost } from "@smthrs/platform-node"
+import * as AtomicFileSystem from "@smthrs/platform-node/AtomicFileSystem"
 import { Effect, Ref, Semaphore, Stream } from "effect"
 import * as ScriptedModel from "./ScriptedModel.ts"
 
@@ -104,7 +104,7 @@ export interface Options {
 export const make = (options: Options = {}): Effect.Effect<TurnLog> =>
   Effect.gen(function*() {
     const state = yield* Ref.make<ReadonlyArray<Entry>>([])
-    const publication = yield* NodeHost.AtomicFileSystem.ownerPrivate
+    const publication = yield* AtomicFileSystem.ownerPrivate
     const serial = yield* Semaphore.make(1)
     const record: TurnLog["record"] = (kind, step, detail = {}) =>
       serial.withPermits(1)(Effect.gen(function*() {

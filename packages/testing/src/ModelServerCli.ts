@@ -47,7 +47,6 @@ import * as Model from "@smthrs/model/Model"
 import { ModelRequest } from "@smthrs/model/ModelRequest"
 import * as RequestExecutor from "@smthrs/model/RequestExecutor"
 import * as Route from "@smthrs/model/Route"
-import { NodeHost } from "@smthrs/platform-node"
 import { Effect, Exit, Layer, Redacted, Result, Scope } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { existsSync, readFileSync } from "node:fs"
@@ -255,6 +254,16 @@ const normalizer = (patterns: ReadonlyArray<RegExp>): CachedModel.Options["norma
           : value
     ) as RecordedRequestLike
 
+// Only recording needs the Node host layers. Keep their workspace and process
+// dependencies off the startup path for fixture replay and scripted servers.
+const recordingStore = (path: string) =>
+  Effect.gen(function*() {
+    const NodeHost = yield* Effect.promise(() => import("@smthrs/platform-node/NodeHost"))
+    return yield* FixtureStore.makeFile(path).pipe(
+      Effect.provide(Layer.mergeAll(NodeHost.NodeFileSystem.layer, NodeHost.NodePath.layer))
+    )
+  })
+
 /** A replay reads the file once and never writes it, so any number of runs can share it. */
 const replayStore = (path: string) =>
   Effect.gen(function*() {
@@ -277,9 +286,7 @@ export const serve = (config: Config): Effect.Effect<ModelServer.ModelServer, ne
       : record === undefined
       ? yield* replayStore(config.fixture)
       : yield* Effect.acquireRelease(
-        FixtureStore.makeFile(config.fixture).pipe(
-          Effect.provide(Layer.mergeAll(NodeHost.NodeFileSystem.layer, NodeHost.NodePath.layer))
-        ),
+        recordingStore(config.fixture),
         (store) => store.flush()
       )
     const upstream = record === undefined ? undefined : yield* live(record)
