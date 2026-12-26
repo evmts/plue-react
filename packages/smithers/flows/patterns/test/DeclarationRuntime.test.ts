@@ -90,9 +90,9 @@ describe("ported pattern declaration execution", () => {
   })
 
   it("hands each debate round the transcript the rounds before it produced", async () => {
-    const roles = { input: Schema.Unknown, transcript: Schema.Unknown, proponent: Schema.Unknown }
+    const roles = { input: Schema.Unknown, transcript: Schema.Unknown }
     const proponent = RuntimeFlow.make("proponent", {
-      payload: roles,
+      payload: { ...roles, round: Schema.Number },
       success: Schema.Unknown,
       error: Schema.Unknown,
       body: ({ transcript }) => PlanNode.succeed(`p${(transcript as ReadonlyArray<unknown>).length}`)
@@ -100,7 +100,7 @@ describe("ported pattern declaration execution", () => {
     // The proponent's answer is a planned reference while the graph builds, so
     // the opponent computes on it at RUN time through `Node.map` instead.
     const opponent = RuntimeFlow.make("opponent", {
-      payload: roles,
+      payload: { ...roles, round: Schema.Number, proponent: Schema.Unknown },
       success: Schema.Unknown,
       error: Schema.Unknown,
       body: ({ proponent }) => PlanNode.map(PlanNode.succeed(proponent), (value) => `o:${String(value)}`)
@@ -150,7 +150,7 @@ describe("ported pattern declaration execution", () => {
     const card = member("card", (payload: { readonly item: { readonly id: string } }) => payload.item.id, {
       column: Schema.Unknown,
       item: Schema.Unknown,
-      previous: Schema.Unknown
+      previous: Schema.optionalKey(Schema.Unknown)
     })
     const board = await execute(
       Kanban.make({
@@ -167,20 +167,17 @@ describe("ported pattern declaration execution", () => {
   })
 
   it("scores a sidecar's pair and reports the measured delta", async () => {
-    const fields = {
-      input: Schema.Unknown,
-      primary: Schema.optional(Schema.Unknown),
-      shadow: Schema.optional(Schema.Unknown)
-    }
-    const primary = member("primary", () => "expensive", fields)
-    const shadow = member("shadow", () => "cheap", fields)
+    const fields = { primary: Schema.Unknown, shadow: Schema.Unknown }
+    const primary = member("primary", () => "expensive")
+    const shadow = member("shadow", () => "cheap")
     const score = member("score", () => ({ primary: 0.8, shadow: 0.5 }), fields)
 
-    expect(await execute(Sidecar.make({ primary, shadow, score }), { input: "prompt" }, "sidecar-delta")).toEqual({
-      primary: "expensive",
-      shadow: { quarantined: false, value: "cheap" },
-      delta: { primary: 0.8, shadow: 0.5, difference: 0.3, cheaperWins: false }
-    })
+    expect(await execute(Sidecar.make({ primary, shadow, score }), { input: { input: "prompt" } }, "sidecar-delta"))
+      .toEqual({
+        primary: "expensive",
+        shadow: { quarantined: false, value: "cheap" },
+        delta: { primary: 0.8, shadow: 0.5, difference: 0.3, cheaperWins: false }
+      })
   })
 
   it.each([
@@ -190,17 +187,13 @@ describe("ported pattern declaration execution", () => {
     { primary: 6e-13, shadow: 0, difference: 1e-12, cheaperWins: false },
     { primary: 0, shadow: 6e-13, difference: -1e-12, cheaperWins: true }
   ])("uses the rounded score comparison in a declared sidecar: $primary, $shadow", async (expected) => {
-    const fields = {
-      input: Schema.Unknown,
-      primary: Schema.optional(Schema.Unknown),
-      shadow: Schema.optional(Schema.Unknown)
-    }
-    const primary = member("primary", () => "expensive", fields)
-    const shadow = member("shadow", () => "cheap", fields)
+    const fields = { primary: Schema.Unknown, shadow: Schema.Unknown }
+    const primary = member("primary", () => "expensive")
+    const shadow = member("shadow", () => "cheap")
     const score = member("score", () => ({ primary: expected.primary, shadow: expected.shadow }), fields)
 
     expect(
-      await execute(Sidecar.make({ primary, shadow, score }), { input: "prompt" }, "sidecar-rounded-delta")
+      await execute(Sidecar.make({ primary, shadow, score }), { input: { input: "prompt" } }, "sidecar-rounded-delta")
     ).toEqual({
       primary: "expensive",
       shadow: { quarantined: false, value: "cheap" },

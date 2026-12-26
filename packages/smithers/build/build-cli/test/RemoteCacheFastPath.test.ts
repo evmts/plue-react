@@ -1450,6 +1450,44 @@ describe("publication under a cobuild lease", () => {
 })
 
 describe("bounded admission and economics bookkeeping", () => {
+  const economics = async () => {
+    const boundary = await Fs.realpath(await workspace())
+    return openEconomicsStore({
+      boundary,
+      cacheBase: NodePath.join(boundary, ".flows"),
+      endpointKey: endpointIdentifier(endpoint),
+      policy: { ...defaultAdaptiveRestoreOptions, persist: false, probeEverySkips: 2 }
+    })
+  }
+
+  it("refreshes a pending miss at capacity without evicting an unrelated execution", async () => {
+    const store = await economics()
+    for (let i = 0; i < 1_024; i++) store.recordPendingMiss(String(i), i)
+    store.recordPendingMiss("1", 1_100)
+    expect(store.consumePendingMiss("0", 1_200)).toBe(1_200)
+    store.recordPendingMiss("new", 1_201)
+    store.recordPendingMiss("overflow", 1_202)
+    expect(store.consumePendingMiss("2", 1_300)).toBeUndefined()
+    expect(store.consumePendingMiss("1", 1_300)).toBe(200)
+    expect(store.consumePendingMiss("1", 1_301)).toBeUndefined()
+  })
+
+  it("probes a slow metadata endpoint after consecutive skips across known keys of the same action", async () => {
+    const store = await economics()
+    const hints = { target: "Build", label: "//pkg:compile", maxRestoreWaitMs: 60 }
+    for (const key of ["first", "second", "third"]) store.recordExecution({ ...hints, key, durationMs: 100 })
+    store.recordMetadataLatency(150)
+    store.recordMetadataLatency(150)
+    const plan = (key: string) => store.planPreMetadata(key, hints, 2)
+    expect(plan("first").action).toBe("skip_slow_restore")
+    expect(plan("second").action).toBe("skip_slow_restore")
+    expect(plan("third")).toMatchObject({ action: "proceed", probe: true, budgetMs: 60, predictedRestoreMs: 150 })
+    expect(store.planHydration("third", hints.target, hints.label, 1, 15, { ...hints, alreadyProbed: true }, 2))
+      .toMatchObject({ action: "proceed", probe: true, budgetMs: 45 })
+    store.recordRestoreHit("third", hints.target, hints.label, 20, 2_048, 1, true)
+    expect(plan("first")).toMatchObject({ action: "proceed", probe: false })
+  })
+
   it("halves once for a wave of refusals admitted under one capacity", () => {
     const limiter = makeFastAdaptiveLimiter(8, 8)
     const wave = limiter.epoch()

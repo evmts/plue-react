@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
-import { replayResults } from './WorkspaceResults.ts'
+import { replayResults, workspaceResults } from './WorkspaceResults.ts'
 import { createReader } from './State.ts'
 import { githubPushHistory, githubWorkflow, htmlPage, npmCommand, recorded, tlsExpiry } from './Sources.ts'
 
@@ -18,6 +18,7 @@ const ttlMs = 60_000
 const samples = 40
 const budgetMs = { cold: 60_000, warm: 30_000 }
 const cases = [
+  { name: 'grouped retry attribution', verdict: 'verified', status: 'pass' },
   { name: 'matching failures in replay', verdict: 'blocked', status: 'fail' },
   { name: 'cancelled pushes without jobs', verdict: 'blocked', status: 'fail' },
   { name: 'active step beside a failure', verdict: 'unknown', status: 'pending' },
@@ -47,6 +48,26 @@ function trial(scenario) {
     const good = { at, status: 'pass', detail: id, subject: scenario.name === 'missing CLI alias' ? '1.0.0' : 'revision-a' }
     if (i > 0) return good
     switch (scenario.name) {
+      case 'grouped retry attribution': {
+        const parent = '//pkg:test'
+        const key = 'a'.repeat(64)
+        const reason = 'it passed, but failed when confined to its declared inputs'
+        const report = {
+          version: 1, ok: true, shard: { index: 0, count: 1 },
+          counts: { ran: 1, failed: 0, hit: 0, skipped: 0 }, notStored: [{ reason, count: 1 }],
+          results: [{
+            label: parent + '#test/First.test.ts', status: 'ran', durationMs: 6000,
+            notStored: reason, discardedTestKey: key, parts: { ms: { failedConfinement: 4100 } }
+          }]
+        }
+        const summary = workspaceResults(1, [{ index: 0, report }], new Map(), {
+          testFiles: new Map([['pkg', new Map([[key, 'test/Failed.test.ts']])]]),
+          testGroups: new Set([parent])
+        })
+        const group = summary?.discardedGroups[0]
+        if (!group) return undefined
+        return { ...good, detail: group.file + ' · discarded group ' + group.ms + 'ms' }
+      }
       case 'matching failures in replay': {
         const history = Array.from({ length: 11 }, (_, n) => n.toString(16).repeat(40))
         const scope = { job: 'ci.yml:build', repository: 'example/app', history }
@@ -178,6 +199,10 @@ function trial(scenario) {
     if (observeStep) {
       assert.equal(evidence[0].references[1].label, 'Running job · Linux · 4 min · Install · 3 min')
       assert.ok(evidence[0].references[1].url.endsWith('/job/3'))
+    }
+    if (scenario.name === 'grouped retry attribution') {
+      assert.equal(evidence[0].detail, 'pkg/test/Failed.test.ts · discarded group 4100ms')
+      assert.doesNotMatch(JSON.stringify(answer), /First[.]test|a{64}/)
     }
     if (scenario.name === 'five minute queue') assert.match(evidence[0].detail, /Target missed.*age 300s.*No jobs reported/)
     if (scenario.name === 'missing CLI alias') {

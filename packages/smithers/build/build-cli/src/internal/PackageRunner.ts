@@ -3189,6 +3189,7 @@ const executeWith = (
       }
       | {
         readonly status: "failed" | "skipped"
+        readonly failedTestKey?: string
         readonly error: string
         readonly blockedBy?: string
         readonly benchmarks?: undefined
@@ -7207,13 +7208,22 @@ const executeWith = (
                   return fail(`cannot fetch a dprint plugin its configuration pins: ${reason}`)
                 }
               }
+              let failedTestKey: string | undefined
               const runBody = (
                 sandbox: ExecSandbox.Request,
                 write: (stream: "stdout" | "stderr", text: string) => void,
                 attrs: unknown = node.attrs
               ): Effect.Effect<Exit.Exit<unknown, unknown>, unknown> => {
+                // Each fallback starts a new attempt. Keep only a digest from the final
+                // redacted stream, including when the observer folds the failure into a summary.
+                failedTestKey = undefined
                 const output = OutputStream.make({
-                  write,
+                  write: node.rule !== "Vitest" ? write : (stream, text) => {
+                    write(stream, text)
+                    if (failedTestKey === undefined && /^(?:FAIL |❯ |… failed test files)/.test(text.trimStart())) {
+                      failedTestKey = FailedTestFiles.attemptDetails([[stream, text]]).key
+                    }
+                  },
                   environment: { ...(options.environment ?? process.env), ...node.env },
                   sensitiveNames: credentialNames
                 })
@@ -7250,7 +7260,10 @@ const executeWith = (
                   )
                 }
                 : yield* runWithEvidence(evidenceNode, runBody)
-              if (Exit.isFailure(exit)) return outcomeOfTargetFailure(node.label, exit.cause)
+              if (Exit.isFailure(exit)) {
+                const result = outcomeOfTargetFailure(node.label, exit.cause)
+                return result.status === "failed" && failedTestKey !== undefined ? { ...result, failedTestKey } : result
+              }
               const reviewFindings = Target.metadata(node.declaration).target === "LlmLint"
                 ? reviewFindingsOf(exit.value)
                 : undefined
@@ -7632,6 +7645,9 @@ const executeWith = (
           ...(outcome.error === undefined ? {} : { error: outcome.error }),
           ...(outcome.blockedBy === undefined ? {} : { blockedBy: outcome.blockedBy }),
           ...(notStored === undefined ? {} : { notStored }),
+          ...(outcome.status === "failed" && outcome.failedTestKey !== undefined
+            ? { failedTestKey: outcome.failedTestKey }
+            : {}),
           ...(discardedTestKey === undefined ? {} : { discardedTestKey }),
           ...(rightsLost.has(label) ? { rights: rightsLost.get(label) } : {}),
           ...(unreusedReasons.has(label) ? { notReused: unreusedReasons.get(label) } : {}),

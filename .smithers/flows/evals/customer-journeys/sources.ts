@@ -13,7 +13,8 @@ interface Source {
 
 export const sources = {
   onboard: { file: "packages/ci/scripts/site/onboarding-prompt.md" },
-  benchmark: { file: ci + "README.md", start: "> Benchmark the last 10 commits", end: "## Feature guides" },
+  // The quickstart quotes the agent prompt. Its opening sentence changes as the workflow evolves.
+  benchmark: { file: ci + "README.md", start: "\n> ", end: "## Feature guides" },
   setup: { file: reference, start: "## Set up live verification", end: "## Flags" },
   saved: { file: reference, start: "## Saved benchmarks", end: "## Output" },
   output: { file: reference, start: "## Output", end: "## Why a job is not replayed" },
