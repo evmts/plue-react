@@ -196,6 +196,8 @@ describe("Plan.compile", () => {
         draft("late", { inputs: [{ _tag: "Ref", from: "early", path: [] }] }),
         draft("early")
       ]))
+      // Transient key views must never escape into a plan sent to a worker.
+      expect(structuredClone(plan)).toEqual(plan)
       expect(plan.nodes.map((node) => node.id)).toEqual(["early", "late"])
       expect(plan.nodes.every((node) => node.key.startsWith("key1_"))).toBe(true)
       expect(plan.nodes[0]).toMatchObject({ kind: "step", priority: 0, strategy: "serialize", runtime: "delay-rebase" })

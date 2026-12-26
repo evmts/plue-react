@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
 import { describe, expect, it } from "@effect/vitest"
+import { DerivedKey } from "@smthrs/keys"
 import * as EffectDigest from "effect/crypto/Digest"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -110,6 +111,53 @@ describe("StepKey", () => {
           expect(error).toMatchObject({ code: "invalid_environment" })
           expect(JSON.stringify(error)).not.toContain("private getter detail")
         }
+      }
+    }))
+
+  it.effect("matches the plain key payload and checks caller values on every run", () =>
+    Effect.gen(function*() {
+      let reads = 0
+      const record = {
+        get value() {
+          reads++
+          return reads
+        }
+      }
+      const key = StepKey.content({
+        body: { action: "render" },
+        inputs: { data: record, ref: StepKey.digestInput("upstream") },
+        layers: ["b", "a", "b"],
+        capabilities: { fs: ["write", "read"] }
+      })
+      for (const value of [1, 2]) {
+        const expected = yield* withCrypto(
+          Schema.decodeUnknownEffect(DerivedKey)({
+            kind: "content",
+            body: { action: "render" },
+            inputs: {
+              data: { kind: "literal", value: { value } },
+              ref: { kind: "digest", digest: "upstream" }
+            },
+            layers: ["a", "b"],
+            capabilities: { fs: ["read", "write"] }
+          })
+        )
+        expect(yield* withCrypto(key)).toBe(expected)
+        expect(reads).toBe(value)
+      }
+    }))
+
+  it.effect("still refuses a built-in with a replaced prototype inside generated key records", () =>
+    Effect.gen(function*() {
+      const hidden = Object.setPrototypeOf(new Map([["a", "b"]]), null)
+      const base = { layers: [], capabilities: {} }
+      for (
+        const key of [
+          StepKey.content({ ...base, body: null, inputs: { data: hidden } }),
+          StepKey.fromKeyMaterial(material({ body: hidden }), {})
+        ]
+      ) {
+        expect(yield* withCryptoFailure(key)).toMatchObject({ _tag: "SchemaError" })
       }
     }))
 

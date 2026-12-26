@@ -27,6 +27,7 @@
  * @since 0.1.0
  */
 
+import { slotlessProxy } from "@smthrs/canonical"
 import { DerivedKey, type StoredKey } from "@smthrs/keys"
 import * as Cause from "effect/Cause"
 import type * as EffectDigest from "effect/crypto/Digest"
@@ -336,23 +337,28 @@ const decodeEnvironment = (environment: EnvironmentIdentity) =>
 const sortStrings = (values: ReadonlyArray<string>): Array<string> =>
   [...new Set(values.map((value) => value.normalize("NFC")))].sort()
 
+// Only wrap newly allocated key records. Canonical can skip its throwing
+// built-in slot probes for these views. Their fields, including every
+// caller-owned value, still go through normal validation and serialization.
+const keyRecord = <A extends object>(record: A): A => slotlessProxy(record, {})
+
 const normalizeInputs = (inputs: ContentIdentity["inputs"]): Record<string, unknown> =>
-  Object.fromEntries(
+  keyRecord(Object.fromEntries(
     Object.entries(inputs).map(([name, value]) => [
       name,
       isDigestInput(value)
-        ? {
+        ? keyRecord({
           kind: "digest",
           digest: value.digest,
           ...(value.reference === undefined ? {} : { reference: value.reference }),
           ...(value.path === undefined ? {} : { path: value.path })
-        }
-        : { kind: "literal", value }
+        })
+        : keyRecord({ kind: "literal", value })
     ])
-  )
+  ))
 
 const normalizeCapabilities = (capabilities: ContentIdentity["capabilities"]): Record<string, Array<string>> =>
-  Object.fromEntries(Object.entries(capabilities).map(([group, patterns]) => [group, sortStrings(patterns)]))
+  keyRecord(Object.fromEntries(Object.entries(capabilities).map(([group, patterns]) => [group, sortStrings(patterns)])))
 
 const normalizeEnvironment = (environment: EnvironmentIdentity) => ({
   declared: environment.declared,
@@ -445,7 +451,7 @@ export const content = (
 ): Effect.Effect<StepKey, KeyMaterialError | Schema.SchemaError, EffectDigest.Digest> =>
   Effect.gen(function*() {
     const environment = identity.environment === undefined ? undefined : yield* decodeEnvironment(identity.environment)
-    return yield* decodeKey({
+    return yield* decodeKey(keyRecord({
       kind: "content",
       body: identity.body,
       inputs: normalizeInputs(identity.inputs),
@@ -453,7 +459,7 @@ export const content = (
       capabilities: normalizeCapabilities(identity.capabilities),
       ...(environment === undefined ? {} : { environment: normalizeEnvironment(environment) }),
       ...(identity.hermetic === undefined ? {} : { hermetic: normalizeHermetic(identity.hermetic) })
-    })
+    }))
   })
 
 /**
@@ -620,13 +626,14 @@ const materialIdentity = (
  *
  * @private
  */
-const materialBody = (material: KeyMaterial.KeyMaterial) => ({
-  version: material.version,
-  declaration: material.body,
-  ...(material.nondeterministic === undefined ? {} : { nondeterministic: material.nondeterministic }),
-  ...(material.effects === undefined ? {} : { effects: material.effects }),
-  ...(material.placement === undefined ? {} : { placement: material.placement })
-})
+const materialBody = (material: KeyMaterial.KeyMaterial) =>
+  keyRecord({
+    version: material.version,
+    declaration: material.body,
+    ...(material.nondeterministic === undefined ? {} : { nondeterministic: material.nondeterministic }),
+    ...(material.effects === undefined ? {} : { effects: material.effects }),
+    ...(material.placement === undefined ? {} : { placement: material.placement })
+  })
 
 /**
  * The digest a `Pending` input contributes to a dispatch key. It is a

@@ -17,6 +17,7 @@
  * @since 0.1.0
  */
 
+import { slotlessProxy } from "@smthrs/canonical"
 import { DerivedKey, StoredKey } from "@smthrs/keys"
 import type * as EffectDigest from "effect/crypto/Digest"
 import * as Effect from "effect/Effect"
@@ -376,17 +377,20 @@ const approvalPayload = (
 ) => ({
   body: { kind: "plan", planId, flow },
   inputs: {
-    nodes: nodes.map((node) => ({
-      id: node.id,
-      kind: node.kind,
-      key: node.key,
-      dependsOn: node.dependsOn,
-      conflicts: node.conflicts,
-      effects: node.effects,
-      strategy: node.strategy,
-      runtime: node.runtime,
-      priority: node.priority
-    }))
+    // Only the new projection is slotless. Keep each field intact for validation.
+    nodes: nodes.map((node) =>
+      slotlessProxy({
+        id: node.id,
+        kind: node.kind,
+        key: node.key,
+        dependsOn: node.dependsOn,
+        conflicts: node.conflicts,
+        effects: node.effects,
+        strategy: node.strategy,
+        runtime: node.runtime,
+        priority: node.priority
+      }, {})
+    )
   },
   layers: [],
   capabilities: {}
