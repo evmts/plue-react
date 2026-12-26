@@ -1532,6 +1532,7 @@ const supervisorLast = "+++ complete +++"
 
 /** The answers a call that starts a program can have: it started, or it did not and the answer names why. */
 const startAnswer = /^(?:0|-1 E[A-Z0-9]+\b.*)$/
+const racingExec = "a program started while its executable was being replaced"
 
 /**
  * Whether an address a run connected or bound to is on this machine: its loopback, or the unspecified address
@@ -1844,7 +1845,6 @@ const readTrace = (
   // overlap, neither the original nor the new bytes are a proven input.
   const execEnds = new Map<string, number>()
   const renameEnds = new Map<string, number>()
-  const racingExec = "a program started while its executable was being replaced"
   const refusals = new Set<string>()
   const outside = new Set<string>()
   /** Refuses a run that reached outside itself. */
@@ -5320,6 +5320,13 @@ export const observe = (
       if (!entry.meta && state !== "d" && moved(path)) return { refusal: `${inside(path)} changed while it ran` }
     }
     const place = producers.length === 0 ? undefined : placeOf(path)
+    // Two processes can report a start before the rename that supplied its executable.
+    // If the checkout proves the name was absent, no input can explain that order.
+    if (
+      place === undefined && movedNames.has(path) &&
+      (trace.started.get(path) ?? Infinity) < (trace.made.get(path) ?? -1) &&
+      (options.found?.get(path) ?? options.before?.(path)) === absent
+    ) return { refusal: racingExec }
     // A path the run found and then changed is held only as it found it, never as it left it: a file it wrote
     // again, a file or a directory it removed or moved away, a name it put something else at. The run read what
     // was there before, so a tree where the path is already as the run left it (removed, say) is not the tree

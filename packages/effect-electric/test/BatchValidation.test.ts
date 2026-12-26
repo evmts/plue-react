@@ -10,6 +10,7 @@ const malformed = [
   { headers: null },
   { headers: {} },
   { headers: { control: "unknown" } },
+  { key: "a", value: { id: "a" }, headers: { operation: "insert", control: "up-to-date" } },
   { headers: { control: 1 } },
   { headers: { event: "unknown", patterns: [] } },
   { headers: { event: "move-out" } },

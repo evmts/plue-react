@@ -15,16 +15,23 @@ by the name CI uses.
 ```ts
 import { Smithers } from "@smthrs/targets"
 
-const runtime = Smithers.Runtime.Node({ version: ">=22.19.0" })
+const runtime = Smithers.Runtime.Node({ version: ">=26.15.1" })
 
-// node --test .smithers/flows/release/pack-release.test.mjs
+const releasePack = Smithers.NodeBinary({
+  runtime,
+  entry: Smithers.file("//scripts/pack-release.mjs"),
+  args: ["dist/release-packs"],
+  srcs: [Smithers.glob("//scripts/**/*.mjs")]
+})
+
+// node --test scripts/pack-release.test.mjs
 const packManifest = Smithers.NodeTest({
   runtime,
   runner: Smithers.testRunner([Smithers.file("//scripts/pack-release.test.mjs")]),
   srcs: [Smithers.glob("//scripts/**/*.mjs")]
 })
 
-// node .smithers/flows/release/smoke-release.mjs dist/release-packs
+// node scripts/smoke-release.mjs dist/release-packs
 const releaseSmoke = Smithers.NodeTest({
   runtime,
   runner: Smithers.entrypoint(Smithers.file("//scripts/smoke-release.mjs"), ["dist/release-packs"]),
@@ -32,7 +39,7 @@ const releaseSmoke = Smithers.NodeTest({
 }).provide(releasePack)
 
 export const Package = Smithers.Package({
-  targets: { packManifest, releaseSmoke }
+  targets: { releasePack, packManifest, releaseSmoke }
 })
 ```
 

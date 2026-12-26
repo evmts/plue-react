@@ -13,7 +13,7 @@ pnpm add @smthrs/evals@next effect@4.1.1
 ## Runtime requirements
 
 - Node.js 22.19.0 or later, from the package's `engines` field.
-- `effect` `4.1.1`. Suites, runs, baselines, and gates are all `Effect`
+- The `effect` peer range is `^4.1.1`. Suites, runs, baselines, and gates are all `Effect`
   values, so every program composes with the `effect` library directly.
 - `@smthrs/core` supplies `Flow` values. `@smthrs/scorers` supplies scorers,
   bindings, and the pure `@smthrs/scorers/ScoreGate` grading contract, including
@@ -23,9 +23,9 @@ pnpm add @smthrs/evals@next effect@4.1.1
 
 ## Entry points
 
-- `@smthrs/evals` exports the nine namespaces: `EvalError`, `Suite`,
-  `CaseExecutor`, `Runner`, `Baseline`, `Regression`, `Report`, `Gate`, and
-  `Trials`.
+- `@smthrs/evals` exports `EvalError`, `Suite`, `CaseExecutor`, `Runner`,
+  `Baseline`, `Regression`, `Report`, `Gate`, `Trials`, `Optimize` and
+  `EstimateBacktest`.
 - `@smthrs/evals/<Module>` imports one namespace directly, for example
   `@smthrs/evals/Suite`.
 - `@smthrs/evals/package.json` is exported. The `internal/*` modules and

@@ -91,3 +91,19 @@ describe("suite path containment", () => {
     expect(Suite.load(dir).calibration).toBeUndefined()
   }))
 })
+
+describe("suitePath", () => {
+  const base = join(import.meta.dirname, "example")
+
+  test("accepts contained names that only start with two dots", () => {
+    for (const path of ["..drafts", "..drafts/list.yaml", "..."]) {
+      expect(Suite.suitePath(base, path)).toBe(join(base, path))
+    }
+  })
+
+  test("refuses the parent itself and siblings sharing the suite's name prefix", () => {
+    for (const path of ["..", "../example-other/list.yaml", `${base}-other/list.yaml`]) {
+      expect(() => Suite.suitePath(base, path)).toThrow("must stay inside the suite directory")
+    }
+  })
+})

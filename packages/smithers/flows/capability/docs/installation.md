@@ -20,9 +20,9 @@ CommonJS with TypeScript declarations. It has one runtime dependency,
 [`@smthrs/canonical`](/api/canonical), which supplies the record guard
 `Permission.isPermissionError` validates payloads with.
 
-[`effect`](https://effect.website) requires the exact peer
+This package requires [`effect`](https://effect.website) in the peer range
 `effect@^4.1.1`. It supplies the `Schema`, `Option`, and `PlatformError`
-types on the exported surface. Install one `effect` at that version: two copies of
+types on the exported surface. Install one `effect` in that range: two copies of
 `effect` in one program are two sets of service tags.
 
 ## Import forms

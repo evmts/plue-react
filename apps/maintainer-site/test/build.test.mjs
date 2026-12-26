@@ -113,3 +113,15 @@ test("build rejects external note and asset symlinks, symlinked parents and priv
     assert.equal(f.read("assets/data.js"), published)
   }
 })
+
+test("build rejects an image with a mismatched signature without replacing the published board", (t) => {
+  const f = fixture(t)
+  assert.equal(f.build().status, 0)
+  const published = f.read("assets/data.js")
+  writeFileSync(join(f.work, "diagram.png"), "not a PNG")
+  writeFileSync(join(f.work, "idea.md"), note("idea") + "\n![diagram](diagram.png)\n")
+  const result = f.build()
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /Rejected image: .*diagram\.png/)
+  assert.equal(f.read("assets/data.js"), published)
+})

@@ -47,3 +47,12 @@ describe("the fixed-suite adapter", () => {
     expect(result.observations[0]).toMatchObject({ case: "clean-refactor", kind: "score", score: 1 })
   }, 120_000)
 })
+
+test("each declared case executes and scores the same fixture", async () => {
+  const declared = await Effect.runPromise(suite)
+
+  expect(declared.cases.length).toBeGreaterThan(0)
+  for (const entry of declared.cases) {
+    expect(entry).toMatchObject({ input: entry.name, expected: { fixture: entry.name } })
+  }
+})

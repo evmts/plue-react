@@ -78,3 +78,37 @@ describe("diagnosis scalar indexes", () => {
     })
   }
 })
+
+it("preserves optional timestamps when promoting a successor with a right child", () => {
+  const original = new Map<number, Value>([
+    [40, [400, 401]],
+    [20, [20, 21]],
+    [60, [60, 61]],
+    [10, [10, 11]],
+    [30, [30, 31]],
+    [50, [undefined, -50]],
+    [70, [70, 71]],
+    [55, [0, undefined]]
+  ])
+  let tree: DigestIndex.Index | undefined
+  for (const [ordinal, value] of original) {
+    tree = DigestIndex.set(tree, ordinal, ...value)
+  }
+  const before = tree
+  expect(before?.ordinal).toBe(40)
+  tree = DigestIndex.remove(tree, 40)
+  const expected = new Map(original)
+  expected.delete(40)
+  check(tree, expected)
+  expect(tree).toMatchObject({
+    ordinal: 50,
+    start: undefined,
+    end: -50,
+    right: {
+      ordinal: 60,
+      left: { ordinal: 55, start: 0, end: undefined }
+    }
+  })
+  check(before, original)
+  expect(before).toMatchObject({ ordinal: 40, start: 400, end: 401 })
+})

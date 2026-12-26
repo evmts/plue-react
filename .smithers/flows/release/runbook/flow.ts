@@ -64,7 +64,8 @@ const Envelope = Schema.Struct({
   risk: Schema.String,
   elevated: Schema.Boolean,
   input: Request,
-  previous: Schema.Unknown
+  // The first step has no predecessor. Planning omits undefined fields.
+  previous: Schema.optionalKey(Schema.Unknown)
 })
 
 const directoryOf = (request: typeof Request.Type): string => request.directory ?? "dist/release-packs"

@@ -136,8 +136,8 @@ layer of it should start there.
 
 ## Namespaces
 
-The root entry point re-exports twenty-five namespaces. Each is also importable
-on its own subpath, such as `@smthrs/model/Route`.
+Import `ModelProxy` from the root with `import { ModelProxy } from "@smthrs/model"`.
+The other namespaces below also have subpaths such as `@smthrs/model/Route`.
 
 | Namespace               | What it owns                                                         |
 | ----------------------- | -------------------------------------------------------------------- |

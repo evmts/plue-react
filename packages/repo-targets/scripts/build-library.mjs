@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process"
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -263,7 +264,11 @@ export const rewriteCommonJsCalls = (text) => {
  * cannot be removed (`EBUSY`), nor its parent while it is there (`ENOTEMPTY`).
  */
 export const emptyDirectory = (directory) => {
-  if (!existsSync(directory)) return
+  // A previous output can be a file or a link, even at the root. Never
+  // enumerate the link target when clearing a stale build.
+  const stat = lstatSync(directory, { throwIfNoEntry: false })
+  if (!stat) return
+  if (!stat.isDirectory()) return rmSync(directory, { force: true })
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
     if (entry.isDirectory()) emptyDirectory(path)

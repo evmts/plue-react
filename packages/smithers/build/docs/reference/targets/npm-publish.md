@@ -3,18 +3,42 @@ title: "NpmPublish"
 description: "Publishes a package to an npm registry."
 ---
 
-Publishes a package to an npm registry.
+Publishes a package to an npm registry. In the root `PACKAGE.ts`, build
+`packages/greeter`, check the built package and run a dry run against npm.
+The checks receive the build through `.provide(lib)`.
 
 ```ts
 import { Smithers } from "@smthrs/targets"
 
-export const runtime = Smithers.Runtime.Node({ version: ">=22.19.0" })
+export const runtime = Smithers.Runtime.Node({ version: ">=26.15.1" })
 export const packageManager = Smithers.PackageManager.Pnpm({ version: "11.21.0", runtime })
+
+const lib = Smithers.TsBuild({
+  packageManager,
+  srcs: [Smithers.glob("//packages/greeter/src/**/*.ts")],
+  entries: [Smithers.file("//packages/greeter/src/index.ts")],
+  tsconfig: Smithers.file("//packages/greeter/tsconfig.json"),
+  tool: { name: "tsc" },
+  format: "esm",
+  outDir: "dist",
+  cwd: "packages/greeter"
+})
+const packageJson = Smithers.file("//packages/greeter/package.json")
+const artifacts = [Smithers.glob("//packages/greeter/dist/**/*")]
+const packageLint = Smithers.PackageLint({
+  packageManager,
+  packageJson,
+  artifacts,
+  strict: true,
+  pack: true,
+  attw: true,
+  cwd: "packages/greeter"
+}).provide(lib)
 
 const publish = Smithers.NpmPublish({
   packageManager,
-  packageJson: Smithers.file("//packages/greeter/package.json"),
-  artifacts: [Smithers.glob("//packages/greeter/dist/**/*")],
+  packageJson,
+  artifacts,
   registry: "https://registry.npmjs.org",
   access: "public",
   provenance: true,
@@ -23,7 +47,7 @@ const publish = Smithers.NpmPublish({
 }).provide(lib, packageLint)
 
 export const Package = Smithers.Package({
-  targets: { publish }
+  targets: { lib, packageLint, publish }
 })
 ```
 

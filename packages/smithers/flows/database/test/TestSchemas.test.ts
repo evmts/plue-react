@@ -46,3 +46,15 @@ test("fixture identities reject malformed prefixes and invalid timestamps at the
     expect(name.slice(20, 30)).toBe(String(createdAt))
   }
 })
+
+test("store derivation enforces its exact length bound and replaces an earlier store name", () => {
+  const prefix = TestSchemas.schemaName("fixture", 1_000_000_000)
+  const longest = TestSchemas.forStore(prefix, "s".repeat(19))
+  expect(longest).toBe(`${"s".repeat(19)}${prefix.slice("fixture".length)}`)
+  expect(longest).toMatch(new RegExp(TestSchemas.NAME_PATTERN))
+  expect(new TextEncoder().encode(longest).length).toBe(63)
+  expect(TestSchemas.forStore(longest, "engine_db")).toBe(TestSchemas.forStore(prefix, "engine_db"))
+  for (const store of ["s".repeat(20), "", "0store", "_store", "engine-db", "engine_db\n"]) {
+    expect(() => TestSchemas.forStore(prefix, store)).toThrow("Invalid test store identity")
+  }
+})

@@ -671,6 +671,262 @@ describe("CobuildRemoteStore", () => {
 })
 
 describe("CobuildLease", () => {
+  const remoteLease = (send: Cobuild.CobuildStore["send"], signal?: AbortSignal) => {
+    const clock = { mono: 0, wall: 0 }
+    let losses = 0
+    const lease = startLease({
+      store: { kind: "remote", send },
+      cobuildId: Cobuild.cobuildKey("ctx", "renewal"),
+      owner: Cobuild.newOwnerNonce(),
+      settings: {
+        ...Cobuild.defaultSettings,
+        leaseTtlMs: 100,
+        renewIntervalMs: 30,
+        now: () => clock.mono,
+        wallNow: () => clock.wall
+      },
+      acquiredAtMono: 0,
+      acquiredAtWall: 0,
+      onLost: () => {
+        losses++
+      },
+      signal
+    })
+    return { clock, lease, losses: () => losses }
+  }
+
+  it.each(["mono", "wall"] as const)("rejects an owned reply delivered at the renewed %s deadline", async (axis) => {
+    const operations: Array<string> = []
+    const { clock, lease, losses } = remoteLease(async (_id, op) => {
+      operations.push(op)
+      clock[axis] += 100
+      return { ok: true, state: "owned", retryAfterMs: 0 }
+    })
+    try {
+      expect(await lease.verifyForRemotePublish()).toBe(false)
+      expect(lease.isOwned()).toBe(false)
+      expect(losses()).toBe(1)
+    } finally {
+      await lease.finish()
+    }
+    expect(operations).toEqual(["renew"])
+  })
+
+  it("retries a transient failure once and counts the renewed lease from the second send", async () => {
+    const operations: Array<string> = []
+    const { clock, lease, losses } = remoteLease(async (_id, op) => {
+      operations.push(op)
+      if (operations.length === 1) {
+        clock.mono = 20
+        return { ok: false, kind: "unavailable", reason: "busy" }
+      }
+      clock.mono = 119
+      return { ok: true, state: "owned", retryAfterMs: 0 }
+    })
+    try {
+      expect(await lease.verifyForRemotePublish()).toBe(true)
+      expect(lease.isOwned()).toBe(true)
+      clock.mono++
+      expect(lease.isOwned()).toBe(false)
+      expect(losses()).toBe(0)
+    } finally {
+      await lease.finish()
+    }
+    expect(operations).toEqual(["renew", "renew"])
+  })
+
+  it.each(["unauthorized", "unsupported", "aborted", "unavailable"] as const)(
+    "bounds pre-publish retries after %s and reports loss exactly once",
+    async (kind) => {
+      const operations: Array<string> = []
+      const { lease, losses } = remoteLease(async (_id, op) => {
+        operations.push(op)
+        return { ok: false, kind, reason: kind }
+      })
+      try {
+        expect(await lease.verifyForRemotePublish()).toBe(false)
+        expect(await lease.verifyForRemotePublish()).toBe(false)
+        expect(losses()).toBe(1)
+      } finally {
+        await lease.fail()
+      }
+      expect(operations).toEqual(kind === "unavailable" ? ["renew", "renew"] : ["renew"])
+    }
+  )
+
+  it.each([30, 99, 100])("bounds background retries by the remaining lease at %i ms", async (elapsed) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const operations: Array<string> = []
+    const { clock, lease, losses } = remoteLease(async (_id, op) => {
+      operations.push(op)
+      if (operations.length === 1) {
+        clock.wall = elapsed
+        return { ok: false, kind: "throttled", reason: "busy" }
+      }
+      return { ok: true, state: "owned", retryAfterMs: 0 }
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(39)
+      expect(operations).toEqual(["renew"])
+      await vi.advanceTimersByTimeAsync(1)
+      if (elapsed === 30) {
+        expect(operations).toEqual(["renew", "renew"])
+        expect(lease.isOwned()).toBe(true)
+        expect(losses()).toBe(0)
+      } else {
+        expect(operations).toEqual(["renew"])
+        expect(lease.isOwned()).toBe(false)
+        expect(losses()).toBe(1)
+      }
+    } finally {
+      await lease.abandon()
+      vi.useRealTimers()
+    }
+  })
+
+  it("skips a background renewal if the event loop resumes after expiry", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const operations: Array<string> = []
+    const { clock, lease, losses } = remoteLease(async (_id, op) => {
+      operations.push(op)
+      return { ok: true, state: "owned", retryAfterMs: 0 }
+    })
+    try {
+      clock.mono = 101
+      await vi.advanceTimersByTimeAsync(30)
+      expect(losses()).toBe(1)
+      expect(operations).toEqual([])
+    } finally {
+      await lease.abandon()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(["return", "throw"])("propagates cancellation during verification (%s)", async (mode) => {
+    const run = new AbortController()
+    const publish = new AbortController()
+    let aborted = false
+    const { lease, losses } = remoteLease(async (_id, _op, _owner, signal) => {
+      publish.abort()
+      aborted = signal?.aborted === true
+      if (mode === "throw") throw new Error("cancelled")
+      return { ok: false, kind: "aborted", reason: "cancelled" }
+    }, run.signal)
+    try {
+      expect(await lease.verifyForRemotePublish(publish.signal)).toBe(false)
+      expect(aborted).toBe(true)
+      expect(run.signal.aborted).toBe(false)
+      expect(losses()).toBe(0)
+    } finally {
+      await lease.abandon()
+    }
+  })
+
+  it.each(["finish", "fail"] as const)("sends %s only once even if the terminal reply is lost", async (terminal) => {
+    const operations: Array<string> = []
+    const { lease, losses } = remoteLease(async (_id, op) => {
+      operations.push(op)
+      if (op === terminal) throw new Error("reply lost")
+      return { ok: true, state: "owned", retryAfterMs: 0 }
+    })
+    expect(await lease.verifyForRemotePublish()).toBe(true)
+    await lease[terminal]()
+    await lease[terminal]()
+    expect(await lease.verifyForRemotePublish()).toBe(false)
+    expect(operations).toEqual(["renew", terminal])
+    expect(losses()).toBe(0)
+  })
+
+  it("can release a local lease without contacting a remote publisher", async () => {
+    const settings = Effect.runSync(Cobuild.Services)
+    const operations: Array<string> = []
+    const lease = startLease({
+      store: {
+        kind: "local",
+        async send(_id, op) {
+          operations.push(op)
+          return { ok: true, state: "owned", retryAfterMs: 0 }
+        },
+        async release() {
+          operations.push("release")
+          throw new Error("already removed")
+        }
+      },
+      cobuildId: Cobuild.cobuildKey("ctx", "local"),
+      owner: settings.newOwner(),
+      settings,
+      acquiredAtMono: settings.now(),
+      acquiredAtWall: settings.wallNow(),
+      onLost: () => {
+        operations.push("lost")
+      }
+    })
+    expect(await lease.verifyForRemotePublish()).toBe(true)
+    await lease.abandon()
+    await lease.abandon()
+    expect(lease.isOwned()).toBe(false)
+    expect(operations).toEqual(["release"])
+  })
+
+  it("honors cancellation while waiting for an in-flight background renewal", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const operations: Array<string> = []
+    const reply = Promise.withResolvers<Cobuild.StoreResult>()
+    const { lease, losses } = remoteLease((_id, op) => {
+      operations.push(op)
+      return reply.promise
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(30)
+      const controller = new AbortController()
+      const verification = lease.verifyForRemotePublish(controller.signal)
+      controller.abort()
+      reply.resolve({ ok: true, state: "owned", retryAfterMs: 0 })
+      expect(await verification).toBe(false)
+      expect(operations).toEqual(["renew"])
+      expect(losses()).toBe(0)
+    } finally {
+      reply.resolve({ ok: false, kind: "aborted", reason: "cleanup" })
+      await lease.abandon()
+      vi.useRealTimers()
+    }
+  })
+
+  it("stops renewing on a rejected store request and never marks it finished", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const operations: Array<string> = []
+    const { lease, losses } = remoteLease(async (_id, op) => {
+      operations.push(op)
+      throw new Error("store disconnected")
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(100)
+      expect(await lease.verifyForRemotePublish()).toBe(false)
+      expect(losses()).toBe(1)
+    } finally {
+      await lease.finish()
+      vi.useRealTimers()
+    }
+    expect(operations).toEqual(["renew"])
+  })
+
+  it("never schedules renewal for a lease acquired after cancellation", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const controller = new AbortController()
+    controller.abort()
+    const { lease, losses } = remoteLease(async () => {
+      throw new Error("cancelled lease should be idle")
+    }, controller.signal)
+    try {
+      expect(lease.isOwned()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(losses()).toBe(0)
+    } finally {
+      await lease.abandon()
+      vi.useRealTimers()
+    }
+  })
+
   it("renews automatically and stops publishing/finishing when lease is lost", async () => {
     const ops: Array<string> = []
     let answer: "owned" | "lost" = "owned"

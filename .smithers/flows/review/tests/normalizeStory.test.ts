@@ -108,3 +108,26 @@ describe("normalizeStory", () => {
     expect(story.synopsis.length).toBeGreaterThan(0)
   })
 })
+
+test("normalizeStory numbers untitled chapters by survival and matches padded paths once", () => {
+  const story = normalizeStory(
+    {
+      chapters: [
+        { title: "Dropped", blocks: [{ kind: "prose", text: "  " }] },
+        { title: " ", blocks: [{ kind: "diff", path: "  src/a.ts " }] },
+        { title: "Duplicate", blocks: [{ kind: "diff", path: "src/a.ts" }] },
+        {
+          title: " ",
+          blocks: [
+            { kind: "diff", path: "src/b.ts" },
+            { kind: "diff", path: "src/c.ts" }
+          ]
+        }
+      ]
+    },
+    files
+  )
+
+  expect(story.chapters.map((chapter) => chapter.title)).toEqual(["Chapter 1", "Chapter 2"])
+  expect(diffPaths(story)).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"])
+})

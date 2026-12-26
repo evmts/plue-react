@@ -8,3 +8,12 @@ export const legacyModuleReplacements: Readonly<Record<string, number>> = {}
 export const legacyPlatformReplacements: Readonly<Record<string, number>> = {
   "test/WindowsPathResolution.test.ts": 2
 }
+
+/** The native recorder runs the same end-to-end cases as the default recorder. */
+export const observerSuites = [
+  "test/ObservedReadsExecution.test.ts",
+  "test/ObservedJobExecution.test.ts",
+  "test/TraceRecords.test.ts",
+  "test/MachineExecution.test.ts",
+  "test/ObserveSupervisor.test.ts"
+] as const

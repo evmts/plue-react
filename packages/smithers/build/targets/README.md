@@ -47,29 +47,51 @@ declaration before it keys and runs the node, and the rule asks
 `pnpm` or `node` into an argv of its own, and switching either is one edit to
 `WORKSPACE.ts`.
 
+Start in a directory containing `package.json` with Node.js 26.15.1 or
+later and pnpm 11.25.0. Install matching releases of the CLI and authoring
+package. This graph query needs no dependency install scripts.
+
+```sh
+pnpm add -D -E @smthrs/build-cli@next @smthrs/targets@next effect@4.1.1 --ignore-scripts
+```
+
+Create `.smithers/WORKSPACE.ts`. The pnpm constructor used here needs a
+runtime from the supported `Runtime.NodeVersion` set.
+
 ```ts
 import { Smithers as S } from "@smthrs/targets"
 
-// WORKSPACE.ts
-const runtime = S.Runtime.Node({ version: ">=22.19.0" })
+const runtime = S.Runtime.Node({ version: ">=26.15.1" })
 export const Workspace = S.Workspace("example", {
   repository: "git+https://example.invalid/repo.git",
   cache: S.Cache({ directory: ".flows" }),
   runtime,
-  packageManager: S.PackageManager.Pnpm({ version: "11.21.0", runtime }),
+  packageManager: S.PackageManager.Pnpm({ version: "11.25.0", runtime }),
   nodeModules: S.Npm.NodeModules({ packageJson: S.file("//package.json") })
 })
 ```
 
-```ts
-import { Smithers } from "@smthrs/targets"
-import { packageTargets } from "./package-targets.ts"
+In the root `PACKAGE.ts`, call `.provide()` on the target that needs the
+prerequisite. Use the returned target in the package map.
 
-// PACKAGE.ts: no manager, no runtime.
-export const Package = Smithers.Package({
-  targets: packageTargets({ cwd: "packages/example" })
-})
+```ts
+import { Smithers as S } from "@smthrs/targets"
+
+const pnpmInstall = S.Pnpm.Install()
+const test = S.Vitest({ units: "file" }).provide(pnpmInstall)
+
+export const Package = S.Package({ targets: { pnpmInstall, test } })
 ```
+
+Inspect the dependency without running the tests.
+
+```sh
+pnpm exec smithers-build query 'deps(//:test)'
+```
+
+The query lists `//:pnpmInstall` as the single prerequisite of `//:test`.
+If the list is empty, check that the exported target is the value returned
+by `.provide()`. The original target stays unchanged.
 
 A declaration overrides the interpreter one target runs under by naming a
 `runtime`, never by restating a package manager: `Smithers.Vitest({ runtime:

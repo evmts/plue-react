@@ -67,3 +67,13 @@ describe("the package manifest", () => {
     ])
   })
 })
+
+it("keeps internal subpaths blocked in source and publish exports", () => {
+  for (const exports of [manifest.exports, manifest.publishConfig.exports]) {
+    expect(exports).toMatchObject({
+      "./FlowInvoker.vibe.construction": null,
+      "./internal/*": null,
+      "./*/index": null
+    })
+  }
+})

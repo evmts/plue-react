@@ -38,6 +38,14 @@ const failure = <A, E>(effect: Effect.Effect<A, E>): Promise<E> =>
     return result.failure
   })
 
+it("journals and replays a transformed reading without caller services", () => {
+  const codec = Judgement.Recorded(Schema.NumberFromString)
+  const reading = { value: 42, decisions: [], unjudged: null }
+  const encoded = Schema.encodeSync(codec)(reading)
+  expect(encoded).toEqual({ ...reading, value: "42" })
+  expect(Schema.decodeUnknownSync(codec)(encoded)).toEqual(reading)
+})
+
 describe("read", () => {
   it("names what a reading that failed after it was metered paid (#3010)", async () => {
     const usage = { inputTokens: 30, outputTokens: 4, modelId: "judge" }

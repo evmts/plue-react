@@ -9,7 +9,7 @@ description: "Every public export of @smthrs/fuzz: the Fuzz module's runs, targe
 import { Fuzz, FuzzSimulation } from "@smthrs/fuzz"
 ```
 
-`@smthrs/fuzz/package.json` is exported. `@smthrs/fuzz/internal/*` is not. `effect` 4.1.1 is a peer dependency. The
+`@smthrs/fuzz/package.json` is exported. `@smthrs/fuzz/internal/*` is not. `effect@^4.1.1` is a peer dependency. The
 [fuzzing guide](https://github.com/smithersai/smithers/blob/main/packages/fuzz/docs/README.md) explains when to fuzz,
 how feedback guides the search, and how saved failures replay in Vitest.
 

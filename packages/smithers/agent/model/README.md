@@ -2,10 +2,6 @@
 
 Release candidate scope, host requirements and compatibility review are defined in the [library support policy](https://github.com/smithersai/smithers/blob/main/RELEASE_SUPPORT.md).
 
-This package declares `effect` as an exact `4.1.1` peer dependency. Install one
-`effect` release at that version so all Smithers packages share one Effect
-runtime.
-
 **Documentation:** https://github.com/smithersai/smithers/tree/main/packages/smithers/agent/model/docs
 
 Schema-first Effect model protocols, routes, and streaming events for flows. It
@@ -20,8 +16,10 @@ speaking one of those wire formats reach your code as the same typed
 
 ## Install
 
+Use Node.js 22.19.0 or later and a single `effect` runtime in the `^4.1.1` peer range.
+
 ```bash
-npm install @smthrs/model@next effect
+npm install @smthrs/model@next effect@^4.1.1
 ```
 
 Requirements and import forms are at https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/model/docs/installation.md.
@@ -80,8 +78,8 @@ https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/model/d
 
 ## Public API
 
-The root entry point exports these namespaces. Each is also importable from
-`@smthrs/model/<Namespace>`.
+Import `ModelProxy` from the root with `import { ModelProxy } from "@smthrs/model"`.
+The other namespaces below also have `@smthrs/model/<Namespace>` subpaths.
 
 - **`AnthropicMessages`**: Anthropic Messages request lowering and streaming event parsing.
   `Body`, `protocol`

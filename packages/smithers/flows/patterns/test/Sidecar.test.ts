@@ -14,21 +14,23 @@ import { callsTo, payloadOf } from "./Graphs.ts"
 const flowNamed = (capability: string) =>
   Flow.make(capability, {
     capabilities: [capability],
-    payload: {
-      input: Schema.Unknown,
-      primary: Schema.optional(Schema.Unknown),
-      shadow: Schema.optional(Schema.Unknown)
-    },
+    payload: { prompt: Schema.String },
     success: Schema.Unknown,
     error: Schema.Unknown,
-    body: ({ input }) => Node.succeed(input)
+    body: ({ prompt }) => Node.succeed(prompt)
   })
 
-const prompt = { input: "prompt" }
+const prompt = { input: { prompt: "prompt" } }
 
 const primary = flowNamed("sidecar/primary")
 const shadow = flowNamed("sidecar/shadow")
-const score = flowNamed("sidecar/score")
+const score = Flow.make("sidecar/score", {
+  capabilities: ["sidecar/score"],
+  payload: { primary: Schema.Unknown, shadow: Schema.Unknown },
+  success: Schema.Unknown,
+  error: Schema.Unknown,
+  body: (pair) => Node.succeed(pair)
+})
 
 const invalidScores = [
   { primary: Number.NaN, shadow: 0, message: "Sidecar primary score must be a finite number, received NaN" },
@@ -72,6 +74,13 @@ const scoreComparisons = [
 ] as const
 
 describe("Sidecar", () => {
+  it("validates each inline flow against the forwarded input", () => {
+    const pattern = Sidecar.make({ primary, shadow })
+
+    expect(() => Graph.build(pattern, { input: "prompt" })).toThrow(/Schema validation failed/)
+    expect(() => Graph.build(pattern, { input: { prompt: 42 } })).toThrow(/Schema validation failed/)
+  })
+
   it("declares the primary and the shadow as one concurrent All", () => {
     const pattern = Sidecar.make({ primary, shadow })
     const graph = Graph.build(pattern, prompt)
@@ -81,6 +90,8 @@ describe("Sidecar", () => {
     expect(callsTo(graph, "sidecar/primary")).toHaveLength(1)
     expect(callsTo(graph, "sidecar/shadow")).toHaveLength(1)
     expect(callsTo(graph, "sidecar/score")).toHaveLength(0)
+    expect(payloadOf(callsTo(graph, "sidecar/primary")[0]!)).toEqual(prompt.input)
+    expect(payloadOf(callsTo(graph, "sidecar/shadow")[0]!)).toEqual(prompt.input)
   })
 
   it("keeps the caller's name and description on the declared flow", () => {

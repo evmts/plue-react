@@ -60,3 +60,9 @@ describe("runRequest, the native fetch boundary", () => {
     }
   })
 })
+
+test("a handler that interrupts itself without a request signal is answered 499", async () => {
+  const response = await runRequest(Effect.interrupt)
+  expect(response.status).toBe(CLIENT_DISCONNECTED_STATUS)
+  expect(await response.json()).toMatchObject({ code: "client_disconnected" })
+})

@@ -187,7 +187,7 @@ const declarations: ReadonlyArray<Declaration> = [
   ),
   ported(
     "Panel.make",
-    { input: "question" },
+    { input: { input: "question" } },
     () => ({
       panelists: { a: runtimeStep, b: runtimeStep } as Record<string, typeof runtimeStep>,
       moderator: runtimeStep,
@@ -311,7 +311,7 @@ const declarations: ReadonlyArray<Declaration> = [
   ),
   ported(
     "Sidecar.make",
-    { input: "question" },
+    { input: { input: "question" } },
     () => ({ primary: runtimeStep, shadow: runtimeStep, score: runtimeStep }),
     (options) => Sidecar.make(options),
     (options) => {
@@ -385,7 +385,7 @@ const declarations: ReadonlyArray<Declaration> = [
   ),
   ported(
     "Trellis.make",
-    { input: "prompt" },
+    { input: { input: "prompt" } },
     () => ({
       author: step,
       leaf: step,

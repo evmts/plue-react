@@ -492,6 +492,24 @@ it.skipIf(bwrap === undefined)(
   }
 )
 
+it("cleans stale output links and files without following a linked output root", () => {
+  const root = scratch()
+  const dist = join(root, "dist")
+  const keep = join(root, "other/keep.js")
+  write(keep, "owned elsewhere")
+  symlinkSync(dirname(keep), dist, "junction")
+  emptyDirectory(dist)
+  expect(read(keep)).toBe("owned elsewhere")
+  expect(readdirSync(root)).toEqual(["other"])
+
+  write(dist, "stale file")
+  emptyDirectory(dist)
+  expect(existsSync(dist)).toBe(false)
+  symlinkSync(join(root, "missing"), dist, "junction")
+  emptyDirectory(dist)
+  expect(readdirSync(root)).toEqual(["other"])
+})
+
 it("removes an output directory nothing is mounted on, and is no failure when there is none", () => {
   const root = scratch()
   write(join(root, "dist/esm/a.js"), "x")

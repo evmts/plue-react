@@ -32,3 +32,11 @@ describe("Limits", () => {
     })
   })
 })
+
+describe("Limits.checkPositiveIntegers", () => {
+  it("succeeds without any entries", async () => {
+    await expect(
+      Effect.runPromise(Limits.checkPositiveIntegers("fixture", []))
+    ).resolves.toBeUndefined()
+  })
+})

@@ -40,3 +40,8 @@ describe("SmithersDemo target builder", () => {
     assert.ok(catalogTarget)
   })
 })
+
+it("preserves prebuilt file inputs by reference", () => {
+  const fileInput = resolveFeatureInput("packages/ci/bin/smithers-ci.mjs")
+  assert.strictEqual(resolveFeatureInput(fileInput), fileInput)
+})

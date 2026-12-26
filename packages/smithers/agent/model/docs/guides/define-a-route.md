@@ -6,10 +6,10 @@ sidebar:
 ---
 
 A route is the composition of a protocol, an endpoint, an `Auth`, and a
-framing. The built-in constructors cover the known deployments; `Route.make`
-covers everything else. Every constructor answers `Result<Route, ModelError>`:
-endpoint validation can fail before a route exists, so unwrap with
-`Result.getOrThrow` or branch on the failure.
+framing. Provider constructors such as `Route.anthropic` validate the endpoint
+and return `Result<Route, ModelError>`. Unwrap with `Result.getOrThrow` or
+handle the failure. For a custom deployment, validate the endpoint first
+with `Endpoint.make`. Then `Route.make` returns the route directly.
 
 Prerequisite: the package is installed and you hold the provider's
 credential. For the layer wiring that turns a route into a running `Model`,

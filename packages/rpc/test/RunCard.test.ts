@@ -59,3 +59,16 @@ test("historical run wire validation retains step-instance graph evidence and re
   expect(decoded.plan).toEqual(graph)
   expect(LegacyRunTracePayloadSchema.safeParse({ ...saved.payload, cursorSeq: -1 }).success).toBe(false)
 })
+
+test("historical run wire decoding restores the Code drawer and its recorded read error", () => {
+  const graph = {
+    follow: false,
+    execution: "child-run",
+    node: "checks",
+    tab: "code",
+    codeError: { path: ".smithers/flows/todo/flow.ts", message: "Recorded revision is unavailable" }
+  }
+  const decoded = LegacyRunTracePayloadSchema.parse({ ...saved.payload, traceView: "graph", graph })
+  expect(decoded.traceView).toBe("graph")
+  expect(decoded.graph).toEqual(graph)
+})

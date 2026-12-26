@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config"
+import { observerSuites } from "./TestPolicy.ts"
 import base from "./vitest.config.ts"
 
 /**
@@ -9,7 +10,7 @@ export default defineConfig({
   ...base,
   test: {
     ...base.test,
-    include: ["test/ObservedReadsExecution.test.ts", "test/MachineExecution.test.ts", "test/ObserveSupervisor.test.ts"],
+    include: [...observerSuites],
     coverage: { ...base.test?.coverage, enabled: false }
   }
 })

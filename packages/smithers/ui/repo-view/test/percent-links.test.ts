@@ -7,3 +7,10 @@ test("document links preserve literal percents while decoding valid escapes", ()
     expect(resolveLink("docs/a.md", href, [`docs/${name}`])).toEqual({ kind: "blob", path: `docs/${name}` });
   }
 });
+
+test("document links decode filename delimiters after stripping the query and fragment", () => {
+  expect(resolveLink("docs/a.md", "what%3F%23next.md?view=raw#intro", ["docs/what?#next.md"])).toEqual({
+    kind: "blob",
+    path: "docs/what?#next.md",
+  });
+});

@@ -28,6 +28,7 @@ import type * as EffectDigest from "effect/crypto/Digest"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -146,6 +147,8 @@ const sends = (crash: Crash, gate: Deferred.Deferred<void>, reached: Deferred.De
     })
   )
 
+const recordCrash = "the process died after the crossing"
+
 /**
  * The stores an incarnation runs over. For a crash while recording, the first incarnation dies between the two
  * records that settle its attempt: the `succeeded` crossing (a patch of the attempt row) has committed, and no write
@@ -184,7 +187,7 @@ const stores = (crash: Crash, owner: Ownership.OwnerId, reached: Deferred.Deferr
       transact: <A, E, R>(effect: Effect.Effect<A, E, R>, options?: { readonly partition?: string | undefined }) =>
         Effect.suspend(() =>
           crossed
-            ? Effect.andThen(Deferred.succeed(reached, undefined), Effect.die("the process died after the crossing"))
+            ? Effect.andThen(Deferred.succeed(reached, undefined), Effect.die(recordCrash))
             : store.transact(effect, options)
         )
     }))
@@ -242,9 +245,22 @@ const crashAt = (crash: Exclude<Crash, "none">) =>
         sql`CREATE TABLE effect_objects (key TEXT PRIMARY KEY, text TEXT NOT NULL)`).pipe(Effect.orDie),
       firstContext
     )
-    const firstRuntime = yield* Effect.provide(FlowRuntime.FlowRuntime, firstContext)
-    yield* firstRuntime.execute(Sender, { ...once, discard: true })
+    // A discarded execute also starts a lineage follower. This crash needs
+    // exactly one drive per host, with an observable exit even when the first
+    // host fails while recording and its test clock is frozen.
+    const original = yield* Effect.forkChild(Effect.provide(EngineStore.drive(Sender, once), firstContext))
     yield* Deferred.await(reached)
+    if (crash === "during-record") {
+      // Wait for the failed transaction to unwind before reopening the store.
+      const exit = yield* Fiber.await(original)
+      if (Exit.isSuccess(exit)) {
+        return yield* Effect.die("recording unexpectedly completed")
+      }
+      expect(exit.cause.reasons.filter((reason) =>
+        reason._tag !== "Interrupt"
+      ))
+        .toEqual([expect.objectContaining({ _tag: "Die", defect: recordCrash })])
+    }
 
     const secondContext = yield* incarnation(crash, second, gate, reached, observed)
     const secondRuntime = yield* Effect.provide(FlowRuntime.FlowRuntime, secondContext)
@@ -253,6 +269,9 @@ const crashAt = (crash: Exclude<Crash, "none">) =>
     const settled = yield* secondRuntime.poll(Sender, "once")
 
     yield* Deferred.succeed(gate, undefined)
+    if (crash !== "during-record") {
+      expect(yield* Fiber.join(original)).toEqual({ _tag: "Settled", status: "completed" })
+    }
     expect(yield* Effect.provide(EngineStore.drive(Sender, once), firstContext))
       .toEqual({ _tag: "Settled", status: "completed" })
     // The released incarnation changed nothing the second one settled.
@@ -281,6 +300,7 @@ describe("Action.once on the durable engine", () => {
       )
       const runtime = yield* Effect.provide(FlowRuntime.FlowRuntime, context)
       expect(yield* runtime.execute(Sender, once)).toBe("sent by first")
+      expect(yield* runtime.execute(Sender, { ...once, discard: true })).toBe(once.executionId)
       expect(observed.calls).toEqual([{ by: "first", call: "find" }, { by: "first", call: "perform" }])
 
       // Another incarnation driving the settled run reads the record; the provider hears nothing.

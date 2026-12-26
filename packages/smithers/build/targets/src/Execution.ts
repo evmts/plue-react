@@ -248,6 +248,7 @@ export const Result = Schema.Struct({
   parts: Schema.optionalKey(Parts),
   notReused: Schema.optionalKey(Schema.String),
   notStored: Schema.optionalKey(Schema.String),
+  failedTestKey: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
   discardedTestKey: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
   rights: Schema.optionalKey(Schema.Array(Schema.String))
 })

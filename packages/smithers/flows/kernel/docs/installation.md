@@ -20,7 +20,7 @@ TypeScript declarations. Its Smithers dependencies install with it:
 [`@smthrs/capability`](/api/capability), [`@smthrs/crypto`](/api/crypto),
 [`@smthrs/jj`](/api/jj), and
 [`@smthrs/journal`](/api/journal). The host supplies the
-`effect@4.1.1` peer so the library never installs a second runtime.
+`effect@^4.1.1` peer so the library never installs a second runtime.
 
 The root entry point carries no Node built-ins. A package test bundles the
 whole root dependency graph for the browser and asserts that no

@@ -14,9 +14,9 @@ in the graph of `smithers-build test`.
 ```ts
 import { Smithers } from "@smthrs/targets"
 
-const runtime = Smithers.Runtime.Node({ version: ">=22.19.0" })
+const runtime = Smithers.Runtime.Node({ version: ">=26.15.1" })
 
-// node .smithers/flows/release/pack-release.mjs dist/release-packs
+// node scripts/pack-release.mjs dist/release-packs
 const releasePack = Smithers.NodeBinary({
   runtime,
   entry: Smithers.file("//scripts/pack-release.mjs"),

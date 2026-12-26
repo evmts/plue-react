@@ -13,17 +13,13 @@ import { PatternError } from "../src/PatternError.ts"
 import { execute } from "./Execute.ts"
 import { callsTo, payloadOf } from "./Graphs.ts"
 
-// One card declaration, taking the payload a column hands a card, plus the
-// completion payload. Counting calls by tag is what the old `FlowCall` count
-// meant.
+// The first column has no predecessor. Only completion sees the whole board.
 const card = (tag: string, answer: (payload: any) => Node.Node<unknown, unknown, any>) =>
   Flow.make(tag, {
     payload: {
       column: Schema.Unknown,
       item: Schema.Unknown,
-      previous: Schema.Unknown,
-      items: Schema.Unknown,
-      board: Schema.Unknown
+      previous: Schema.optionalKey(Schema.Unknown)
     },
     success: Schema.Unknown,
     error: Schema.Unknown,
@@ -31,7 +27,15 @@ const card = (tag: string, answer: (payload: any) => Node.Node<unknown, unknown,
   })
 
 const step = card("card", ({ item }) => Node.succeed(item))
-const completion = card("complete", (payload) => Node.succeed(payload))
+const completionFields = Schema.Struct({ items: Schema.Unknown, board: Schema.Unknown })
+const finish = <R>(tag: string, answer: (payload: typeof completionFields.Type) => Node.Node<unknown, unknown, R>) =>
+  Flow.make(tag, {
+    payload: completionFields,
+    success: Schema.Unknown,
+    error: Schema.Unknown,
+    body: answer
+  })
+const completion = finish("complete", (payload) => Node.succeed(payload))
 
 const items = [{ id: "a" }, { id: "b" }, { id: "c" }]
 const columns = [{ name: "triage", flow: step }, { name: "build", flow: step }]
@@ -106,7 +110,7 @@ describe("Kanban", () => {
         columns: columns.map(({ name }) => ({ name, flow: probing })),
         items,
         concurrency: 2,
-        onComplete: probing
+        onComplete: finish("probing-completion", (payload) => probe.call(payload))
       })
       probed.length = 0
       yield* Effect.promise(() => execute(declaration, sprint, "kanban-payloads", probeLayer))
@@ -705,7 +709,7 @@ describe("Kanban", () => {
     mutableItems[0]!.id = "z"
     mutableItems.push({ id: "c" })
     options.concurrency = 1
-    options.onComplete = other
+    options.onComplete = finish("other-completion", () => Node.succeed("other"))
 
     const after = Graph.nodes(Graph.build(board, sprint))
     expect(after.map((node) => node.draft.material.body)).toEqual(before)

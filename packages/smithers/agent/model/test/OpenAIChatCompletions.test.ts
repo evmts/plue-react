@@ -341,6 +341,52 @@ describe("OpenAIChatCompletions.protocol.stream", () => {
     })
   })
 
+  const toolChunk = (...calls: ReadonlyArray<unknown>) =>
+    JSON.stringify({ choices: [{ delta: { tool_calls: calls } }] })
+
+  it.each([
+    { start: { index: 4, id: "weather" }, id: "weather" },
+    { start: {}, id: "tool-0" }
+  ])("attaches an anonymous argument fragment to the only open tool call ($id)", ({ start, id }) => {
+    expect(replayData([
+      toolChunk({ ...start, function: { name: "forecast", arguments: "{" } }),
+      toolChunk({ function: { arguments: "}" } }),
+      JSON.stringify({ choices: [{ finish_reason: "tool_calls" }] })
+    ])).toEqual([
+      { type: "tool-call-start", id, name: "forecast" },
+      { type: "tool-call-delta", id, arguments: "{" },
+      { type: "tool-call-delta", id, arguments: "}" },
+      { type: "tool-call-end", id, arguments: "{}" },
+      { type: "settle", stopReason: "tool-calls" }
+    ])
+  })
+
+  it("keeps named calls separate and rejects an ambiguous anonymous argument fragment", () => {
+    const [state, events] = step(
+      OpenAIChatCompletions.protocol.stream.initial(streamRequest),
+      toolChunk({ function: { name: "first" } }, { function: { name: "second", arguments: "{}" } })
+    )
+    expect(events).toEqual([
+      { type: "tool-call-start", id: "tool-0", name: "first" },
+      { type: "tool-call-start", id: "tool-1", name: "second" },
+      { type: "tool-call-delta", id: "tool-1", arguments: "{}" }
+    ])
+    expect(() => step(state, toolChunk({ function: { arguments: "{}" } }))).toThrow(/without a name/)
+  })
+
+  it.each([
+    { index: 5, function: { arguments: "{}" } },
+    { id: "other", function: { arguments: "{}" } },
+    { function: { arguments: null } }
+  ])("rejects a nameless call that cannot continue the open call (%#)", (call) => {
+    expect(() =>
+      replayData([
+        toolChunk({ index: 4, id: "weather", function: { name: "forecast" } }),
+        toolChunk(call)
+      ])
+    ).toThrow(/without a name/)
+  })
+
   it("recovers a tool call's index from its id when the delta omits the index", () => {
     const events = replayData([
       "{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_a\",\"function\":{\"name\":\"lookup\"}}]}}]}",
@@ -439,6 +485,44 @@ describe("OpenAIChatCompletions.protocol.stream", () => {
     expect(error).toMatchObject({ code: "invalid_provider_output" })
   })
 
+  it("preserves partial usage until settlement and applies corrections field by field", () => {
+    const first = {
+      choices: [{ delta: { content: "hello" } }],
+      usage: { prompt_tokens: 11, completion_tokens: 1, prompt_tokens_details: { cached_tokens: 3 }, cost: 0.002 }
+    }
+    for (const details of [undefined, null, {}]) {
+      const events = replayData([
+        JSON.stringify(first),
+        JSON.stringify({
+          choices: [{ finish_reason: "stop" }],
+          usage: { completion_tokens: 4, total_tokens: 15, prompt_tokens_details: details }
+        })
+      ])
+      expect(events.filter((event) => event.type === "usage")).toEqual([{
+        type: "usage",
+        inputTokens: 11,
+        outputTokens: 4,
+        totalTokens: 15,
+        cachedInputTokens: 3,
+        costUsd: 0.002
+      }])
+    }
+  })
+
+  it("honors explicit zero corrections for cached tokens and cost", () => {
+    const events = replayData([
+      JSON.stringify({
+        choices: [{}],
+        usage: { prompt_tokens: 5, prompt_tokens_details: { cached_tokens: 3 }, cost: 0.002 }
+      }),
+      JSON.stringify({
+        choices: [{ finish_reason: "stop" }],
+        usage: { prompt_tokens_details: { cached_tokens: 0 }, cost: 0 }
+      })
+    ])
+    expect(Events.settledMessage(events).usage).toEqual({ inputTokens: 5, cachedInputTokens: 0, costUsd: 0 })
+  })
+
   it("reads the trailing usage-only chunk that follows the finish_reason chunk", () => {
     // Both Ollama and api.openai.com send one final choice-less chunk carrying
     // only `usage` after settlement, and nothing exercised that path.
@@ -513,8 +597,8 @@ describe("OpenAIChatCompletions.protocol.stream", () => {
   })
 
   it("opens a tool call the provider identified only by position", () => {
-    // A delta with neither an index nor an id starts the next call, and its id
-    // is synthesized from that position because there is nothing else to key on.
+    // A named delta with neither an index nor an id starts the next call.
+    // Its id is synthesized from that position.
     const events = replayData([
       "{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"function\":{\"name\":\"lookup\",\"arguments\":\"{}\"}}]}}]}",
       "{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}"

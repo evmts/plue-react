@@ -2,9 +2,8 @@
 
 Release candidate scope, host requirements and compatibility review are defined in the [library support policy](https://github.com/smithersai/smithers/blob/main/RELEASE_SUPPORT.md).
 
-This package declares `effect` as an exact `4.1.1` peer dependency. Install one
-`effect` release at that version so all Smithers packages share one Effect
-runtime.
+The `effect` peer range is `^4.1.1`. This workspace tests `4.1.1`.
+Use one copy of `effect` across the application so services share a runtime.
 
 **Documentation:** https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/database/docs
 
@@ -24,7 +23,7 @@ service, and the writer never wraps them.
 npm install @smthrs/database@next effect
 ```
 
-`effect` is a required peer at exactly `4.1.1`. The optional peer
+`effect` is a required peer in the range `^4.1.1`. The adapter
 `@effect/sql-sqlite-node` is required by `node/NodeDatabase` and
 `test/TestDatabase`, including the example below. Install it at the same
 version as your `effect`:
@@ -36,7 +35,7 @@ npm install @effect/sql-sqlite-node@4.1.1
 Bun uses the bundled SQLite client and local configuration types, so no
 `@effect/sql-sqlite-bun` peer is needed.
 
-PostgreSQL requires the optional `@effect/sql-pg@4.1.1` peer, at the same version as
+PostgreSQL requires `@effect/sql-pg` at the same version as
 your `effect`. The root installs no SQL adapter: `PostgresDatabase.layer` takes
 the `@effect/sql-pg` module as its `driver`, so the root imports no socket code
 and still bundles for browsers. Two
