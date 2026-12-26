@@ -52,7 +52,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-446 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+448 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -232,6 +232,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** plan repeated native selectors once per checkout ([d9e88d89a8](https://github.com/smithersai/smithers/commit/d9e88d89a81d05e60ca029a789b9297eb03e0ded))
+- **build-cli:** resolve each CI pattern once per verb ([5cb8d77869](https://github.com/smithersai/smithers/commit/5cb8d77869d4af633907f6a2a5c7517ebef554d0))
 - **ci:** compact the split smithers-ci CLI without losing module origins ([15a5b843d7](https://github.com/smithersai/smithers/commit/15a5b843d7a9e2eff9693a7d84e0a9f1876296f0))
 - **ci:** bound shared Zig step traversal and parse configuration tokens in slices ([102847b275](https://github.com/smithersai/smithers/commit/102847b275c1b57e18cbfe888da3870beb656b33))
 - **ci:** reuse matching script lines and compact repeated blocks during workflow generation ([62e8e99570](https://github.com/smithersai/smithers/commit/62e8e9957097793dbae3b183deccddf671fd7118))
