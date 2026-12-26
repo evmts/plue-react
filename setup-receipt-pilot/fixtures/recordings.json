@@ -1,0 +1,568 @@
+{
+  "version": 1,
+  "source": "smithersai/smithers",
+  "sha": "a4a8f402f83305a8da8025b391e87feb38f1b509",
+  "synthetic": true,
+  "recordings": [
+    {
+      "id": "c1-skill",
+      "complete": true,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "verified",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Skill current"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2-two-profiles-hooks",
+      "complete": true,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team",
+          "codex-dev"
+        ],
+        "hooks": true
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-team",
+          "codex-dev"
+        ],
+        "hooks": true
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team",
+            "settings.json SessionStart:installed",
+            "settings.json command:echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Use the Smithers skill for durable workflows. Respect existing model and account pins.\"}}'"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Added owned group"
+        },
+        {
+          "target": "codex-dev",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @codex-dev",
+            "hooks.json SessionStart:installed",
+            "hooks.json command:echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Use the Smithers skill for durable workflows. Respect existing model and account pins.\"}}'"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev · Added owned group"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team",
+          "codex-dev"
+        ],
+        "hooks": true,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "verified",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Skill current · SessionStart command passed"
+          },
+          {
+            "target": "codex-dev",
+            "status": "verified",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev · Skill current · SessionStart command passed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c3-already-installed",
+      "complete": true,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "codex-dev",
+          "status": "unchanged",
+          "changes": [],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "codex-dev",
+            "status": "verified",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev · Skill current"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c4-keeps-existing-hook",
+      "complete": true,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": true
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": true
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team",
+            "settings.json SessionStart:installed",
+            "settings.json command:echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Use the Smithers skill for durable workflows. Respect existing model and account pins.\"}}'"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Added owned group"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": true,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "verified",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Skill current · SessionStart command passed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i1-preview-only",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "preview",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "previewed",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "missing",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Skill missing or outdated"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i2-personal-skill",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "codex-dev",
+          "status": "conflict",
+          "changes": [],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev · Personal or edited skill preserved"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "codex-dev",
+            "status": "conflict",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev · Personal or edited skill preserved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3-client-absent",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "codex-dev",
+          "status": "absent",
+          "changes": [],
+          "detail": "codex not on PATH"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "codex-dev"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "codex-dev",
+            "status": "absent",
+            "detail": "codex not on PATH"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4-profile-missing",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-nobody"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-nobody"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "claude-nobody",
+          "status": "manual",
+          "changes": [],
+          "detail": "Create the named profile with its own CLI first"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-nobody"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "claude-nobody",
+            "status": "manual",
+            "detail": "Create the named profile with its own CLI first"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i5-one-of-two",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team",
+          "codex-dev"
+        ],
+        "hooks": true
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-team",
+          "codex-dev"
+        ],
+        "hooks": true
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team",
+            "settings.json SessionStart:installed",
+            "settings.json command:echo '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Use the Smithers skill for durable workflows. Respect existing model and account pins.\"}}'"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Added owned group"
+        },
+        {
+          "target": "codex-dev",
+          "status": "conflict",
+          "changes": [],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev · Invalid JSON"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team",
+          "codex-dev"
+        ],
+        "hooks": true,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "verified",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Skill current · SessionStart command passed"
+          },
+          {
+            "target": "codex-dev",
+            "status": "conflict",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/codex-dev · Skill missing or outdated · Invalid JSON"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i6-hooks-left-out",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": true
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": true,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "missing",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Skill current · SessionStart hook missing"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i7-edited-after-run",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "conflict",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Personal or edited skill preserved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i8-unsupported-client",
+      "complete": false,
+      "request": {
+        "mode": "apply",
+        "targets": [
+          "claude-team",
+          "gemini"
+        ],
+        "hooks": false
+      },
+      "ran": {
+        "mode": "apply",
+        "targets": [
+          "claude-team",
+          "gemini"
+        ],
+        "hooks": false
+      },
+      "rows": [
+        {
+          "target": "claude-team",
+          "status": "applied",
+          "changes": [
+            "install skills/smithers/SKILL.md @claude-team"
+          ],
+          "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team"
+        },
+        {
+          "target": "gemini",
+          "status": "unsupported",
+          "changes": [],
+          "detail": "Configure this client manually"
+        }
+      ],
+      "receipt": {
+        "version": 1,
+        "check": "advanced-setup verify",
+        "targets": [
+          "claude-team",
+          "gemini"
+        ],
+        "hooks": false,
+        "rows": [
+          {
+            "target": "claude-team",
+            "status": "verified",
+            "detail": "$SMITHERS_ACCOUNTS_DIR/claude-team · Skill current"
+          },
+          {
+            "target": "gemini",
+            "status": "unsupported",
+            "detail": "Configure this client manually"
+          }
+        ]
+      }
+    }
+  ]
+}

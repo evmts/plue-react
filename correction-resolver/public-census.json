@@ -1,0 +1,100 @@
+{
+  "note": "Public proxy only: hand-read supersessions between decision records in smithersai/smithers. This is not the frozen wiki at 36c1677, which was unavailable.",
+  "directory": "apps/mvp/docs/decisions",
+  "edges": [
+    {
+      "from": "0001-electric-postgres-tanstack-db.md",
+      "to": "0002-local-first.md",
+      "scope": "writes and the device store",
+      "oldQuote": "Superseded by [0002](0002-local-first.md) for writes and the device store",
+      "newQuote": "This replaces the \"Writes need the network\" consequence of [0001]"
+    },
+    {
+      "from": "0003-flows-and-the-agent.md",
+      "to": "0011-the-agent-runs-in-the-browser.md",
+      "scope": "where the agent loop runs",
+      "oldQuote": "**Replaced by [0011](0011-the-agent-runs-in-the-browser.md).**",
+      "newQuote": "It replaces the placement in [0003](0003-flows-and-the-agent.md) question 1"
+    },
+    {
+      "from": "0012-git-end-to-end.md",
+      "to": "0095-new-conversation-ephemeral-refs.md",
+      "scope": "refs of new conversations",
+      "oldQuote": "supersedes the GitHub-branch interpretation below",
+      "newQuote": "This supersedes the GitHub-branch interpretation of [0012]"
+    },
+    {
+      "from": "0013-branch-workspace.md",
+      "to": "0095-new-conversation-ephemeral-refs.md",
+      "scope": "refs of new conversations",
+      "oldQuote": "supersedes the GitHub-branch interpretation below",
+      "newQuote": "and [0013](0013-branch-workspace.md) **for new conversations**"
+    },
+    {
+      "from": "0015-agent-status.md",
+      "to": "0030-worker-admission-consistency.md",
+      "scope": "answers alongside a quiet human wait",
+      "oldQuote": "Superseded by [0030](0030-worker-admission-consistency.md)",
+      "newQuote": "This supersedes 0015's permission to start another answer alongside a quiet human wait"
+    },
+    {
+      "from": "0015-agent-status.md",
+      "to": "0137-toasts-overlay-the-page.md",
+      "scope": "inline toast placement",
+      "oldQuote": null,
+      "newQuote": "and the `inline` placement [0015](0015-agent-status.md)"
+    },
+    {
+      "from": "0023-device-ownership-and-queued-authority.md",
+      "to": "0151-every-session-end-wipes-the-device.md",
+      "scope": "rule 2",
+      "oldQuote": null,
+      "newQuote": "Supersedes [0023](0023-device-ownership-and-queued-authority.md) rule 2"
+    },
+    {
+      "from": "0025-startup-wipe-and-telemetry.md",
+      "to": "0023-device-ownership-and-queued-authority.md",
+      "scope": "receipt deadline and preflight",
+      "oldQuote": "Superseded the same day by [0023]",
+      "newQuote": null
+    },
+    {
+      "from": "0036-toasts-reserve-page-space.md",
+      "to": "0137-toasts-overlay-the-page.md",
+      "scope": "reserved page space",
+      "oldQuote": "**Superseded in part by [0137](0137-toasts-overlay-the-page.md)",
+      "newQuote": "[0036](0036-toasts-reserve-page-space.md) (page notices reserved space)"
+    },
+    {
+      "from": "0096-personal-models.md",
+      "to": "0099-hosted-inference-flag.md",
+      "scope": "model used for summaries",
+      "oldQuote": "superseded by decision 0099",
+      "newQuote": "It replaces decision 0096's"
+    },
+    {
+      "from": "0156-deployment-authority-without-installation-row.md",
+      "to": "0162-repository-refusal-classification.md",
+      "scope": "metadata 404",
+      "oldQuote": "**Superseded in part by [0162](0162-repository-refusal-classification.md)",
+      "newQuote": null
+    },
+    {
+      "from": "0001-electric-postgres-tanstack-db.md",
+      "to": "0170-sqlite-shards-replace-electric.md",
+      "scope": "Electric on the operational sync path",
+      "oldQuote": null,
+      "newQuote": null,
+      "evidence": [
+        {
+          "file": "0001-electric-postgres-tanstack-db.md",
+          "quote": "Electric syncs it to every device as shapes."
+        },
+        {
+          "file": "0170-sqlite-shards-replace-electric.md",
+          "quote": "leaves the operational path."
+        }
+      ]
+    }
+  ]
+}

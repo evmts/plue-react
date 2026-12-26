@@ -1,0 +1,270 @@
+{
+  "machine": {
+    "cpus": 4,
+    "model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "chromium": "159.0.8154.112",
+    "node": "v22.24.0"
+  },
+  "rounds": 8,
+  "cells": {
+    "idle": {
+      "dom": {
+        "n": 192,
+        "p50": 13.6,
+        "p95": 27.7,
+        "p95ci": [
+          22.6,
+          29.5
+        ],
+        "locateP95": 29.6,
+        "rerunP95": 19.4
+      },
+      "main": {
+        "n": 192,
+        "p50": 17.3,
+        "p95": 31.7,
+        "p95ci": [
+          28.5,
+          40.5
+        ],
+        "locateP95": 40.5,
+        "rerunP95": 20.5
+      },
+      "worker": {
+        "n": 192,
+        "p50": 16.6,
+        "p95": 40.3,
+        "p95ci": [
+          35.9,
+          42.5
+        ],
+        "locateP95": 46.5,
+        "rerunP95": 34.6
+      }
+    },
+    "stream": {
+      "dom": {
+        "n": 192,
+        "p50": 19.8,
+        "p95": 31.8,
+        "p95ci": [
+          31.2,
+          32.7
+        ],
+        "locateP95": 31.8,
+        "rerunP95": 32
+      },
+      "main": {
+        "n": 192,
+        "p50": 32.7,
+        "p95": 68.3,
+        "p95ci": [
+          61.4,
+          74.7
+        ],
+        "locateP95": 33,
+        "rerunP95": 73.8
+      },
+      "worker": {
+        "n": 192,
+        "p50": 40.8,
+        "p95": 65.4,
+        "p95ci": [
+          63.7,
+          65.8
+        ],
+        "locateP95": 49.5,
+        "rerunP95": 66.2
+      }
+    },
+    "loaded": {
+      "dom": {
+        "n": 191,
+        "p50": 28.7,
+        "p95": 52.5,
+        "p95ci": [
+          46.2,
+          53.8
+        ],
+        "locateP95": 49.6,
+        "rerunP95": 53.1
+      },
+      "main": {
+        "n": 191,
+        "p50": 45.3,
+        "p95": 80.8,
+        "p95ci": [
+          79.3,
+          83.3
+        ],
+        "locateP95": 69.7,
+        "rerunP95": 87.2
+      },
+      "worker": {
+        "n": 191,
+        "p50": 39.7,
+        "p95": 76,
+        "p95ci": [
+          72.1,
+          79
+        ],
+        "locateP95": 48.4,
+        "rerunP95": 80.5
+      }
+    }
+  },
+  "loadedReduction": {
+    "value": -44.7,
+    "ci": [
+      -66.6,
+      -35.7
+    ],
+    "unit": "percent"
+  },
+  "idlePenalty": {
+    "value": 12.5,
+    "ci": [
+      8,
+      18
+    ],
+    "unit": "ms"
+  },
+  "strata": {
+    "contended": {},
+    "quiet": {
+      "idle/dom": {
+        "n": 192,
+        "p50": 13.6,
+        "p95": 27.7
+      },
+      "idle/main": {
+        "n": 192,
+        "p50": 17.3,
+        "p95": 31.7
+      },
+      "idle/worker": {
+        "n": 192,
+        "p50": 16.6,
+        "p95": 40.3
+      },
+      "stream/dom": {
+        "n": 192,
+        "p50": 19.8,
+        "p95": 31.8
+      },
+      "stream/main": {
+        "n": 192,
+        "p50": 32.7,
+        "p95": 68.3
+      },
+      "stream/worker": {
+        "n": 192,
+        "p50": 40.8,
+        "p95": 65.4
+      },
+      "loaded/dom": {
+        "n": 191,
+        "p50": 28.7,
+        "p95": 52.5
+      },
+      "loaded/main": {
+        "n": 191,
+        "p50": 45.3,
+        "p95": 80.8
+      },
+      "loaded/worker": {
+        "n": 191,
+        "p50": 39.7,
+        "p95": 76
+      }
+    }
+  },
+  "targets": {
+    "worker/painted/lag150": {
+      "clicks": 240,
+      "accepted": 130,
+      "wrong": 1,
+      "boundary": 1,
+      "unread": 0,
+      "offAim": 15,
+      "held": 86,
+      "refused": 3,
+      "atTried": 80,
+      "atActed": 68,
+      "atWrong": 0
+    },
+    "dom/painted": {
+      "clicks": 240,
+      "accepted": 178,
+      "wrong": 0,
+      "boundary": 5,
+      "unread": 0,
+      "offAim": 59,
+      "held": 0,
+      "refused": 0,
+      "atTried": 80,
+      "atActed": 70,
+      "atWrong": 0
+    },
+    "worker/painted": {
+      "clicks": 240,
+      "accepted": 96,
+      "wrong": 0,
+      "boundary": 0,
+      "unread": 0,
+      "offAim": 11,
+      "held": 138,
+      "refused": 0,
+      "atTried": 80,
+      "atActed": 68,
+      "atWrong": 0
+    },
+    "worker/latest/lag150": {
+      "clicks": 240,
+      "accepted": 147,
+      "wrong": 36,
+      "boundary": 14,
+      "unread": 0,
+      "offAim": 83,
+      "held": 0,
+      "refused": 0,
+      "atTried": 80,
+      "atActed": 69,
+      "atWrong": 0
+    },
+    "main/painted": {
+      "clicks": 240,
+      "accepted": 95,
+      "wrong": 0,
+      "boundary": 0,
+      "unread": 0,
+      "offAim": 5,
+      "held": 133,
+      "refused": 0,
+      "atTried": 80,
+      "atActed": 69,
+      "atWrong": 0
+    }
+  },
+  "wrongTargets": {
+    "healthy": 0,
+    "slowWorkerFault": 1
+  },
+  "lasting": 0,
+  "lostSamples": 0,
+  "missedClicks": 0,
+  "heldInTrials": 2,
+  "errors": [],
+  "decision": {
+    "outcome": "KILL",
+    "reduction": -0.44729228107062124,
+    "idlePenalty": 12.532958984375,
+    "kills": [
+      "DOM is within 10% of the worker under load",
+      "a wrong-target action happened"
+    ],
+    "unmet": [
+      "loaded p95 is not 30% lower"
+    ]
+  }
+}

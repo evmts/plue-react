@@ -1,0 +1,27 @@
+{
+  "name": "smithers-announcer-pilot",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "IDEA-072 pilot: background agent announcements without focus moves, measured on Smithers' own ToastStack.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "flow": "node scripts/flow-replay.mjs",
+    "measure": "node scripts/measure.mjs",
+    "measure:realtime": "node scripts/measure.mjs --realtime",
+    "score": "node scripts/score-sessions.mjs"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.1.1",
+    "@smthrs/engine": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "class-variance-authority": "0.7.1",
+    "effect": "4.1.1",
+    "esbuild": "0.28.2",
+    "radix-ui": "1.9.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

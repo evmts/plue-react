@@ -1,0 +1,11 @@
+{
+  "name": "flow-effect-receipt-pilot",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "seeds": "node study/seeds-matrix.mjs",
+    "study": "node study/crossover.mjs"
+  }
+}

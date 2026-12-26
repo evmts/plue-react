@@ -1,0 +1,505 @@
+diff --git a/apps/patterns-site/mcp-browser.test.mjs b/apps/patterns-site/mcp-browser.test.mjs
+--- a/apps/patterns-site/mcp-browser.test.mjs
++++ b/apps/patterns-site/mcp-browser.test.mjs
+@@ -573,6 +573,77 @@
+   await page.getByRole("button", { name: "Resume agent" }).click()
+   await refused("Agent four", "Person three")
+   await reread("Person three", "Agent four")
++})
++
++test("Alt+T takes control from any field, confirms agents stopped and never hands control back", async t => {
++  const page = await browser.newPage()
++  page.setDefaultTimeout(8000)
++  t.after(() => page.close())
++  const { studioUrl, mcpToken } = (await callTool(host.url, "create_studio_session", { template: "blank" })).payload
++  const agent = (cmd, args = {}) => callTool(host.url, cmd, args, { token: mcpToken })
++  await page.goto(studioUrl)
++  await page.getByRole("button", { name: "Take over" }).waitFor()
++  assert.equal((await agent("rename_workflow", { name: "Agent draft" })).isError, false)
++  const status = page.locator("#agent-activity > span"), stopped = page.locator("[data-yielded]")
++  assert.equal(await stopped.isVisible(), false)
++
++  await page.locator("#name").focus()
++  await page.keyboard.press("Alt+t")
++  assert.equal(await status.innerText(), "You have control")
++  assert.equal(await page.locator("#name").inputValue(), "Agent draft")
++  await stopped.waitFor()
++  const refused = await agent("rename_workflow", { name: "Too late" })
++  assert.equal(refused.payload.code, "agent_paused")
++  await page.keyboard.press("Alt+t")
++  assert.equal(await status.innerText(), "You have control")
++
++  // A reload keeps control and confirms again.
++  await page.reload()
++  await agent("get_studio_state")
++  await stopped.waitFor()
++  assert.equal(await status.innerText(), "You have control")
++  await page.getByRole("button", { name: "Resume agent" }).click()
++  assert.equal(await stopped.isVisible(), false)
++  assert.equal((await agent("rename_workflow", { name: "Agent resumed" })).isError, false)
++  assert.equal(await page.locator("#name").inputValue(), "Agent resumed")
++})
++
++test("a command sent before a takeover never applies, during it or after the person resumes", async t => {
++  const page = await browser.newPage()
++  page.setDefaultTimeout(8000)
++  t.after(() => page.close())
++  // Hold command frames in the tab, as a slow link would.
++  await page.addInitScript(() => {
++    window.frames_ = []
++    const listen = WebSocket.prototype.addEventListener
++    WebSocket.prototype.addEventListener = function (type, fn, options) {
++      return listen.call(this, type, type !== "message" ? fn : event => {
++        if (window.holdCommands && String(event.data).startsWith('{"type":"command"')) window.frames_.push(() => fn.call(this, event))
++        else fn.call(this, event)
++      }, options)
++    }
++  })
++  const { studioUrl, mcpToken } = (await callTool(host.url, "create_studio_session", { template: "blank" })).payload
++  const agent = (cmd, args = {}) => callTool(host.url, cmd, args, { token: mcpToken })
++  const name = page.locator("#name")
++  await page.goto(studioUrl)
++  await page.getByRole("button", { name: "Take over" }).waitFor()
++  assert.equal((await agent("rename_workflow", { name: "Kept" })).isError, false)
++  for (const [resume, code] of [[false, "agent_paused"], [true, "stale_flow"]]) {
++    await page.evaluate(() => { window.holdCommands = true })
++    const late = agent("rename_workflow", { name: "Late" })
++    await page.waitForFunction(() => window.frames_.length === 1)
++    await page.keyboard.press("Alt+t")
++    await page.locator("[data-yielded]").waitFor()
++    if (resume) await page.getByRole("button", { name: "Resume agent" }).click()
++    await page.evaluate(() => { window.holdCommands = false; window.frames_.pop()() })
++    assert.equal((await late).payload.code, code)
++    assert.equal(await name.inputValue(), "Kept")
++    if (!resume) await page.getByRole("button", { name: "Resume agent" }).click()
++    await agent("get_studio_state")
++  }
++  assert.equal((await agent("rename_workflow", { name: "After a read" })).isError, false)
++  assert.equal(await name.inputValue(), "After a read")
+ })
+ 
+ test("My flows creates a personal copy on edit and preserves the saved parent when forking", async t => {
+diff --git a/apps/patterns-site/mcp.test.mjs b/apps/patterns-site/mcp.test.mjs
+--- a/apps/patterns-site/mcp.test.mjs
++++ b/apps/patterns-site/mcp.test.mjs
+@@ -624,6 +624,23 @@
+   return world
+ }
+ 
++test("a takeover is confirmed to the tab, and later writes are refused without reaching it", async () => {
++  const world = await createGuardWorld()
++  await world.connect()
++  const sent = [], { send } = world.tab.socket
++  world.tab.socket.send = raw => { sent.push(JSON.parse(raw)); send(raw) }
++  assert.equal((await world.invoke("rename_workflow", { name: "Before" })).ok, true)
++  await world.togglePause()
++  assert.deepEqual(sent.splice(0).map(m => m.type), ["command", "yielded"])
++  assert.deepEqual(await world.invoke("rename_workflow", { name: "During" }), { ok: false, code: "agent_paused" })
++  assert.deepEqual(await world.invoke("ui_control", { action: "zoom", mode: "in" }), { ok: false, code: "agent_paused" })
++  assert.deepEqual(sent, [])
++  assert.equal((await world.invoke("get_studio_state")).result.name, "Before")
++  await world.togglePause()
++  assert.equal((await world.invoke("rename_workflow", { name: "After" })).ok, true)
++  assert.deepEqual(sent.map(m => m.type), ["command", "command"])
++})
++
+ const GUARD_EVENTS = ["read", "write", "edit", "held", "pause", "link"]
+ 
+ // The editor of record is the tab while it is connected and the stored draft
+diff --git a/apps/patterns-site/session-core.mjs b/apps/patterns-site/session-core.mjs
+--- a/apps/patterns-site/session-core.mjs
++++ b/apps/patterns-site/session-core.mjs
+@@ -111,9 +111,13 @@
+   return makeError("stale_flow", "The flow changed since your last read. Call get_studio_state, then retry against the current flow.")
+ }
+ 
++function pausedError() {
++  return makeError("agent_paused", "The person has taken over this tab. Wait for them to resume agent control.")
++}
++
+ function defaultUi() {
+   return {
+-    agent: { paused: false },
++    agent: { paused: false, grant: 0 },
+     dialog: "none",
+     camera: { scale: 1, tx: 0, ty: 0 },
+     canUndo: false,
+@@ -127,7 +131,7 @@
+   if (!input || typeof input !== "object") return defaultUi()
+   const base = defaultUi()
+   return {
+-    agent: { paused: input.agent?.paused === true },
++    agent: { paused: input.agent?.paused === true, grant: Number.isInteger(input.agent?.grant) ? input.agent.grant : 0 },
+     dialog: typeof input.dialog === "string" ? input.dialog.slice(0, 32) : base.dialog,
+     camera: input.camera && typeof input.camera === "object"
+       ? {
+@@ -349,6 +353,8 @@
+         lastAgentActivityAt: record.lastAgentActivityAt,
+         ...sync
+       }))
++      // A tab that reloads while the person has control gets its confirmation again.
++      if (!sync && record.ui.agent.paused) ws.send(JSON.stringify({ type: "yielded", grant: record.ui.agent.grant }))
+     })
+ 
+     if (!this.hooks.isAuthenticated?.(ws)) {
+@@ -373,6 +379,9 @@
+           record.ui = sanitizeUi(msg.state.ui)
+           record.agentVersion = 0
+           await this.saveRecord(record)
++          // Commands leave in this same exclusive order, so none sent under the
++          // earlier grant can reach the tab after this frame.
++          if (record.ui.agent.paused) ws.send(JSON.stringify({ type: "yielded", grant: record.ui.agent.grant }))
+         } catch {}
+       }
+     })
+@@ -426,7 +435,7 @@
+   // it with its live draft, which can be ahead of what the server has stored.
+   // `tokenHash` names the MCP token that issued the command, so a result that
+   // outlives a rotation is not delivered. The frame leaves synchronously.
+-  sendBrowserCommand(ws, command, args, { base, read = true, tokenHash } = {}) {
++  sendBrowserCommand(ws, command, args, { base, read = true, tokenHash, grant } = {}) {
+     const id = generateSessionId()
+     return new Promise((resolve, reject) => {
+       const timer = setTimeout(() => {
+@@ -435,7 +444,7 @@
+       }, COMMAND_TIMEOUT_MS)
+       this.pending.set(id, { resolve, reject, timer, read, tokenHash })
+       try {
+-        ws.send(JSON.stringify({ type: "command", id, command, args, base, peek: read ? undefined : true }))
++        ws.send(JSON.stringify({ type: "command", id, command, args, base, grant, peek: read ? undefined : true }))
+       } catch (error) {
+         clearTimeout(timer)
+         this.pending.delete(id)
+@@ -464,7 +473,7 @@
+ 
+     if (command === "get_studio_state") return buildState()
+     if (record.ui.agent?.paused) {
+-      throw makeError("agent_paused", "The person has taken over this tab. Wait for them to resume agent control.")
++      throw pausedError()
+     }
+     if (command === "propose_changes") {
+       throw makeError("browser_not_connected", "A proposal needs an open browser tab where the person can review it.",
+@@ -594,8 +603,10 @@
+       }
+ 
+       const ws = this.getActiveBrowserSocket()
++      // The person has control. Answer here so refused work never loads their tab.
++      if (ws && record.ui.agent?.paused && command !== "get_studio_state") throw pausedError()
+       if (ws) {
+-        const reply = this.sendBrowserCommand(ws, command, args, { base, read: !peek, tokenHash: record.mcpTokenHash })
++        const reply = this.sendBrowserCommand(ws, command, args, { base, read: !peek, tokenHash: record.mcpTokenHash, grant: record.ui.agent?.grant })
+         // Awaited below. This only keeps an early rejection from going unhandled.
+         reply.catch(() => {})
+         // Wrapped so the section does not adopt the promise and wait on the tab.
+diff --git a/apps/patterns-site/site/agent-overlay.mjs b/apps/patterns-site/site/agent-overlay.mjs
+--- a/apps/patterns-site/site/agent-overlay.mjs
++++ b/apps/patterns-site/site/agent-overlay.mjs
+@@ -123,15 +123,18 @@
+     /** Redraw every mark for the current layout. */
+     draw({ target, others = [], source, changes = [], ghosts = [], asked = [] }) {
+       if (job && performance.now() - job.at >= DURATION) rest()
++      // Read every place before the first write. Mixing them forces a layout per mark,
++      // and a person's input waits behind each one.
++      const at = new Map([...asked, ...others, ...changes.map(c => c.step), target, source].filter(Boolean).map(step => [step, box(step)]))
++      const place = step => at.get(step) ?? null
+       layer.replaceChildren()
+       world.append(layer)
+       const width = host.view().w
+       for (const step of asked) {
+-        const at = box(step)
+-        if (at) add("agent-asked", at)
++        if (place(step)) add("agent-asked", place(step))
+       }
+       for (const change of changes) {
+-        const at = change.step && box(change.step)
++        const at = place(change.step)
+         if (!at) continue
+         if (change.gone) {
+           // The block has left. Mark the gap it leaves, beside the wire.
+@@ -146,21 +149,20 @@
+         add("agent-ghost", { x, y }, `<b>${esc(numbers)}</b>${icon(kind, 17)}<span>${esc(names)}</span>${more ? `<small>+${more}</small>` : ""}`)
+       }
+       for (const step of others) {
+-        const at = box(step)
+-        if (at) add("agent-ring", at)
++        if (place(step)) add("agent-ring", place(step))
+       }
+-      const at = target && box(target)
+-      const from = at && source && box(source)
++      const to = place(target)
++      const from = to && place(source)
+       if (from) {
+         // Follow the output's own side of the canvas, past anything in between.
+-        const x = from.x + from.w, end = at.x + at.w, y = from.y + 41, foot = at.y + 41
++        const x = from.x + from.w, end = to.x + to.w, y = from.y + 41, foot = to.y + 41
+         const outer = Math.max(x, end) + 34
+         layer.insertAdjacentHTML("beforeend", `<svg class="agent-route" width="${width + 60}" height="${Math.max(y, foot) + 10}">
+           <circle cx="${x}" cy="${y}" r="7"/><path d="M${x} ${y}C${outer} ${y} ${outer} ${foot} ${end + 4} ${foot}"/></svg>`)
+         add("agent-ring", from)
+       }
+       const last = tip
+-      tip = at ? `${at.x + 16}px ${at.y - 1}px` : null
++      tip = to ? `${to.x + 16}px ${to.y - 1}px` : null
+       if (tip) {
+         pointer.style.translate = tip
+         layer.append(pointer)
+diff --git a/apps/patterns-site/site/agent.css b/apps/patterns-site/site/agent.css
+--- a/apps/patterns-site/site/agent.css
++++ b/apps/patterns-site/site/agent.css
+@@ -13,6 +13,7 @@
+ #canvas #agent-jump[data-side=down] { bottom: calc(108px + var(--agent-clear, 0px)) }
+ #agent-activity span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; margin-right: 4px }
+ #agent-activity button { flex: none; background: #e5fff5; color: #104239; border-radius: 8px; padding: 6px 9px }
++#agent-activity small:not([hidden]) { white-space: nowrap; color: #d7f3e8 }
+ #agent-activity [data-follow] { background: transparent; color: #d7f3e8; box-shadow: inset 0 0 0 1px #ffffff45 }
+ #agent-activity [data-follow][aria-pressed=true] { background: #2f8a6c; color: #fff; box-shadow: none }
+ 
+diff --git a/apps/patterns-site/site/companion.mjs b/apps/patterns-site/site/companion.mjs
+--- a/apps/patterns-site/site/companion.mjs
++++ b/apps/patterns-site/site/companion.mjs
+@@ -12,7 +12,7 @@
+   "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output", ...instanceCommands])
+ 
+ export function companion(canvas, sync, host) {
+-  let paused = false, activity = "Connected", online = false
++  let paused = false, grant = 0, yielded = false, activity = "Connected", online = false
+   let target = null, others = [], source = null // block IDs the agent is explaining
+   let subject // the block an agent edit named
+   let marks = [], marked = "", editing = false, lastChange = null
+@@ -31,7 +31,7 @@
+   const bar = document.createElement("div")
+   bar.id = "agent-activity"
+   bar.hidden = true
+-  bar.innerHTML = '<span role="status"></span><button type="button" data-follow></button><button type="button" data-takeover></button>'
++  bar.innerHTML = '<span role="status"></span><small aria-live="polite" data-yielded hidden>Agents stopped</small><button type="button" data-follow></button><button type="button" data-takeover aria-keyshortcuts="Alt+T"></button>'
+   const jump = document.createElement("button")
+   jump.type = "button"
+   jump.id = "agent-jump"
+@@ -43,7 +43,7 @@
+   card.setAttribute("aria-label", "Agent requests and proposals")
+   card.innerHTML = '<strong role="status"></strong><div></div>'
+   canvas.append(bar, jump, card)
+-  const [label, following, toggle] = bar.children
++  const [label, stopped, following, toggle] = bar.children
+   const [title, body] = card.children
+   const say = (el, value) => { if (el.textContent !== value) el.textContent = value }
+ 
+@@ -153,15 +153,19 @@
+     card.style.setProperty("--card-top", top + "px")
+   }
+ 
+-  function drawBar() {
++  function jumpSide() {
++    const step = online && !paused ? stepOf(focused()) : null
++    return step ? onScreen(step).side : ""
++  }
++  function drawBar(side = jumpSide()) {
+     say(label, paused ? "You have control" : "Agent · " + activity)
+     say(toggle, paused ? "Resume agent" : "Take over")
++    toggle.title = paused ? "" : "Take over (Alt+T)"
++    stopped.hidden = !(paused && yielded)
+     following.hidden = paused
+     following.setAttribute("aria-pressed", String(follow === "on"))
+     say(following, follow === "paused" ? "Follow paused" : "Follow")
+     following.title = follow === "on" ? "Stop moving the view with the agent" : "Move the view with the agent"
+-    const step = online && !paused ? stepOf(focused()) : null
+-    const { side } = step ? onScreen(step) : {}
+     jump.hidden = !side
+     if (side) {
+       jump.dataset.side = side
+@@ -170,8 +174,9 @@
+   }
+ 
+   function render() {
++    const side = jumpSide() // Reads layout, so it goes before draw writes.
+     draw()
+-    drawBar()
++    drawBar(side)
+     drawCard()
+   }
+ 
+@@ -181,7 +186,9 @@
+     marks = []
+   }
+   function setPaused(value) {
++    if (paused !== value) grant++
+     paused = value
++    yielded = false
+     clear()
+     activity = "Connected"
+     render()
+@@ -205,6 +212,17 @@
+       event.stopPropagation()
+       ask.stop()
+     } else interrupt(event)
++  }, true)
++
++  // One way on purpose: pressing again in a hurry must not hand control back.
++  // The physical key, because Option+T types a symbol on a Mac.
++  document.addEventListener("keydown", event => {
++    if (event.code !== "KeyT" || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !online) return
++    event.preventDefault()
++    event.stopPropagation()
++    if (event.repeat || paused) return
++    setPaused(true)
++    sync()
+   }, true)
+ 
+   bar.onclick = jump.onclick = event => {
+@@ -280,23 +298,31 @@
+ 
+   const api = {
+     setPaused,
++    control: () => ({ paused, grant }),
++    /** The session confirmed that no command from before this takeover is still on its way. */
++    yielded(value) {
++      if (!paused || value !== grant) return
++      yielded = true
++      drawBar()
++    },
+     ids,
+     ask: steps => ask.start(steps),
+-    camera() { overlay.camera(); drawBar() },
++    camera() { overlay.camera(); if (!editing) drawBar() },
+     /** Called after every canvas repaint and every saved edit. */
+     paint() {
+       ids.sync(host.flow())
+       if (target && !stepOf(target)) { clear(); activity = "Connected" }
+       // Marks describe one agent edit. The person's next edit retires them.
+       if (!editing && marks.length && marked !== text()) marks = []
+-      render()
++      // An agent edit repaints several times before anyone sees it. It draws once, when it settles.
++      if (!editing) render()
+     },
+     connected(value) {
+-      if (online !== value) {
+-        online = value
+-        bar.hidden = !value
+-        if (!value) { clear(); activity = "Connected"; follow = "off" }
+-      }
++      // Every command reports its status. Redraw only when the connection changed.
++      if (online === value) return
++      online = value
++      bar.hidden = !value
++      if (!value) { clear(); activity = "Connected"; follow = "off" }
+       render()
+     },
+     delivered: ask.delivered,
+@@ -304,7 +330,7 @@
+       const i = nodes.findIndex(n => ids.of(n.step) === target)
+       const request = ask.state()
+       return {
+-        paused, ...(paused ? { access: "Observe only until the person resumes." } : {}), activity,
++        paused, grant, ...(paused ? { access: "Observe only until the person resumes." } : {}), activity,
+         pointingAt: target === null || i < 0 ? null : i,
+         following: follow === "on",
+         ...(request ? { request } : {}),
+@@ -382,7 +408,7 @@
+         render()
+         if (diff.changes.length) overlay.move(shot, { entering: true, removed: diff.changes.filter(c => c.type === "removed").map(c => c.id) })
+       }
+-      done.cancel = () => { editing = false }
++      done.cancel = () => { editing = false; render() }
+       return done
+     },
+     propose({ summary, changes }, mutate) {
+diff --git a/apps/patterns-site/site/mcp-bridge.mjs b/apps/patterns-site/site/mcp-bridge.mjs
+--- a/apps/patterns-site/site/mcp-bridge.mjs
++++ b/apps/patterns-site/site/mcp-bridge.mjs
+@@ -148,14 +148,26 @@
+   // the authority, including edits the server has not received yet. Takeover
+   // is left to the command itself. The failed result carries the current state.
+   async function requireFreshRead(base) {
+-    const state = controller.getState()
+-    if (state.ui.agent.paused) return
+-    const local = JSON.stringify(state.flow)
++    if (controller.getAgent().paused) return
++    const local = JSON.stringify(controller.getFlow())
+     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(local))
+     const revision = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")
+     // The draft may also have changed while the digest was computed.
+-    if (revision !== base || local !== JSON.stringify(controller.getState().flow)) {
++    if (revision !== base || local !== JSON.stringify(controller.getFlow())) {
+       throw Object.assign(new Error("The flow changed since the agent last read it."), { code: "stale_flow" })
++    }
++  }
++
++  // Taking over ends the agents' grant and resuming starts a new one. A command
++  // still in flight from an earlier grant never applies, even after a resume.
++  function requireGrant({ command, grant }) {
++    if (command === "get_studio_state") return
++    const agent = controller.getAgent()
++    if (agent.paused) {
++      throw Object.assign(new Error("The person has taken over this tab. Wait for them to resume agent control."), { code: "agent_paused" })
++    }
++    if (Number.isInteger(grant) && grant !== agent.grant) {
++      throw Object.assign(new Error("The person took over after this command was sent."), { code: "stale_flow" })
+     }
+   }
+ 
+@@ -226,11 +238,22 @@
+         return
+       }
+ 
++      if (msg.type === "yielded") {
++        controller.yielded(msg.grant)
++        return
++      }
++
+       if (msg.type === "command" && typeof msg.id === "string") {
++        // Refuse without drawing or reading the canvas, so a backlog cannot delay the person.
++        try { requireGrant(msg) } catch (err) {
++          socket.send(JSON.stringify({ type: "result", id: msg.id, ok: false, code: err.code, error: err.message }))
++          return
++        }
+         lastAgentActivityAt = new Date().toISOString()
+         emitStatus()
+         try {
+           if (typeof msg.base === "string") await requireFreshRead(msg.base)
++          requireGrant(msg)
+           const result = await controller.executeCommand(msg.command, msg.args ?? {})
+           const state = controller.getState()
+           if (socket.readyState === WebSocket.OPEN) {
+@@ -382,7 +405,7 @@
+ 
+   function notifyState(immediate = false) {
+     if (immediate && session) {
+-      session.paused = controller.getState().ui.agent.paused
++      session.paused = controller.getAgent().paused
+       writeStoredSession(session)
+     }
+     if (status !== "connected" || !ws || ws.readyState !== WebSocket.OPEN) return
+diff --git a/apps/patterns-site/site/studio.mjs b/apps/patterns-site/site/studio.mjs
+--- a/apps/patterns-site/site/studio.mjs
++++ b/apps/patterns-site/site/studio.mjs
+@@ -1734,6 +1734,9 @@
+ mcpBridge = createMcpBridge({
+   getState: getStudioState,
+   delivered: () => agent.delivered(),
++  getAgent: () => agent.control(),
++  getFlow: () => components.host(),
++  yielded: grant => agent.yielded(grant),
+   restorePause(paused) { agent.setPaused(paused) },
+   keepLocalFlow(agentFlow) {
+     checkpoint(null, JSON.stringify(agentFlow), originFor(agentFlow))
+@@ -1772,7 +1775,7 @@
+   paused: () => agent.state(view.nodes).paused,
+   clientName: () => ({ claude: "Claude", codex: "Codex", agy: "Antigravity", cursor: "Cursor" })[mcpClient] || "Agent",
+   getSavedFlows: () => variants.allFlows(),
+-  takeOver: () => agent.setPaused(!agent.state(view.nodes).paused)
++  takeOver() { agent.setPaused(!agent.state(view.nodes).paused); mcpBridge?.notifyState(true) }
+ })
+ refreshConnectDialog()
+ createFlow.restore()
+diff --git a/apps/mvp/docs/features/patterns-studio.md b/apps/mvp/docs/features/patterns-studio.md
+--- a/apps/mvp/docs/features/patterns-studio.md
++++ b/apps/mvp/docs/features/patterns-studio.md
+@@ -138,7 +138,7 @@
+ 
+ ## Guide, take over and save a variant
+ 
+-The connected agent can point to a block without moving your selection. The label shows which step it means. **Take over** pauses agent control while you edit. **Resume agent** hands it back. Disconnect to revoke access. If both sides edited during a disconnect, choose which draft to use and recover the other with Undo.
++The connected agent can point to a block without moving your selection. The label shows which step it means. **Take over**, or **Alt+T** from any field, pauses agent control while you edit. **Agents stopped** appears once the session confirms that nothing sent earlier can still arrive. A command sent before you took over never applies, even after you resume. **Resume agent** hands control back; Alt+T never does. Disconnect to revoke access. If both sides edited during a disconnect, choose which draft to use and recover the other with Undo.
+ 
+ Choose **Point** near the zoom controls to mark a block, an output or an insertion
+ point. Add a note and choose **Ask**. A connected agent can read the request

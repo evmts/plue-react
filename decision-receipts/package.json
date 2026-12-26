@@ -1,0 +1,27 @@
+{
+  "name": "decision-receipts-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "test": "node --test test/*.test.ts",
+    "pilot": "node src/pilot.ts"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.1",
+    "@smthrs/engine-store": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/journal": "1.0.0-rc.29",
+    "@smthrs/kernel": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.0",
+    "typescript": "5.9.3"
+  }
+}

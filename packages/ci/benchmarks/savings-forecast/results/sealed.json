@@ -1,0 +1,83 @@
+{
+  "protocolDigest": "e32fe2e18d67ec821a49cdeb278e016b786759ddcc904a0df305567444ac2452",
+  "trainedOn": [
+    "Effect-TS/effect",
+    "TanStack/query",
+    "TanStack/router",
+    "aomi-labs/aomi",
+    "evmts/tevm",
+    "microsoft/TypeScript",
+    "pingdotgg/t3code",
+    "smithersai/smithers",
+    "trpc/trpc",
+    "typeorm/typeorm",
+    "vitejs/vite",
+    "vitest-dev/vitest",
+    "wevm/abitype",
+    "wevm/incur",
+    "wevm/mppx",
+    "wevm/ox",
+    "wevm/viem",
+    "wevm/wagmi"
+  ],
+  "trainingDigest": "18699d834f5329ca7957f7daa4b529591f61a5305d929b3f5b8b49cc82d6fa7d",
+  "forecasts": [
+    {
+      "repo": "mswjs/msw",
+      "featureCutoff": "28c74aad78b343a77e62978349c8317df398d408",
+      "x": [
+        0.9238115057343714,
+        0.43333333333333335,
+        1.0986122886681096
+      ],
+      "model": {
+        "point": 0.15680752751083452,
+        "lower": 0,
+        "upper": 0.4515686122343749
+      },
+      "baseline": {
+        "point": 0.3953368344386608,
+        "lower": 0.06666666666666665,
+        "upper": 0.7563625251653723
+      }
+    },
+    {
+      "repo": "remeda/remeda",
+      "featureCutoff": "d78cd525c39d248fa7b8376f79eacefe35602f60",
+      "x": [
+        0.06069277108433744,
+        0.6,
+        0.9162907318741551
+      ],
+      "model": {
+        "point": 0.5039815967926098,
+        "lower": 0.21060129875901418,
+        "upper": 0.7842141991099434
+      },
+      "baseline": {
+        "point": 0.3953368344386608,
+        "lower": 0.06666666666666665,
+        "upper": 0.7563625251653723
+      }
+    },
+    {
+      "repo": "h3js/h3",
+      "featureCutoff": "257d6752952c5eee26a47528d6c8826c7b56060e",
+      "x": [
+        0.6892027243589749,
+        0.03333333333333333,
+        1.0986122886681096
+      ],
+      "model": {
+        "point": 0.30259037982240905,
+        "lower": 0.020424768068900256,
+        "upper": 0.5547492587465459
+      },
+      "baseline": {
+        "point": 0.3953368344386608,
+        "lower": 0.06666666666666665,
+        "upper": 0.7563625251653723
+      }
+    }
+  ]
+}

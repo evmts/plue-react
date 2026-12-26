@@ -1,0 +1,505 @@
+{
+  "synthetic": true,
+  "storeSize": 160,
+  "thresholds": {
+    "affectedFlagged": 1,
+    "unaffectedFlagged": 0.05,
+    "overhead": 0.02,
+    "realFlows": 3
+  },
+  "detection": {
+    "receipts": {
+      "affectedFlagged": 12,
+      "affected": 12,
+      "unaffectedFlagged": 0,
+      "unaffected": 8,
+      "missed": [],
+      "falselyFlagged": []
+    },
+    "undeclared": {
+      "affectedFlagged": 0,
+      "affected": 12,
+      "unaffectedFlagged": 0,
+      "unaffected": 8,
+      "missed": [
+        "before-pinned-1",
+        "before-pinned-2",
+        "during-1",
+        "during-2",
+        "during-3",
+        "during-4",
+        "during-5",
+        "after-1",
+        "after-2",
+        "after-3",
+        "after-4",
+        "after-5"
+      ],
+      "falselyFlagged": []
+    },
+    "record": {
+      "affectedFlagged": 6,
+      "affected": 12,
+      "unaffectedFlagged": 2,
+      "unaffected": 8,
+      "missed": [
+        "before-pinned-1",
+        "before-pinned-2",
+        "during-3",
+        "during-4",
+        "after-3",
+        "after-4"
+      ],
+      "falselyFlagged": [
+        "control-edit-during",
+        "control-edit-after"
+      ]
+    },
+    "directory": {
+      "affectedFlagged": 10,
+      "affected": 12,
+      "unaffectedFlagged": 4,
+      "unaffected": 8,
+      "missed": [
+        "before-pinned-1",
+        "before-pinned-2"
+      ],
+      "falselyFlagged": [
+        "control-unrelated-during",
+        "control-unrelated-after",
+        "control-edit-during",
+        "control-edit-after"
+      ]
+    }
+  },
+  "overhead": {
+    "one-second-work": {
+      "pairs": 40,
+      "controlMedianMs": 1123.9166444999937,
+      "extraMedianMs": -1.1364480000047479,
+      "extraMs95": [
+        -12.872396499995375,
+        7.359237500008021
+      ],
+      "fraction": -0.0010111497196576612,
+      "fraction95": [
+        -0.01145315941621456,
+        0.00654784991041928
+      ]
+    },
+    "no-work": {
+      "pairs": 100,
+      "controlMedianMs": 110.18397700000787,
+      "extraMedianMs": 1.814723999996204,
+      "extraMs95": [
+        -3.5253554999944754,
+        8.4232614999637
+      ],
+      "fraction": 0.016469944627212667,
+      "fraction95": [
+        -0.031995173853583296,
+        0.07644724513767641
+      ]
+    }
+  },
+  "rows": [
+    {
+      "run": "before-1",
+      "phase": "before",
+      "change": "supersede (both)",
+      "affected": false,
+      "readDecision": "9000",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "current"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": false
+      }
+    },
+    {
+      "run": "before-2",
+      "phase": "before",
+      "change": "supersede (new-only)",
+      "affected": false,
+      "readDecision": "9000",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "current"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": false
+      }
+    },
+    {
+      "run": "before-3",
+      "phase": "before",
+      "change": "supersede (old-only)",
+      "affected": false,
+      "readDecision": "9000",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "current"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": false
+      }
+    },
+    {
+      "run": "before-pinned-1",
+      "phase": "before",
+      "change": "supersede (both)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": false,
+      "atAct": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "atAudit": null,
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": false
+      }
+    },
+    {
+      "run": "before-pinned-2",
+      "phase": "before",
+      "change": "supersede (new-only)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": false,
+      "atAct": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "atAudit": null,
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": false
+      }
+    },
+    {
+      "run": "during-1",
+      "phase": "during",
+      "change": "supersede (both)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": false,
+      "atAct": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "atAudit": null,
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "during-2",
+      "phase": "during",
+      "change": "supersede (both)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": false,
+      "atAct": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "atAudit": null,
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "during-3",
+      "phase": "during",
+      "change": "supersede (new-only)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": false,
+      "atAct": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "atAudit": null,
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": true
+      }
+    },
+    {
+      "run": "during-4",
+      "phase": "during",
+      "change": "supersede (new-only)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": false,
+      "atAct": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "atAudit": null,
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": true
+      }
+    },
+    {
+      "run": "during-5",
+      "phase": "during",
+      "change": "supersede (old-only)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": false,
+      "atAct": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "atAudit": null,
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "after-1",
+      "phase": "after",
+      "change": "supersede (both)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "after-2",
+      "phase": "after",
+      "change": "supersede (both)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "after-3",
+      "phase": "after",
+      "change": "supersede (new-only)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": true
+      }
+    },
+    {
+      "run": "after-4",
+      "phase": "after",
+      "change": "supersede (new-only)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": true
+      }
+    },
+    {
+      "run": "after-5",
+      "phase": "after",
+      "change": "supersede (old-only)",
+      "affected": true,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "superseded",
+        "by": "9000"
+      },
+      "flagged": true,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "control-unrelated-during",
+      "phase": "during",
+      "change": "unrelated",
+      "affected": false,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "current"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": true
+      }
+    },
+    {
+      "run": "control-unrelated-after",
+      "phase": "after",
+      "change": "unrelated",
+      "affected": false,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "current"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": true
+      }
+    },
+    {
+      "run": "control-edit-during",
+      "phase": "during",
+      "change": "edit",
+      "affected": false,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "edited"
+      },
+      "atAudit": {
+        "status": "edited"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "control-edit-after",
+      "phase": "after",
+      "change": "edit",
+      "affected": false,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "edited"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": true,
+        "directory": true
+      }
+    },
+    {
+      "run": "control-none",
+      "phase": "never",
+      "change": "none",
+      "affected": false,
+      "readDecision": "0010",
+      "acted": true,
+      "atAct": {
+        "status": "current"
+      },
+      "atAudit": {
+        "status": "current"
+      },
+      "flagged": false,
+      "baselineFlagged": {
+        "undeclared": false,
+        "record": false,
+        "directory": false
+      }
+    }
+  ]
+}

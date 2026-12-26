@@ -1,0 +1,50 @@
+{
+  "label": "prototype",
+  "profile": "paced",
+  "think": [
+    25,
+    75
+  ],
+  "cpu": 1,
+  "holdMs": 100,
+  "key": "alt-t",
+  "node": "v22.24.0",
+  "chromium": "159.0.8154.112",
+  "sources": {
+    "site/agent-overlay.mjs": "aea9b73c174b41f0d02e9209f0339db34d0d26d46ac001fd50453f8d82e1accd",
+    "site/companion.mjs": "5351b16cffc49f9cfb060ccfb776b6e47864c531788c0a6252b5f5afdb069b8e",
+    "site/mcp-bridge.mjs": "2232c51ae4965f5f36f10bf5671166f98e832333d45719d5e1beaa465bc3b8da",
+    "site/studio.mjs": "d384b94aeb7633eaa1cfd82a16e5b308e98b99b07e25ea793fb8e511b3e3f9ed",
+    "session-core.mjs": "ddbbb1ff41b6e4c4efdd597e5eba4ef9a74eb34bf6b899583f428f4fee6cafc8",
+    "tour/studio-host.mjs": "3e9d834042f862d8c1dc5e3a18c14532faaa96f7f1ca66d2779a3c3f7d1d886e"
+  },
+  "row": {
+    "agents": 1,
+    "chromium": "159.0.8154.112",
+    "takeovers": 100,
+    "p50": 88,
+    "p95": 152,
+    "max": 160,
+    "lateWrites": 0,
+    "heldWrites": 0,
+    "staleWrites": 0,
+    "maxInputLag": 6,
+    "wrongPaint": 0,
+    "changedWhileHeld": 0,
+    "wrongState": 0,
+    "commitsBetweenPressAndHandler": 0,
+    "inFlightSettledP95": 87,
+    "confirmations": 100,
+    "confirmedP95": 112.5,
+    "unreportedFrames": 0,
+    "nextTaskP95": 112.1,
+    "commits": 197,
+    "yielded": 397,
+    "stale": 0,
+    "other": 0,
+    "otherMessages": [],
+    "valid": true,
+    "pageErrors": [],
+    "latencyMs": "104 112 80 56 64 120 80 72 96 56 104 112 120 88 96 152 64 96 64 72 152 152 40 96 72 48 96 120 72 104 72 40 104 112 40 64 128 88 96 72 112 88 128 64 88 120 136 112 72 56 96 48 56 64 104 64 88 72 136 48 96 48 56 32 40 104 56 136 64 80 112 64 40 136 48 88 104 160 96 128 72 88 104 32 56 56 152 32 160 48 88 96 96 64 128 136 96 112 88 56"
+  }
+}

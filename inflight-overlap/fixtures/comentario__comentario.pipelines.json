@@ -1,0 +1,20 @@
+[
+ {
+  "id": 3164158062,
+  "iid": 1457,
+  "sha": "4b09608988b0a6879a1bb4eef2a435f3e99e54f9",
+  "ref": "renovate/gohugoio-hugo-0.x",
+  "status": "success",
+  "source": "push",
+  "created_at": "2026-12-07T12:37:54.666Z"
+ },
+ {
+  "id": 3164158426,
+  "iid": 1458,
+  "sha": "4b09608988b0a6879a1bb4eef2a435f3e99e54f9",
+  "ref": "refs/merge-requests/61/head",
+  "status": "success",
+  "source": "merge_request_event",
+  "created_at": "2026-12-07T12:38:00.064Z"
+ }
+]

@@ -4,6 +4,8 @@ The December 15, 2026 snapshot includes **18 repositories, 2,100 pinned commits 
 
 To run a real check from these projects in a fresh Cloudflare Sandbox, see the [Incur and Viem replay diagnostics](wevm/README.md). Those runs measure individual checks separately from this historical sample.
 
+The [savings forecast pilot](savings-forecast/README.md) asks whether test reuse on an unseen repository can be predicted from these 18.
+
 ## What is in the sample?
 
 Each link opens the original workflow. TS is GitHub's share of language bytes at collection time. Generated code, fixtures and other languages can change that share considerably. Empty counts runs without a timed pass or failure. Jobs counts all timed passes and failures. Red counts runs with at least one such failure, including existing failures. Typical jobs, span and worker minutes are separate medians over nonempty runs. Span measures first job start to last completion, including gaps between jobs. Worker minutes sum job durations, so concurrent jobs count separately.

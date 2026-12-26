@@ -1,0 +1,293 @@
+{
+ "projects": {
+  "comentario/comentario": {
+   "counts": {
+    "pipelines": 85,
+    "cancelled_pipelines": 9,
+    "jobs": 1097,
+    "cancelled_jobs": 9,
+    "failed_jobs": 18,
+    "unshareable_jobs": 0,
+    "excluded_jobs": 52
+   },
+   "tree": {
+    "none_hours": 366.701,
+    "cache_hours": 355.979,
+    "join_hours": 245.441,
+    "cache_hits": 81,
+    "joined_pairs": 284,
+    "joined_pairs_other_ref": 284,
+    "saving_beyond_cache": 0.31052
+   },
+   "same_name_overlap_ceiling": 0.5595,
+   "sha": {
+    "none_hours": 366.701,
+    "cache_hours": 362.057,
+    "join_hours": 251.519,
+    "cache_hits": 60,
+    "joined_pairs": 284,
+    "joined_pairs_other_ref": 284,
+    "saving_beyond_cache": 0.30531
+   },
+   "nodocs": {
+    "none_hours": 366.701,
+    "cache_hours": 340.473,
+    "join_hours": 229.814,
+    "cache_hits": 138,
+    "joined_pairs": 279,
+    "joined_pairs_other_ref": 271,
+    "saving_beyond_cache": 0.32502
+   },
+   "share_failures": {
+    "none_hours": 366.701,
+    "cache_hours": 355.979,
+    "join_hours": 245.339,
+    "cache_hits": 81,
+    "joined_pairs": 284,
+    "joined_pairs_other_ref": 284,
+    "saving_beyond_cache": 0.3108
+   },
+   "name_only": {
+    "none_hours": 366.701,
+    "cache_hours": 35.942,
+    "join_hours": 5.921,
+    "cache_hits": 1014,
+    "joined_pairs": 66,
+    "joined_pairs_other_ref": 66,
+    "saving_beyond_cache": 0.83525
+   }
+  },
+  "gitlab-org/editor-extensions/gitlab-lsp": {
+   "counts": {
+    "pipelines": 1359,
+    "cancelled_pipelines": 168,
+    "jobs": 50569,
+    "cancelled_jobs": 1965,
+    "failed_jobs": 1020,
+    "unshareable_jobs": 3406,
+    "excluded_jobs": 4658
+   },
+   "tree": {
+    "none_hours": 3037.474,
+    "cache_hours": 2634.609,
+    "join_hours": 2597.897,
+    "cache_hits": 7337,
+    "joined_pairs": 604,
+    "joined_pairs_other_ref": 465,
+    "saving_beyond_cache": 0.01393
+   },
+   "same_name_overlap_ceiling": 0.49127,
+   "sha": {
+    "none_hours": 3037.474,
+    "cache_hours": 3015.743,
+    "join_hours": 3011.771,
+    "cache_hits": 352,
+    "joined_pairs": 65,
+    "joined_pairs_other_ref": 0,
+    "saving_beyond_cache": 0.00132
+   },
+   "nodocs": {
+    "none_hours": 3037.474,
+    "cache_hours": 2599.253,
+    "join_hours": 2558.336,
+    "cache_hits": 7995,
+    "joined_pairs": 650,
+    "joined_pairs_other_ref": 511,
+    "saving_beyond_cache": 0.01574
+   },
+   "share_failures": {
+    "none_hours": 3037.474,
+    "cache_hours": 2600.927,
+    "join_hours": 2563.432,
+    "cache_hits": 7676,
+    "joined_pairs": 603,
+    "joined_pairs_other_ref": 465,
+    "saving_beyond_cache": 0.01442
+   },
+   "name_only": {
+    "none_hours": 3037.474,
+    "cache_hours": 74.701,
+    "join_hours": 74.575,
+    "cache_hits": 46985,
+    "joined_pairs": 2,
+    "joined_pairs_other_ref": 2,
+    "saving_beyond_cache": 0.00168
+   }
+  },
+  "gitlab-org/gitlab-vscode-extension": {
+   "counts": {
+    "pipelines": 267,
+    "cancelled_pipelines": 7,
+    "jobs": 5216,
+    "cancelled_jobs": 26,
+    "failed_jobs": 1296,
+    "unshareable_jobs": 697,
+    "excluded_jobs": 1
+   },
+   "tree": {
+    "none_hours": 475.913,
+    "cache_hours": 421.932,
+    "join_hours": 419.177,
+    "cache_hits": 699,
+    "joined_pairs": 74,
+    "joined_pairs_other_ref": 20,
+    "saving_beyond_cache": 0.00653
+   },
+   "same_name_overlap_ceiling": 0.48723,
+   "sha": {
+    "none_hours": 475.913,
+    "cache_hours": 475.913,
+    "join_hours": 475.913,
+    "cache_hits": 0,
+    "joined_pairs": 0,
+    "joined_pairs_other_ref": 0,
+    "saving_beyond_cache": 0.0
+   },
+   "nodocs": {
+    "none_hours": 475.913,
+    "cache_hours": 416.644,
+    "join_hours": 412.044,
+    "cache_hits": 788,
+    "joined_pairs": 83,
+    "joined_pairs_other_ref": 20,
+    "saving_beyond_cache": 0.01104
+   },
+   "share_failures": {
+    "none_hours": 475.913,
+    "cache_hours": 328.181,
+    "join_hours": 323.86,
+    "cache_hits": 1121,
+    "joined_pairs": 51,
+    "joined_pairs_other_ref": 13,
+    "saving_beyond_cache": 0.01317
+   },
+   "name_only": {
+    "none_hours": 475.913,
+    "cache_hours": 214.819,
+    "join_hours": 210.572,
+    "cache_hits": 3363,
+    "joined_pairs": 2532,
+    "joined_pairs_other_ref": 2071,
+    "saving_beyond_cache": 0.01977
+   }
+  },
+  "glitchtip/glitchtip-frontend": {
+   "counts": {
+    "pipelines": 168,
+    "cancelled_pipelines": 0,
+    "excluded_jobs": 27,
+    "jobs": 863,
+    "cancelled_jobs": 0,
+    "failed_jobs": 5,
+    "unshareable_jobs": 0
+   },
+   "tree": {
+    "none_hours": 35.475,
+    "cache_hours": 33.997,
+    "join_hours": 33.997,
+    "cache_hits": 35,
+    "joined_pairs": 0,
+    "joined_pairs_other_ref": 0,
+    "saving_beyond_cache": 0.0
+   },
+   "same_name_overlap_ceiling": 0.70118,
+   "sha": {
+    "none_hours": 35.475,
+    "cache_hours": 35.475,
+    "join_hours": 35.475,
+    "cache_hits": 0,
+    "joined_pairs": 0,
+    "joined_pairs_other_ref": 0,
+    "saving_beyond_cache": 0.0
+   },
+   "nodocs": {
+    "none_hours": 35.475,
+    "cache_hours": 33.997,
+    "join_hours": 33.997,
+    "cache_hits": 35,
+    "joined_pairs": 0,
+    "joined_pairs_other_ref": 0,
+    "saving_beyond_cache": 0.0
+   },
+   "share_failures": {
+    "none_hours": 35.475,
+    "cache_hours": 33.997,
+    "join_hours": 33.997,
+    "cache_hits": 35,
+    "joined_pairs": 0,
+    "joined_pairs_other_ref": 0,
+    "saving_beyond_cache": 0.0
+   },
+   "name_only": {
+    "none_hours": 35.475,
+    "cache_hours": 0.25,
+    "join_hours": 0.25,
+    "cache_hits": 857,
+    "joined_pairs": 0,
+    "joined_pairs_other_ref": 0,
+    "saving_beyond_cache": 0.0
+   }
+  },
+  "html-validate/html-validate": {
+   "counts": {
+    "pipelines": 364,
+    "cancelled_pipelines": 0,
+    "jobs": 7645,
+    "cancelled_jobs": 0,
+    "failed_jobs": 793,
+    "unshareable_jobs": 408,
+    "excluded_jobs": 87
+   },
+   "tree": {
+    "none_hours": 242.151,
+    "cache_hours": 172.982,
+    "join_hours": 170.908,
+    "cache_hits": 2068,
+    "joined_pairs": 60,
+    "joined_pairs_other_ref": 60,
+    "saving_beyond_cache": 0.01199
+   },
+   "same_name_overlap_ceiling": 0.17935,
+   "sha": {
+    "none_hours": 242.151,
+    "cache_hours": 204.685,
+    "join_hours": 202.611,
+    "cache_hits": 1100,
+    "joined_pairs": 60,
+    "joined_pairs_other_ref": 60,
+    "saving_beyond_cache": 0.01013
+   },
+   "nodocs": {
+    "none_hours": 242.151,
+    "cache_hours": 169.737,
+    "join_hours": 167.385,
+    "cache_hits": 2172,
+    "joined_pairs": 65,
+    "joined_pairs_other_ref": 60,
+    "saving_beyond_cache": 0.01385
+   },
+   "share_failures": {
+    "none_hours": 242.151,
+    "cache_hours": 172.982,
+    "join_hours": 170.908,
+    "cache_hits": 2068,
+    "joined_pairs": 60,
+    "joined_pairs_other_ref": 60,
+    "saving_beyond_cache": 0.01199
+   },
+   "name_only": {
+    "none_hours": 242.151,
+    "cache_hours": 12.631,
+    "join_hours": 11.095,
+    "cache_hits": 7165,
+    "joined_pairs": 50,
+    "joined_pairs_other_ref": 50,
+    "saving_beyond_cache": 0.12162
+   }
+  }
+ },
+ "passing_projects": [
+  "comentario/comentario"
+ ],
+ "joined_pairs": 1022
+}

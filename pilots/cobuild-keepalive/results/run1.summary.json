@@ -1,0 +1,65 @@
+{
+  "seed": 44,
+  "node": "v22.24.0",
+  "loadAverage": {
+    "min": 14.21,
+    "max": 35.2
+  },
+  "arms": {
+    "shared": {
+      "trials": 200,
+      "executions": 276,
+      "duplicates": 26,
+      "wrongKey": 0,
+      "stranded": 0,
+      "wrongOutcome": 0,
+      "failOpens": 0,
+      "leaked": 0,
+      "faultsMissed": 0,
+      "completions": 450,
+      "p50Ms": 1739.3,
+      "p95Ms": 2582.2
+    },
+    "current": {
+      "trials": 200,
+      "executions": 395,
+      "duplicates": 145,
+      "wrongKey": 0,
+      "stranded": 0,
+      "wrongOutcome": 0,
+      "failOpens": 0,
+      "leaked": 0,
+      "faultsMissed": 0,
+      "completions": 425,
+      "p50Ms": 2047.3,
+      "p95Ms": 4218.9
+    },
+    "solo": {
+      "trials": 200,
+      "executions": 225,
+      "duplicates": 25,
+      "wrongKey": 0,
+      "stranded": 0,
+      "wrongOutcome": 0,
+      "failOpens": 0,
+      "leaked": 0,
+      "faultsMissed": 0,
+      "completions": 200,
+      "p50Ms": 1614.8,
+      "p95Ms": 2416.3
+    }
+  },
+  "duplicateReduction": 0.821,
+  "p95RatioSameFaults": 1.069,
+  "p95RatioAllTrialsToCleanSolo": 1.522,
+  "p95RatioWithoutBuilderCrashes": 1.145,
+  "literalP95Within110": false,
+  "gates": {
+    "zeroWrongKey": true,
+    "zeroStranded": true,
+    "duplicateReduction80": true,
+    "p95Within110SameFaults": true,
+    "p95Within110WithoutBuilderCrashes": false
+  },
+  "go": false
+}

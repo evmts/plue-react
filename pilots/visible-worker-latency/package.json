@@ -1,0 +1,22 @@
+{
+  "name": "visible-worker-latency",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "pilot": "node src/cli.ts",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/flows": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
+  },
+  "peerDependencies": { "playwright": "1.63.0" }
+}

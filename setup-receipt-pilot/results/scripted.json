@@ -1,0 +1,58 @@
+{
+  "kind": "scripted",
+  "sessions": 48,
+  "arms": {
+    "baseline": {
+      "falseCompletions": 14,
+      "incomplete": 16,
+      "accepted": 8,
+      "complete": 8
+    },
+    "receipt": {
+      "falseCompletions": 0,
+      "incomplete": 16,
+      "accepted": 8,
+      "complete": 8
+    }
+  },
+  "byAgent": {
+    "status-reader": {
+      "baseline": {
+        "falseCompletions": 8,
+        "incomplete": 8,
+        "accepted": 4,
+        "complete": 4
+      },
+      "receipt": {
+        "falseCompletions": 0,
+        "incomplete": 8,
+        "accepted": 4,
+        "complete": 4
+      }
+    },
+    "command-reader": {
+      "baseline": {
+        "falseCompletions": 6,
+        "incomplete": 8,
+        "accepted": 4,
+        "complete": 4
+      },
+      "receipt": {
+        "falseCompletions": 0,
+        "incomplete": 8,
+        "accepted": 4,
+        "complete": 4
+      }
+    }
+  },
+  "thresholdsMet": true,
+  "decision": "no-decision",
+  "problems": [],
+  "rowsOnly": {
+    "falseCompletions": [
+      "i6-hooks-left-out",
+      "i7-edited-after-run"
+    ],
+    "accepted": 4
+  }
+}
