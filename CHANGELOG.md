@@ -52,7 +52,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-451 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+455 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -79,6 +79,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** verify the installed Docker checker and both replay policies ([192cd47af6](https://github.com/smithersai/smithers/commit/192cd47af6ca72aefee848c4357570174887d526))
+- **ci:** sync the Build CLI compiler inputs in the target index ([5539b346ee](https://github.com/smithersai/smithers/commit/5539b346eeb28e18c1445dd81ad95a92a0b5d4e3))
 - **ci:** declare the CommonJS compiler inputs for Build CLI tests ([45a6c713c9](https://github.com/smithersai/smithers/commit/45a6c713c96b4f99fde66a5083442c41b8d0c947))
 - **ci:** defer DNS setup until a build needs hostname resolution ([40954dfea5](https://github.com/smithersai/smithers/commit/40954dfea555d00a92ae1115b465d26acc0d813d))
 - **ci:** supply the migration generator with its formatter config and plugins ([fd9ab69564](https://github.com/smithersai/smithers/commit/fd9ab6956466eb3fa32695d1355b3efbb98565b9))
@@ -234,6 +236,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** share predictive calibration sweeps across recall goals ([b95b0d1b04](https://github.com/smithersai/smithers/commit/b95b0d1b049af6e79e956516fb71545c65986e7b))
+- **cli:** shrink the build bundle by packing optional API viewer assets ([5c41400496](https://github.com/smithersai/smithers/commit/5c41400496bdddb6350f653ef619a4a6367deca3))
 - **build:** reduce repeated directory checks and frozen file key work ([d644bf1d02](https://github.com/smithersai/smithers/commit/d644bf1d02a3dcdf1094902ae5b9cbfd396e36b9))
 - **ci:** plan repeated native selectors once per checkout ([d9e88d89a8](https://github.com/smithersai/smithers/commit/d9e88d89a81d05e60ca029a789b9297eb03e0ded))
 - **build-cli:** resolve each CI pattern once per verb ([5cb8d77869](https://github.com/smithersai/smithers/commit/5cb8d77869d4af633907f6a2a5c7517ebef554d0))
