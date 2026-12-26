@@ -6,7 +6,8 @@ import {
   type CalibrationSample,
   evaluateCutoffs,
   freezePolicyCutoffs,
-  groupSamplesByRun
+  groupSamplesByRun,
+  searchCutoffs
 } from "../../src/predictive/Cutoffs.ts"
 
 const sample = (target: string, extra: Partial<CalibrationSample> = {}): CalibrationSample => ({
@@ -23,6 +24,40 @@ const sample = (target: string, extra: Partial<CalibrationSample> = {}): Calibra
 })
 
 describe("predictive selection on historical runs", () => {
+  it("keeps the weekly fallback when no rounded threshold covers a malformed score", () => {
+    const rows = [sample("invalid", { probability: -0.0000001, failed: true })]
+    expect(freezePolicyCutoffs(rows).weeklyScoreCutoff).toBe(0)
+  })
+
+  it("prefers the higher score on a selection tie and leaves an all-selected policy at zero", () => {
+    const rows = [
+      sample("one", { probability: 0.4, failed: true }),
+      sample("two", { runKey: "second", probability: 0.6 })
+    ]
+    expect(freezePolicyCutoffs(rows)).toMatchObject({ facebookScoreCutoff: 0, facebookCountCutoff: 0 })
+    const policy = freezePolicyCutoffs([...rows, sample("extra"), sample("extra", { runKey: "second" })])
+    // A score of 0.4 with no floor and 0.95 with top-1 both select two of four.
+    expect(policy).toMatchObject({ weeklyScoreCutoff: 0.34, facebookScoreCutoff: 0.8075, facebookCountCutoff: 1 })
+  })
+
+  it("matches independent searches at every recall goal with mandatory failures and optional passing jobs", () => {
+    const rows = Array.from({ length: 40 }, (_, i) => {
+      const runKey = String(i)
+      return [
+        sample("first", { runKey, probability: 0.8, estimatedDurationMs: 5000 }),
+        sample("required", { runKey, probability: 0.01, mandatory: true, failed: true }),
+        sample("red", { runKey, probability: i === 0 ? 0.0000001 : 0.4, failed: true }),
+        sample("green", { runKey, probability: 0.25 })
+      ]
+    }).flat()
+    const byRun = groupSamplesByRun(rows)
+    const policy = freezePolicyCutoffs(rows)
+    for (const goal of policy.curveCutoffs) {
+      if (goal.targetRecall === 1) continue
+      expect(goal).toMatchObject(searchCutoffs(byRun, rows, goal.targetRecall, goal.targetRecall, goal.densityExponent))
+    }
+  })
+
   it.each([0, 0.25, 500])("preserves score and density sweeps across reruns at %s ms", (estimatedDurationMs) => {
     const checks = [
       sample("unit", { probability: 0.2, estimatedDurationMs, failed: true }),

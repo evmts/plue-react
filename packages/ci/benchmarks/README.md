@@ -52,7 +52,9 @@ For each project, `developmentRunCount` is the position of the first held-out re
 
 Run `node packages/ci/benchmarks/cutoffs.mjs` from the repository root with Node 24 and workspace dependencies installed. Each synthetic input has 24 runs of 34 jobs, the Smithers median job count in the December 15, 2026 table above. The mixed case exercises the cutoff sweeps. The all-passing control skips them. Each case includes one untimed warmup and seven timed calls to `freezePolicyCutoffs`. Assertions outside the timer check repeatability within one revision.
 
-To compare against the last per-candidate sort on the same machine, run the following from the repository root with commit `d80d796d97e8` available. This uses the same benchmark, dependencies and rules for both implementations. It prints medians in milliseconds only after checking that both return identical frozen policies.
+The recall goals share one sweep. A candidate that misses too many optional failures cannot meet the next goal. Survivors still count every selected check in rank order. The weekly and Facebook bars use binary search because lowering the score threshold at a fixed top-K can only add checks. These timings cover calibration alone. Measure training, planning and the complete run separately.
+
+To isolate this change, compare against `5c41400496bd` from the repository root. To include the earlier removal of per-candidate sorting, substitute `d80d796d97e8` in the command below. This uses the same benchmark, dependencies and rules for both implementations. It prints medians in milliseconds only after checking that both return identical frozen policies.
 
 ```sh
 (
@@ -61,7 +63,7 @@ To compare against the last per-candidate sort on the same machine, run the foll
   mkdir -p "$scratch/src/predictive" "$scratch/benchmarks"
   cp packages/ci/benchmarks/cutoffs.mjs "$scratch/benchmarks/"
   cp packages/ci/src/predictive/Rules.ts "$scratch/src/predictive/"
-  git show d80d796d97e8:packages/ci/src/predictive/Cutoffs.ts > "$scratch/src/predictive/Cutoffs.ts"
+  git show 5c41400496bd:packages/ci/src/predictive/Cutoffs.ts > "$scratch/src/predictive/Cutoffs.ts"
   node "$scratch/benchmarks/cutoffs.mjs" > "$scratch/before"
   node packages/ci/benchmarks/cutoffs.mjs > "$scratch/after"
   node --input-type=module - "$scratch" <<'JS'

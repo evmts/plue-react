@@ -221,9 +221,28 @@ export const searchCutoffs = (
   targetTestRecall: number,
   densityExponent: number
 ): { readonly scoreCutoff: number; readonly densityCutoff: number; readonly countCutoff: number } => {
+  return searchGoals(byRun, samples, [{ change: targetChangeRecall, test: targetTestRecall }], densityExponent)[0]!
+}
+
+const hasFailure = (byRun: ReadonlyMap<string, ReadonlyArray<CalibrationSample>>): boolean => {
+  for (const run of byRun.values()) {
+    if (run.some((entry) => entry.failed)) return true
+  }
+  return false
+}
+
+// Search goals in increasing recall order. For a given threshold, each goal
+// accepts the first feasible top-K. The next goal cannot need a smaller K.
+const searchGoals = (
+  byRun: ReadonlyMap<string, ReadonlyArray<CalibrationSample>>,
+  samples: ReadonlyArray<CalibrationSample>,
+  goals: ReadonlyArray<{ readonly change: number; readonly test: number }>,
+  densityExponent: number
+) => {
+  // No failures means no evidence for skipping. Check before sorting runs.
+  if (!hasFailure(byRun)) return goals.map(() => ({ scoreCutoff: 0, densityCutoff: 0, countCutoff: 0 }))
   const ranked = rankRuns(byRun, densityExponent)
   const full = evaluateRanked(ranked, 0, 0, 0)
-  if (full.failures === 0) return { scoreCutoff: 0, densityCutoff: 0, countCutoff: 0 }
 
   const failedItems = samples.filter((entry) => entry.failed)
   const failProbs = failedItems.map((entry) => entry.probability).sort((a, b) => b - a)
@@ -242,47 +261,78 @@ export const searchCutoffs = (
   const scoreCutoffs = [...dynamicCuts].sort((a, b) => b - a)
   const densityCutoffs = [...densityCuts].sort((a, b) => b - a)
 
-  let best = { scoreCutoff: 0, densityCutoff: 0, countCutoff: 0, stats: full }
-  const consider = (scoreCutoff: number, densityCutoff: number, countCutoff: number, stats: SelectionEval): void => {
-    if (
-      stats.computeFraction < best.stats.computeFraction - 1e-9 ||
-      (Math.abs(stats.computeFraction - best.stats.computeFraction) <= 1e-9 &&
-        stats.selectionRate < best.stats.selectionRate)
-    ) {
-      best = { scoreCutoff, densityCutoff, countCutoff, stats }
-    }
-  }
-
   const recallBuffer = Math.min(0.025, 0.5 / Math.sqrt(full.failures))
-  const bufferedTestRecall = Math.min(1, targetTestRecall + recallBuffer)
-
-  for (const scoreCutoff of scoreCutoffs) {
-    for (const countCutoff of COUNT_CUTOFF_GRID) {
-      const stats = evaluateRanked(ranked, scoreCutoff, 0, countCutoff)
-      if (stats.changeRecall >= targetChangeRecall && stats.testRecall >= bufferedTestRecall) {
-        consider(scoreCutoff, 0, countCutoff, stats)
-        break
-      }
+  const searches = goals.map((goal) => ({
+    change: goal.change,
+    test: Math.min(1, goal.test + recallBuffer),
+    best: { scoreCutoff: 0, densityCutoff: 0, countCutoff: 0, stats: full }
+  }))
+  // Reject impossible candidates using test recall alone. Keep the rank
+  // among all optional jobs, including passing jobs. A mandatory failure
+  // always counts as caught. Evaluate survivors in the original row order
+  // to preserve exact duration sums and tie breaking.
+  const optionalFailures: Array<{ probability: number; density: number; rank: number }> = []
+  for (const run of ranked) {
+    let rank = 0
+    for (const { entry, density } of run) {
+      if (entry.mandatory) continue
+      if (entry.failed) optionalFailures.push({ probability: entry.probability, density, rank })
+      rank++
     }
   }
-  for (const densityCutoff of densityCutoffs) {
+  const meetsTestRecall = (score: number, density: number, count: number, target: number): boolean => {
+    let caught = full.failures
+    for (const failure of optionalFailures) {
+      if (failure.rank < count || (score <= 1 && failure.probability >= score)) continue
+      if (density > 0 && failure.density >= density) continue
+      caught--
+      if (caught / full.failures < target) return false
+    }
+    return true
+  }
+  const sweep = (scoreCutoff: number, densityCutoff: number, storedScore: number): void => {
+    let next = 0
     for (const countCutoff of COUNT_CUTOFF_GRID) {
-      const stats = evaluateRanked(ranked, 1.01, densityCutoff, countCutoff)
-      if (stats.changeRecall >= targetChangeRecall && stats.testRecall >= bufferedTestRecall) {
-        consider(1, densityCutoff, countCutoff, stats)
-        break
+      if (!meetsTestRecall(scoreCutoff, densityCutoff, countCutoff, searches[next]!.test)) continue
+      const stats = evaluateRanked(ranked, scoreCutoff, densityCutoff, countCutoff)
+      while (next < searches.length) {
+        const search = searches[next]!
+        if (!(stats.changeRecall >= search.change && stats.testRecall >= search.test)) break
+        const best = search.best.stats
+        if (
+          stats.computeFraction < best.computeFraction - 1e-9 ||
+          (Math.abs(stats.computeFraction - best.computeFraction) <= 1e-9 && stats.selectionRate < best.selectionRate)
+        ) {
+          search.best = { scoreCutoff: storedScore, densityCutoff, countCutoff, stats }
+        }
+        next++
       }
+      if (next === searches.length) break
     }
   }
+  for (const scoreCutoff of scoreCutoffs) sweep(scoreCutoff, 0, scoreCutoff)
+  for (const densityCutoff of densityCutoffs) sweep(1.01, densityCutoff, 1)
 
   const marginFactor = full.failedChanges < 200 ? 0.5 : 0.75
-  const finalScore = best.densityCutoff > 0
-    ? 1
-    : best.scoreCutoff > 0
-    ? Number((best.scoreCutoff * marginFactor).toFixed(6))
-    : 0
-  const finalDensity = best.densityCutoff > 0 ? Number((best.densityCutoff * marginFactor).toFixed(6)) : 0
-  return { scoreCutoff: finalScore, densityCutoff: finalDensity, countCutoff: best.countCutoff }
+  return searches.map(({ best }) => ({
+    scoreCutoff: best.densityCutoff > 0 ? 1 : Number((best.scoreCutoff * marginFactor).toFixed(6)),
+    densityCutoff: Number((best.densityCutoff * marginFactor).toFixed(6)),
+    countCutoff: best.countCutoff
+  }))
+}
+
+// Cutoffs descend by score. At a fixed top-K, relaxing the score only adds
+// checks, so both recall and selection rate are nondecreasing. Only the first
+// feasible score can win, even if later scores select exactly the same checks.
+const firstFeasible = (length: number, feasible: (index: number) => boolean): number => {
+  let low = 0
+  let high = length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (feasible(mid)) high = mid
+    else low = mid + 1
+  }
+  return low
 }
 
 /**
@@ -294,56 +344,61 @@ export const searchCutoffs = (
  * @throws {never}
  */
 export const freezePolicyCutoffs = (calSamples: ReadonlyArray<CalibrationSample>): FrozenPolicyCutoffs => {
-  const byRun = groupSamplesByRun(calSamples)
-  const failProbs = calSamples.filter((entry) => entry.failed).map((entry) => entry.probability).sort((a, b) => b - a)
-  const cutoffs = [...new Set([...SCORE_GRID, ...failProbs.map((p) => Number(p.toFixed(6)))])].sort((a, b) => b - a)
-
-  const ranked = failProbs.length > 0 ? rankRuns(byRun, 0) : []
-  let weeklyScoreCutoff = 0
-  if (failProbs.length > 0) {
-    const weeklyTarget = Math.min(1, paperBars.weeklyTestRecall + Math.min(0.02, 0.4 / Math.sqrt(failProbs.length)))
-    for (const cutoff of cutoffs) {
-      const stats = evaluateRanked(ranked, cutoff, 0, 0)
-      if (stats.testRecall >= weeklyTarget) {
-        weeklyScoreCutoff = Number((cutoff * 0.85).toFixed(6))
-        break
-      }
+  const allChecks = (goal: typeof curveGoals[number]): FrozenCurveCutoff => ({
+    targetRecall: goal.recall,
+    maxComputeGoal: goal.maxComputeFraction,
+    scoreCutoff: 0,
+    densityCutoff: 0,
+    countCutoff: 0,
+    densityExponent: 0
+  })
+  const failProbs = calSamples.filter((entry) => entry.failed).map((entry) => entry.probability)
+  if (failProbs.length === 0) {
+    return {
+      weeklyScoreCutoff: 0,
+      facebookScoreCutoff: 0,
+      facebookCountCutoff: 0,
+      curveCutoffs: curveGoals.map(allChecks)
     }
   }
+
+  const byRun = groupSamplesByRun(calSamples)
+  const cutoffs = [...new Set([...SCORE_GRID, ...failProbs.map((p) => Number(p.toFixed(6)))])].sort((a, b) => b - a)
+
+  const ranked = rankRuns(byRun, 0)
+  const weeklyTarget = Math.min(1, paperBars.weeklyTestRecall + Math.min(0.02, 0.4 / Math.sqrt(failProbs.length)))
+  const weekly = firstFeasible(
+    cutoffs.length,
+    (i) => evaluateRanked(ranked, cutoffs[i]!, 0, 0).testRecall >= weeklyTarget
+  )
+  const weeklyScoreCutoff = Number(((cutoffs[weekly] ?? 0) * 0.85).toFixed(6))
 
   let facebookScoreCutoff = 0
   let facebookCountCutoff = 0
   let bestFbSel = 1
-  if (failProbs.length > 0) {
-    for (const cutoff of cutoffs) {
-      for (const topK of COUNT_CUTOFF_GRID) {
-        const stats = evaluateRanked(ranked, cutoff, 0, topK)
-        if (
-          stats.testRecall > paperBars.facebookTestRecall &&
-          stats.changeRecall > paperBars.facebookChangeRecall &&
-          stats.selectionRate < bestFbSel
-        ) {
-          bestFbSel = stats.selectionRate
-          facebookScoreCutoff = Number((cutoff * 0.85).toFixed(6))
-          facebookCountCutoff = topK
-          break
-        }
-      }
+  let limit = cutoffs.length
+  for (const topK of COUNT_CUTOFF_GRID) {
+    // A larger K must improve the score threshold. For equal selection
+    // rates the old score-first traversal preferred the higher score.
+    const index = firstFeasible(limit, (i) => {
+      const stats = evaluateRanked(ranked, cutoffs[i]!, 0, topK)
+      return stats.testRecall > paperBars.facebookTestRecall && stats.changeRecall > paperBars.facebookChangeRecall
+    })
+    if (index === limit) continue
+    limit = index
+    const rate = evaluateRanked(ranked, cutoffs[index]!, 0, topK).selectionRate
+    if (rate < 1 && rate <= bestFbSel) {
+      bestFbSel = rate
+      facebookScoreCutoff = Number((cutoffs[index]! * 0.85).toFixed(6))
+      facebookCountCutoff = topK
     }
   }
 
-  const curveCutoffs: Array<FrozenCurveCutoff> = curveGoals.map((goal) => {
-    if (goal.recall >= 1 || failProbs.length === 0) {
-      return {
-        targetRecall: goal.recall,
-        maxComputeGoal: goal.maxComputeFraction,
-        scoreCutoff: 0,
-        densityCutoff: 0,
-        countCutoff: 0,
-        densityExponent: 0
-      }
-    }
-    const found = searchCutoffs(byRun, calSamples, goal.recall, goal.recall, 0.4)
+  const goals = curveGoals.filter((goal) => goal.recall < 1).map(({ recall }) => ({ change: recall, test: recall }))
+  const policies = searchGoals(byRun, calSamples, goals, 0.4)
+  const curveCutoffs: Array<FrozenCurveCutoff> = curveGoals.map((goal, index) => {
+    if (goal.recall >= 1) return allChecks(goal)
+    const found = policies[index]!
     return {
       targetRecall: goal.recall,
       maxComputeGoal: goal.maxComputeFraction,
