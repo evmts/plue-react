@@ -2308,16 +2308,41 @@ export const Package = S.Package({ targets: { test } })
 
 it("bounds reachability storage on a large, sparse workspace without changing any selected input", () => {
   const rows = new Map<string, Resolver.FileRow>()
-  rows.set("a", rowOf("a", [{ specifier: "b", status: "resolved-file", resolved: "b" }]))
+  const edge = (name: string): Resolver.RowEdge => ({ specifier: name, status: "resolved-file", resolved: name })
+  rows.set("a", rowOf("a", [edge("b"), edge("left"), edge("right")]))
+  rows.set("left", rowOf("left", [edge("shared")]))
+  rows.set("right", rowOf("right", [edge("shared")]))
+  rows.set("shared", rowOf("shared", [{ specifier: "external", status: "package", packageName: "external" }]))
   rows.set(
     "b",
     rowOf("b", [
       { specifier: "a", status: "resolved-file", resolved: "a" },
       { specifier: "lib", status: "package", packageName: "lib" },
       { specifier: "missing", status: "unresolved" },
+      { specifier: "missing", status: "unresolved" },
       { specifier: "expr", status: "dynamic" }
     ])
   )
+  const error: Facts.DiagnosticFact = {
+    category: "error",
+    code: 2322,
+    message: "incompatible types",
+    file: "shared",
+    resolutionRelated: false
+  }
+  const evidence = Facts.buildModuleEvidence({
+    ...Facts.emptyEvidence(),
+    diagnostics: [
+      error,
+      { ...error, file: null },
+      { ...error, file: "outside" },
+      { ...error, file: "right", category: "warning" }
+    ],
+    globs: [
+      { from: "a", patterns: ["events/*.ts"], excludes: ["events/skip*"], matchedFiles: [] },
+      { from: "b", patterns: ["events/ok*.ts", ".hidden/*.ts"], excludes: [], matchedFiles: [] }
+    ]
+  })
   const evaluate = (graph: TestUnitGraph.CompiledUnitGraph) => {
     const closure = TestUnitGraph.reachFrom(graph, "a")
     const read = TestUnitGraph.computeSccDependencies(graph, {
@@ -2332,12 +2357,48 @@ it("bounds reachability storage on a large, sparse workspace without changing an
       universe: TestUnitGraph.universeOfEntries(graph, ["a"])
     }
   }
-  const baseline = evaluate(TestUnitGraph.compileWalkedGraph(rows))
+  const small = TestUnitGraph.compileWalkedGraph(rows, { evidence })
+  const baseline = evaluate(small)
+  expect(baseline.closure.diagnostics).toEqual([error])
+  expect(baseline.closure.unresolved).toEqual([{ from: "b", specifier: "missing" }])
+  expect(baseline.closure.globs).toEqual(evidence.globs)
+  expect(small.projectDiagnostics).toEqual([{ ...error, file: null }])
   for (let i = 0; i < 25_000; i++) {
     const path = `other/${i}`
     rows.set(path, rowOf(path, []))
   }
-  const large = TestUnitGraph.compileWalkedGraph(rows)
+  const large = TestUnitGraph.compileWalkedGraph(rows, { evidence })
   expect(large.sccFiles.byteLength).toBe(0)
   expect(evaluate(large)).toEqual(baseline)
+
+  for (const graph of [small, large]) {
+    const owners = TestUnitGraph.indexEntriesByScc(graph, ["a", "b", "left"])
+    const matching = (file: string) => TestUnitGraph.globMatchingEntries(graph, owners, file)
+    expect(matching("events/ok.ts")).toEqual([0, 1])
+    expect(matching("events/skip.ts")).toEqual([])
+    expect(matching(".hidden/ok.ts")).toEqual([0, 1])
+    expect(matching("events/.other.ts")).toEqual([])
+  }
+
+  // Over 25,000 components × 688 words would exceed the separate 64 MiB
+  // dependency index budget. Alternate components to catch stale bits when
+  // the sparse traversal reuses its one scratch row.
+  const labels = Array.from({ length: 22_000 }, (_, i) => `//other/${i}:build`)
+  const paths = new Map(labels.map((label, i) => [label, `other/${i}`]))
+  paths.set("//lib:build", "lib")
+  const read = TestUnitGraph.computeSccDependencies(large, {
+    dependencies: [...labels, "//lib:build"],
+    dependencyPaths: paths,
+    declared: new Set(),
+    packageDirectories: new Map([
+      ["lib", "lib"],
+      ["external", "untracked"]
+    ])
+  })
+  const component = (file: string) => large.sccOf[large.pathToId.get(file)!]!
+  expect(read(component("a"))).toEqual(["//lib:build"])
+  expect(read(component("other/31"))).toEqual(["//other/31:build"])
+  expect(read(component("other/22000"))).toEqual([])
+  expect(read(component("other/32"))).toEqual(["//other/32:build"])
+  expect(read(component("b"))).toEqual(["//lib:build"])
 })

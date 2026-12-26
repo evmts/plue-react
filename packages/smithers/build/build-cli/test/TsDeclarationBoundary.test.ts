@@ -106,6 +106,32 @@ describe("TsDeclarationManifest and TsDeclarationBoundary invariants", () => {
     ])
   })
 
+  it("distinguishes declaration key inputs that JSON drops or coerces", () => {
+    const values = [undefined, null, true, false, 0, -0, 1, "1", 1n, [1], { value: 1 }]
+    const digests = values.map((value) => TsDeclarationManifest.hashInjective({ value }))
+    expect(new Set(digests).size).toBe(values.length)
+    expect(digests).not.toContain(TsDeclarationManifest.hashInjective({}))
+  })
+
+  it("resolves workspace-root type mappings without assuming a package subdirectory", async () => {
+    const root = await makeTempDir("smithers-decl-root-")
+    const inspect = () => TsDeclarationManifest.inspectProducerManifest(root, "", ["dist"], "package.json")
+    expect(inspect()).toMatchObject({ ok: true, digest: "none" })
+    await writeFile(root, "index.mts", "export {}")
+    expect(inspect()).toMatchObject({ ok: false, reason: "source-root-index:index.mts" })
+    await writeFile(
+      root,
+      "package.json",
+      JSON.stringify({
+        typesVersions: { "*": { "*": ["dist/*"] } },
+        module: "./runtime.mjs"
+      })
+    )
+    expect(inspect()).toMatchObject({ ok: true, presentPath: "package.json" })
+    expect(TsDeclarationManifest.isWithinDir("./dist/index.d.ts", ".")).toBe(true)
+    expect(TsDeclarationManifest.stripWildcardTail("/*.d.ts")).toBe(".")
+  })
+
   it("enforces complete manifest hashing, conditional exports ordering, and #imports confinement", async () => {
     const root = await makeTempDir("smithers-decl-manifest-")
     const manifestRel = "packages/base/package.json"
@@ -320,6 +346,8 @@ describe("TsDeclarationManifest and TsDeclarationBoundary invariants", () => {
     await reject({ typesVersions: { "*": { "*": ["src/*.ts"] } } }, "source-first-manifest:src/*.ts")
     await reject({ typesVersions: { "*": ["legacy/*"] } }, "manifest-typesVersions-outside-declarations:legacy/*")
     await reject({ typesVersions: { "*": { "*": ["*"] } } }, "manifest-typesVersions-outside-declarations:*")
+    await writeFile(root, manifest, JSON.stringify({ typesVersions: { "*": null } }))
+    expect(inspect()).toMatchObject({ ok: true, presentPath: manifest })
     await reject({ typesVersions: true }, "manifest-invalid-typesVersions")
     const nested = (depth: number): unknown => depth === 0 ? "./dist/index.d.ts" : [nested(depth - 1)]
     await writeFile(root, manifest, JSON.stringify({ typesVersions: nested(8), exports: nested(12) }))

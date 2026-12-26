@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process"
+import { realpathSync } from "node:fs"
 import * as Fs from "node:fs/promises"
 import { createRequire, findPackageJSON } from "node:module"
 import * as Os from "node:os"
 import * as Path from "node:path"
 import { pathToFileURL } from "node:url"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { installEffectResolution } from "../src/effect-resolution.js"
 import { assertDeclarationDependencies } from "../src/internal/DeclarationDependencies.ts"
 import { PackageError } from "../src/PackageError.ts"
@@ -219,6 +220,42 @@ describe("declaration dependency preflight", () => {
     await Fs.writeFile(directImportFile, `import * as Effect from "effect/Effect"\nexport const x = Effect\n`)
     expect(() => assertDeclarationDependencies([pkgFile, directImportFile], { bootstrap: true }))
       .toThrowError(expect.objectContaining({ code: "declaration_dependency_mismatch", path: directImportFile }))
+  })
+
+  it.each(["{}", "{\"version\":3}", "{\"version\":\"latest\"}", "{"])(
+    "requires a known different Effect major before allowing bootstrap with manifest %s",
+    async (manifest) => {
+      const directory = await fixture(false)
+      const file = Path.join(directory, "PACKAGE.ts")
+      await Fs.writeFile(file, "import \"@smthrs/targets\"")
+      await Fs.mkdir(Path.join(directory, "node_modules/effect"), { recursive: true })
+      await Fs.writeFile(Path.join(directory, "node_modules/effect/package.json"), manifest)
+      expect(() => assertDeclarationDependencies([file], { bootstrap: true }))
+        .toThrowError(expect.objectContaining({ code: "declaration_dependency_mismatch", path: file }))
+    }
+  )
+
+  it("refuses a foreign Effect when the local targets installation disappears during resolution", async () => {
+    const directory = await fixture(true)
+    const file = Path.join(directory, "PACKAGE.ts")
+    await Fs.writeFile(file, "import \"@smthrs/targets\"")
+    const effect = Path.join(directory, "node_modules/effect")
+    await Fs.unlink(effect)
+    await Fs.mkdir(effect)
+    await Fs.writeFile(Path.join(effect, "package.json"), JSON.stringify({ name: "effect", version: "3.12.0" }))
+    const resolve = realpathSync.native
+    const probe = vi.spyOn(realpathSync, "native").mockImplementation((path) => {
+      if (String(path).replaceAll("\\", "/").endsWith("/@smthrs/targets/package.json")) {
+        throw Object.assign(new Error("targets package disappeared"), { code: "ENOENT" })
+      }
+      return resolve(path)
+    })
+    try {
+      expect(() => assertDeclarationDependencies([file], { bootstrap: true }))
+        .toThrowError(expect.objectContaining({ code: "declaration_dependency_mismatch", path: file }))
+    } finally {
+      probe.mockRestore()
+    }
   })
 
   it("refuses a foreign installation even when its metadata cannot be parsed", async () => {

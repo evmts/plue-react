@@ -2,7 +2,7 @@ import * as NodeChildProcess from "node:child_process"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import * as Cache from "../src/Cache.ts"
 import * as CacheAdmin from "../src/CacheAdmin.ts"
 import * as GoCache from "../src/internal/GoCache.ts"
@@ -327,6 +327,22 @@ const canConfine = process.platform === "darwin" ||
   (process.platform === "linux" && NodeChildProcess.spawnSync("sh", ["-c", "command -v bwrap"]).status === 0)
 
 describe("a running tool's lease", () => {
+  it("distinguishes a protected process from one that has exited", () => {
+    const probe = vi.spyOn(process, "kill")
+    try {
+      const host = GoCache.leaseHost(now)
+      for (const code of ["EPERM", "ESRCH"]) {
+        probe.mockImplementationOnce(() => {
+          throw Object.assign(new Error(code), { code })
+        })
+        expect(host.alive(1234)).toBe(code === "EPERM")
+        expect(probe).toHaveBeenLastCalledWith(1234, 0)
+      }
+    } finally {
+      probe.mockRestore()
+    }
+  })
+
   it("is taken by a Go rule always and by any other tool once the workspace compiles Go", async () => {
     const root = await temporary()
     expect(await GoCache.leased("Go.Test", root, ".flows")).toBe(true)
