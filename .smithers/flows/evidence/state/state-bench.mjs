@@ -143,7 +143,10 @@ function trial(scenario) {
       if (!url.includes('/workflows/')) {
         const job = { run_id: 1, run_attempt: 1, head_sha: revision }
         const jobs = observeStep ? [
-          { ...job, id: 2, name: 'Test', status: 'completed', conclusion: 'failure', steps: [] },
+          { ...job, id: 2, name: 'Test', status: 'completed', conclusion: 'failure', steps: [
+            { name: 'Build', status: 'completed', conclusion: 'failure' },
+            { name: 'Verify', status: 'completed', conclusion: 'failure' }
+          ] },
           { ...job, id: 3, name: 'Linux', status: 'in_progress', started_at: '2025-12-31T23:56:00Z',
             steps: [{ name: 'Install', status: 'in_progress', started_at: '2025-12-31T23:57:00Z' }] }
         ] : []
@@ -156,7 +159,7 @@ function trial(scenario) {
         created_at: new Date(at - 300_000).toISOString().replace('.000Z', 'Z')
       }] })
     }, { repository: 'example/team', file: 'ci.yml', branch: 'main', event: 'push',
-      ...(observeStep ? { jobs: ['Linux', 'Test'], steps: ['Install'], runningSteps: true }
+      ...(observeStep ? { jobs: ['Linux', 'Test'], steps: ['Install', 'Build', 'Verify'], runningSteps: true }
         : { requiredJobs: ['Build'], budgetSeconds: 300 }) }, () => at)
     sources[1] = recorded({ id: ids[1], label: 'Main', owner: 'release', url: 'https://example.org/main', ttlMs },
       async () => {
@@ -200,6 +203,9 @@ function trial(scenario) {
       assert.equal(evidence[0].references.length, 10)
     }
     if (observeStep) {
+      assert.match(evidence[0].detail, /1 failed, 1 open.*Build failed · Verify failed · https:.*job\/2/)
+      assert.equal(evidence[0].references.filter(ref => ref.url.endsWith('/job/2')).length, 1)
+      assert.equal(evidence[0].references[2].label, 'Workflow age · 5 min')
       assert.equal(evidence[0].references[1].label, 'Running job · Linux · 4 min · Install · 3 min')
       assert.ok(evidence[0].references[1].url.endsWith('/job/3'))
     }

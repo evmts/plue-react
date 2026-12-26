@@ -312,7 +312,12 @@ scheduled to abort by 7.5 seconds under the default eight-second deadline.
 An earlier caller cancellation still takes priority. Failed jobs appear
 immediately. The run stays pending until GitHub reports its outcome
 because a job may be advisory. Only a completed successful run can pass. The summary
-links to the first failed job. If a step has failed while its job is still
+links to the first failed job. If several checks failed in that job, the
+summary lists additional completed failures by configured name as space
+allows. Each job counts once under its first recognized failure, even if
+it ran more checks after that failure. Open the link for the full list.
+
+If a step has failed while its job is still
 running, the summary shows the failure ahead of active steps and links to that
 job when no job has failed yet. When both kinds fail, the first open failure gets
 its own link if space permits. The job stays in the open count. Only configured

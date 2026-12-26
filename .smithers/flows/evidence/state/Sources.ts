@@ -399,6 +399,7 @@ function jobSummary(
   const failures: Array<number> = []
   const stopped: Array<{ id: number; label: string; check?: { path: string; elapsedMs: number } }> = []
   const failedSteps = new Map<number, string>()
+  const additionalFailures = new Map<number, Set<string>>()
   const activeSteps = new Map<number, string>()
   const oldest = new Map<string, number>()
   // A queued job can already have a started_at equal to its creation time.
@@ -502,7 +503,13 @@ function jobSummary(
           openFailures.add(job.id)
           if (label && !failedSteps.has(job.id)) failedSteps.set(job.id, label)
         } else if (label && failed(job.conclusion) && failed(step.conclusion)) {
-          if (!failedSteps.has(job.id)) failedSteps.set(job.id, label)
+          const primary = failedSteps.get(job.id)
+          if (!primary) failedSteps.set(job.id, label)
+          else if (label !== primary && step.status === "completed") {
+            let additional = additionalFailures.get(job.id)
+            if (!additional) additionalFailures.set(job.id, additional = new Set())
+            additional.add(label)
+          }
         } else if (label && job.status === "in_progress" && step.status === "in_progress" && step.conclusion == null) {
           const name = label + " running"
           activeSteps.set(job.id, name)
@@ -606,6 +613,7 @@ function jobSummary(
     counts,
     activity,
     grouped,
+    additional: first === undefined ? undefined : additionalFailures.get(first),
     extra: open?.id !== first ? open : undefined,
     labels: visible
   }
@@ -1060,6 +1068,14 @@ export function githubWorkflow(
     // All groups must fit together. Never truncate counts or displace links.
     if (summary?.grouped && [...detail, summary.grouped].join(" · ").length <= 512) {
       detail.push(summary.grouped)
+    }
+    // A job may run independent checks even after one fails. Spend only
+    // remaining space on further reviewed failures from the linked job.
+    // Matrix counts and references still attribute each job exactly once.
+    for (const name of summary?.additional ?? []) {
+      const label = name + " failed"
+      if ([...detail, label].join(" · ").length > 512) break
+      detail.splice(detail.indexOf(link), 0, label)
     }
     // Keep the newest run's failures first. A sibling's job counts and
     // outcome never enter the primary run's summary or release decision.

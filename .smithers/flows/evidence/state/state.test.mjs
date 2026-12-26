@@ -665,6 +665,40 @@ test('percentage thresholds in long reviewed step names link only exact matches'
   }
 })
 
+test('independent failed steps share the primary job link without inflating the job count', async () => {
+  const done = { ...run, status: 'completed', conclusion: 'failure' }
+  const step = (name, conclusion = 'failure') => ({ name, status: 'completed', conclusion })
+  const primary = { ...job, name: 'Checks', steps: [
+    step('Build'), step('do not echo'), step('Verify', 'timed_out'), step('Verify'),
+    step('Publish', 'success'), { ...step('Upload'), status: 'in_progress' }
+  ] }
+  const jobs = [primary, { ...job, id: 8, name: 'Watcher', steps: [step('Report'), step('Upload')] }]
+  const spec = { ...workflowSpec, jobs: ['Checks', 'Watcher'], steps: ['Build', 'Verify', 'Publish', 'Upload', 'Report'] }
+  const { reader, calls } = actions({ total_count: 2, jobs }, done, spec)
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'blocked')
+  assert.match(result.headline, /2 failed, 0 open, 0 other · Build failed · Verify failed · https:.*job\/7/)
+  const [row] = result.evidence
+  assert.match(row.detail, /Failed jobs by step — 1 × Build \| 1 × Report$/)
+  assert.equal(row.references.length, 2)
+  assert.equal(row.references[0].label, 'Failed job · Checks · Build')
+  assert.doesNotMatch(JSON.stringify(result), /do not echo|Upload failed|Publish failed/)
+  assert.equal(calls.length, 2)
+})
+
+test('secondary failure labels yield to existing evidence at the detail limit', async () => {
+  const extras = Array.from({ length: 15 }, (_, i) => ('Step' + i).padEnd(64, 'x'))
+  const steps = ['Build', ...extras]
+  const jobs = [{ ...job, steps: steps.map(name => ({ name, status: 'completed', conclusion: 'failure' })) }]
+  const result = await answer(actions({ total_count: 1, jobs }, run, { ...workflowSpec, steps }).reader)
+  const [row] = result.evidence
+  assert.equal(row.status, 'pending')
+  assert.ok(row.detail.length <= 512)
+  assert.ok(row.detail.includes('Build failed · ' + extras[0] + ' failed'))
+  assert.ok(!row.detail.includes(extras.at(-1)))
+  assert.ok(row.detail.endsWith('https://github.com/example/team/actions/runs/42/job/7'))
+})
+
 test('groups completed failures once per job under reviewed labels only', async () => {
   const jobs = [
     job,
