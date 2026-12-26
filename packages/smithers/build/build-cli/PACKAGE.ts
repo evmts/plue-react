@@ -9,6 +9,7 @@ import {
 import { Smithers } from "@smthrs/targets"
 import { rootInvariantsConfig, rootJSDocConfig } from "../../../../PACKAGE.ts"
 import { sourceFiles, testHelpers } from "./SourceInputs.ts"
+import { observerSuites } from "./TestPolicy.ts"
 
 const cwd = "packages/smithers/build/build-cli"
 const workspaceSources = WorkspaceSources({ cwd })
@@ -531,11 +532,7 @@ const securityReview = Smithers.SecurityReview({
  * `smthrs-observe` as the recorder (`test` records with strace).
  */
 const testObserve = Smithers.Vitest({
-  tests: [
-    Smithers.file("test/ObservedReadsExecution.test.ts"),
-    Smithers.file("test/MachineExecution.test.ts"),
-    Smithers.file("test/ObserveSupervisor.test.ts")
-  ],
+  tests: observerSuites.map((file) => Smithers.file(file)),
   sources: [
     sources,
     javascript,
