@@ -16,9 +16,13 @@ import { RpcClientError } from "effect/rpc/RpcClientError"
 import { FlowEngine, FlowProxy, FlowProxyServer, Hosts, PlacedAction } from "../src/index.ts"
 import { withCrypto } from "./Crypto.ts"
 
+const version = { implementationVersion: "sign/v1" }
+
 const Sign = Action.make("placed-action/sign", {
   payload: { document: Schema.String },
-  success: Schema.String
+  success: Schema.String,
+  idempotencyKey: ({ document }) => document,
+  ...version
 })
 
 const Signs = Flow.make("placed-action/signs", {
@@ -44,7 +48,7 @@ const holderWith = (sign: (document: string) => Effect.Effect<string>) =>
     ).pipe(
       Layer.provideMerge(
         Layer.mergeAll(
-          Sign.toLayer(({ document }) => sign(document)),
+          Sign.toLayer(({ document }) => sign(document), version),
           Interpreter.layer(PlacedAction.served(Sign))
         ).pipe(Layer.provideMerge(Action.layerImplementations), Layer.provideMerge(FlowEngine.layerMemory))
       ),
@@ -83,8 +87,12 @@ const toHolder = (http: Context.Context<HttpClient.HttpClient>, sent: Array<stri
 /** The caller: implements `Sign` placed on the holder, with `local` as the body run here. */
 const caller = (table: Record<string, Hosts.Binding>, local: Array<string>) =>
   Layer.mergeAll(
-    PlacedAction.layer(Sign, holderPlacement, ({ document }) =>
-      Effect.sync(() => (local.push(document), `caller signed ${document}`))),
+    PlacedAction.layer(
+      Sign,
+      holderPlacement,
+      ({ document }) => Effect.sync(() => (local.push(document), `caller signed ${document}`)),
+      version
+    ),
     Interpreter.layer(Signs)
   ).pipe(
     Layer.provideMerge(Action.layerImplementations),
@@ -93,6 +101,18 @@ const caller = (table: Record<string, Hosts.Binding>, local: Array<string>) =>
   )
 
 describe("PlacedAction", () => {
+  it("checks keyed implementation versions before resolving placement or dispatching", () => {
+    let calls = 0
+    const body = () => Effect.succeed(String(++calls))
+    for (const options of [undefined, { implementationVersion: "wrong" }]) {
+      expect(() => PlacedAction.layer(Sign, holderPlacement, body, options))
+        .toThrow(Action.ImplementationVersionMismatch)
+    }
+    expect(calls).toBe(0)
+    const plain = Action.make("placed-action/plain", { payload: {}, success: Schema.String })
+    expect(() => PlacedAction.layer(plain, holderPlacement, body)).not.toThrow()
+  })
+
   it.effect("runs the body here when the table binds the placement here", () =>
     withCrypto(
       Effect.gen(function*() {

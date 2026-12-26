@@ -37,6 +37,60 @@ const expectUnregistered = (flow: ReturnType<typeof makeFlow>, executionId: stri
   })
 
 describe("flow registration ownership", () => {
+  effect("a synchronous registration defect leaves no declaration in a live scope", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const memory = yield* FlowRuntime.FlowRuntime
+      const flow = makeFlow("thrown")
+      let attempts = 0
+      const runtime = scriptedEngine({
+        register: (registered, execute) => {
+          if (++attempts === 1) throw new Error("construction failed")
+          return registerInMemory(memory, registered, execute)
+        }
+      })
+      const register = () => runtime.register(flow, () => Effect.succeed("ready"), { ifAbsent: true })
+      const first = yield* Effect.exit(register())
+      expect(Exit.isFailure(first) && Cause.hasDies(first.cause)).toBe(true)
+      yield* register()
+      expect(attempts).toBe(2)
+      expect(yield* flow.execute({}, { executionId: "after-throw" })).toBe("ready")
+    })).pipe(Effect.provide(FlowEngine.layerMemory)))
+
+  effect("refuses reciprocal registration waits across fibers and releases both gates", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const memory = yield* FlowRuntime.FlowRuntime
+      const a = makeFlow("cycle-a")
+      const b = makeFlow("cycle-b")
+      const left = yield* Deferred.make<void>()
+      const right = yield* Deferred.make<void>()
+      const entered = new Set<string>()
+      const runtime: FlowRuntime.FlowRuntime["Service"] = scriptedEngine({
+        register: (flow, execute) =>
+          Effect.gen(function*() {
+            if (!entered.has(flow._tag)) {
+              entered.add(flow._tag)
+              const first = flow._tag === a._tag
+              yield* Deferred.succeed(first ? left : right, undefined)
+              yield* Deferred.await(first ? right : left)
+              yield* runtime.register(first ? b : a, () => Effect.succeed("nested"), { ifAbsent: true })
+            }
+            yield* registerInMemory(memory, flow, execute)
+          })
+      })
+      const fiber = yield* Effect.all([a, b].map((flow) =>
+        runtime.register(flow, () => Effect.succeed("initial")).pipe(Effect.scoped, Effect.exit)
+      ), { concurrency: "unbounded" }).pipe(Effect.timeout("1 second"), Effect.forkChild)
+      yield* TestClock.adjust("1 second")
+      const exits = yield* Fiber.join(fiber)
+      const failures = exits.filter(Exit.isFailure)
+      expect(failures).toHaveLength(1)
+      expect(Cause.squash(failures[0]!.cause)).toMatchObject({ _tag: "@smthrs/engine/RegistrationFault" })
+      for (const flow of [a, b]) {
+        yield* runtime.register(flow, () => Effect.succeed("retry"), { ifAbsent: true })
+        expect(yield* flow.execute({}, { executionId: flow._tag })).toBe("retry")
+      }
+    })).pipe(Effect.provide(FlowEngine.layerMemory)))
+
   for (const forked of [false, true]) {
     effect(
       `same-flow recursive admission refuses and permits retry (forked: ${forked})`,

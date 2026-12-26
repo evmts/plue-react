@@ -14,12 +14,14 @@ import * as CapabilitySet from "@smthrs/capability/CapabilitySet"
 import { Flow, FlowRuntime, RetryPolicy } from "@smthrs/flow"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import type * as Exit from "effect/Exit"
+import * as Exit from "effect/Exit"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import type * as Scope from "effect/Scope"
 import { renderDiagnostic } from "../internal/Diagnostic.ts"
+import { failDeclaredCause } from "./DeclaredHandler.ts"
 import type { Encoded } from "./Encoded.ts"
 import * as Round from "./Round.ts"
 
@@ -72,7 +74,11 @@ export class FlowNotRegistered extends Schema.TaggedError<FlowNotRegistered>()(
  */
 export type Declarations = Map<
   string,
-  Array<{ readonly flow: Flow.Any; readonly scope: Scope.Scope }>
+  Array<{
+    readonly flow: Flow.Any
+    readonly scope: Scope.Scope
+    readonly services: Context.Context<FlowRuntime.FlowRuntime>
+  }>
 >
 
 /**
@@ -191,8 +197,8 @@ const settle = (
  * wiring, and saying so is the posture `execute` takes for an unregistered
  * flow.
  */
-const handoffTarget = (follower: Follower, handoff: Flow.Handoff): Effect.Effect<Flow.Any> => {
-  const target = follower.declarations.get(handoff.flow)?.at(-1)?.flow
+const handoffTarget = (follower: Follower, handoff: Flow.Handoff) => {
+  const target = follower.declarations.get(handoff.flow)?.at(-1)
   if (target !== undefined) return Effect.succeed(target)
   const from = follower.lineage.flow._tag
   return Effect.die(
@@ -216,11 +222,17 @@ const handOff = Effect.fnUntraced(function*(follower: Follower, handoff: Flow.Ha
     flowName: follower.origin._tag,
     maxRounds: follower.origin.maxRounds
   }).pipe(Effect.orDie)
-  const target = yield* handoffTarget(follower, handoff)
+  const { flow: target, services } = yield* handoffTarget(follower, handoff)
   // A handoff payload travels encoded, so the next round's own schema is what
   // turns it back into the payload that round is planned with.
   const decode = Schema.decodeUnknownEffect(Schema.toCodecJson(target.payloadSchema))
-  const payload = yield* Effect.orDie(decode(handoff.payload)) as Effect.Effect<object>
+  const payload = yield* decode(handoff.payload).pipe(
+    // The declaration table erases the target's specific codec requirements.
+    Effect.updateContext((caller: Context.Context<never>) =>
+      Context.merge(services, caller) as Context.Context<unknown>
+    ),
+    Effect.orDie
+  ) as Effect.Effect<object>
   // A repeated ceiling is the same intersection, not another unit of history
   // to re-attenuate on every later dispatch. Preserve all distinct groups.
   follower.capabilityCeilings = CapabilitySet.fromGroups([
@@ -294,7 +306,15 @@ const followLineage = Effect.fnUntraced(function*(follower: Follower, first: Dis
   while (true) {
     const settled = yield* settle(follower, current)
     follower.settled = Option.some(settled)
-    if (settled._tag === "Complete") return yield* settled.exit as Exit.Exit<any>
+    if (settled._tag === "Complete") {
+      const exit = settled.exit
+      // A target promises its own result. The caller still holds the
+      // origin's contract, even across several different declarations.
+      if (follower.lineage.round.ordinal === 0) return yield* exit
+      if (Exit.isFailure(exit)) return yield* failDeclaredCause(follower.origin, exit.cause)
+      yield* Effect.orDie(follower.origin.successSchema.makeEffect(exit.value))
+      return exit.value
+    }
     if (settled._tag === "Handoff") {
       current = yield* handOff(follower, settled)
       continue
@@ -402,6 +422,11 @@ export const makeExecute = (options: Encoded, declarations: Declarations) =>
     // A discarded execution is admitted by `submit`, so its follower's first
     // dispatch already follows the round.
     const first = dispatch(follower, undefined, opts.discard === true)
-    if (opts.discard) return yield* submit(follower, first)
-    return yield* followLineage(follower, first)
+    const answer = opts.discard ? submit(follower, first) : followLineage(follower, first)
+    // The loop checks dynamically resolved results before restoring the
+    // caller's generic success and error types here.
+    return yield* answer as Effect.Effect<
+      Discard extends true ? string : Success["Type"],
+      Error["Type"] | FlowRuntime.FlowCycleDetected | FlowRuntime.StoreUnavailable
+    >
   })

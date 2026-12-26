@@ -223,11 +223,11 @@ export const toRpcGroup = <
     rpcs.push(
       Rpc.make(operation.execute, {
         payload: executePayload(flow.payloadSchema),
-        error: Schema.Union([flow.errorSchema, FlowRuntime.ExecutionIdentityConflict]),
+        error: Schema.Union([flow.errorSchema, FlowRuntime.ExecutionIdentityConflict, FlowRuntime.StoreUnavailable]),
         success: flow.successSchema
       }).annotateMerge(flow.annotations),
       Rpc.make(operation.discard, {
-        error: FlowRuntime.ExecutionIdentityConflict,
+        error: AdmissionError,
         payload: executePayload(flow.payloadSchema)
       }).annotateMerge(flow.annotations),
       Rpc.make(operation.resume, { payload: ResumePayload })
@@ -257,13 +257,13 @@ export type ConvertRpcs<Flows extends Flow.Any, Prefix extends string> = Flows e
       `${Prefix}${_Name}`,
       ExecutePayload<_Payload>,
       _Success,
-      Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict]>
+      Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict, typeof FlowRuntime.StoreUnavailable]>
     >
     | Rpc.Rpc<
       `${Prefix}${_Name}Discard`,
       ExecutePayload<_Payload>,
       typeof Schema.Void,
-      typeof FlowRuntime.ExecutionIdentityConflict
+      typeof AdmissionError
     >
     | Rpc.Rpc<`${Prefix}${_Name}Resume`, typeof ResumePayload>
     | Rpc.Rpc<`${Prefix}${_Name}Interrupt`, typeof ResumePayload, typeof Schema.Void, typeof CancelRequestFailed>
@@ -342,10 +342,10 @@ export const toHttpApiGroup = <const Name extends string, const Flows extends No
       HttpApiEndpoint.post(operation.execute, path, {
         payload: executePayload(flow.payloadSchema),
         success: flow.successSchema,
-        error: Schema.Union([flow.errorSchema, FlowRuntime.ExecutionIdentityConflict])
+        error: Schema.Union([flow.errorSchema, FlowRuntime.ExecutionIdentityConflict, FlowRuntime.StoreUnavailable])
       }).annotateMerge(flow.annotations),
       HttpApiEndpoint.post(operation.discard, `${path}/discard`, {
-        error: FlowRuntime.ExecutionIdentityConflict,
+        error: AdmissionError,
         payload: executePayload(flow.payloadSchema)
       }).annotateMerge(flow.annotations),
       HttpApiEndpoint.post(operation.resume, `${path}/resume`, {
@@ -393,7 +393,7 @@ export type ConvertHttpApi<Flows extends Flow.Any> = Flows extends Flow.Flow<
       ExecutePayload<_Payload>,
       never,
       _Success,
-      Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict]>
+      Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict, typeof FlowRuntime.StoreUnavailable]>
     >
     | HttpApiEndpoint.HttpApiEndpoint<
       `${_Name}Discard`,
@@ -404,7 +404,7 @@ export type ConvertHttpApi<Flows extends Flow.Any> = Flows extends Flow.Flow<
       ExecutePayload<_Payload>,
       never,
       typeof Schema.Void,
-      typeof FlowRuntime.ExecutionIdentityConflict
+      typeof AdmissionError
     >
     | HttpApiEndpoint.HttpApiEndpoint<
       `${_Name}Resume`,
@@ -433,4 +433,5 @@ const ResumePayload = Schema.Struct({
   poll: Schema.optionalKey(Schema.Boolean)
 })
 
+const AdmissionError = Schema.Union([FlowRuntime.ExecutionIdentityConflict, FlowRuntime.StoreUnavailable])
 const CancelRequestFailed = FlowRuntime.CancelRequestFailed

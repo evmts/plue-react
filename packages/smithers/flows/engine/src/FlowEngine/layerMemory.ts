@@ -6,7 +6,7 @@
 
 import { sortCollections } from "@smthrs/canonical"
 import * as CapabilitySet from "@smthrs/capability/CapabilitySet"
-import { Action, type DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
+import { type DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
 import { ExecutionIdentityConflict } from "@smthrs/flow/FlowRuntime"
 import * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
@@ -18,12 +18,13 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as RpcSerialization from "effect/rpc/RpcSerialization"
 import * as Schema from "effect/Schema"
-import type * as Scope from "effect/Scope"
+import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import { bindHostCeiling, joinable, requestedAuthority } from "./Authority.ts"
-import type { ActionExecuteOptions, Encoded } from "./Encoded.ts"
+import type { Encoded } from "./Encoded.ts"
 import { makeInstance } from "./FlowInstance.ts"
 import { makeUnsafe } from "./make.ts"
+import { makeMemoryActions } from "./MemoryActions.ts"
 import type * as Round from "./Round.ts"
 import { FlowNotRegistered } from "./Trampoline.ts"
 
@@ -57,7 +58,6 @@ type Status = ExecutionIdentityConflict["status"]
 type ExecuteOptions = Parameters<Encoded["execute"]>[1]
 type DeferredDone = Parameters<Encoded["deferredDone"]>[0]
 type DeferredDoneIfWaiting = Parameters<NonNullable<Encoded["deferredDoneIfWaiting"]>>[0]
-type Restore = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
 
 /** One registration of a flow's handler, serving until its scope closes. */
 interface Registration {
@@ -81,6 +81,8 @@ interface ExecutionState {
   readonly capabilityCeilings: CapabilitySet.CapabilitySet["groups"]
   readonly payload: unknown
   readonly rootExecutionId: Round.RootExecutionId
+  readonly round: ExecuteOptions["round"]
+  terminal: boolean
   instance: Instance
   fiber: Fiber.Fiber<Result> | undefined
   /**
@@ -98,11 +100,6 @@ interface ExecutionState {
   readonly awaited: Set<string>
   /** The deferred results and clock timers recorded for this execution, by {@link deferredId}. */
   readonly deferreds: Set<string>
-  /**
-   * The action keys this execution dispatched, each with its dispatches by
-   * attempt. Invocation keys are run-local, so no other execution reads them.
-   */
-  readonly actionKeys: Map<string, Set<string>>
 }
 
 /**
@@ -118,12 +115,6 @@ interface ExecutionState {
  * @since 1.0.0
  */
 export const settledLineageRetention = 1024
-
-/** One action dispatch by key and attempt, and its settlement once it has one. */
-interface ActionState {
-  readonly settlement: Deferred.Deferred<Exit.Exit<Result>>
-  exit: Exit.Exit<Result> | undefined
-}
 
 /** The admission lock of one execution id, alive while anyone holds or awaits it. */
 interface Lock {
@@ -174,13 +165,9 @@ interface Memory {
    */
   readonly parents: Map<string, Set<string>>
   readonly children: Map<string, Set<string>>
-  readonly actions: Map<string, ActionState>
-  /**
-   * The highest attempt per action key with a settlement, so a re-drive
-   * resumes the retry loop there instead of re-sleeping the backoff ladder
-   * of attempts it replays (issue #4695).
-   */
-  readonly latestAttempts: Map<string, number>
+  readonly actions: ReturnType<typeof makeMemoryActions>
+  /** Only suspended rounds leave a flow scope open after their driver settles. */
+  readonly retained: Set<Scope.Closeable>
   readonly deferredResults: Map<string, Exit.Exit<any, any>>
   /**
    * Deferred results and clocks addressed to an execution id not admitted
@@ -219,8 +206,8 @@ const makeMemory = (
   cancelledLineages: new Set(),
   parents: new Map(),
   children: new Map(),
-  actions: new Map(),
-  latestAttempts: new Map(),
+  actions: makeMemoryActions(serialization),
+  retained: new Set(),
   deferredResults: new Map(),
   earlyDeferreds: new Map(),
   settledLineages: new Set(),
@@ -284,8 +271,9 @@ const withExecutionLock = <A, E, R>(memory: Memory, executionId: string, effect:
     // Count waiters as well as holders: cancelling one waiter must not
     // replace the semaphore underneath another. Rejected ids retain none.
     (lock) =>
-      Effect.sync(() => {
+      Effect.suspend(() => {
         if (--lock.users === 0) memory.executionLocks.delete(executionId)
+        return trimSettled(memory)
       })
   )
 
@@ -331,14 +319,27 @@ const linkParent = (memory: Memory, child: string, parent: string): FlowRuntime.
   // forgotten lineage can still ask on its behalf, and an edge to it would
   // keep the child from ever being counted as settled.
   if (!memory.executions.has(parent)) return undefined
+  const existing = memory.executions.get(child)
+  if (existing) memory.settledLineages.delete(existing.rootExecutionId)
   addEdge(memory.parents, child, parent)
   addEdge(memory.children, parent, child)
   return undefined
 }
 
 /** Records `child` under `parent`, refusing an edge that would close a cycle. */
-const recordParent = (memory: Memory, child: string, parent: string) =>
+const recordParent = (memory: Memory, state: ExecutionState, parent: string) =>
   Effect.suspend(() => {
+    const child = state.instance.executionId
+    if (memory.executions.get(child) !== state) {
+      return Effect.die(new ExecutionIdentityConflict({
+        executionId: child,
+        status: "unknown",
+        field: "lineage",
+        expected: state.rootExecutionId,
+        actual: "retired",
+        message: `execution ${child} was retired during admission`
+      }))
+    }
     const error = linkParent(memory, child, parent)
     return error === undefined ? Effect.void : Effect.fail(error)
   })
@@ -372,7 +373,9 @@ const cancelState = (
  * intent is published synchronously before any interrupt or re-drive is
  * sent, so a body that admits another child during cleanup inherits it.
  */
-const requestCancellation = (memory: Memory, executionId: string): ReadonlyArray<string> => {
+const requestCancellation = (memory: Memory, admitted: ExecutionState): ReadonlyArray<ExecutionState> => {
+  const executionId = admitted.instance.executionId
+  if (memory.executions.get(executionId) !== admitted) return []
   const pending = [executionId]
   const seen = new Set(pending)
   const visitedLineages = new Set<Round.RootExecutionId>()
@@ -389,7 +392,9 @@ const requestCancellation = (memory: Memory, executionId: string): ReadonlyArray
     for (const round of rounds) admit(round)
     for (const child of memory.children.get(id) ?? []) admit(child)
   }
-  return pending
+  // Keep the actual generation. Delivery can yield while another owner
+  // retires the tree and a fresh submission reuses one of its ids.
+  return pending.map((id) => memory.executions.get(id)!)
 }
 
 /**
@@ -477,18 +482,30 @@ const samePayload = (flow: Flow.Any, left: unknown, right: unknown): Effect.Effe
  * values, so it validates the Type side: a transform such as NumberFromString
  * must not decode an already-decoded number.
  */
-const settlement = (memory: Memory, flow: Flow.Any, executionId: string, result: Result): Effect.Effect<Result> =>
+const settlement = (state: ExecutionState, flow: Flow.Any, result: Result): Effect.Effect<Result> =>
   Flow.Result({
     success: Schema.toType(flow.successSchema),
     error: Schema.toType(flow.errorSchema)
   }).makeEffect(result).pipe(
-    Effect.catch(() => Effect.die(settlementConflict(memory, flow, executionId)))
+    Effect.catch(() => Effect.die(settlementConflict(state, flow, state.instance.executionId))),
+    Effect.map((checked) => {
+      if (result._tag !== "Complete" || Exit.isSuccess(result.exit) ||
+        checked._tag !== "Complete" || Exit.isSuccess(checked.exit)) return checked
+      // Schema validation can rebuild the exit. Preserve the original
+      // reason annotations for the caller and the handoff boundary.
+      const original = result.exit.cause.reasons
+      return new Flow.Complete({
+        exit: Exit.failCause(Cause.fromReasons(checked.exit.cause.reasons.map((reason, index) =>
+          original[index] === undefined ? reason : reason.annotate(Cause.reasonAnnotations(original[index]))
+        )))
+      })
+    })
   )
 
-const settlementConflict = (memory: Memory, flow: Flow.Any, executionId: string) =>
+const settlementConflict = (state: ExecutionState, flow: Flow.Any, executionId: string) =>
   new ExecutionIdentityConflict({
     executionId,
-    status: executionStatus(memory.executions.get(executionId)!),
+    status: executionStatus(state),
     field: "flow",
     expected: "schemas compatible with the recorded settlement",
     actual: flow._tag,
@@ -519,29 +536,49 @@ const interruptCancelled = (instance: Instance) => {
   return Effect.withFiber((fiber) => Effect.interruptible(Fiber.interrupt(fiber)))
 }
 
-/**
- * Expiry ends the attached lineage without turning the originator's deadline
- * failure into an interrupt. It publishes the same intent that late linked
- * admissions observe before delivering subtree requests.
- */
-const endExpiredLineage = (memory: Memory, state: ExecutionState, result: Result) => {
-  if (result._tag !== "Complete" || Exit.isSuccess(result.exit)) return Effect.void
-  if (!(Cause.squash(result.exit.cause) instanceof Flow.DeadlineExceeded)) return Effect.void
+const expired = (cause: Cause.Cause<unknown>) =>
+  cause.reasons.some((reason) => Cause.isDieReason(reason) && reason.defect instanceof Flow.DeadlineExceeded)
+
+/** Explicit cancellation and the lineage deadline both outrank SuspendOnFailure. */
+const settlePark = (memory: Memory, instance: Instance, result: Result): Effect.Effect<Result> => {
+  if (result._tag !== "Suspended") return Effect.succeed(result)
+  const cause = instance.interrupted ? Cause.interrupt() : instance.cause
+  if (cause === undefined || (!instance.interrupted && !expired(cause))) {
+    memory.retained.add(instance.scope)
+    return Effect.succeed(result)
+  }
+  instance.suspended = false
+  const exit = Exit.failCause(cause)
+  return Effect.as(Scope.close(instance.scope, exit), new Flow.Complete({ exit }))
+}
+
+/** A replay or shutdown releases resources without running failure rollbacks. */
+const releaseRetained = (memory: Memory, scope: Scope.Closeable) =>
+  Effect.suspend(() => {
+    if (!memory.retained.delete(scope)) return Effect.void
+    return Scope.close(scope, Exit.void).pipe(
+      Effect.catchCause(() => Effect.logWarning("A parked flow finalizer failed during release"))
+    )
+  })
+
+/** Publish expiry before cancelling descendants, including late admissions. */
+const endExpiredLineage = (memory: Memory, state: ExecutionState, exit: Exit.Exit<Result>) => {
+  const outcome = Exit.isFailure(exit) ? exit : exit.value._tag === "Complete" ? exit.value.exit : undefined
+  if (!outcome || Exit.isSuccess(outcome) || !expired(outcome.cause)) return Effect.void
   memory.cancelledLineages.add(state.rootExecutionId)
   const rounds = [...memory.rounds.get(state.rootExecutionId)!]
   const linked = new Set(rounds.flatMap((round) => [...(memory.children.get(round) ?? [])]))
-  return Effect.forEach(linked, (id) => interruptExecution(memory, id), { discard: true })
+  const children = [...linked].map((id) => memory.executions.get(id)!)
+  return Effect.forEach(children, (child) => interruptExecution(memory, child), { discard: true })
 }
 
-/** A completed child re-drives every parent that may be parked on it. */
-const redriveParent = (memory: Memory, state: ExecutionState, result: Result) => {
-  if (result._tag !== "Complete") return Effect.void
-  return Effect.forEach(
+/** A parked owner must follow its child's handoff or observe its terminal failure. */
+const redriveParent = (memory: Memory, state: ExecutionState) =>
+  Effect.forEach(
     memory.parents.get(state.instance.executionId) ?? [],
     (parent) => Effect.forkIn(resume(memory, parent), memory.scope),
     { discard: true }
   )
-}
 
 /** Whether a round has an answer no drive will replace: anything but a live or parked round. */
 const settledForGood = (state: ExecutionState): boolean => {
@@ -549,79 +586,74 @@ const settledForGood = (state: ExecutionState): boolean => {
   return exit !== undefined && !(Exit.isSuccess(exit) && exit.value._tag === "Suspended")
 }
 
-/** Drops one settled execution's own records and answers the children it owned. */
-const forgetExecution = (memory: Memory, executionId: string, state: ExecutionState) =>
-  Effect.gen(function*() {
-    wake(memory, executionId)
-    memory.executions.delete(executionId)
-    memory.missedWakes.delete(executionId)
-    for (const id of state.deferreds) {
-      memory.deferredResults.delete(id)
-      yield* FiberMap.remove(memory.clocks, id)
-    }
-    for (const [key, actionIds] of state.actionKeys) {
-      memory.latestAttempts.delete(key)
-      for (const actionId of actionIds) memory.actions.delete(actionId)
-    }
-    // Only an execution with no owner left is forgotten, so it has no parent edge to drop.
-    const owned = [...(memory.children.get(executionId) ?? [])]
-    memory.children.delete(executionId)
-    for (const child of owned) {
-      const parents = memory.parents.get(child)!
-      parents.delete(executionId)
-      if (parents.size === 0) memory.parents.delete(child)
-    }
-    return owned
-  })
-
-/**
- * Forgets the lineage `root` names and every lineage only it owned. A lineage
- * with a live or parked round, or with an owner left, is kept: it settles on
- * its own time and is counted then.
- */
-const forgetLineage = Effect.fnUntraced(function*(memory: Memory, root: Round.RootExecutionId) {
+/** Detach all members and ownership edges synchronously before stopping timers. */
+const forgetLineage = (memory: Memory, root: Round.RootExecutionId, clocks: Array<string>) => {
   const pending = [root]
   while (pending.length > 0) {
     const lineage = pending.pop()!
-    // Two owners forgotten in one pass each name the lineage they shared.
     const members = [...(memory.rounds.get(lineage) ?? [])]
+    if (members.length === 0 || members.some((id) => memory.parents.has(id))) continue
     const states = members.map((id) => memory.executions.get(id)!)
-    if (members.length === 0) continue
-    if (members.some((id) => memory.parents.has(id)) || !states.every(settledForGood)) continue
+    // An ordinary handoff still needs its successor. An exhausted one is terminal.
+    if (!states.some((state) => state.terminal)) continue
+    if (members.some((id) => memory.executionLocks.has(id)) || !states.every(settledForGood)) {
+      // This can also be a child that just lost its last owner. Reconsider
+      // it when the admission lock is released, even if validation failed.
+      memory.settledLineages.add(lineage)
+      continue
+    }
     memory.rounds.delete(lineage)
     memory.cancelledLineages.delete(lineage)
     memory.settledLineages.delete(lineage)
-    for (const [index, id] of members.entries()) {
-      for (const child of yield* forgetExecution(memory, id, states[index]!)) {
-        pending.push(memory.executions.get(child)!.rootExecutionId)
+    for (const state of states) {
+      const id = state.instance.executionId
+      wake(memory, id)
+      memory.executions.delete(id)
+      memory.missedWakes.delete(id)
+      memory.actions.forget(id)
+      for (const deferred of state.deferreds) {
+        memory.deferredResults.delete(deferred)
+        if (FiberMap.hasUnsafe(memory.clocks, deferred)) clocks.push(deferred)
       }
+      for (const child of memory.children.get(id) ?? []) {
+        const parents = memory.parents.get(child)!
+        parents.delete(id)
+        if (parents.size === 0) {
+          memory.parents.delete(child)
+          pending.push(memory.executions.get(child)!.rootExecutionId)
+        }
+      }
+      memory.children.delete(id)
     }
   }
-})
+}
 
-/**
- * Counts a lineage nothing owns once its last round has an answer, and
- * forgets the ones settled longest ago past {@link settledLineageRetention}.
- * A child's lineage is not counted: it goes with the last parent that owns it.
- */
+const trimSettled = (memory: Memory) => {
+  if (memory.settledLineages.size <= settledLineageRetention) return Effect.void
+  const clocks: Array<string> = []
+  for (const oldest of memory.settledLineages) {
+    if (memory.settledLineages.size <= settledLineageRetention) break
+    forgetLineage(memory, oldest, clocks)
+  }
+  return Effect.forEach(clocks, (id) => FiberMap.remove(memory.clocks, id), { discard: true })
+}
+
+/** Count an unowned lineage only when no successor remains to be dispatched. */
 const retireSettled = (memory: Memory, state: ExecutionState, exit: Exit.Exit<Result>) =>
   Effect.suspend(() => {
-    if (Exit.isSuccess(exit) && exit.value._tag !== "Complete") return Effect.void
     const root = state.rootExecutionId
+    if (Exit.isSuccess(exit)) {
+      if (exit.value._tag === "Suspended") return Effect.void
+      if (exit.value._tag === "Handoff") {
+        const budget = memory.executions.get(root)?.instance.flow.maxRounds
+        if (budget === undefined || state.round.ordinal + 1 < budget) return Effect.void
+      }
+    }
+    state.terminal = true
     if ([...memory.rounds.get(root)!].some((id) => memory.parents.has(id))) return Effect.void
-    // Settling again, as a late round of a counted lineage does, makes it the newest.
     memory.settledLineages.delete(root)
     memory.settledLineages.add(root)
-    const expired: Array<Round.RootExecutionId> = []
-    for (const oldest of memory.settledLineages) {
-      if (memory.settledLineages.size - expired.length <= settledLineageRetention) break
-      expired.push(oldest)
-    }
-    return Effect.forEach(expired, (lineage) => {
-      // Dropped from the count first: a lineage kept for a live round is counted again when that round settles.
-      memory.settledLineages.delete(lineage)
-      return forgetLineage(memory, lineage)
-    }, { discard: true })
+    return trimSettled(memory)
   })
 
 /**
@@ -634,6 +666,10 @@ const serve = (state: ExecutionState, entry: Registration, instance: Instance) =
     if (!entry.open) return Flow.suspend(instance)
     entry.bodies.set(fiber, instance)
     return snapshot(instance.flow, state.payload).pipe(
+      // A replacement can have the same tag and a different decoded input.
+      Effect.flatMap((payload) =>
+        entry.flow === instance.flow ? Effect.succeed(payload) : snapshot(entry.flow, payload)
+      ),
       Effect.flatMap((payload) => entry.execute(payload as object, instance.executionId)),
       Effect.ensuring(Effect.sync(() => entry.bodies.delete(fiber)))
     )
@@ -657,22 +693,27 @@ const handOver = (memory: Memory, executionId: string) =>
  * registration parks the rounds it serves, and `handOver` drives them again,
  * so their callers follow the execution instead of seeing an interruption.
  */
-const drive = (memory: Memory, state: ExecutionState, entry: Registration | undefined, instance: Instance) =>
+const drive = (
+  memory: Memory,
+  state: ExecutionState,
+  entry: Registration | undefined,
+  instance: Instance,
+  previous: Instance
+) =>
   (entry === undefined ? Effect.interrupt : serve(state, entry, instance)).pipe(
     CapabilitySet.attenuateGroups(state.capabilityCeilings),
     (body) => startBody(state, instance, body),
     Effect.onExit(() => interruptCancelled(instance)),
     Flow.intoResult,
+    Effect.flatMap((result) => settlePark(memory, instance, result)),
+    (round) => instance === previous ? round : Effect.andThen(releaseRetained(memory, previous.scope), round),
+    Effect.uninterruptible,
     Effect.provideService(FlowRuntime.FlowInstance, instance),
     Effect.provideService(FlowRuntime.FlowRuntime, memory.engine()),
-    Effect.tap((result) => endExpiredLineage(memory, state, result)),
-    Effect.tap((result) => redriveParent(memory, state, result)),
     Effect.onExit((exit) =>
       Effect.gen(function*() {
-        // A forced round interrupt bypasses the normal completion taps.
-        if (Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)) {
-          yield* redriveParent(memory, state, new Flow.Complete({ exit }))
-        }
+        yield* endExpiredLineage(memory, state, exit)
+        if (Exit.isFailure(exit) || exit.value._tag !== "Suspended") yield* redriveParent(memory, state)
         wake(memory, state.instance.executionId)
         if (entry?.open === false && Exit.isSuccess(exit) && exit.value._tag === "Suspended") {
           yield* handOver(memory, state.instance.executionId)
@@ -714,28 +755,33 @@ const resumeUnlocked = Effect.fnUntraced(function*(
   const entry = admittedEntry ?? memory.flows.get(state.instance.flow._tag)?.at(-1)
   if (entry === undefined && !state.instance.interrupted) return
   const previous = state.instance
-  // Without a handler there is no replay to install finalizers again: finish
-  // cancellation on the parked instance so its retained scope is closed.
-  const instance = entry === undefined
+  // Cancellation never re-enters the handler. Let intoResult close the
+  // retained scope with the interrupted exit on the original instance.
+  const instance = state.fiber === undefined || previous.interrupted
     ? previous
     : makeInstance(previous.flow, previous.executionId, previous.lineageDeadline)
-  instance.interrupted = previous.interrupted
+  if (previous.interrupted) memory.retained.delete(previous.scope)
+  state.bodyFiber = undefined
   state.instance = instance
   state.awaited.clear()
   memory.missedWakes.delete(executionId)
-  state.fiber = yield* drive(memory, state, entry, instance)
+  state.fiber = yield* drive(memory, state, entry, instance, previous)
 })
 
 /** Drives `executionId` under its admission lock, unless another drive replaced its round meanwhile. */
-const resume = (memory: Memory, executionId: string): Effect.Effect<void> =>
+const resume = (memory: Memory, executionId: string, expected?: ExecutionState): Effect.Effect<void> =>
   Effect.suspend(() => {
     const state = memory.executions.get(executionId)
-    if (state === undefined) return Effect.void
+    if (state === undefined || (expected !== undefined && expected !== state)) return Effect.void
     const previous = state.fiber
     return withExecutionLock(
       memory,
       executionId,
-      Effect.suspend(() => state.fiber === previous ? resumeUnlocked(memory, executionId, state) : Effect.void)
+      Effect.suspend(() =>
+        memory.executions.get(executionId) === state && state.fiber === previous
+          ? resumeUnlocked(memory, executionId, state)
+          : Effect.void
+      )
     )
   })
 
@@ -756,15 +802,22 @@ const interruptBody = (state: ExecutionState) => {
   return Effect.withFiber((fiber) => Effect.sync(() => body.interruptUnsafe(fiber.id)))
 }
 
-/** Cancels `executionId` and everything it owns: live rounds are interrupted, parked ones re-driven to settle. */
-const interruptExecution = Effect.fnUntraced(function*(memory: Memory, executionId: string) {
-  for (const target of requestCancellation(memory, executionId)) {
-    const state = memory.executions.get(target)!
+/** Cancels an execution and everything it owns, re-driving parked rounds to settle. */
+const interruptExecution = Effect.fnUntraced(function*(memory: Memory, admitted: ExecutionState) {
+  for (const state of requestCancellation(memory, admitted)) {
+    const target = state.instance.executionId
     // `execute` installs the state and synchronously starts `resume`
     // before it can return its execution id, so every publicly
     // observable execution has a round fiber to inspect.
-    if (state.fiber!.pollUnsafe() === undefined) yield* interruptBody(state)
-    else yield* resume(memory, target)
+    const round = state.fiber!
+    if (round.pollUnsafe() !== undefined) yield* resume(memory, target, state)
+    else {
+      yield* interruptBody(state)
+      // The body may already have returned a park when the request arrived.
+      yield* Effect.forkIn(Fiber.await(round).pipe(Effect.flatMap((exit) =>
+        Exit.isSuccess(exit) && exit.value._tag === "Suspended" ? resume(memory, target, state) : Effect.void
+      )), memory.scope)
+    }
   }
 })
 
@@ -814,6 +867,24 @@ const refuseJoin = Effect.fnUntraced(function*(
   options: ExecuteOptions,
   requested: CapabilitySet.CapabilitySet["groups"]
 ) {
+  const { rootExecutionId, ordinal, previousExecutionId } = options.round
+  const conflict = (field: ExecutionIdentityConflict["field"], expected: string, actual: string) =>
+    Effect.die(new ExecutionIdentityConflict({
+      executionId: options.executionId,
+      status: executionStatus(state),
+      field,
+      expected,
+      actual,
+      message: `execution ${options.executionId} has a different trampoline ${field}`
+    }))
+  if (state.rootExecutionId !== rootExecutionId) {
+    return yield* conflict("lineage", state.rootExecutionId, rootExecutionId)
+  }
+  if (state.round.ordinal !== ordinal) return yield* conflict("round", String(state.round.ordinal), String(ordinal))
+  // A poll follower omits the predecessor after the initial handoff dispatch.
+  if (previousExecutionId !== undefined && state.round.previousExecutionId !== previousExecutionId) {
+    return yield* conflict("parent", state.round.previousExecutionId ?? "no parent", previousExecutionId)
+  }
   const payload = yield* snapshot(flow, options.payload)
   if (!(yield* samePayload(flow, state.payload, payload))) {
     return yield* Effect.die(payloadConflict(state, options.executionId))
@@ -870,7 +941,8 @@ const install = Effect.fnUntraced(function*(
     bodyFiber: undefined,
     awaited: new Set(),
     deferreds: new Set(),
-    actionKeys: new Map()
+    terminal: false,
+    round: options.round
   }
   // All asynchronous payload rebuilding now belongs to the driver, inside
   // `Flow.intoResult`.
@@ -891,7 +963,7 @@ const admit = Effect.fnUntraced(function*(memory: Memory, flow: Flow.Any, option
   const requested = yield* requestedAuthority(flow)
   if (existing !== undefined) yield* refuseJoin(existing, flow, options, requested)
   if (existing === undefined) return { state: yield* install(memory, flow, options, requested), cancelJoined: false }
-  if (options.parent !== undefined) yield* recordParent(memory, options.executionId, options.parent.executionId)
+  if (options.parent !== undefined) yield* recordParent(memory, existing, options.parent.executionId)
   return { state: existing, cancelJoined: options.parent !== undefined && parentCancelled(memory, options.parent) }
 })
 
@@ -902,7 +974,7 @@ const execute = Effect.fnUntraced(function*(memory: Memory, flow: Flow.Any, opti
   // re-drive a parked child and acquires the same lock.
   if (admitted.cancelJoined) yield* memory.engine().interrupt(flow, options.executionId).pipe(Effect.orDie)
   if (options.discard) return
-  return (yield* settlement(memory, flow, options.executionId, yield* Fiber.join(admitted.state.fiber!))) as any
+  return (yield* settlement(admitted.state, flow, yield* Fiber.join(admitted.state.fiber!))) as any
 })
 
 /**
@@ -939,7 +1011,7 @@ const interrupt = (memory: Memory, flow: Flow.Any, executionId: string) =>
   Effect.suspend(() => {
     const state = executionOf(memory, flow, executionId)
     if (state === undefined) return Effect.void
-    return Effect.andThen(authorize(flow, state, executionId), interruptExecution(memory, executionId))
+    return Effect.andThen(authorize(flow, state, executionId), interruptExecution(memory, state))
   })
 
 // Untraced because interruption is coordinated from recursive execution.
@@ -950,9 +1022,9 @@ const interruptUnsafe = Effect.fnUntraced(function*(memory: Memory, flow: Flow.A
   // `execute` installs the state and synchronously starts `resume` before it
   // can return its execution id. `resume` assigns this fiber without
   // yielding, so every publicly observable execution has one.
-  yield* Effect.forEach(requestCancellation(memory, executionId), (target) => {
-    const state = memory.executions.get(target)!
-    return settledSuspended(state) ? resume(memory, target) : Fiber.interrupt(state.fiber!)
+  yield* Effect.forEach(requestCancellation(memory, admitted), (state) => {
+    const target = state.instance.executionId
+    return settledSuspended(state) ? resume(memory, target, state) : Fiber.interrupt(state.fiber!)
   }, { concurrency: "unbounded", discard: true })
 })
 
@@ -964,7 +1036,7 @@ const resumeAuthorized = (memory: Memory, flow: Flow.Any, executionId: string) =
   Effect.suspend(() => {
     const state = executionOf(memory, flow, executionId)
     if (state === undefined) return Effect.void
-    return Effect.andThen(authorize(flow, state, executionId), resume(memory, executionId))
+    return Effect.andThen(authorize(flow, state, executionId), resume(memory, executionId, state))
   })
 
 /** Whether the parked round awaits a `DurableClock` timer this engine holds for it, still waiting to fire. */
@@ -998,125 +1070,8 @@ const resumeSignal = (memory: Memory, executionId: string) =>
     return Deferred.await(pending)
   })
 
-/**
- * The settlement an earlier dispatch of the same key and attempt owns, or
- * awaits. A suspended one is retired, so this dispatch runs the action again.
- */
-const priorSettlement = (
-  memory: Memory,
-  actionId: string,
-  restore: Restore,
-  retry: () => Effect.Effect<Result>
-) => {
-  const prior = memory.actions.get(actionId)
-  if (prior === undefined) return undefined
-  const exit = prior.exit
-  if (exit === undefined) {
-    // The owner's cancellation is data for waiters, not their own interruption.
-    // A removed owner leaves this dispatch free to claim the key again.
-    return restore(Deferred.await(prior.settlement)).pipe(
-      Effect.flatMap((settled) => Exit.isFailure(settled) ? restore(retry()) : settled)
-    )
-  }
-  if (exit._tag === "Success" && exit.value._tag === "Suspended") {
-    memory.actions.delete(actionId)
-    return undefined
-  }
-  return exit
-}
-
-/**
- * Keeps a settled dispatch for replay and advances its key's latest attempt;
- * an interrupted dispatch has no settlement to replay, and a suspended one is
- * retired by the next dispatch, so neither advances it.
- */
-const recordSettlement = (
-  memory: Memory,
-  owner: ActionState,
-  options: ActionExecuteOptions,
-  actionId: string,
-  exit: Exit.Exit<Result>
-) => {
-  if (Exit.isSuccess(exit)) {
-    owner.exit = exit
-    if (exit.value._tag !== "Suspended") {
-      memory.latestAttempts.set(options.key, Math.max(memory.latestAttempts.get(options.key) ?? 0, options.attempt))
-    }
-  } else memory.actions.delete(actionId)
-  return Deferred.succeed(owner.settlement, exit)
-}
-
-/** Runs an action as the owner of its key and attempt, on an instance of its own. */
-const runAction = (
-  memory: Memory,
-  instance: Instance,
-  options: ActionExecuteOptions,
-  actionId: string,
-  restore: Restore
-) => {
-  const owner: ActionState = { exit: undefined, settlement: Deferred.makeUnsafe<Exit.Exit<Result>>() }
-  memory.actions.set(actionId, owner)
-  const actionInstance = makeInstance(instance.flow, instance.executionId)
-  actionInstance.interrupted = instance.interrupted
-  // DECIDED: the waiting classification is threaded through the dispatch's
-  // instance and back, because a driver gives an action its own instance
-  // while `annotateWaiting` is documented to reach the parked run. An
-  // implementation that declares one — `Sleep` under `timer`, `WaitFor` under
-  // `event` with its wake token — writes it here, so without the thread-back
-  // the driver would park on the derived default and the declaration would
-  // be inert for every action. It is seeded as well as copied back so a body
-  // that annotated before dispatching keeps its own declaration, and so the
-  // consumption `deferredResult` performs on a settled wait travels out the
-  // same way (issue #42).
-  const waitingBefore = instance.waiting
-  actionInstance.waiting = waitingBefore
-  return restore(options.action.executeEncoded.pipe(
-    Flow.intoResult,
-    Effect.provideService(FlowRuntime.FlowInstance, actionInstance),
-    Effect.provideService(Action.StoredSerialization, memory.serialization)
-  )).pipe(
-    Effect.onExit((exit) => recordSettlement(memory, owner, options, actionId, exit)),
-    Effect.ensuring(Effect.sync(() => {
-      if (instance.waiting === waitingBefore) instance.waiting = actionInstance.waiting
-    }))
-  )
-}
-
-/** Lists the dispatch `actionId` of `key` under the execution that made it, to be forgotten with it. */
-const useActionKey = (memory: Memory, executionId: string, key: string, actionId: string): void => {
-  const state = memory.executions.get(executionId)
-  // A dispatch outside any execution this engine admitted has no lineage to be forgotten with.
-  if (state === undefined) return
-  const actionIds = state.actionKeys.get(key) ?? new Set<string>()
-  actionIds.add(actionId)
-  state.actionKeys.set(key, actionIds)
-}
-
-// Untraced because action execution is a retry-loop hot path.
-const actionExecute = Effect.fnUntraced(function*(
-  memory: Memory,
-  options: ActionExecuteOptions
-): Effect.fn.Return<Result, never, FlowRuntime.FlowInstance> {
-  const instance = yield* FlowRuntime.FlowInstance
-  // Publish ownership and install its settlement finalizer without an
-  // interruptible gap. Even a scheduler yield during Deferred allocation
-  // must not let a second caller claim the same key and attempt.
-  return yield* Effect.uninterruptibleMask((restore) =>
-    Effect.suspend(() => {
-      const actionId = JSON.stringify([options.key, options.attempt])
-      useActionKey(memory, instance.executionId, options.key, actionId)
-      const prior = priorSettlement(memory, actionId, restore, () =>
-        actionExecute(memory, options).pipe(Effect.provideService(FlowRuntime.FlowInstance, instance)))
-      if (prior !== undefined) {
-        return prior
-      }
-      return runAction(memory, instance, options, actionId, restore)
-    })
-  )
-})
-
 /** A round's settlement, once its fiber has one. */
-const settledResult = (memory: Memory, flow: Flow.Any, executionId: string, state: ExecutionState) => {
+const settledResult = (flow: Flow.Any, state: ExecutionState) => {
   const exit = state.fiber?.pollUnsafe()
   if (!exit) return Effect.succeedNone
   if (Exit.isFailure(exit)) {
@@ -1124,9 +1079,9 @@ const settledResult = (memory: Memory, flow: Flow.Any, executionId: string, stat
     // Preserve its whole cause, including any failed interruption cleanup.
     return Cause.hasInterrupts(exit.cause)
       ? Effect.succeedSome(new Flow.Complete({ exit }))
-      : Effect.die(exit.cause)
+      : Effect.failCause(exit.cause)
   }
-  return Effect.map(settlement(memory, flow, executionId, exit.value), Option.some)
+  return Effect.map(settlement(state, flow, exit.value), Option.some)
 }
 
 /**
@@ -1149,7 +1104,7 @@ const poll = (
     if (state.instance.flow._tag !== flow._tag) return Effect.succeedNone
     return Effect.andThen(
       authorize(flow, state, executionId),
-      Effect.suspend(() => settledResult(memory, flow, executionId, state))
+      Effect.suspend(() => settledResult(flow, state))
     )
   })
 
@@ -1288,8 +1243,7 @@ const adapter = (memory: Memory): Encoded => ({
   resume: (flow, executionId, options) =>
     options?.poll === true ? pollResume(memory, flow, executionId) : resumeAuthorized(memory, flow, executionId),
   resumeSignal: (_flow, executionId) => resumeSignal(memory, executionId),
-  actionExecute: (options) => actionExecute(memory, options),
-  actionLatestAttempt: ({ key }) => Effect.sync(() => Option.fromNullishOr(memory.latestAttempts.get(key))),
+  ...memory.actions.hooks,
   poll: (flow, executionId) => poll(memory, flow, executionId),
   deferredResult: (deferred) => deferredResult(memory, deferred),
   deferredDone: (options) => deferredDone(memory, options),
@@ -1334,6 +1288,8 @@ export const layerMemory: Layer.Layer<FlowRuntime.FlowRuntime> = Layer.effect(Fl
       () => RpcSerialization.json
     )
     const memory = makeMemory(scope, yield* FiberMap.make<string>(), () => engine, serialization)
+    yield* Effect.addFinalizer(() =>
+      Effect.forEach([...memory.retained], (parked) => releaseRetained(memory, parked), { discard: true }))
     const engine: Port = bindHostCeiling(host, makeUnsafe(adapter(memory)))
     return engine
   })

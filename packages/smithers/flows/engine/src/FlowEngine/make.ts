@@ -36,9 +36,14 @@ type Handler = Parameters<Encoded["register"]>[1]
  * handoff names its next round's flow by tag, so the trampoline reads the
  * declaration back from here.
  */
-const declare = (declarations: Declarations, flow: Flow.Any, scope: Scope.Closeable) =>
+const declare = (
+  declarations: Declarations,
+  flow: Flow.Any,
+  scope: Scope.Closeable,
+  services: Context.Context<FlowRuntime.FlowRuntime>
+) =>
   Effect.suspend(() => {
-    const registration = { flow, scope }
+    const registration = { flow, scope, services }
     const entries = declarations.get(flow._tag) ?? []
     declarations.set(flow._tag, entries)
     entries.push(registration)
@@ -55,15 +60,22 @@ const makeRegister = (options: Encoded, declarations: Declarations): Port["regis
   const withRegistrationGate = makeRegistrationGate()
   // Only the driver's registration may be interrupted; its failure closes the
   // registration's scope.
-  const admit = (flow: Flow.Any, handler: Handler, ifAbsent: boolean) =>
+  const admit = (
+    flow: Flow.Any,
+    handler: Handler,
+    services: Context.Context<FlowRuntime.FlowRuntime>,
+    ifAbsent: boolean
+  ) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function*() {
         // The gate keeps a losing lazy admission behind the real handler's
         // construction. Skipping acquires no registration resources.
         if (ifAbsent && declarations.has(flow._tag)) return
         const scope = yield* Scope.fork(yield* Effect.scope)
-        yield* declare(declarations, flow, scope)
-        const register = options.register(flow, handler).pipe(Effect.provideService(Scope.Scope, scope))
+        yield* declare(declarations, flow, scope, services)
+        const register = Effect.suspend(() => options.register(flow, handler)).pipe(
+          Effect.provideService(Scope.Scope, scope)
+        )
         yield* restore(register).pipe(Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))))
       })
     )
@@ -71,7 +83,8 @@ const makeRegister = (options: Encoded, declarations: Declarations): Port["regis
   return Effect.fnUntraced(function*(flow, execute, registrationOptions) {
     const services = (yield* Effect.context<FlowRuntime.FlowRuntime>()).pipe(Context.omit(CurrentRegistrations))
     const handler = declaredHandler(flow, services, execute)
-    return yield* withRegistrationGate(flow._tag, admit(flow, handler, registrationOptions?.ifAbsent === true))
+    const admission = admit(flow, handler, services, registrationOptions?.ifAbsent === true)
+    return yield* withRegistrationGate(flow._tag, admission)
   })
 }
 

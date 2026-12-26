@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Action, DurableDeferred, Flow, Interpreter, RetryPolicy } from "@smthrs/flow"
+import { Action, DurableDeferred, Flow, FlowRuntime, Interpreter, RetryPolicy } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Effect, Exit, Fiber, Layer, Option, Schema } from "effect"
 import type * as EffectDigest from "effect/crypto/Digest"
@@ -168,4 +168,22 @@ describe("FlowProxy", () => {
       expect(Option.isSome(result) && result.value._tag === "Complete" && result.value.exit).toEqual(Exit.succeed(42))
     }).pipe(Effect.provide(layer))
   })
+})
+
+it("round-trips storage outages for flows with no business errors on both transports", () => {
+  const declaration = Flow.make("storage", { payload: {}, body: () => Node.succeed(undefined) })
+  const rpc = FlowProxy.toRpcGroup([declaration])
+  const http = FlowProxy.toHttpApiGroup("flows", [declaration])
+  const unavailable = new FlowRuntime.StoreUnavailable({ executionId: "retry-id" })
+  for (const operation of ["storage", "storageDiscard"] as const) {
+    for (const schema of [
+      rpc.requests.get(operation)!.errorSchema,
+      Schema.Union([...http.endpoints[operation]!.error])
+    ]) {
+      const codec = Schema.toCodecJson(schema as Schema.Codec<unknown>)
+      const decoded = Schema.decodeSync(codec)(Schema.encodeSync(codec)(unavailable))
+      expect(decoded).toBeInstanceOf(FlowRuntime.StoreUnavailable)
+      expect(decoded).toMatchObject({ executionId: "retry-id", code: "store_unavailable" })
+    }
+  }
 })

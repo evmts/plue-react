@@ -86,29 +86,13 @@ const remote = <A, E>(
     Effect.catchIf((error): error is never => error instanceof RpcClientError, (error) => Effect.die(error))
   )
 
-/** Asks the remote engine to cancel a run: best effort, bounded, and logged when it fails. */
-const cancelRemote = (
-  client: Client,
-  operation: FlowProxy.OperationAddresses,
-  flow: Flow.Any,
-  executionId: string,
-  capabilityCeilings: CapabilitySet.CapabilitySet["groups"]
-) =>
-  client[operation.interrupt]!({ executionId, capabilityCeilings }).pipe(
-    Effect.interruptible,
-    Effect.timeout("5 seconds"),
-    Effect.ignore({ log: "Warn" }),
-    Effect.annotateLogs({ flow: flow._tag, executionId })
-  )
-
 /**
- * Forwards the parent's cancellation to the remote run when the call's scope
- * closes on an interrupted parent: the remote engine has no lineage edge to
- * carry it.
+ * The RPC scope ends at acknowledgement. A discarded run stays attached to
+ * its parent's flow scope, so reconnect under the original binding and
+ * ceilings if that parent is cancelled. Bound connection and delivery together.
  */
 const forwardCancellation = (
-  client: Client,
-  operation: FlowProxy.OperationAddresses,
+  binding: Proxy,
   flow: Flow.Any,
   executionId: string,
   capabilityCeilings: CapabilitySet.CapabilitySet["groups"],
@@ -116,11 +100,16 @@ const forwardCancellation = (
 ) =>
   Effect.flatMap(Effect.serviceOption(FlowRuntime.FlowInstance), (parent) => {
     if (Option.isNone(parent)) return Effect.void
-    return Effect.addFinalizer(() =>
-      parent.value.interrupted && !settlement.completed
-        ? cancelRemote(client, operation, flow, executionId, capabilityCeilings)
-        : Effect.void
-    )
+    return Flow.addFinalizer(() => {
+      if (!parent.value.interrupted || settlement.completed) return Effect.void
+      return remote(binding, flow, (client, operation) =>
+        client[operation.interrupt]!({ executionId, capabilityCeilings })).pipe(
+          Effect.interruptible,
+          Effect.timeout("5 seconds"),
+          Effect.catchCause((cause) => Effect.logWarning(cause)),
+          Effect.annotateLogs({ flow: flow._tag, executionId })
+        )
+    }).pipe(Effect.provideService(FlowRuntime.FlowInstance, parent.value))
   })
 
 /**
@@ -145,7 +134,7 @@ export const callRemote = (
     Effect.gen(function*() {
       const capabilityCeilings = yield* requestedAuthority(flow)
       const settlement = { completed: false }
-      yield* forwardCancellation(client, operation, flow, request.executionId, capabilityCeilings, settlement)
+      yield* forwardCancellation(binding, flow, request.executionId, capabilityCeilings, settlement)
       const wire = { payload: request.payload, executionId: request.executionId, capabilityCeilings }
       const ask = request.discard === true
         ? Effect.as(client[operation.discard]!(wire), request.executionId)

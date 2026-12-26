@@ -32,6 +32,19 @@ const failDeclared = (flow: Flow.Any, error: unknown) =>
       Effect.fail(error)
   })
 
+/** Preserve each failure site's annotations while checking the decoded error.
+ * @internal
+ */
+export const failDeclaredCause = (flow: Flow.Any, cause: Cause.Cause<unknown>) =>
+  Effect.forEach(cause.reasons, (reason) =>
+    Cause.isFailReason(reason)
+      ? failDeclared(flow, reason.error).pipe(Effect.catchCause((checked) =>
+        Effect.succeed(checked.reasons.map((validated) => validated.annotate(Cause.reasonAnnotations(reason))))
+      ))
+      : Effect.succeed([reason])).pipe(Effect.flatMap((reasons) =>
+        Effect.failCause(Cause.fromReasons(reasons.flat()))
+      ))
+
 /** Checks a round's success against the declared schema. A handoff round has none of its own. */
 const succeedDeclared = (flow: Flow.Any, value: unknown) =>
   Effect.flatMap(FlowRuntime.FlowInstance, (instance) =>
@@ -57,14 +70,7 @@ export const declaredHandler = (
       // Schema validation must retain cause annotations: dispatch recorded the
       // failing node, action and actual attempt before it reached this boundary.
       Effect.catchCause((cause) =>
-        Effect.forEach(cause.reasons, (reason) =>
-          Cause.isFailReason(reason)
-            ? failDeclared(flow, reason.error).pipe(Effect.catchCause((checked) =>
-              Effect.succeed(checked.reasons.map((validated) => validated.annotate(Cause.reasonAnnotations(reason))))
-            ))
-            : Effect.succeed([reason])).pipe(Effect.flatMap((reasons) =>
-              Effect.failCause(Cause.fromReasons(reasons.flat()))
-            ))
+        failDeclaredCause(flow, cause)
       ),
       Effect.flatMap((value) =>
         succeedDeclared(flow, value)

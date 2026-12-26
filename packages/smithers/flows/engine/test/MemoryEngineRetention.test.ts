@@ -8,7 +8,7 @@
 import { describe, expect } from "@effect/vitest"
 import { Action, DurableClock, DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
-import { Effect, Exit, Option, Schema } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Option, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { FlowEngine } from "../src/index.ts"
 import { effect, pollUntil } from "./Harness.ts"
@@ -225,3 +225,138 @@ describe("FlowEngine.layerMemory settled lineages", () => {
       )
     }).pipe(Effect.scoped, Effect.provide(FlowEngine.layerMemory)))
 })
+
+effect("retiring the producer preserves a parked consumer and a newer in-flight cache generation", () =>
+  Effect.scoped(Effect.gen(function*() {
+    const engine = yield* FlowRuntime.FlowRuntime
+    const fill = yield* makeFill
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const uses = Flow.make("memory-retention/shared-cache", {
+      payload: {},
+      success: Schema.Number,
+      body: () => Node.succeed(0)
+    })
+    let calls = 0
+    let ready = false
+    const action = Action.withCache(Action.make({
+      name: "memory-retention/reusable",
+      idempotencyKey: "same",
+      success: Schema.Number,
+      execute: Effect.gen(function*() {
+        const count = ++calls
+        if (count === 2) {
+          yield* Deferred.succeed(entered, undefined)
+          yield* Deferred.await(release)
+        }
+        return count
+      })
+    }), { scope: "shared", ttlMs: 1 })
+    yield* engine.register(uses, (_, executionId) =>
+      Effect.gen(function*() {
+        const value = yield* action
+        if (executionId === "consumer" && !ready) return yield* Flow.suspend(yield* FlowRuntime.FlowInstance)
+        return value
+      }))
+    expect(yield* uses.execute({}, { executionId: "producer" })).toBe(1)
+    yield* uses.execute({}, { executionId: "consumer", discard: true })
+    const parked = yield* pollUntil(uses.poll("consumer"), (result) => result._tag === "Suspended", { turns: 200 })
+    expect(Option.isSome(parked)).toBe(true)
+    expect(calls).toBe(1)
+    yield* TestClock.adjust(2)
+    const running = yield* uses.execute({}, { executionId: "new" }).pipe(Effect.forkChild)
+    yield* TestClock.adjust(0)
+    expect(yield* Deferred.isDone(entered)).toBe(true)
+    yield* fill(retention)
+    expect(yield* stateOf(uses, "producer")).toBe("forgotten")
+    ready = true
+    yield* uses.resume("consumer")
+    const done = yield* pollUntil(uses.poll("consumer"), (result) => result._tag === "Complete", { turns: 200 })
+    expect(Option.isSome(done) && done.value._tag === "Complete" && done.value.exit).toEqual(Exit.succeed(1))
+    yield* Deferred.succeed(release, undefined)
+    expect(yield* Fiber.join(running)).toBe(2)
+    expect(yield* uses.execute({}, { executionId: "join-new" })).toBe(2)
+    expect(calls).toBe(2)
+  })).pipe(
+    Effect.provide(FlowEngine.layerMemory),
+    Effect.provideService(Action.CurrentCacheEnvironment, { layers: ["test"], capabilities: {} })
+  ))
+
+effect("a settled child stays pinned across an asynchronous join and parent cancellation", () =>
+  Effect.scoped(Effect.gen(function*() {
+    const engine = yield* FlowRuntime.FlowRuntime
+    const fill = yield* makeFill
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const joined = yield* Deferred.make<void>()
+    let block = false
+    const number = Schema.declareConstructor<number>()([], () => (input) =>
+      block
+        ? Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)), Effect.as(input as number))
+        : Effect.succeed(input as number))
+    const child = Flow.make("memory-retention/async-child", {
+      payload: { value: number },
+      success: Schema.Number,
+      body: () => Node.succeed(0)
+    })
+    const parent = Flow.make("memory-retention/async-parent", { payload: {}, body: () => Node.succeed(undefined) })
+    let calls = 0
+    yield* engine.register(child, () => Effect.sync(() => ++calls))
+    const join = () => engine.execute(child, { executionId: "child", payload: { value: 1 } })
+    expect(yield* join()).toBe(1)
+    block = true
+    yield* engine.register(parent, () =>
+      Effect.gen(function*() {
+        yield* join().pipe(Effect.orDie)
+        yield* Deferred.succeed(joined, undefined)
+        return yield* Effect.never
+      }))
+    const caller = yield* parent.execute({}, { executionId: "parent" }).pipe(Effect.forkChild)
+    yield* Deferred.await(entered)
+    yield* fill(retention)
+    expect(yield* stateOf(child, "child")).toBe("Complete")
+    yield* Deferred.succeed(release, undefined)
+    yield* Deferred.await(joined)
+    yield* engine.interrupt(parent, "parent")
+    const exit = yield* Fiber.await(caller)
+    expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+    expect(yield* stateOf(child, "child")).toBe("Complete")
+    expect(calls).toBe(1)
+  })).pipe(Effect.provide(FlowEngine.layerMemory)))
+
+effect("exhausted handoffs retire while a pending handoff can still open its successor", () =>
+  Effect.scoped(Effect.gen(function*() {
+    const engine = yield* FlowRuntime.FlowRuntime
+    const bounded = Flow.make("memory-retention/bounded", {
+      payload: {},
+      maxRounds: 1,
+      success: Schema.Number,
+      body: () => Node.succeed(0)
+    })
+    const pending = Flow.make("memory-retention/pending", {
+      payload: {},
+      success: Schema.Number,
+      body: () => Node.succeed(0)
+    })
+    let starts = 0
+    const forward = () =>
+      Effect.map(FlowRuntime.FlowInstance, (instance) => {
+        starts++
+        instance.handoff = new Flow.Handoff({ flow: Filler._tag, payload: { n: 42 } })
+        return 0
+      })
+    yield* engine.register(bounded, forward)
+    yield* engine.register(pending, forward)
+    const missing = yield* Effect.exit(pending.execute({}, { executionId: "pending" }))
+    expect(Exit.isFailure(missing) && Cause.squash(missing.cause)).toBeInstanceOf(FlowEngine.FlowNotRegistered)
+    for (let n = 0; n <= retention; n++) {
+      const exit = yield* Effect.exit(bounded.execute({}, { executionId: `bounded-${n}` }))
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBeInstanceOf(Flow.MaxRoundsExceeded)
+    }
+    expect(yield* stateOf(bounded, "bounded-0")).toBe("forgotten")
+    expect(yield* stateOf(bounded, "bounded-1")).toBe("Handoff")
+    expect(yield* stateOf(pending, "pending")).toBe("Handoff")
+    yield* engine.register(Filler, ({ n }) => Effect.succeed(n))
+    expect(yield* pending.execute({}, { executionId: "pending" })).toBe(42)
+    expect(starts).toBe(retention + 2)
+  })).pipe(Effect.provide(FlowEngine.layerMemory)))

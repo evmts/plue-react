@@ -523,14 +523,20 @@ export const makeActionExecute = (options: Encoded) => {
       )
       const error = retry === undefined ? Option.none() : retryableError(options, result.exit, exit)
       const delay = yield* retryDelay(retry, attempt, retryStartMs, error)
-      if (Option.isNone(delay)) {
-        return new Flow.Complete({
-          exit: Exit.isSuccess(exit) ? exit : Exit.failCause(annotateFailure(exit.cause))
-        })
+      if (Option.isSome(delay)) {
+        yield* refuseIrreversibleRetry(action, attempt + 1)
+        yield* Effect.sleep(delay.value)
+        // A scheduler can wake later than the delay the policy admitted.
+        const limit = retry?.policy.expirationMs
+        if (limit === undefined || (yield* Clock.currentTimeMillis) - retryStartMs <= limit) {
+          attempt++
+          continue
+        }
+        yield* Effect.annotateCurrentSpan({ "retry.stopReason": "expired", "retry.attempt": attempt })
       }
-      attempt++
-      yield* refuseIrreversibleRetry(action, attempt)
-      yield* Effect.sleep(delay.value)
+      return new Flow.Complete({
+        exit: Exit.isSuccess(exit) ? exit : Exit.failCause(annotateFailure(exit.cause))
+      })
     }
   })
   return Effect.fnUntraced(function*<
