@@ -1146,13 +1146,15 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     effect function planOf(commit: string, site: Site, own: Prepared) {
       try verifiedDeclaration(site, own)
       const plan = ["ci", ...own.labels, "--plan", "--format", "json", ...pointed(site, own)]
+      // Request exactly PrintedPlan on both paths. Older planners still return the full graph.
+      const environment = { ...startEnv(site), SMITHERS_CI_RECEIPT: "replay-plan" }
       const coord = try coordinatorFor(commit, site, own, false)
       const fromCoord = coord === undefined
         ? undefined
-        : try planViaCoordinator(coord.worker, site.copy, plan, startEnv(site), stepLimit, stall)
+        : try planViaCoordinator(coord.worker, site.copy, plan, environment, stepLimit, stall)
       const planned = fromCoord ?? (try effect {
         const [command, ...args] = plannerCommand(site.place, [site.copy, site.cache], options.smthrs, plan)
-        return try planOutput(command, args, site.copy, startEnv(site), stepLimit, stall)
+        return try planOutput(command, args, site.copy, environment, stepLimit, stall)
       })
       const printed = Schema.decodeUnknownEffect(Schema.fromJsonString(PrintedPlan))(planned) catch effect () => {
         throw failure("command-failed", `smthrs ci --plan printed no plan: ${reasonOf({ stdout: planned, stderr: "" })}`)

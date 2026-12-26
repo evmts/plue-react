@@ -110,6 +110,34 @@ describe("multiple patterns", () => {
     expect(JSON.parse(executed.output).ok).toBe(true)
   })
 
+  it("returns only the score inputs for an explicit replay plan, preserving keys, order and errors", async () => {
+    const options = { environment: { ...process.env, SMITHERS_CI_RECEIPT: "replay-plan" } }
+    const args = ["ci", "//packages/a/...", "//packages/c/...", "--plan", "--json"]
+    const ordinary = await serve(root, args)
+    const compact = await serve(root, args, options)
+    expect(ordinary.exitCode, ordinary.logs).toBe(0)
+    expect(compact.exitCode, compact.logs).toBe(0)
+    const full = JSON.parse(ordinary.output)
+    expect(full.targets).toHaveLength(4)
+    expect(full.targets[0].keyMaterial).toBeDefined()
+    expect(JSON.parse(compact.output)).toEqual({
+      verb: full.verb,
+      pattern: full.pattern,
+      roots: full.roots,
+      targets: full.targets.map((target: Record<string, unknown>) => ({
+        label: target.label,
+        target: target.target,
+        keyPreview: target.keyPreview,
+        cacheable: target.cacheable,
+        dependencies: target.dependencies
+      }))
+    })
+    const invalid = [...args, "//packages/b:missing"]
+    const refused = await serve(root, invalid, options)
+    expect(refused.exitCode).toBe(1)
+    expect(refused).toEqual(await serve(root, invalid))
+  })
+
   it("plans ci over the union of every pattern", async () => {
     const { exitCode, output } = await serve(root, [
       "ci",

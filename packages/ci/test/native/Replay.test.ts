@@ -678,7 +678,14 @@ jobs:
     const seen = keep(temporary("plan-count"))
     const noFastPlan = fakeSmthrs([
       "case \" $* \" in *\" --plan \"*)",
-      `if [ -f "${seen}/planned" ]; then echo "invalid second plan"; else touch "${seen}/planned"; echo '{"targets":[]}'; fi`,
+      `if [ -f "${seen}/planned" ]; then`,
+      "  [ \"$SMITHERS_CI_RECEIPT\" = replay-plan ] || exit 42",
+      "  echo \"invalid second plan\"",
+      "else",
+      "  [ \"$SMITHERS_CI_RECEIPT\" != replay-plan ] || exit 43",
+      `  touch "${seen}/planned"`,
+      `  echo '{"targets":[]}'`,
+      "fi",
       "exit 0;; esac",
       `echo '{"ok":true,"counts":{"ran":1,"hit":0,"failed":0,"skipped":0},"results":[{"label":"//:a","status":"ran","key":"a","durationMs":1}]}' > "$results"`
     ].join("\n"))

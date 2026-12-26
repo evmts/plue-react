@@ -674,7 +674,8 @@ const replayIn = <R>(
     ) {
       const plan = ["ci", ...patterns, "--plan", "--format", "json", "--workspace", copy]
       const [command, ...args] = held(place, [copy], [smthrs, ...plan])
-      const environment = { ...buildEnvironment(place, "plan"), ...cacheEnv }
+      // Only the score comparison consumes PrintedPlan. Install and selection need other fields.
+      const environment = { ...buildEnvironment(place, "plan"), ...cacheEnv, SMITHERS_CI_RECEIPT: "replay-plan" }
       const planned = try planOutput(command, args, copy, environment, stepLimit, stall)
       const printed = Schema.decodeUnknownEffect(Schema.fromJsonString(PrintedPlan))(planned) catch effect () => {
         throw failure("command-failed", `smthrs ci --plan printed no plan: ${reasonOf({ stdout: planned, stderr: "" })}`)

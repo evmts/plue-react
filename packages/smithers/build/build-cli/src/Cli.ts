@@ -1501,6 +1501,20 @@ const writeReceipt = (file: FileHandle, source: string, config: RuntimeConfig): 
     )
   )
 
+/** Replay compares these fields, whether the plan came with a run or a separate planning request. */
+const replayPlan = (plan: Pick<CiPlan, "pattern" | "roots" | "targets">) => ({
+  verb: "ci",
+  pattern: plan.pattern,
+  roots: plan.roots,
+  targets: plan.targets.map(({ label, target, keyPreview, cacheable, dependencies }) => ({
+    label,
+    target,
+    keyPreview,
+    cacheable,
+    dependencies
+  }))
+})
+
 /** Project results without raw child output or executable target attributes.
  * @category execution
  * @since 1.0.0
@@ -1568,18 +1582,7 @@ export const receiptOf = (
       }),
     ...(peerCache === undefined ? {} : { peerCache }),
     ...(includeSelection && selected !== undefined ? { selected } : {}),
-    plan: plan === undefined ? undefined : {
-      verb: "ci",
-      pattern: plan.pattern,
-      roots: plan.roots,
-      targets: plan.targets.map(({ label, target, keyPreview, cacheable, dependencies }) => ({
-        label,
-        target,
-        keyPreview,
-        cacheable,
-        dependencies
-      }))
-    },
+    plan: plan === undefined ? undefined : replayPlan(plan),
     results,
     version: 1,
     ...(shard === undefined ? {} : { shard })
@@ -1724,8 +1727,10 @@ const executeWithResults = async <A extends Outcome>(
   if (!isSummary(outcome)) {
     // The apply preflight consumes only the exit status on success. The complete plan
     // has already been built, and refusals still take the error path above.
-    if (options.plan && code === "ci_failed" && environmentOf(config)["SMITHERS_CI_PLAN_CHECK"] === "1") {
-      return undefined
+    if (options.plan && "edges" in outcome && outcome.verb === "ci") {
+      const environment = environmentOf(config)
+      if (environment["SMITHERS_CI_PLAN_CHECK"] === "1") return undefined
+      if (environment["SMITHERS_CI_RECEIPT"] === "replay-plan") return context.ok(replayPlan(outcome))
     }
     return settle(context, config, outcome)
   }

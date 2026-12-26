@@ -712,7 +712,7 @@ describe("a replay that runs", () => {
           command,
           [
             "#!/bin/sh",
-            `echo "$*" >> ${JSON.stringify(log)}`,
+            `echo "$SMITHERS_CI_RECEIPT $*" >> ${JSON.stringify(log)}`,
             `${JSON.stringify(smthrs)} "$@"`,
             "status=$?",
             "results=''",
@@ -773,7 +773,9 @@ describe("a replay that runs", () => {
         { modes: ["normal", "fast"] },
         withCommand(invalidWrapper.command) as never
       )
-      expect(invalidWrapper.commands().filter((line) => line.includes("--plan"))).toHaveLength(1)
+      const plans = invalidWrapper.commands().filter((line) => line.includes("--plan"))
+      expect(plans).toHaveLength(1)
+      expect(plans[0]).toMatch(/^replay-plan /)
       expect(fallbackPlan?.roots).toContain("//:a0_0")
     },
     600_000
