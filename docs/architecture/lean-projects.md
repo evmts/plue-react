@@ -50,6 +50,52 @@ missing, the journal suite skips the comparison. On a disagreement, keep the
 failing input, compare the driver’s decoding with the test’s encoding, and
 check the intended rule before changing either side.
 
+## Audit a reference fixture
+
+Six models also ship JSON tables for implementation tests. A proof-only edit
+can leave the table values unchanged and still invalidate the fixture. Its
+digest covers the model files, `Main.lean`, `lean-toolchain`, `lakefile.toml`,
+`check.mjs` and the table data.
+
+For example, start at the repository root with Node and the pinned Lean
+toolchain available. Run the billing check in a subshell so Elan picks up
+the local pin and the parent shell stays at the repository root.
+
+```sh
+(cd apps/mvp/spec/lean/billing && node check.mjs)
+```
+
+A successful run reports the number of proofs and reference tables. The
+checker verifies the digest, compiles the models with warnings treated as
+errors, audits the axioms used by each theorem and compares newly computed
+tables with the stored fixture. Read each theorem's hypotheses when applying
+it. For example, `checkout_single_settlement` in
+[BillingLedger.lean](../../apps/mvp/spec/lean/billing/BillingLedger.lean)
+assumes an applied credit with a checkout session ID. Its conclusion concerns
+a second settlement for that same session.
+
+The table pairs each checker with the fixture it owns. Run `node check.mjs`
+in the directory containing the checker.
+
+| Model | Checker | Fixture |
+| --- | --- | --- |
+| Billing | [billing/check.mjs](../../apps/mvp/spec/lean/billing/check.mjs) | [billing.json](../../apps/mvp/tests/fixtures/billing.json) |
+| Cloud gifts | [cloud_gifts/check.mjs](../../apps/sh/spec/lean/cloud_gifts/check.mjs) | [cloud_gifts.json](../../apps/sh/test/fixtures/cloud_gifts.json) |
+| Cloud sessions | [cloud_sessions/check.mjs](../../apps/sh/spec/lean/cloud_sessions/check.mjs) | [cloud_sessions.json](../../apps/sh/test/fixtures/cloud_sessions.json) |
+| Worker lifecycle | [lifecycle/check.mjs](../../packages/ci/spec/lean/lifecycle/check.mjs) | [lifecycle.json](../../packages/ci/test/fixtures/lifecycle.json) |
+| Remote cache | [remote_cache/check.mjs](../../packages/smithers/build/build-cli/spec/lean/remote_cache/check.mjs) | [remote_cache.json](../../packages/smithers/build/build-cli/test/fixtures/remote_cache.json) |
+| CAS and cobuild | [cas_cobuild/check.mjs](../../packages/smithers/build/infra/spec/lean/cas_cobuild/check.mjs) | [cas-cobuild.json](../../packages/smithers/build/infra/worker/test/fixtures/cas-cobuild.json) |
+
+If the digest is stale, inspect the input changes first. For an intentional
+update, run `node check.mjs --write` in that model directory, review the
+fixture diff and run `node check.mjs` again. A digest-only change is different
+from a change in the expected table values. Run the linked implementation
+test below to check the behavior on the other side of the comparison.
+
+The `--test` mode can report fixture integrity only when `lean` is missing
+and `LEAN` is unset. It still rejects stale inputs. Use the command without
+`--test` when you need to confirm that Lean ran.
+
 ## Find a model
 
 Open the Lake configuration to locate the project directory and executable.
