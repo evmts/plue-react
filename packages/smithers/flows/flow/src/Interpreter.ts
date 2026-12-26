@@ -1051,9 +1051,13 @@ const implementationRefusal = (
       if (!Schema.isSchema(expected)) return false
       const identity = (schema: Schema.Top) => canonicalize(Node.schemaIdentity(schema, { onExcessProperty: "error" }))
       // The wire document alone cannot distinguish e.g. NumberFromString from String.
-      return identity(expected) === identity(actual) && identity(Schema.toType(expected)) === identity(Schema.toType(actual))
+      return identity(expected) === identity(actual) &&
+        identity(Schema.toType(expected)) === identity(Schema.toType(actual))
     }
-    if (registered.tier === tier && compatible("payloadSchema") && compatible("successSchema") && compatible("errorSchema")) {
+    if (
+      registered.tier === tier && compatible("payloadSchema") && compatible("successSchema") &&
+      compatible("errorSchema")
+    ) {
       return undefined
     }
     return refusal(
@@ -1679,21 +1683,22 @@ const combine = Effect.fnUntraced(function*(
 
 // Only pass a handoff through parents that forward their child's result
 // unchanged. A map, a join, or a subsequent step would consume it as data.
+// Only structural value edges can advance the walk. Each node has one
+// such parent at most, and KeyMaterial.dependencies deduplicates readers.
 const tailCall = (walk: Walk, id: string): boolean => {
   const pending = [id]
-  const visited = new Set<string>()
   while (pending.length > 0) {
     const child = pending.pop()!
-    if (visited.has(child)) continue
-    visited.add(child)
     for (const reader of walk.readers.get(child) ?? []) {
       const ast = walk.byId.get(reader)!.ast
       const position = walk.sources.get(reader)?.indexOf(child) ?? -1
-      if (position < 0 || !(
-        (ast._tag === "FlowCall" && ast.mode === "inline") ||
-        (ast._tag === "AndThen" && position === 1) ||
-        (ast._tag === "Branch" && position > 0) || ast._tag === "Catch"
-      )) return false
+      if (
+        position < 0 || !(
+          (ast._tag === "FlowCall" && ast.mode === "inline") ||
+          (ast._tag === "AndThen" && position === 1) ||
+          (ast._tag === "Branch" && position > 0) || ast._tag === "Catch"
+        )
+      ) return false
       pending.push(reader)
     }
   }

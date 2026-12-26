@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
+import * as Scheduler from "effect/Scheduler"
 import * as Schema from "effect/Schema"
 import { effect } from "./Harness.ts"
 import { layerWired, makeMemoryState } from "./MemoryFlowRuntime.ts"
@@ -80,14 +81,20 @@ describe("SharedCache", () => {
         const gate = yield* Deferred.make<void>()
         const error = new Error("fetch failed")
         const key = "defect"
-        const first = yield* Effect.forkChild(SharedCache.query({
-          key,
-          fn: () => Effect.andThen(Deferred.await(gate), Effect.die(error))
-        }), { startImmediately: true })
-        const second = yield* Effect.forkChild(SharedCache.query({
-          key,
-          fn: () => Effect.die("duplicate fetch")
-        }), { startImmediately: true })
+        const first = yield* Effect.forkChild(
+          SharedCache.query({
+            key,
+            fn: () => Effect.andThen(Deferred.await(gate), Effect.die(error))
+          }),
+          { startImmediately: true }
+        )
+        const second = yield* Effect.forkChild(
+          SharedCache.query({
+            key,
+            fn: () => Effect.die("duplicate fetch")
+          }),
+          { startImmediately: true }
+        )
         yield* Deferred.succeed(gate, undefined)
         for (const fiber of [first, second]) {
           const exit = yield* Fiber.await(fiber)
@@ -307,6 +314,31 @@ describe("SharedCache", () => {
   })
 
   describe("concurrency", () => {
+    it.effect("keeps a completed cold fill when a competing reader yields before claiming the slot", () =>
+      Effect.gen(function*() {
+        const store = yield* SharedCache.makeStore
+        // Sweep yields on either side of the lookup and claim. The second
+        // reader can finish its entire fetch while the first is paused.
+        for (let budget = 3; budget <= 8; budget++) {
+          let calls = 0
+          const query = store.query({
+            key: `cold-${budget}`,
+            staleTime: Infinity,
+            fn: () => Effect.sync(() => ++calls)
+          })
+          const first = yield* Effect.forkChild(
+            query.pipe(
+              Effect.provideService(Scheduler.MaxOpsBeforeYield, budget)
+            ),
+            { startImmediately: true }
+          )
+          const second = yield* query
+          const resumed = yield* Fiber.join(first)
+          expect({ budget, calls, results: [resumed.data, second.data] }).toEqual({ budget, calls: 1, results: [1, 1] })
+          expect(resumed.fetchStatus).toBe("idle")
+        }
+      }))
+
     it.effect("concurrent stale reads coalesce revalidation", () =>
       run(Effect.gen(function*() {
         let revalidations = 0
@@ -338,6 +370,89 @@ describe("SharedCache", () => {
   })
 
   describe("invalidation during a fetch", () => {
+    it.effect("skips a queued write invalidated while the previous write is still running", () =>
+      Effect.gen(function*() {
+        const memory = SharedCache.makeMemoryPersistence()
+        const release = yield* Deferred.make<void>()
+        const writes: Array<unknown> = []
+        const store = yield* SharedCache.makeStore.pipe(Effect.provideService(SharedCache.SharedCachePersistence, {
+          ...memory,
+          write: (key, entry) =>
+            Effect.gen(function*() {
+              writes.push(entry.data)
+              yield* Deferred.await(release)
+              yield* memory.write(key, entry)
+            })
+        }))
+        const key = "queued"
+        const fetch = (value: string) => store.query({ key, gcTime: 0, fn: () => Effect.succeed(value) })
+        const first = yield* Effect.forkChild(fetch("old"), { startImmediately: true })
+        const second = yield* Effect.forkChild(fetch("replacement"), { startImmediately: true })
+        const removal = yield* Effect.forkChild(store.invalidate(key), { startImmediately: true })
+        yield* Deferred.succeed(release, undefined)
+        expect((yield* Fiber.join(first)).data).toBe("old")
+        expect((yield* Fiber.join(second)).data).toBe("replacement")
+        yield* Fiber.join(removal)
+        expect(writes).toEqual(["old"])
+        const reopened = yield* SharedCache.makeStore.pipe(
+          Effect.provideService(SharedCache.SharedCachePersistence, memory)
+        )
+        const result = yield* reopened.query({ key, staleTime: Infinity, fn: () => Effect.succeed("miss") })
+        expect(result.data).toBe("miss")
+      }))
+
+    it.effect("keeps reads behind the last overlapping clear and skips an invalidated read", () =>
+      Effect.gen(function*() {
+        const memory = SharedCache.makeMemoryPersistence()
+        const firstGate = yield* Deferred.make<void>()
+        const secondGate = yield* Deferred.make<void>()
+        const events: Array<string> = []
+        let clears = 0
+        const store = yield* SharedCache.makeStore.pipe(Effect.provideService(SharedCache.SharedCachePersistence, {
+          read: (key) =>
+            Effect.suspend(() => {
+              events.push("read")
+              return memory.read(key)
+            }),
+          write: (key, entry) =>
+            Effect.suspend(() => {
+              events.push("write")
+              return memory.write(key, entry)
+            }),
+          remove: (key) =>
+            Effect.suspend(() => {
+              events.push("remove")
+              return memory.remove(key)
+            }),
+          removeAll: () =>
+            Effect.gen(function*() {
+              const id = ++clears
+              events.push(`begin ${id}`)
+              yield* Deferred.await(id === 1 ? firstGate : secondGate)
+              yield* memory.removeAll()
+              events.push(`end ${id}`)
+            })
+        }))
+        const first = yield* Effect.forkChild(store.invalidateAll, { startImmediately: true })
+        const second = yield* Effect.forkChild(store.invalidateAll, { startImmediately: true })
+        yield* Deferred.succeed(firstGate, undefined)
+        yield* Fiber.join(first)
+        const key = "between-clears"
+        const reader = yield* Effect.forkChild(
+          store.query({
+            key,
+            fn: () => Effect.succeed("new")
+          }),
+          { startImmediately: true }
+        )
+        const removal = yield* Effect.forkChild(store.invalidate(key), { startImmediately: true })
+        yield* Deferred.succeed(secondGate, undefined)
+        yield* Fiber.join(second)
+        yield* Fiber.join(removal)
+        expect((yield* Fiber.join(reader)).data).toBe("new")
+        expect(events).toEqual(["begin 1", "end 1", "begin 2", "end 2", "remove", "write"])
+      }))
+
     for (const outcome of ["success", "failure", "interrupt"] as const) {
       it.effect(`keeps the replacement after a late cold ${outcome}`, () =>
         Effect.gen(function*() {
@@ -379,9 +494,14 @@ describe("SharedCache", () => {
               read: (k) => memory.read(k).pipe(Effect.tap(() => phase === "read" ? pause : Effect.void)),
               write: (k, data) => Effect.andThen(data.data === "old" ? pause : Effect.void, memory.write(k, data))
             }))
-            const first = yield* Effect.forkChild(store.query(phase === "read" ? {
-              ...seed, fn: () => Effect.succeed("new")
-            } : seed))
+            const first = yield* Effect.forkChild(store.query(
+              phase === "read" ?
+                {
+                  ...seed,
+                  fn: () => Effect.succeed("new")
+                } :
+                seed
+            ))
             yield* Deferred.await(started)
             const clear = all ? store.invalidateAll : store.invalidate(key)
             const replace = Effect.andThen(clear, store.query({ ...seed, fn: () => Effect.succeed("new") }))

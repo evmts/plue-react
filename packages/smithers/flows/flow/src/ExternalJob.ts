@@ -239,7 +239,8 @@ export const make = <
   // Admission transfers the original start into the journaled Initialize
   // result. Only the matching first generation consumes this context.
   const inlineOrigin = Context.Reference<{ readonly id: string; readonly startedAt: number } | undefined>(
-    `${tag}/ExternalJobInlineOrigin`, { defaultValue: () => undefined }
+    `${tag}/ExternalJobInlineOrigin`,
+    { defaultValue: () => undefined }
   )
   const active = Context.Service<Active>(`${tag}/ExternalJobActive`)
   interface Lifecycle {
@@ -457,9 +458,14 @@ export const make = <
       return remaining <= 0
         ? Effect.succeedNone :
         Effect.raceFirst(
-          Effect.flatMap(effect, (value) =>
-            Effect.map(Clock.currentTimeMillis, (ended) =>
-              ended < job.startedAt + timeout ? Option.some(value) : Option.none<B>())),
+          Effect.flatMap(
+            effect,
+            (value) =>
+              Effect.map(
+                Clock.currentTimeMillis,
+                (ended) => ended < job.startedAt + timeout ? Option.some(value) : Option.none<B>()
+              )
+          ),
           Effect.as(Effect.sleep(remaining), Option.none<B>())
         )
     })
@@ -470,13 +476,17 @@ export const make = <
     Effect.flatMap(Action.CurrentAttempt, (attempt) =>
       Effect.raceFirst(
         Effect.interruptible(effect),
-        Effect.interruptible(Effect.sleep(cleanupMs).pipe(Effect.andThen(Effect.die(new Action.AttemptTimedOut({
-          actionName: `${tag}/${operation}`,
-          attempt,
-          bound: "attempt",
-          timeoutMs: cleanupMs,
-          message: `ExternalJob ${operation} exceeded ${cleanupMs}ms`
-        })))))
+        Effect.interruptible(
+          Effect.sleep(cleanupMs).pipe(Effect.andThen(Effect.die(
+            new Action.AttemptTimedOut({
+              actionName: `${tag}/${operation}`,
+              attempt,
+              bound: "attempt",
+              timeoutMs: cleanupMs,
+              message: `ExternalJob ${operation} exceeded ${cleanupMs}ms`
+            })
+          )))
+        )
       ))
   const rollback = (operation: "cancel" | "abandon", key: string) => <X, R>(effect: Effect.Effect<void, X, R>) =>
     effect.pipe(Effect.catchCause((cause) => {
@@ -491,15 +501,16 @@ export const make = <
     }))
   const toLayer = <R>(operations: Operations<typeof input.Type, H["Type"], A["Type"], E["Type"], R>) => {
     const abandon = (payload: typeof input.Type, key: string): Effect.Effect<void, E["Type"], R> =>
-      operations.abandon === undefined ? Effect.void : cleanup("abandon", Effect.suspend(() => operations.abandon!(payload, key)))
+      operations.abandon === undefined
+        ? Effect.void
+        : cleanup("abandon", Effect.suspend(() => operations.abandon!(payload, key)))
     const cancel = (handle: H["Type"], key: string) =>
       cleanup("cancel", Effect.suspend(() => operations.cancel(handle, key)))
     const bindCancellation = Layer.effectDiscard(Effect.gen(function*() {
       const table = yield* Action.Implementations
       const context = yield* Effect.context<R>()
       const lifecycle: Lifecycle = {
-        cancel: (handle, key) =>
-          cancel(handle, key).pipe(rollback("cancel", key), Effect.provideContext(context)),
+        cancel: (handle, key) => cancel(handle, key).pipe(rollback("cancel", key), Effect.provideContext(context)),
         abandon: (payload, key) => abandon(payload, key).pipe(rollback("abandon", key), Effect.provideContext(context))
       }
       lifecycles.set(table.add, lifecycle)
@@ -526,7 +537,9 @@ export const make = <
           return {
             input,
             origin: instance.executionId,
-            startedAt: origin?.id === instance.executionId ? origin.startedAt : Math.floor(yield* Clock.currentTimeMillis),
+            startedAt: origin?.id === instance.executionId
+              ? origin.startedAt
+              : Math.floor(yield* Clock.currentTimeMillis),
             generation: 1,
             probe: 1
           }
@@ -675,9 +688,14 @@ export const make = <
       })
       const stop = () => {
         const operation = Option.isSome(handle) ? "cancel" : "abandon"
-        return cleanup(operation, Effect.suspend(() =>
-          Option.isSome(handle) ? operations.cancel(handle.value, key) : operations.abandon?.(payload, key) ?? Effect.void
-        )).pipe(rollback(operation, key))
+        return cleanup(
+          operation,
+          Effect.suspend(() =>
+            Option.isSome(handle)
+              ? operations.cancel(handle.value, key)
+              : operations.abandon?.(payload, key) ?? Effect.void
+          )
+        ).pipe(rollback(operation, key))
       }
       const done = yield* attempt.pipe(
         // A provider failure is the job's to decide too, but a provider that refuses every inline attempt
@@ -772,7 +790,9 @@ export const make = <
         yield* Effect.orDie(flow.successSchema.makeEffect(done.value))
         return done.value
       }
-      return yield* execute(validated).pipe(Effect.provideService(inlineOrigin, { id: options.executionId, startedAt: begunAt }))
+      return yield* execute(validated).pipe(
+        Effect.provideService(inlineOrigin, { id: options.executionId, startedAt: begunAt })
+      )
     })
   }
   const hostFlows: ReadonlyArray<Flow.Any> = [flow, launch, observe, stop]

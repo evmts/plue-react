@@ -274,9 +274,12 @@ export const capture = (): Captured => {
   // Loader mappings may disappear before the first graph inspection.
   // Preserve lazy formatting on the ordinary path with no active loader.
   const stack = new Error()
-  pending.set(token, sources.size === 0
-    ? { stack, site: undefined }
-    : { stack: undefined, site: parseStack(stack.stack) })
+  pending.set(
+    token,
+    sources.size === 0
+      ? { stack, site: undefined }
+      : { stack: undefined, site: parseStack(stack.stack) }
+  )
   return token
 }
 

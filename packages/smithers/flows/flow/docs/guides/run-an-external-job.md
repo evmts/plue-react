@@ -163,7 +163,6 @@ object of its own. A generation stopped in process may therefore be asked to
 When upgrading, change `Build.flows` to `Build.hostFlows` in host registration
 lists. The optional `flows` metadata on a flow contains string tags.
 
-
 `call` runs the job as its own child execution, each round hands off to
 one of two private continuations, `<tag>/launch` and `<tag>/observe`, and a
 cancellation of a parked observation starts `<tag>/stop`. A host that finds an

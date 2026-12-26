@@ -630,37 +630,43 @@ const boundAttempt = (
           }
         }))
       }
-      return yield* Effect.uninterruptibleMask((restore) => Effect.gen(function*() {
-        const body = yield* Effect.forkChild(
-          Effect.interruptible(
-            Effect.provideService(effect, CurrentHeartbeat, heartbeatTimeoutMs === undefined ? Effect.void : beat)
-          ),
-          { startImmediately: true }
-        )
-        const stop = Effect.gen(function*() {
-          yield* Fiber.interrupt(body)
-          const exit = yield* Fiber.await(body)
-          return Exit.isSuccess(exit) ? [] : exit.cause.reasons.filter((reason) => !Cause.isInterruptReason(reason))
+      return yield* Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function*() {
+          const body = yield* Effect.forkChild(
+            Effect.interruptible(
+              Effect.provideService(effect, CurrentHeartbeat, heartbeatTimeoutMs === undefined ? Effect.void : beat)
+            ),
+            { startImmediately: true }
+          )
+          const stop = Effect.gen(function*() {
+            yield* Fiber.interrupt(body)
+            const exit = yield* Fiber.await(body)
+            return Exit.isSuccess(exit) ? [] : exit.cause.reasons.filter((reason) => !Cause.isInterruptReason(reason))
+          })
+          const outcome = yield* restore(Effect.raceFirst(Fiber.await(body), Effect.raceAll(expiries))).pipe(
+            Effect.onInterrupt(() =>
+              Effect.flatMap(stop, (cleanup) =>
+                cleanup.length === 0 ? Effect.void : Effect.failCause(Cause.fromReasons<never>(
+                  cleanup.map((reason) =>
+                    Cause.isFailReason(reason) ? Cause.makeDieReason(reason.error) : reason
+                  )
+                )))
+            )
+          )
+          if (typeof outcome !== "string") return yield* outcome
+          const cleanup = yield* stop
+          const timeoutMs = outcome === "attempt" ? attemptTimeoutMs! : heartbeatTimeoutMs!
+          const timedOut = new AttemptTimedOut({
+            actionName: name,
+            attempt,
+            bound: outcome,
+            timeoutMs,
+            message: `Action "${name}" attempt ${attempt} ` +
+              (outcome === "attempt" ? `ran past ${timeoutMs}ms` : `sent no heartbeat for ${timeoutMs}ms`)
+          })
+          return yield* Effect.failCause(Cause.fromReasons([Cause.makeDieReason(timedOut), ...cleanup]))
         })
-        const outcome = yield* restore(Effect.raceFirst(Fiber.await(body), Effect.raceAll(expiries))).pipe(
-          Effect.onInterrupt(() => Effect.flatMap(stop, (cleanup) =>
-            cleanup.length === 0 ? Effect.void : Effect.failCause(Cause.fromReasons<never>(
-              cleanup.map((reason) => Cause.isFailReason(reason) ? Cause.makeDieReason(reason.error) : reason)
-            ))))
-        )
-        if (typeof outcome !== "string") return yield* outcome
-        const cleanup = yield* stop
-        const timeoutMs = outcome === "attempt" ? attemptTimeoutMs! : heartbeatTimeoutMs!
-        const timedOut = new AttemptTimedOut({
-          actionName: name,
-          attempt,
-          bound: outcome,
-          timeoutMs,
-          message: `Action "${name}" attempt ${attempt} ` +
-            (outcome === "attempt" ? `ran past ${timeoutMs}ms` : `sent no heartbeat for ${timeoutMs}ms`)
-        })
-        return yield* Effect.failCause(Cause.fromReasons([Cause.makeDieReason(timedOut), ...cleanup]))
-      }))
+      )
     })
 
 const isInfraInterrupt = (value: unknown): value is InfraInterrupt =>

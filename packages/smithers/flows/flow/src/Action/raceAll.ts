@@ -48,10 +48,12 @@ const race = (name: string, actions: ReadonlyArray<Contender>) =>
     if (Option.isSome(previous)) return yield* replayExit(yield* FlowInstance, previous.value)
 
     const variants = (field: "successSchema" | "errorSchema") =>
-      Schema.Union(actions.map((action, branch) => Schema.Struct({
-        branch: Schema.Literal(branch),
-        value: action[field] as Schema.Codec<unknown, unknown, unknown, unknown>
-      })))
+      Schema.Union(actions.map((action, branch) =>
+        Schema.Struct({
+          branch: Schema.Literal(branch),
+          value: action[field]
+        })
+      ))
     const contenders = actions.map((action, branch) => {
       const tag = (value: unknown): Winner => ({ branch, value })
       return action.pipe(Effect.map(tag), Effect.mapError(tag))
@@ -77,5 +79,4 @@ const race = (name: string, actions: ReadonlyArray<Contender>) =>
 export const raceAll = <const Actions extends NonEmptyReadonlyArray<Any>>(
   name: string,
   actions: Actions
-): RaceResult<Actions> =>
-  race(name, actions as unknown as ReadonlyArray<Contender>) as RaceResult<Actions>
+): RaceResult<Actions> => race(name, actions as unknown as ReadonlyArray<Contender>) as RaceResult<Actions>

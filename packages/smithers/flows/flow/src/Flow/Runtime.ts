@@ -72,9 +72,11 @@ export const intoResult = <A, E, R>(
       suspendOnFailure
         ? Effect.catchCause((cause: Cause.Cause<E>) => {
           // Expired deadlines are terminal even on a resumed, annotated run.
-          if (cause.reasons.some((reason) =>
-            Cause.isDieReason(reason) && Predicate.isTagged("@smthrs/flow/DeadlineExceeded")(reason.defect)
-          )) return Effect.failCause(cause)
+          if (
+            cause.reasons.some((reason) =>
+              Cause.isDieReason(reason) && Predicate.isTagged("@smthrs/flow/DeadlineExceeded")(reason.defect)
+            )
+          ) return Effect.failCause(cause)
           instance.suspended = true
           if (!Cause.hasInterruptsOnly(cause)) {
             instance.cause = Cause.die(Cause.squash(cause))

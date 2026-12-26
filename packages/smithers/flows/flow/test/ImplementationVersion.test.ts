@@ -86,10 +86,14 @@ describe("declared implementation versions", () => {
     withCrypto(Effect.gen(function*() {
       const expected = declaration()
       const entry = Flow.make("version/contract", {
-        payload: {}, success: Schema.String, body: () => expected.call({})
+        payload: {},
+        success: Schema.String,
+        body: () => expected.call({})
       })
       let calls = 0
-      const execute = Effect.sync(() => { calls++ })
+      const execute = Effect.sync(() => {
+        calls++
+      })
       const equivalents = declaration().annotate(Action.CurrentAttempt, 1)
       const incompatible = [
         Action.make("version/read", { payload: {}, success: Schema.NumberFromString })
@@ -104,18 +108,50 @@ describe("declared implementation versions", () => {
           .toLayer(() => Effect.as(execute, "unexpected"))
       ]
       for (const implementation of incompatible) {
-        const exit = yield* Effect.exit(entry.execute({}).pipe(Effect.provide(
-          layerWired(Layer.merge(Interpreter.layer(entry), implementation))
-        )))
+        const exit = yield* Effect.exit(
+          entry.execute({}).pipe(Effect.provide(
+            layerWired(Layer.merge(Interpreter.layer(entry), implementation))
+          ))
+        )
         expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
           code: "implementation_declaration_mismatch"
         })
       }
       expect(calls).toBe(0)
-      expect(yield* entry.execute({}).pipe(Effect.provide(layerWired(Layer.merge(
-        Interpreter.layer(entry), equivalents.toLayer(() => Effect.as(execute, "ok"))
-      ))))).toBe("ok")
+      expect(
+        yield* entry.execute({}).pipe(Effect.provide(layerWired(Layer.merge(
+          Interpreter.layer(entry),
+          equivalents.toLayer(() => Effect.as(execute, "ok"))
+        ))))
+      ).toBe("ok")
       expect(calls).toBe(1)
+    })))
+
+  it.effect("refuses a partial declaration even when its name and tier match the registry", () =>
+    withCrypto(Effect.gen(function*() {
+      const registered = declaration()
+      const entry = Flow.make("version/partial", {
+        payload: {},
+        success: Schema.String,
+        body: () => Node.actionCall<string>({ tier: registered.tier }, registered.name, {})
+      })
+      let calls = 0
+      const implementation = registered.toLayer(() =>
+        Effect.sync(() => {
+          calls++
+          return "unexpected"
+        })
+      )
+      const exit = yield* Effect.exit(
+        entry.execute({}).pipe(
+          Effect.provide(layerWired(Layer.merge(Interpreter.layer(entry), implementation)))
+        )
+      )
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+        code: "implementation_declaration_mismatch",
+        node: "root.flow"
+      })
+      expect(calls).toBe(0)
     })))
 
   it.effect("preflights every node against the actual registry before any action dispatch", () =>

@@ -235,13 +235,16 @@ export const makeStore = Effect.gen(function*() {
   const persistEntry = (resolved: string, entry: MemEntry): Effect.Effect<void> =>
     Effect.uninterruptibleMask((restore) => {
       if (Option.isNone(persistence) || entries.get(resolved) !== entry) return Effect.void
-      return mutate(resolved, () =>
-        entries.get(resolved) !== entry ? Effect.void : restore(persistence.value.write(resolved, {
-          data: entry.data,
-          dataUpdatedAt: entry.dataUpdatedAt,
-          error: entry.error,
-          errorUpdatedAt: entry.errorUpdatedAt
-        })))
+      return mutate(
+        resolved,
+        () =>
+          entries.get(resolved) !== entry ? Effect.void : restore(persistence.value.write(resolved, {
+            data: entry.data,
+            dataUpdatedAt: entry.dataUpdatedAt,
+            error: entry.error,
+            errorUpdatedAt: entry.errorUpdatedAt
+          }))
+      )
     })
 
   const doRevalidate = <A, E, R>(
@@ -307,25 +310,27 @@ export const makeStore = Effect.gen(function*() {
             reads.set(resolved, generation)
             return { generation, barrier: pending(resolved) }
           }),
-          ({ generation, barrier }) => Effect.gen(function*() {
-            if (barrier !== undefined) yield* Deferred.await(barrier)
-            if (reads.get(resolved) !== generation || entries.has(resolved)) return
-            const persisted = yield* persistence.value.read(resolved)
-            if (reads.get(resolved) === generation && !entries.has(resolved) && persisted !== undefined) {
-              entries.set(resolved, {
-                populated: true,
-                data: persisted.data,
-                dataUpdatedAt: persisted.dataUpdatedAt,
-                error: persisted.error,
-                errorUpdatedAt: persisted.errorUpdatedAt,
-                inflight: undefined,
-                inflightFiber: undefined
-              })
-            }
-          }),
-          ({ generation }) => Effect.sync(() => {
-            if (--generation.readers === 0 && reads.get(resolved) === generation) reads.delete(resolved)
-          })
+          ({ generation, barrier }) =>
+            Effect.gen(function*() {
+              if (barrier !== undefined) yield* Deferred.await(barrier)
+              if (reads.get(resolved) !== generation || entries.has(resolved)) return
+              const persisted = yield* persistence.value.read(resolved)
+              if (reads.get(resolved) === generation && !entries.has(resolved) && persisted !== undefined) {
+                entries.set(resolved, {
+                  populated: true,
+                  data: persisted.data,
+                  dataUpdatedAt: persisted.dataUpdatedAt,
+                  error: persisted.error,
+                  errorUpdatedAt: persisted.errorUpdatedAt,
+                  inflight: undefined,
+                  inflightFiber: undefined
+                })
+              }
+            }),
+          ({ generation }) =>
+            Effect.sync(() => {
+              if (--generation.readers === 0 && reads.get(resolved) === generation) reads.delete(resolved)
+            })
         )
         entry = entries.get(resolved)
       }
@@ -405,7 +410,9 @@ export const makeStore = Effect.gen(function*() {
     Effect.uninterruptible(Effect.suspend(() => {
       const resolved = resolveKey(scope ?? "shared", key)
       const interrupt = invalidateKey(resolved)
-      return Option.isNone(persistence) ? interrupt : mutate(resolved, () => persistence.value.remove(resolved), interrupt)
+      return Option.isNone(persistence)
+        ? interrupt
+        : mutate(resolved, () => persistence.value.remove(resolved), interrupt)
     }))
 
   const invalidateAllImpl: Effect.Effect<void> = Effect.uninterruptible(Effect.suspend(() => {

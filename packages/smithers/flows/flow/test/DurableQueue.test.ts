@@ -57,26 +57,30 @@ describe("DurableQueue", () => {
 
   effect("separate actions offering one business key run two workers", () => {
     const Other = Action.make("DurableQueue/other", {
-      payload: Offer.payloadSchema, success: Schema.Number, error: Schema.String
+      payload: Offer.payloadSchema,
+      success: Schema.Number,
+      error: Schema.String
     })
     const Both = Flow.make("DurableQueue/two", {
       payload: {},
       success: Schema.Struct({ first: Schema.Number, second: Schema.Number }),
       error: Schema.String,
-      body: () => Node.all({
-        first: Offer.call({ id: "same", value: 1 }),
-        second: Other.call({ id: "same", value: 2 })
-      })
+      body: () =>
+        Node.all({
+          first: Offer.call({ id: "same", value: 1 }),
+          second: Other.call({ id: "same", value: 2 })
+        })
     })
     const handled: Array<number> = []
     const layer = Layer.mergeAll(
       Offer.toLayer((payload) => DurableQueue.process(Queue, payload)),
       Other.toLayer((payload) => DurableQueue.process(Queue, payload)),
       Interpreter.layer(Both),
-      DurableQueue.worker(Queue, ({ value }) => Effect.sync(() => {
-        handled.push(value)
-        return value
-      }))
+      DurableQueue.worker(Queue, ({ value }) =>
+        Effect.sync(() => {
+          handled.push(value)
+          return value
+        }))
     ).pipe(
       Layer.provideMerge(Action.layerImplementations),
       Layer.provideMerge(FlowEngine.layerMemory),

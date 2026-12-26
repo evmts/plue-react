@@ -115,11 +115,13 @@ describe("Action combinators", () => {
         const state = makeMemoryState()
         const contest = Action.raceAll("codecs", [
           Action.make({
-            name: "Race/number", success: Schema.NumberFromString,
+            name: "Race/number",
+            success: Schema.NumberFromString,
             execute: typeof value === "number" ? Effect.succeed(value) : Effect.never
           }),
           Action.make({
-            name: "Race/string", success: Schema.String,
+            name: "Race/string",
+            success: Schema.String,
             execute: typeof value === "string" ? Effect.succeed(value) : Effect.never
           })
         ])
@@ -141,17 +143,29 @@ describe("Action combinators", () => {
       const host = Flow.make("Race/errors", { payload: {}, body: () => Node.succeed(undefined) })
       const state = makeMemoryState()
       const actions = [
-        Action.make({ name: "Race/error-number", success: Schema.String, error: Schema.NumberFromString, execute: Effect.fail(42) }),
-        Action.make({ name: "Race/error-string", success: Schema.String, error: Schema.String, execute: Effect.fail("42") })
+        Action.make({
+          name: "Race/error-number",
+          success: Schema.String,
+          error: Schema.NumberFromString,
+          execute: Effect.fail(42)
+        }),
+        Action.make({
+          name: "Race/error-string",
+          success: Schema.String,
+          error: Schema.String,
+          execute: Effect.fail("42")
+        })
       ] as const
-      const replay = () => Action.raceAll("errors", actions).pipe(
-        Effect.exit,
-        Effect.provideService(FlowRuntime.FlowInstance, makeInstance(host, "errors")),
-        Effect.provide(layerMemoryOver(state))
-      )
+      const replay = () =>
+        Action.raceAll("errors", actions).pipe(
+          Effect.exit,
+          Effect.provideService(FlowRuntime.FlowInstance, makeInstance(host, "errors")),
+          Effect.provide(layerMemoryOver(state))
+        )
       const first = yield* replay()
       expect(Exit.isFailure(first)).toBe(true)
-      const errors = (exit: typeof first) => Exit.isFailure(exit) ? exit.cause.reasons.filter(Cause.isFailReason).map((r) => r.error) : []
+      const errors = (exit: typeof first) =>
+        Exit.isFailure(exit) ? exit.cause.reasons.filter(Cause.isFailReason).map((r) => r.error) : []
       expect(errors(yield* replay())).toEqual(errors(first))
       const legacy = DurableDeferred.make("raceAll/Action/old", { success: Schema.String })
       const answer = yield* Effect.gen(function*() {

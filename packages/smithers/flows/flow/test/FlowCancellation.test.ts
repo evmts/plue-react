@@ -76,6 +76,59 @@ for (const kind of ["flow", "action", "attempt", "heartbeat"] as const) {
   }
 }
 
+it.effect("cancelling a bounded action stops its pending body without a timeout defect", () =>
+  Effect.gen(function*() {
+    const entered = yield* Deferred.make<void>()
+    let stopped = 0
+    const action = Action.make({
+      name: "Cancellation/pending",
+      heartbeatTimeoutMs: 100,
+      execute: Deferred.succeed(entered, undefined).pipe(
+        Effect.andThen(Effect.never),
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            stopped++
+          })
+        )
+      )
+    })
+    const fiber = yield* action.execute.pipe(
+      Effect.provideService(FlowRuntime.FlowInstance, makeInstance(TestFlow, "pending")),
+      Effect.forkChild
+    )
+    yield* Deferred.await(entered)
+    yield* Fiber.interrupt(fiber)
+    const exit = yield* Fiber.await(fiber)
+    expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+    expect(stopped).toBe(1)
+  }).pipe(Effect.scoped, Effect.provide(layerMemory), withCrypto))
+
+it.effect("keeps cancellation when the bounded body finishes before its owner can stop it", () =>
+  Effect.gen(function*() {
+    let completed = false
+    const attempt = Effect.withFiber((owner) =>
+      Action.make({
+        name: "Cancellation/finished",
+        attemptTimeoutMs: 100,
+        success: Schema.String,
+        execute: Effect.sync(() => {
+          // Request cancellation while the owner is still installing the
+          // watchdog. The body completes before the owner unmasks it.
+          owner.interruptUnsafe()
+          completed = true
+          return "finished"
+        })
+      }).execute
+    )
+    const fiber = yield* attempt.pipe(
+      Effect.provideService(FlowRuntime.FlowInstance, makeInstance(TestFlow, "finished")),
+      Effect.forkChild
+    )
+    const exit = yield* Fiber.await(fiber)
+    expect(completed).toBe(true)
+    expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+  }).pipe(Effect.scoped, Effect.provide(layerMemory), withCrypto))
+
 it.effect("cancellation tolerates a child completing before the interrupt reaches it", () =>
   Effect.gen(function*() {
     const parent = yield* Deferred.make<Fiber.Fiber<unknown, unknown>>()

@@ -1377,11 +1377,11 @@ const inlinePayload = (target: Flow.Any, call: Call, literal: boolean): unknown 
   const payload = call.payload
   if (call.ast._tag !== "FlowCall" || Node.declaration(call.ast) === undefined || referenceOf(payload)) return payload
   const schema = target.payloadSchema
-  if (literal) return schema.make(payload as never)
+  if (literal) return schema.make(payload)
   if (!isPlainObject(payload)) return payload
   const missing = Object.entries(schema.fields).filter(([name]) => !Object.hasOwn(payload, name))
   if (missing.length === 0) return payload
-  const defaults = Schema.Struct(Object.fromEntries(missing)).make({} as never)
+  const defaults = Schema.Struct(Object.fromEntries(missing)).make({})
   return { ...payload, ...defaults }
 }
 
