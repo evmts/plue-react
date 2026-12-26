@@ -111,6 +111,33 @@ describe("execution lifecycle parity", () => {
       }
     }))
 
+  it.scoped("MemoryEngine remembers each new idempotency key joined by explicit id", () =>
+    Effect.gen(function*() {
+      const store = yield* MemoryEngine.makeStore()
+      const engine = yield* MemoryEngine.make(store)
+      const executionId = "testing/memory/join-by-id"
+      let calls = 0
+      const flow: FlowSpec = {
+        name: executionId,
+        steps: [{ key: "count", sealed: false, kind: "step", run: () => Effect.sync(() => ++calls) }]
+      }
+      const options = { flow, payload: "original" }
+      const result = yield* engine.run({ ...options, executionId })
+      expect(result).toEqual({ executionId, status: "completed", value: 1 })
+      const keys = ["first", "second"]
+      for (const idempotencyKey of keys) {
+        expect(yield* engine.run({ ...options, executionId, idempotencyKey })).toEqual(result)
+      }
+
+      const restarted = yield* MemoryEngine.make(store)
+      for (const idempotencyKey of keys) {
+        expect(yield* restarted.run({ ...options, idempotencyKey })).toEqual(result)
+        expect(yield* restarted.run({ flow, payload: "different", idempotencyKey }).pipe(Effect.flip))
+          .toMatchObject({ _tag: "ExecutionConflictError", executionId, field: "payload" })
+      }
+      expect(calls).toBe(1)
+    }))
+
   for (const field of ["flow", "payload"] as const) {
     onEachSubject(`does not reserve a key refused by a ${field} conflict`, (engine) =>
       Effect.gen(function*() {
@@ -162,6 +189,73 @@ describe("unknown execution ids", () => {
 })
 
 describe("failed flow bodies", () => {
+  it.scoped("MemoryEngine journals a synchronous step throw as a terminal failure", () =>
+    Effect.gen(function*() {
+      const store = yield* MemoryEngine.makeStore()
+      const engine = yield* MemoryEngine.make(store)
+      const executionId = "testing/memory/throwing-step"
+      const failure = new Error("step threw before returning an effect")
+      let calls = 0
+      const flow: FlowSpec = {
+        name: executionId,
+        steps: [{
+          key: "throws",
+          kind: "step",
+          sealed: false,
+          run: () => {
+            calls++
+            throw failure
+          }
+        }]
+      }
+
+      const result = yield* engine.run({ flow, executionId, payload: null })
+      expect(result).toEqual({ executionId, status: "failed", value: failure })
+      const restarted = yield* MemoryEngine.make(store)
+      expect(yield* restarted.result(executionId)).toEqual(result)
+      expect(yield* restarted.resume(executionId)).toEqual(result)
+      expect(calls).toBe(1)
+      expect(yield* restarted.journal(executionId)).toEqual([
+        { index: 0, stepKey: "throws", kind: "step", outcome: "failed", value: failure }
+      ])
+    }))
+
+  it.scoped("MemoryEngine journals a synchronous branch throw and lets its sibling win", () =>
+    Effect.gen(function*() {
+      const store = yield* MemoryEngine.makeStore()
+      const engine = yield* MemoryEngine.make(store)
+      const executionId = "testing/memory/throwing-branch"
+      const failure = new Error("branch threw before returning an effect")
+      const flow: FlowSpec = {
+        name: executionId,
+        steps: [{
+          key: "race",
+          kind: "race",
+          sealed: false,
+          branches: [{
+            key: "throws",
+            kind: "step",
+            sealed: false,
+            run: () => {
+              throw failure
+            }
+          }, {
+            key: "winner",
+            kind: "step",
+            sealed: false,
+            run: () => Effect.as(Effect.yieldNow, "won")
+          }]
+        }]
+      }
+
+      expect(yield* engine.run({ flow, executionId, payload: null }))
+        .toEqual({ executionId, status: "completed", value: "won" })
+      expect(yield* engine.journal(executionId)).toEqual([
+        { index: 0, stepKey: "throws", kind: "step", outcome: "failed", value: failure },
+        { index: 1, stepKey: "winner", kind: "step", outcome: "completed", value: "won" }
+      ])
+    }))
+
   onEachSubject("journals a typed step failure", (engine) =>
     Effect.gen(function*() {
       const executionId = `testing/failed-step/${engine.name}`
@@ -466,6 +560,58 @@ describe("MemoryEngine live execution joins", () => {
           `two workers journalled the frontier at ${ops} ops`
         ).toHaveLength(1)
       }
+    }))
+
+  it.scoped("keeps sealed aliases separate from unsealed occurrences of the same key across restart", () =>
+    Effect.gen(function*() {
+      const store = yield* MemoryEngine.makeStore()
+      const engine = yield* MemoryEngine.make(store)
+      const executionId = "testing/memory/mixed-identity"
+      const inputs: Array<unknown> = []
+      const step = (sealed: boolean, value: string): StepSpec => ({
+        key: "shared",
+        kind: "step",
+        sealed,
+        run: (input) =>
+          Effect.sync(() => {
+            inputs.push(input)
+            return value
+          })
+      })
+      let attempts = 0
+      const flow: FlowSpec = {
+        name: executionId,
+        steps: [
+          step(false, "first"),
+          { key: "race", kind: "race", sealed: false, branches: [step(true, "sealed")] },
+          step(true, "unused"),
+          step(false, "second"),
+          step(true, "unused"),
+          {
+            key: "frontier",
+            kind: "step",
+            sealed: false,
+            run: (input) => Effect.suspend(() => ++attempts === 1 ? Effect.interrupt : Effect.succeed(input))
+          }
+        ]
+      }
+
+      expect(yield* engine.run({ flow, executionId, payload: "start" })).toEqual({ executionId, status: "suspended" })
+      const prefix = yield* engine.journal(executionId)
+      expect(prefix).toEqual([
+        { index: 0, stepKey: "shared", kind: "step", outcome: "completed", value: "first" },
+        { index: 1, stepKey: "shared", kind: "step", outcome: "completed", value: "sealed" },
+        { index: 2, stepKey: "shared", kind: "step", outcome: "completed", value: "second" },
+        { index: 3, stepKey: "frontier", kind: "step", outcome: "suspended" }
+      ])
+
+      const restarted = yield* MemoryEngine.make(store)
+      expect(yield* restarted.resume(executionId)).toEqual({ executionId, status: "completed", value: "sealed" })
+      expect(inputs).toEqual(["start", "first", "sealed"])
+      expect(yield* restarted.journal(executionId)).toEqual([
+        ...prefix,
+        { index: 4, stepKey: "frontier", kind: "step", outcome: "completed", value: "sealed" }
+      ])
     }))
 
   it.scoped("runs a later race that reuses an unsealed branch key instead of replaying the earlier winner", () =>
