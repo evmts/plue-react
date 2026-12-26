@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-372 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+377 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -307,6 +307,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📝 Documentation
 
+- show how to verify three Effect workspace quickstarts ([37c17d681a](https://github.com/smithersai/smithers/commit/37c17d681a0b196e77cc24d3cebe079f89b92eae))
 - **rpc:** explain the shared preview length convention ([2aa16039f6](https://github.com/smithersai/smithers/commit/2aa16039f6ae8473de2b913753a258675bd2e337))
 - **site:** explain rc.29 with short workflow and CLI examples ([cdb4c4c442](https://github.com/smithersai/smithers/commit/cdb4c4c4423259a9c02f9c03f36a799d59019bdf))
 - **ci:** restore benchmark caveats and the background replay example ([1b6ae0d330](https://github.com/smithersai/smithers/commit/1b6ae0d330b63b796add9e81a596b22472e7a62b))
@@ -325,6 +326,10 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- Give Factory a folded ribbon mark, an illustrated repository view and direct build stage controls ([168e8427b5](https://github.com/smithersai/smithers/commit/168e8427b543b453baf1e72a129bed3de69c11ea))
+- Coordinate Electric shape recovery, stream shutdown and snapshot validation ([3ce320c9f8](https://github.com/smithersai/smithers/commit/3ce320c9f8a0647d18e6a4c2e0f0c88191717f06))
+- Make outbox recovery, migration and journal installation durable across restarts ([c8c25076ee](https://github.com/smithersai/smithers/commit/c8c25076ee7e9e084c6fcc62acd685845e1a0a9e))
+- Require service-free encoding for recorded agent boundaries and rebuild the embedded Flow SDK ([493a9dec66](https://github.com/smithersai/smithers/commit/493a9dec66e731634edbfa8768f02e643a3b595e))
 - Bound code storage transfers and correct streaming and retry behavior ([53fb79e760](https://github.com/smithersai/smithers/commit/53fb79e7608d4eac98d8d63a205c9bbf2e1d5b61))
 - Preserve flow handoff and cancellation semantics and separate job host declarations from flow metadata ([5de882ba22](https://github.com/smithersai/smithers/commit/5de882ba221bae8f6418c54fc0be84b05d0bb09b))
 - Correct integration sync, provider responses and durable write handling ([3ca4f88b33](https://github.com/smithersai/smithers/commit/3ca4f88b33488896a084edd8e1b92372f19a1c44))
