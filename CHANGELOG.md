@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-377 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+385 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -326,6 +326,14 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(patterns):** validate stage payloads against actual inline calls ([cf94374182](https://github.com/smithersai/smithers/commit/cf943741829b08b65af699f86139272a5abefc3e))
+- **test:** bound stream reads and verify default journal error metrics ([001b0305a6](https://github.com/smithersai/smithers/commit/001b0305a62855f7a74f87d74a41aabf0e291b43))
+- **test:** pin batch rejection, replay ordering and schema path semantics ([34a168fed6](https://github.com/smithersai/smithers/commit/34a168fed6e9a21b39a6f6a130bb867ff2552243))
+- **test:** prove the empty command case and cover unreadable sync error tags ([4ccedd5f51](https://github.com/smithersai/smithers/commit/4ccedd5f511a510c5fdf7e6f9ae4384812a84990))
+- **test:** cover UTF-8 slicing, stale grant rejection and default error unwrapping ([ef26b50199](https://github.com/smithersai/smithers/commit/ef26b5019928f2c96d36b5a1b2aa10e15a8ccf39))
+- **test:** exercise nested event scoping, round validation and failure propagation ([a32fbe1561](https://github.com/smithersai/smithers/commit/a32fbe1561eb5f8a66474c1a5696250a98ba2a1a))
+- **test:** cover legacy cache scope decoding and immutable signer inputs ([53de47fde2](https://github.com/smithersai/smithers/commit/53de47fde23196a4a788e1483f7d64bd127610dc))
+- **test(ui):** verify clock snapshots update before synchronous notification ([42ea2c11e7](https://github.com/smithersai/smithers/commit/42ea2c11e78fdf045d60c5749a608296d306b3d8))
 - Give Factory a folded ribbon mark, an illustrated repository view and direct build stage controls ([168e8427b5](https://github.com/smithersai/smithers/commit/168e8427b543b453baf1e72a129bed3de69c11ea))
 - Coordinate Electric shape recovery, stream shutdown and snapshot validation ([3ce320c9f8](https://github.com/smithersai/smithers/commit/3ce320c9f8a0647d18e6a4c2e0f0c88191717f06))
 - Make outbox recovery, migration and journal installation durable across restarts ([c8c25076ee](https://github.com/smithersai/smithers/commit/c8c25076ee7e9e084c6fcc62acd685845e1a0a9e))
