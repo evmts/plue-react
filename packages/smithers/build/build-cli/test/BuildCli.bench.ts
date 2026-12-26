@@ -2,6 +2,7 @@ import { Smithers } from "@smthrs/targets"
 import { describe, test } from "vitest"
 import * as Affected from "../src/Affected.ts"
 import * as BenchReport from "../src/BenchReport.ts"
+import { planExecutionBatches } from "../src/internal/TestUnitSchedule.ts"
 import * as Label from "../src/Label.ts"
 import { PackageIndex } from "../src/PackageIndex.ts"
 import type { LoadedGraph } from "../src/PackageLoader.ts"
@@ -149,6 +150,19 @@ describe("@smthrs/build-cli", () => {
           "packages/pkg-40/bench/run.ts"
         ]
       )
+    }).run(opts)
+  })
+
+  test("schedules 10,000 files in bounded Vitest batches", async ({ bench }) => {
+    const units = Array.from({ length: 10_000 }, (_, i) => ({
+      label: String(i),
+      file: `test/${i}.test.ts`,
+      key: String(i),
+      reached: []
+    }))
+    const durations = new Map(units.map((unit, i) => [unit.label, 1 + (i * 17) % 97]))
+    await bench("planExecutionBatches (10k files, 16 per batch)", () => {
+      planExecutionBatches(units, { jobs: 8, maxBatchSize: 16, durations })
     }).run(opts)
   })
 

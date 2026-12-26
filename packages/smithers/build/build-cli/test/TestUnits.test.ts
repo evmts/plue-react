@@ -1523,6 +1523,103 @@ describe("deterministic scheduling and batch report verification", () => {
     expect(capped.every((batch) => batch.length <= 2)).toBe(true)
   })
 
+  it("matches a least-loaded scan even when weights tie or the lightest batch fills first", () => {
+    for (const count of [1, 2, 3, 5, 9, 16, 37, 128]) {
+      const units = Array.from({ length: count }, (_, i) => makeUnit(String(i).padStart(3, "0"), 1))
+      for (const jobs of [1, 3, 8]) {
+        for (const maxBatchSize of [1, 2, 5, 16]) {
+          for (const weights of [[1], [1000, 1, 2, 1, 1], [1.5, 2, 2.5, 2]]) {
+            const durations = new Map(units.map((u, i) => [u.label, weights[i % weights.length]!]))
+            const weight = (unit: typeof units[number]) => durations.get(unit.label)!
+            const size = Math.max(Math.min(jobs, count), Math.ceil(count / maxBatchSize))
+            const bins = Array.from({ length: size }, () => ({ items: [] as Array<string>, total: 0 }))
+            for (const unit of [...units].sort((a, b) => weight(b) - weight(a))) {
+              const open = bins.filter((bin) => bin.items.length < maxBatchSize)
+              const lightest = open.reduce((a, b) => a.total <= b.total ? a : b)
+              lightest.total += weight(unit)
+              lightest.items.push(unit.label)
+            }
+            for (const bin of bins) bin.items.sort(byCodeUnit)
+            bins.sort((a, b) => b.total - a.total || byCodeUnit(a.items[0]!, b.items[0]!))
+            const planned = TestUnitSchedule.planExecutionBatches([...units].reverse(), {
+              jobs,
+              maxBatchSize,
+              durations
+            })
+            expect(planned.map((batch) => batch.map((u) => u.label))).toEqual(bins.map((bin) => bin.items))
+          }
+        }
+      }
+    }
+  })
+
+  it("rejects malformed assertion records without trusting any file in the report", () => {
+    const unit = makeUnit("a.test.ts", 1)
+    const expected = [{ unit, aliases: ["a.test.ts"] }]
+    for (const assertionResults of [null, {}, [null], [0], [[]], [{}], [{ status: "unknown" }]]) {
+      for (const name of ["a.test.ts", "extra.test.ts"]) {
+        const report = { success: true, testResults: [{ name, status: "passed", assertionResults }] }
+        const result = TestUnitSchedule.verifyVitestBatchReport(JSON.stringify(report), expected, {
+          cwd: "/ws",
+          exitPassed: true,
+          fallbackError: ""
+        })
+        expect(result.reportValid).toBe(false)
+        expect(result.globalFailure).toBe(true)
+        expect(result.verdicts.get(unit)).toMatchObject({ status: "unaccounted" })
+      }
+    }
+  })
+
+  it("keeps failed names and fallback diagnostics when a suite has mixed results and unusable timings", () => {
+    const unit = makeUnit("a.test.ts", 1)
+    const expected = [{ unit, aliases: ["a.test.ts"] }]
+    const importFailure = TestUnitSchedule.verifyVitestBatchReport(
+      JSON.stringify({
+        success: false,
+        testResults: [{ name: "a.test.ts", status: "failed", message: "import failed" }]
+      }),
+      expected,
+      { cwd: "/ws", exitPassed: false, fallbackError: "worker failed" }
+    )
+    expect(importFailure.verdicts.get(unit)).toEqual({ status: "failed", error: "import failed", durationMs: 0 })
+
+    const verify = (failure: object) => {
+      const suite = {
+        name: "a.test.ts",
+        status: "failed",
+        startTime: 20,
+        endTime: 19,
+        assertionResults: [
+          ...["passed", "skipped", "pending", "todo", "disabled"].map((status) => ({ status })),
+          { status: "failed", ...failure }
+        ]
+      }
+      const result = TestUnitSchedule.verifyVitestBatchReport(
+        JSON.stringify({ success: false, testResults: [suite] }),
+        expected,
+        { cwd: "/ws", exitPassed: false, fallbackError: "worker failed" }
+      )
+      return result.verdicts.get(unit)
+    }
+    expect(verify({ fullName: "case", failureMessages: null })).toEqual({
+      status: "failed",
+      error: "failed test: case",
+      durationMs: 0
+    })
+    expect(verify({ fullName: "case", failureMessages: ["  ", null] })).toEqual({
+      status: "failed",
+      error: "failed test: case",
+      durationMs: 0
+    })
+    expect(verify({ fullName: "", failureMessages: [] })).toEqual({
+      status: "failed",
+      error: "worker failed",
+      durationMs: 0
+    })
+    expect(verify({})).toEqual({ status: "failed", error: "worker failed", durationMs: 0 })
+  })
+
   it("verifies Vitest JSON batch reports and fails closed on every integrity defect", () => {
     const cwd = "/ws/pkg"
     const u1 = makeUnit("test/a.test.ts", 1)
