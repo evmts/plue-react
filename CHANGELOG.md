@@ -47,7 +47,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-443 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+446 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -74,6 +74,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** supply the migration generator with its formatter config and plugins ([fd9ab69564](https://github.com/smithersai/smithers/commit/fd9ab6956466eb3fa32695d1355b3efbb98565b9))
+- **tui:** send a queued stop once after attaching its watch ([dd227bce77](https://github.com/smithersai/smithers/commit/dd227bce772a4bbda89ba012ba2119d7d1785903))
 - **ci:** match the kernel flow test dependency in bun.lock ([c82eacb463](https://github.com/smithersai/smithers/commit/c82eacb46325ce66c5806a2228af510a6a5afd78))
 - **cli:** verify compact bundle origins across line continuations ([eabe435356](https://github.com/smithersai/smithers/commit/eabe435356f29e3884315af30784a8c938a007e3))
 - **ci:** keep the mount listing probe from writing coverage into its own input ([6841db8d1c](https://github.com/smithersai/smithers/commit/6841db8d1c4c907768f45ab4652c6b653c7eb63a))
@@ -225,6 +227,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** compact the split smithers-ci CLI without losing module origins ([15a5b843d7](https://github.com/smithersai/smithers/commit/15a5b843d7a9e2eff9693a7d84e0a9f1876296f0))
 - **ci:** bound shared Zig step traversal and parse configuration tokens in slices ([102847b275](https://github.com/smithersai/smithers/commit/102847b275c1b57e18cbfe888da3870beb656b33))
 - **ci:** reuse matching script lines and compact repeated blocks during workflow generation ([62e8e99570](https://github.com/smithersai/smithers/commit/62e8e9957097793dbae3b183deccddf671fd7118))
 - **ci:** share the checker and CLI install for Linux and macOS jobs without a project Node ([e1f1c578e7](https://github.com/smithersai/smithers/commit/e1f1c578e73b9bbf4064924f4370a20db24477aa))
