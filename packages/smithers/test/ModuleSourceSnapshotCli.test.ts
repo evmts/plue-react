@@ -158,6 +158,11 @@ const controlRows = (root: string) => {
 }
 
 describe("the approved module source snapshot", () => {
+  it("reports the child exit when a failed resume returns no JSON", () => {
+    const failed = { code: 1, stdout: "", stderr: "", exit: [{ stage: "beforeExit" }] }
+    expect(() => document(failed)).toThrow(/CLI response was not JSON: .*"code":1.*beforeExit/)
+  })
+
   it.each([
     { edit: false, early: false, concurrent: false },
     { edit: true, early: false, concurrent: false },
@@ -445,7 +450,7 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
           const arguments_ = ["runs", "resume", "run-1", ...(adopt ? ["--allow-code-drift"] : []), "--json"]
           const deadline = Date.now() + 60_000
           let resumed = await command(arguments_)
-          while (resumed.code === 1 && JSON.parse(resumed.stdout).code === "ClaimLost" && Date.now() < deadline) {
+          while (resumed.code === 1 && document(resumed).code === "ClaimLost" && Date.now() < deadline) {
             // SIGKILL does not expire the durable lease. The fresh host must
             // wait for its real stale cutoff without performing child effects.
             await expect(readFile(join(root, "observed-2"))).rejects.toMatchObject({ code: "ENOENT" })
@@ -454,7 +459,7 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
           }
           if (mode === "missing-manifest" || mode === "lockfile") {
             expect(resumed.code, JSON.stringify(resumed)).toBe(1)
-            expect(JSON.parse(resumed.stdout)).toMatchObject({ code: "CodeDrift" })
+            expect(document(resumed)).toMatchObject({ code: "CodeDrift" })
             await expect(readFile(join(root, "observed-2"))).rejects.toMatchObject({ code: "ENOENT" })
           } else {
             expect(resumed.code, JSON.stringify(resumed)).toBe(0)
@@ -539,7 +544,7 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
         }
         // Unchanged adoption must keep the other registered implementation.
         const unchanged = await command(["runs", "resume", "run-1", "--allow-code-drift", "--json"])
-        expect(JSON.parse(unchanged.stdout).code).toBe("ClaimLost")
+        expect(document(unchanged).code).toBe("ClaimLost")
         children[0]!.child.kill("SIGKILL")
         await children[0]!.exited
         for (const file of ["flow.ts", "helper.ts", "layer.ts"]) {
