@@ -9,76 +9,12 @@
  * repository's own CI. The reads are recorded by `strace`, so the case runs on
  * a Linux host that has it.
  */
-import { execFileSync } from "node:child_process"
-import { afterAll, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
-import { bin, commit, git, observes, pathWithout, remove, spawn, spawnWith, temporary } from "./repo.ts"
+import { observedFixture } from "./observedFixture.ts"
+import { bin, commit, git, observes, spawn } from "./repo.ts"
 
-const made: Array<string> = []
-afterAll(() => made.forEach(remove))
-
-const workflow = [
-  "name: CI",
-  "on:",
-  "  push:",
-  "    branches: [main]",
-  "  pull_request:",
-  "jobs:",
-  "  lint:",
-  "    runs-on: ubuntu-latest",
-  "    steps:",
-  "      - uses: actions/checkout@v4",
-  "      - run: npm ci",
-  "      - run: npm run lint",
-  "  test:",
-  "    runs-on: ubuntu-latest",
-  "    steps:",
-  "      - uses: actions/checkout@v4",
-  "      - run: npm ci",
-  "      - run: npm test",
-  ""
-].join("\n")
-
-const passing = "require(\"node:assert\").strictEqual(require(\"./value.js\"), \"ok\")\n"
-
-/** A package whose `npm test` runs every test file `node --test` finds in it. */
-const packageOf = (name: string): Readonly<Record<string, string>> => ({
-  [`packages/${name}/package.json`]: JSON.stringify({
-    name: `@fixture/${name}`,
-    version: "1.0.0",
-    scripts: { test: "node --test" }
-  }),
-  [`packages/${name}/${name}.test.js`]: passing,
-  [`packages/${name}/value.js`]: "module.exports = \"ok\"\n"
-})
-
-/** The repository at its first commit: a lint script, two packages with one test each, and docs nothing reads. */
-const repository = (): string => {
-  const root = temporary("observed")
-  made.push(root)
-  git(root, "init", "--quiet", "--initial-branch=main")
-  commit(root, "base", {
-    ".github/workflows/ci.yml": workflow,
-    ".gitignore": "node_modules\n",
-    "docs/readme.md": "# Fixture\n",
-    "lint.js": "if (require(\"./package.json\").private !== true) process.exit(1)\n",
-    "package.json": JSON.stringify({
-      name: "fixture",
-      private: true,
-      workspaces: ["packages/*"],
-      scripts: { lint: "node lint.js", test: "npm run test --workspaces" }
-    }),
-    ...packageOf("a"),
-    ...packageOf("b")
-  })
-  // The lockfile `npm ci` needs, written by npm itself. The workspace has no package to download.
-  execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--offline"], {
-    cwd: root,
-    stdio: "ignore"
-  })
-  commit(root, "lockfile")
-  return root
-}
+const { repository } = observedFixture()
 
 describe("a repository whose CI is npm ci, then npm run lint and npm test", () => {
   it.skipIf(!observes)(
@@ -145,52 +81,6 @@ describe("a repository whose CI is npm ci, then npm run lint and npm test", () =
       expect(normal("repair it").hit).toBeGreaterThanOrEqual(2)
       expect(normal("a new test file that fails").hit).toBeGreaterThanOrEqual(1)
       expect(report.mismatches).toBe(0)
-      expect(outcome.code).toBe(0)
-    },
-    540_000
-  )
-
-  it.skipIf(process.platform !== "linux")(
-    "says once, on standard error, when this machine cannot record what a step reads",
-    async () => {
-      const root = repository()
-      commit(root, "docs only", { "docs/readme.md": "# Fixture\n\nMore words.\n" })
-      const tools = temporary("no-strace")
-      made.push(tools)
-      // Whether or not this checkout holds a built smthrs-observe (the `observe` target makes it), the run is told
-      // to record with strace, and strace is not on its PATH.
-      const outcome = await spawnWith(bin, ["--commits", "2", "--no-apply-check", "--json"], root, {
-        PATH: pathWithout("strace", tools),
-        SMTHRS_OBSERVE_WITH: "strace"
-      })
-      const why = "SMTHRS_OBSERVE_WITH=strace asks for strace, and strace is not installed"
-      const sentence = "smithers-ci: this machine cannot record what a step reads (" + why
-        + "). A step that names no inputs runs on every commit. On Linux, install strace."
-      expect(outcome.stderr.split("\n").filter((line) => line.includes("cannot record"))).toEqual([sentence])
-      // The warning goes to stderr. The JSON still says why each step ran without caching.
-      expect(outcome.stdout).not.toContain("this machine cannot record")
-      const report = JSON.parse(outcome.stdout) as ReplayReport
-      expect(report.recorder).toEqual({ name: "none", why })
-      expect(report.commits).toHaveLength(2)
-      for (const entry of report.commits) {
-        expect(entry.normal?.counts).toEqual({ hit: 0, ran: 5, failed: 0, skipped: 0 })
-        for (
-          const [step, command] of [
-            ["ci.yml:lint:2", "npm run lint"],
-            ["ci.yml:test:2 (@fixture/a)", "npm test"],
-            ["ci.yml:test:2 (@fixture/b)", "npm test"]
-          ]
-        ) {
-          expect(entry.normal?.notReused).toContainEqual(
-            expect.objectContaining({
-              step,
-              command,
-              kept: false,
-              reason: "this host cannot record what it reads: " + why
-            })
-          )
-        }
-      }
       expect(outcome.code).toBe(0)
     },
     540_000
