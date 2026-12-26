@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-382 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+383 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -62,6 +62,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** reject expired cobuild renewals and handle transport failures ([615eec32eb](https://github.com/smithersai/smithers/commit/615eec32eb66205c7c57deb8c70348450166c2d5))
 - **model:** join anonymous argument fragments for a single open tool call ([682f19d252](https://github.com/smithersai/smithers/commit/682f19d252abc4f4bd786dee7c11254f7b0ea6ef))
 - **release:** link annotated tags to their commits in the changelog ([2d6e7ba580](https://github.com/smithersai/smithers/commit/2d6e7ba5808ba79780f4168f1b4d8a6e396c6b29))
 - **database:** preserve SQLite failures after automatic rollback (#5524) ([fdaf1e1597](https://github.com/smithersai/smithers/commit/fdaf1e1597f98bced5f61d6b266ab15306cf0c2e))
