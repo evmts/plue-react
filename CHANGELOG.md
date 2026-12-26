@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-469 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+471 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** keep the launcher visible to confined native and replay tests ([b4e70f2cd1](https://github.com/smithersai/smithers/commit/b4e70f2cd17b208bc36e1c0608f9a89146bc5073))
+- **build:** observe the prior state of nontruncating creates ([5b1f203d71](https://github.com/smithersai/smithers/commit/5b1f203d7194192c8e4801f2308aa4bf10a1a272))
 - **ci:** index replay inputs and synchronize fixture and terminal checks ([b1bd4ff0f8](https://github.com/smithersai/smithers/commit/b1bd4ff0f8d9fee90e735a668dd55f5d7adf7325))
 - **build-cli:** exercise Docker readiness through container cleanup ([7c55b2417e](https://github.com/smithersai/smithers/commit/7c55b2417e90b1a76d7aa18e913f6f6b674334e1))
 - **ci:** keep nested CLI replays runnable in confined Linux checks ([1f4defbb19](https://github.com/smithersai/smithers/commit/1f4defbb19f3723935e345df49022ef055587b2e))
