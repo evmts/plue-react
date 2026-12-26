@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-506 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+507 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -262,6 +262,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** spread native, applied and observed replays across existing test workers ([1cd9c2ea0a](https://github.com/smithersai/smithers/commit/1cd9c2ea0a92123b66ce8b0dc9308377d326361a))
 - **cli:** avoid redundant startup in the log follower regression ([b7c280b97c](https://github.com/smithersai/smithers/commit/b7c280b97cfba9ec3710e9bb037d7cc476e8505a))
 - **ci:** distribute CLI contracts and failure replays across Vitest workers ([0f744ad740](https://github.com/smithersai/smithers/commit/0f744ad7403b799b1ac0cb0db730afad9cde0a05))
 - **build:** index omitted paths during virtual output checks ([ee27be0b8d](https://github.com/smithersai/smithers/commit/ee27be0b8d3add6d315b50a58641e2c068ea95cc))
