@@ -992,8 +992,15 @@ exit 0
                 expect("reason" in obsBad || "tracer" in obsBad).toBe(true)
                 const obsSilent = ObservedReads.observer({ ...ExecSandbox.host(), supervisor: silentBadSup })
                 expect("reason" in obsSilent || "tracer" in obsSilent).toBe(true)
-                const obsOk = ObservedReads.observer({ ...ExecSandbox.host(), supervisor: okReaper })
-                expect("tracer" in obsOk && obsOk.supervisor).toBe(true)
+                // A working supervisor is usable only on Linux. Exercise its probe
+                // on every host and check the native result independently.
+                const host = ExecSandbox.host()
+                const obsOk = ObservedReads.observer({ ...host, platform: "linux", supervisor: okReaper })
+                expect(obsOk).toEqual({ tracer: okReaper, supervisor: true })
+                const native = ObservedReads.observer({ ...host, supervisor: okReaper })
+                expect(native).toEqual(
+                  host.platform === "linux" ? obsOk : { reason: `reads cannot be observed on ${host.platform}` }
+                )
 
                 // 2. ObservedReads.read: syscall_0x..., O_TRUNC without O_CREAT (emptied), nested mkdir/rmdir (unbuilt/aboveBuilt)
                 const root = NodePath.join(base, "obs-root")

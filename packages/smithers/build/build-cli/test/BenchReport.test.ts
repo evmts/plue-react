@@ -45,6 +45,33 @@ describe("BenchReport", () => {
     ])
   })
 
+  it("omits malformed and overflowing measurements without dropping other values in the row", () => {
+    const rows = BenchReport.parse([
+      "name  hz min max mean p75 p99 rme samples",
+      "partial  1,23.4 0.2 1.1 0.5 0.7 1.0 ±1% ,",
+      `broken  . .. , 1..2 ,2 3,4 ±3% ${"9".repeat(310)}`,
+      "zero  0 0 0 0 0 0 ±0% 1,000"
+    ].join("\n"))
+    expect(rows).toEqual([
+      { name: "partial", minMs: 0.2, maxMs: 1.1, meanMs: 0.5, p75Ms: 0.7, p99Ms: 1, rme: "±1%" },
+      { name: "broken", rme: "±3%" },
+      { name: "zero", hz: 0, minMs: 0, maxMs: 0, meanMs: 0, p75Ms: 0, p99Ms: 0, rme: "±0%", samples: 1000 }
+    ])
+  })
+
+  it("ends a table at a blank line and preserves nanosecond timings", () => {
+    const benchmarks = BenchReport.parse([
+      "name  hz min max mean p75 p99 rme samples",
+      "lookup  4000000 0.0001 0.0005 0.00025 0.0003 0.0004 ±1% 120",
+      "",
+      "unrelated  1 1 1 1 1 1 ±1% 1"
+    ].join("\n"))
+    expect(benchmarks.map((row) => row.name)).toEqual(["lookup"])
+    const table = BenchReport.format([{ label: "//pkg:bench", status: "ran", benchmarks }], Ansi.none)
+    expect(table).toContain("250ns")
+    expect(table).toContain("400ns")
+  })
+
   it("parses BENCH_METRIC JSON lines and ignores malformed entries", () => {
     const sample = [
       "BENCH_METRIC not-json",

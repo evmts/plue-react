@@ -546,10 +546,7 @@ export function select(
     readonly packagePath: string
     readonly packagePrefix: string | undefined
     readonly ambient: boolean
-    readonly compiledInputs: () => ReadonlyArray<(path: string) => boolean>
-    readonly ownsPackage: (path: string) => boolean
     readonly declaredPath: (path: string) => boolean
-    readonly ownsPath: (path: string) => boolean
   }>()
   const entry = (target: Target.AnyTarget) => {
     let value = entries.get(target)
@@ -565,7 +562,6 @@ export function select(
       }
       return inputs
     }
-    const ownsPackage = (path: string): boolean => packagePrefix !== undefined && path.startsWith(packagePrefix)
     const declaredPath = (path: string): boolean => {
       const list = compiledInputs()
       for (let i = 0; i < list.length; i++) {
@@ -578,12 +574,7 @@ export function select(
       packagePath,
       packagePrefix,
       ambient: metadata.inputs.some(ambientInput),
-      compiledInputs,
-      ownsPackage,
-      declaredPath,
-      // Membership catches new files, implicit compiler inputs and config lookups.
-      // Each (target, path) pair is asked once: rows hold distinct targets and paths are deduplicated.
-      ownsPath: (path) => ownsPackage(path) || declaredPath(path)
+      declaredPath
     }
     entries.set(target, value)
     return value
@@ -609,7 +600,7 @@ export function select(
   // unrelated targets when a changed file belongs to a known package.
   const packagePrefixes = normalized.length === 0
     ? []
-    : [...new Set(rows.map((row) => index.ownerOf(row.target) ?? "").filter((pkg) => pkg !== ""))]
+    : [...new Set(rows.map((row) => row.packagePath).filter((pkg) => pkg !== ""))]
       .map((pkg) => `${pkg}/`)
   const unknown = normalized.filter((path) => {
     for (let i = 0; i < packagePrefixes.length; i++) {
@@ -677,6 +668,7 @@ export function select(
       if (direct.has(target)) continue
       const value = entry(target)
       const metadata = value.metadata
+      const prefix = value.packagePrefix
       const views = metadata.kinds.map((kind) => metadata.forKind(kind))
       const viewInputs = views.flatMap((view) => view.inputs)
       const readsPackage = RulePolicy.readsPackage(
@@ -724,7 +716,7 @@ export function select(
         target,
         (path) =>
           everyChange || value.declaredPath(path) || sandboxInputs.some((input) => input.matches(path)) ||
-          readsPackage && value.packagePath !== "" && path.startsWith(`${value.packagePath}/`) ||
+          readsPackage && prefix !== undefined && path.startsWith(prefix) ||
           inputs.some((input) => input(path)) ||
           metadata.inputs.length === 0 && metadata.dependencies.length === 0
       )
@@ -748,8 +740,7 @@ export function select(
         for (const input of indirect) add({ kind: "indirect-input", input })
         for (const readPath of indirectDirectories) add({ kind: "indirect-input", readPath })
         if (uncacheable) add({ kind: "uncacheable" })
-        if (readsPackage && value.packagePath !== "") {
-          const prefix = `${value.packagePath}/`
+        if (readsPackage && prefix !== undefined) {
           add({ kind: "package" }, (file) => file.startsWith(prefix))
         }
         if (metadata.inputs.length === 0 && metadata.dependencies.length === 0) add({ kind: "empty" })

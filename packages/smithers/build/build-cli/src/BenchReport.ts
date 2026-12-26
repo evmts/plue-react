@@ -68,6 +68,9 @@ const ansiPattern = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
 const stripAnsi = (text: string): string => text.replace(ansiPattern, "")
 
 const parseNumeric = (raw: string): number | undefined => {
+  // Only strip thousands separators. A stray comma can turn a missing
+  // sample count into zero or silently change a measured rate.
+  if (raw.includes(",") && !/^\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(raw)) return undefined
   const cleaned = raw.replaceAll(",", "")
   const value = Number(cleaned)
   return Number.isFinite(value) ? value : undefined
