@@ -1,0 +1,18 @@
+{
+  "base": "5449084e68f7d445859ff1a648414534890f0518",
+  "source": "f78cc252a94c3417c4ee7d703c37fcb27a9692c4",
+  "targets": [
+    "cache",
+    "mvp",
+    "sh",
+    "vibelang",
+    "bazel",
+    "factory",
+    "flows",
+    "redirects",
+    "ci",
+    "bugs",
+    "observer"
+  ],
+  "npm": "1.0.0-rc.29"
+}
