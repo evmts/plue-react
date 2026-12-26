@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-500 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+503 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -262,6 +262,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **build:** index omitted paths during virtual output checks ([ee27be0b8d](https://github.com/smithersai/smithers/commit/ee27be0b8d3add6d315b50a58641e2c068ea95cc))
+- **ci:** read preflight Git metadata in one process ([93294bc548](https://github.com/smithersai/smithers/commit/93294bc54840dd9a1a226df547ea22e5ad7234fa))
 - **ci:** schedule repository and app tests in one Smithers plan ([32716f9f1f](https://github.com/smithersai/smithers/commit/32716f9f1f67739b6a26de24f30bd5c1850e74aa))
 - **build:** reduce repeated executable planning work ([c3d64a3f6a](https://github.com/smithersai/smithers/commit/c3d64a3f6aff0c28bb5d9c1c5c48f7ec02410491))
 - **ci:** bound native replay plans to install and selection inputs ([b4fcaf9f0b](https://github.com/smithersai/smithers/commit/b4fcaf9f0bbb28c27402dd96da2f3e79a6c595e4))
@@ -440,6 +442,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **revert(ci):** retain preflight behavior after mixed onboarding results ([4f1c328267](https://github.com/smithersai/smithers/commit/4f1c328267d05d3f6412acc604bd11116eea3195))
 - **test(release):** verify integration checkpoints in installed packages ([6ecc68ae43](https://github.com/smithersai/smithers/commit/6ecc68ae436a3356560589466e622f379d756b12))
 - **test(model):** verify live tool fragments, final usage and aborted turns over HTTP ([bb92a35ca7](https://github.com/smithersai/smithers/commit/bb92a35ca70831dc419c9dc7d071f7fbf9bb291c))
 - **test(ci):** distinguish sibling and dotted paths in host program lookup ([40b69305db](https://github.com/smithersai/smithers/commit/40b69305db993118cb888098b24d7a9fee15021e))
