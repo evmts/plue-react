@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-476 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+479 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **cli:** synchronize runner restart checks on the persisted agent session ([ba524ebfb8](https://github.com/smithersai/smithers/commit/ba524ebfb86a75c0971313f2e4ec5b338121acf3))
+- **build:** check machine directory modes before reusing recorded results ([48493065e0](https://github.com/smithersai/smithers/commit/48493065e041690eec99171e5fd07974c2060d2d))
 - **build-cli:** verify unreadable files with and without exclusive creation ([23896d9865](https://github.com/smithersai/smithers/commit/23896d98653328b1adf75ff31656eb6c8380e730))
 - **build-cli:** retain bounded retry causes and case times in CI diagnostics ([c62151dd4e](https://github.com/smithersai/smithers/commit/c62151dd4ea5d5b27323fc33032ac3e162110fc0))
 - **build-cli:** retry slow caches across changing keys and reject incomplete timing records ([09b7961561](https://github.com/smithersai/smithers/commit/09b7961561c1a21cd377f43540e33ca8aa711c93))
@@ -411,6 +413,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🧹 Chores
 
+- **build:** record reviewed cache economics declaration ([cb3e00a5e9](https://github.com/smithersai/smithers/commit/cb3e00a5e97122a44b4738220718857cb8c2f669))
 - **cli:** format flow startup and index FlowProject for documentation checks ([02fa02840b](https://github.com/smithersai/smithers/commit/02fa02840b73c2fb3cede2bee3e16ae85f125bf0))
 - **build-cli:** record reviewed internal declarations for CI reuse ([a607e65776](https://github.com/smithersai/smithers/commit/a607e65776ac6e9cc7c5692c855f5318344214a3))
 
