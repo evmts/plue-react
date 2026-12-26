@@ -541,6 +541,38 @@ describe("Predictive CI signals and causal history index", () => {
     expect(unreached[FI.directSourceToTestHit]).toBe(0)
   })
 
+  it("keeps a close rerun without a run ID out of the original plan and outcomes", () => {
+    const first = makeObs({ at: 10, completedAt: 100, target: "//p:test", failed: true, attempts: [false] })
+    const staggered = makeObs({ at: 15, target: "//p:lint" })
+    const retry = makeObs({ at: 20, target: first.target, files: ["retry.ts"] })
+    const added = makeObs({ at: 20, target: "//p:build", files: ["new.ts"] })
+    const original = groupChronologically([first, staggered])
+    const runs = groupChronologically([retry, staggered, first, added])
+    expect(runs).toHaveLength(2)
+    expect(runs[0]).toEqual(original[0])
+    expect(toPendingChange(runs[0]!).files).toEqual(first.files)
+    expect(runs[1]!.items).toEqual([added, retry])
+    expect(runs[1]!.startedAt).toBe(20)
+  })
+
+  it("recognizes a later rerun of a staggered target in a wide suite", () => {
+    const suite = Array.from({ length: 20 }, (_, i) => makeObs({ at: 10, target: `//p:test-${i}` }))
+    const late = makeObs({ at: 20, target: "//p:late" })
+    const retry = { ...late, at: 30 }
+    const afterGap = makeObs({ at: 30 + 15 * 60_000 + 1, target: "//p:other" })
+    const runs = groupChronologically([...suite, late, retry, afterGap])
+    expect(runs.map((run) => run.items.length)).toEqual([21, 1, 1])
+    expect(runs[1]!.items).toEqual([retry])
+  })
+
+  it("keeps simultaneous records together and honors explicit IDs over target repetition", () => {
+    const first = makeObs({ at: 10 })
+    const later = makeObs({ at: 11 })
+    expect(groupChronologically([first, first, later]).map((run) => run.items)).toEqual([[first, first], [later]])
+    const tagged = [first, later].map((item) => ({ ...item, runId: "same" }))
+    expect(groupChronologically(tagged).map((run) => run.items)).toEqual([tagged])
+  })
+
   it("prevents rerun timestamp pull-back, overlapping-run leakage and realized-duration leakage (P1-6)", () => {
     const t0 = 1_700_000_000_000
     // Commit A runs at t0, commit B runs at t0 + 1h, commit A reruns at t0 + 2h -> must stay 3 separate chronological buckets!

@@ -35,9 +35,9 @@ export interface CommitBucket {
  * Group observations into chronological run buckets.
  *
  * Observations with an explicit `runId` stay grouped by `(commit, runId)`.
- * Otherwise, observations for the same commit separated by more than 15
- * minutes form distinct later run buckets so reruns never pull future outcomes
- * into earlier history.
+ * Without IDs, keep staggered targets together until a gap of more than 15
+ * minutes or the next dispatch of a target already seen in this run. Treat
+ * all observations for the same commit and timestamp as one dispatch.
  *
  * @category evaluation
  * @since 1.0.0
@@ -53,43 +53,74 @@ export const groupChronologically = (
     compareText(a.target, b.target)
   )
 
-  const byRunId = new Map<
-    string,
-    { runKey: string; commit: string; startedAt: number; completedAt: number; items: Array<PredictiveObservation> }
-  >()
-  const latestByCommit = new Map<
-    string,
-    { runKey: string; commit: string; startedAt: number; completedAt: number; items: Array<PredictiveObservation> }
-  >()
-  const buckets: Array<
-    { runKey: string; commit: string; startedAt: number; completedAt: number; items: Array<PredictiveObservation> }
-  > = []
+  type Run = {
+    runKey: string
+    commit: string
+    startedAt: number
+    completedAt: number
+    items: Array<PredictiveObservation>
+  }
+  const byRunId = new Map<string, Run>()
+  const latestByCommit = new Map<string, Run>()
+  const buckets: Array<Run> = []
+  const indexed = new Map<Run, Set<string>>()
 
-  for (const obs of ordered) {
-    const completion = Math.max(obs.at, obs.completedAt ?? obs.at)
-    if (obs.runId !== undefined) {
-      const key = `${obs.commit}\u0000${obs.runId}`
-      const existing = byRunId.get(key)
-      if (existing === undefined) {
-        const next = { runKey: key, commit: obs.commit, startedAt: obs.at, completedAt: completion, items: [obs] }
-        byRunId.set(key, next)
-        buckets.push(next)
-      } else {
-        existing.completedAt = Math.max(existing.completedAt, completion)
-        existing.items.push(obs)
+  // Check the entire dispatch before adding any of it. A new target can sort
+  // ahead of the repeated target that identifies the dispatch as a rerun.
+  const repeats = (run: Run, start: number, end: number): boolean => {
+    // Most runs fit in a short list. Index wider runs only if they are staggered.
+    if (run.items.length <= 16) {
+      for (let i = start; i < end; i++) {
+        const target = ordered[i]!.target
+        for (let j = 0; j < run.items.length; j++) if (run.items[j]!.target === target) return true
       }
-      continue
+      return false
     }
-    const existing = latestByCommit.get(obs.commit)
-    if (existing !== undefined && obs.at - existing.completedAt <= RUN_SPLIT_GAP_MS) {
-      existing.completedAt = Math.max(existing.completedAt, completion)
-      existing.items.push(obs)
+    let targets = indexed.get(run)
+    if (targets === undefined) {
+      targets = new Set(run.items.map((item) => item.target))
+      indexed.set(run, targets)
+    }
+    for (let i = start; i < end; i++) if (targets.has(ordered[i]!.target)) return true
+    return false
+  }
+
+  // The sort makes each dispatch contiguous. Look up its run once for all targets.
+  for (let start = 0; start < ordered.length;) {
+    const first = ordered[start]!
+    const { at, commit, runId } = first
+    let end = start + 1
+    let completedAt = Math.max(at, first.completedAt ?? at)
+    while (end < ordered.length) {
+      const item = ordered[end]!
+      if (item.at !== at || item.commit !== commit || item.runId !== runId) break
+      completedAt = Math.max(completedAt, item.completedAt ?? at)
+      end++
+    }
+    const key = runId === undefined ? undefined : `${commit}\u0000${runId}`
+    let run = key === undefined ? latestByCommit.get(commit) : byRunId.get(key)
+    if (
+      key === undefined && run !== undefined &&
+      (at - run.completedAt > RUN_SPLIT_GAP_MS || repeats(run, start, end))
+    ) {
+      indexed.delete(run)
+      run = undefined
+    }
+    if (run === undefined) {
+      const runKey = key ?? `${commit}\u0000${at}\u0000${buckets.length}`
+      run = { runKey, commit, startedAt: at, completedAt, items: ordered.slice(start, end) }
+      if (key === undefined) latestByCommit.set(commit, run)
+      else byRunId.set(key, run)
+      buckets.push(run)
     } else {
-      const runKey = `${obs.commit}\u0000${obs.at}\u0000${buckets.length}`
-      const next = { runKey, commit: obs.commit, startedAt: obs.at, completedAt: completion, items: [obs] }
-      latestByCommit.set(obs.commit, next)
-      buckets.push(next)
+      run.completedAt = Math.max(run.completedAt, completedAt)
+      const targets = run.items.length > 16 ? indexed.get(run) : undefined
+      for (let i = start; i < end; i++) {
+        run.items.push(ordered[i]!)
+        targets?.add(ordered[i]!.target)
+      }
     }
+    start = end
   }
 
   return buckets.sort((a, b) =>

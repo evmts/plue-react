@@ -11,7 +11,7 @@
  * @since 1.0.0
  */
 
-import { auditChronology } from "./BenchmarkNormalize.ts"
+import { groupAndAuditChronology } from "./BenchmarkNormalize.ts"
 import type { RepoBenchmarkReport } from "./BenchmarkReportSchema.ts"
 import {
   type ExclusionAccounting,
@@ -27,7 +27,7 @@ import {
   wilsonInterval95
 } from "./BenchmarkStats.ts"
 import { trainPredictiveModel } from "./Calibrate.ts"
-import { type CommitBucket, groupChronologically, ingestCompletedBefore, toPendingChange } from "./Chronology.ts"
+import { type CommitBucket, ingestCompletedBefore, toPendingChange } from "./Chronology.ts"
 import type { PredictiveConfig, PredictiveObservation, Stage } from "./Contract.ts"
 import { HistoryIndex } from "./Features.ts"
 import { planChange } from "./Policy.ts"
@@ -147,8 +147,7 @@ export const evaluateHistoricalRepoBenchmark = (
   const parallelRunners = Math.max(1, options.parallelRunners ?? config.economics.parallelRunners)
   const startupOverheadMs = Math.max(0, options.startupOverheadMs ?? config.economics.fixedOverheadMs)
 
-  const chronology = auditChronology(observations, true, false)
-  const buckets = groupChronologically(observations)
+  const { buckets, chronology } = groupAndAuditChronology(observations, true, false)
   const splitIndex = buckets.length >= 2
     ? Math.max(1, Math.min(buckets.length - 1, Math.floor(buckets.length * (1 - holdoutFraction))))
     : buckets.length
