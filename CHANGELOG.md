@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-435 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+437 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** keep the mount listing probe from writing coverage into its own input ([6841db8d1c](https://github.com/smithersai/smithers/commit/6841db8d1c4c907768f45ab4652c6b653c7eb63a))
 - **ci:** declare the flows export test workspace reader ([08f1ac1f73](https://github.com/smithersai/smithers/commit/08f1ac1f7330dbf876886a9075468552ea3e54ca))
 - **ci:** keep parallel jobs out of retry histories and reuse policy checks ([f2c75d1e9f](https://github.com/smithersai/smithers/commit/f2c75d1e9f75280403373591edd75d6559ec54e4))
 - **ci:** wait for action dispatch before signaling and verify gateway peer ranges ([89920c7717](https://github.com/smithersai/smithers/commit/89920c7717dcc69b782a87ccaa37ca6e3af089be))
@@ -212,6 +213,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** share the checker and CLI install for Linux and macOS jobs without a project Node ([e1f1c578e7](https://github.com/smithersai/smithers/commit/e1f1c578e73b9bbf4064924f4370a20db24477aa))
 - **ci:** bound sandbox contention and overlap isolated CLI replays ([8de7f2268f](https://github.com/smithersai/smithers/commit/8de7f2268f29a02ba84408f96d50020a0a2b0c0b))
 - **ci:** skip fast scoring on clean histories and reuse age weights ([91be73bc85](https://github.com/smithersai/smithers/commit/91be73bc85a5bc295d359e1ccceb8e06c4c6cd3c))
 - **ci:** reuse private launcher bytecode on repeated apply checks ([714b38a236](https://github.com/smithersai/smithers/commit/714b38a23605baa1acd4aca66b9ff5885fee83f3))
