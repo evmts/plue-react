@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-412 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+415 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -62,6 +62,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** include linked UI modules in migration test inputs ([af30be849e](https://github.com/smithersai/smithers/commit/af30be849e6a6a5b9eac51f57d6360bc8f51595a))
 - **agent:** recheck a transiently missing retained module wait before completion ([a79ee885f0](https://github.com/smithersai/smithers/commit/a79ee885f04dde3ceaac37d30b2102d62bd5867f))
 - **release:** accept the first runbook step without a prior result ([edf9a52d2f](https://github.com/smithersai/smithers/commit/edf9a52d2fd2d1fdb03269a07341b4c16571c613))
 - **model:** retain token counts and cost across partial usage chunks ([24bb559f51](https://github.com/smithersai/smithers/commit/24bb559f51818c0ff765634c353bf0e685c4cf2b))
@@ -200,6 +201,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** reject non-test paths before checking Vitest exclusions ([43bf207174](https://github.com/smithersai/smithers/commit/43bf207174d214db60025d5557ee255b8300e92f))
 - **journal:** check contextual matches before serializing rule shapes ([693edf3856](https://github.com/smithersai/smithers/commit/693edf38563e5d6e6017d623f02b5a0b1d153efe))
 - **ci:** stop counting eligible Vitest files at the shard limit ([8d06a5a9c3](https://github.com/smithersai/smithers/commit/8d06a5a9c362017b6b2c4b993f109b5999d5497d))
 - **build-cli:** schedule bounded batches with a heap and reject malformed assertions ([3e70c1de6d](https://github.com/smithersai/smithers/commit/3e70c1de6d228d040a21af79b4f53e71868c1a74))
@@ -335,6 +337,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(model):** verify live tool fragments, final usage and aborted turns over HTTP ([bb92a35ca7](https://github.com/smithersai/smithers/commit/bb92a35ca70831dc419c9dc7d071f7fbf9bb291c))
 - **test(ci):** distinguish sibling and dotted paths in host program lookup ([40b69305db](https://github.com/smithersai/smithers/commit/40b69305db993118cb888098b24d7a9fee15021e))
 - **test(cli):** verify the integration checkpoint migration across database restarts ([f06bdea08d](https://github.com/smithersai/smithers/commit/f06bdea08d8c3926660d77fd5d856692cf8a5dd4))
 - **test:** regenerate the five reference fixture digests after Lean proof additions ([51e0056b1d](https://github.com/smithersai/smithers/commit/51e0056b1d4fc74252f14013ed2c65bfd6b66f61))
