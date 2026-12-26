@@ -211,6 +211,10 @@ const test = Smithers.Vitest({
     helpers,
     fixtures,
     ...nestedFixtures,
+    // Cli.ts imports its own manifest when the local registry fixtures start.
+    Smithers.file("package.json"),
+    // Vitest reads these expectations by convention, outside the import graph.
+    Smithers.file("test/__snapshots__/FetchRuleEquivalence.test.ts.snap"),
     // GuidePackageExamples runs code from the parent build package’s documentation.
     Smithers.file("//packages/smithers/build/docs/concepts/labels.md"),
     Smithers.file("//packages/smithers/build/docs/concepts/inputs.md"),

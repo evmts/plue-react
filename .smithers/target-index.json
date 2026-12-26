@@ -105834,6 +105834,14 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/build-cli/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/__snapshots__/FetchRuleEquivalence.test.ts.snap"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/build/docs/concepts/labels.md"
       },
       {
