@@ -171,7 +171,19 @@ export const fold = (inputs: ReadonlyArray<Input>, rootExecutionId: string, obse
   for (const input of inputs) {
     let state = states.get(input.executionId)
     if (input.generation !== null && state !== undefined && input.generation < state.generation) continue
-    if (input.gap) {
+    const payload = record(input.payload)
+    const candidate = payload.executionFact
+    // Diagnostic decisions and wake requests do not change the lifecycle.
+    const lifecycle = candidate !== undefined || input.eventType === "flows.engine.interrupted" ||
+      (input.eventType === "flows.engine.run-decision" && ![
+        "wake-scheduled",
+        "claim-lost",
+        "activation-lost",
+        "steal-refused-owner-alive",
+        "child-policy-applied",
+        "lease-reconfirmed"
+      ].includes(String(payload.decision)))
+    if (input.gap || (input.generation === null && lifecycle)) {
       if (state === undefined) {
         states.set(input.executionId, {
           generation: input.generation ?? -1,
@@ -194,25 +206,8 @@ export const fold = (inputs: ReadonlyArray<Input>, rootExecutionId: string, obse
     }
     if (input.sequence <= state.sequence) continue
     state.sequence = input.sequence
-    const payload = record(input.payload)
-    const candidate = payload.executionFact
     if (candidate === undefined) {
-      // Diagnostic decisions and wake requests are not lifecycle mutations.
-      if (
-        state.observation !== undefined && input.eventType === "flows.engine.run-decision" &&
-        ![
-          "wake-scheduled",
-          "claim-lost",
-          "activation-lost",
-          "steal-refused-owner-alive",
-          "child-policy-applied",
-          "lease-reconfirmed"
-        ]
-          .includes(String(payload.decision))
-      ) {
-        state.uncovered = true
-      }
-      if (state.observation !== undefined && input.eventType === "flows.engine.interrupted") state.uncovered = true
+      if (state.observation !== undefined && lifecycle) state.uncovered = true
       continue
     }
     if (
@@ -365,6 +360,7 @@ export const foldControl = (events: ReadonlyArray<BridgeEvent>, controlRunId: st
   let root: string | undefined
   let conflicting = false
   const inputs: Array<Input> = []
+  const sinceGap = new Set<string>()
   for (const event of events) {
     if (event.runId !== controlRunId) continue
     const payload = record(event.payload)
@@ -383,6 +379,7 @@ export const foldControl = (events: ReadonlyArray<BridgeEvent>, controlRunId: st
       typeof payload.sequence === "number" && Number.isSafeInteger(payload.sequence) && payload.sequence >= 0 &&
       typeof payload.eventType === "string"
     ) {
+      sinceGap.add(payload.executionId)
       inputs.push({
         executionId: payload.executionId,
         generation: payload.generation,
@@ -408,15 +405,28 @@ export const foldControl = (events: ReadonlyArray<BridgeEvent>, controlRunId: st
           gap: true
         })}
     }
-    if (event.kind === "control.engine.projection-gap" && typeof payload.executionId === "string") {
-      inputs.push({
-        executionId: payload.executionId,
-        generation: typeof payload.generation === "number" ? payload.generation : null,
-        sequence: -1,
-        eventType: event.kind,
-        payload,
-        gap: true
-      })
+    if (event.kind === "control.engine.projection-gap") {
+      const id = payload.executionId
+      const attributed = typeof id === "string" && id.length > 0
+      // An unscoped gap may affect every covered stream. Each needs a new
+      // baseline before the combined observation can be verified again.
+      if (!attributed && root !== undefined) sinceGap.add(root)
+      if (!attributed && sinceGap.size === 0) conflicting = true
+      const generation = attributed && typeof payload.generation === "number" &&
+          Number.isSafeInteger(payload.generation) && payload.generation >= 0
+        ? payload.generation
+        : null
+      for (const executionId of attributed ? [id] : sinceGap) {
+        inputs.push({
+          executionId,
+          generation,
+          sequence: -1,
+          eventType: event.kind,
+          payload,
+          gap: true
+        })
+      }
+      if (!attributed) sinceGap.clear()
     }
   }
   if (root === undefined || conflicting || observed !== undefined && observed.root.executionId !== root) {

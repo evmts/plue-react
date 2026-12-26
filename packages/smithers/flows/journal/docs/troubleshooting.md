@@ -165,6 +165,14 @@ it declined to truncate below.
 Readers in other processes cannot be seen from here, so they are protected by
 the read-side `compacted` guard rather than by this refusal.
 
+## lineage_changed
+
+**What happened.** A rewind changed the run's generation while `stream` or
+`project` was following it. The replacement history may reuse sequence numbers.
+
+**What to change.** Discard the old cursor and projection. Rebuild from the
+current history or a checkpoint in the new generation and start a new follower.
+
 ## compacted
 
 **What happened.** A read started below the run's compaction floor.

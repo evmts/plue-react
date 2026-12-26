@@ -108,8 +108,8 @@ export interface JournalTally {
  * entry counts once its transaction commits, when the journal publishes it,
  * so one rolled back with an enclosing transaction never counts. It counts
  * the entries committed by `effect`'s fiber or by fibers it forks, in
- * tallies nested to any depth. Lossy entries commit on the journal's own
- * writer fiber and are not counted. When `effect` fails, so does `tally`.
+ * tallies nested to any depth. Lossy entries never count, including ones
+ * persisted inline during compaction. When `effect` fails, so does `tally`.
  *
  * @example
  * ```ts

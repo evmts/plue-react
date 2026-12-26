@@ -505,6 +505,11 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
         yield* service.flush
         const evicted = yield* service.emitLossy(identified(0, "replayed"))
         yield* service.flush
+        const winner = new Input({ ...input(0), payload: { value: "recorded" } })
+        const loser = new Input({ ...input(0), payload: { value: "replayed" } })
+        expect(yield* service.recorded!(winner)).toBe(true)
+        expect(yield* service.recorded!(loser)).toBe(false)
+        expect((yield* Effect.flip(service.emitLossy(loser))).code).toBe("idempotency_conflict")
         // And once more from the index, which is holding entry 0 again.
         const cached = yield* service.emitLossy(identified(0, "replayed twice"))
         yield* service.flush
@@ -513,6 +518,15 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
         Effect.provide(journal({ capacity: 64, overflow: "reject", sourceEventCache: 2 })),
         Effect.scoped
       )
+
+      yield* Effect.gen(function*() {
+        const reopened = yield* Journal
+        const loser = new Input({ ...input(0), payload: { value: "changed" } })
+        expect((yield* reopened.emitDurableUnfenced(new Input({ ...loser, dedupe: "identity" })))._tag)
+          .toBe("Duplicate")
+        expect(yield* reopened.recorded!(loser)).toBe(false)
+        expect(yield* reopened.recorded!(new Input({ ...input(0), payload: { value: "recorded" } }))).toBe(true)
+      }).pipe(Effect.provide(journal({ capacity: 8, overflow: "reject" })), Effect.scoped)
 
       expect(receipts.first._tag).toBe("Accepted")
       expect(receipts.evicted._tag).toBe("Accepted")

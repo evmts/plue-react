@@ -821,6 +821,30 @@ describe("SqlJournal lock order", () => {
       })
   )
 
+  for (const channel of ["durable", "lossy"] as const) {
+    withDatabase(`a stale floor observes a peer journal's completed ${channel} allocation`, (seams) =>
+      Effect.gen(function*() {
+        const left = Context.get(yield* Layer.build(journalLayer), Journal)
+        const right = Context.get(yield* Layer.build(journalLayer), Journal)
+        yield* Deferred.succeed(seams.floorReadGate, undefined)
+        const admission = yield* Effect.forkChild(left.emitLossy(implicit(second, "later")))
+        yield* Deferred.await(seams.floorReadFinished)
+        const earlier = explicit(second, "earlier", 0)
+        yield* Effect.gen(function*() {
+          if (channel === "durable") yield* right.emitDurableUnfenced(earlier)
+          else yield* right.emitLossy(earlier)
+          yield* right.flush
+        }).pipe(Effect.ensuring(Deferred.succeed(seams.floorResultGate, undefined)))
+        expect(yield* Fiber.join(admission)).toMatchObject({ _tag: "Accepted", sourceSeq: 1 })
+        yield* left.flush
+        const page = yield* left.entries({ runId: run, limit: 8 })
+        expect(page.entries.map((entry) => [entry.sourceSeq, entry.eventType])).toEqual([
+          [0, "earlier"],
+          [1, "later"]
+        ])
+      }))
+  }
+
   withJournal(
     "a stale floor is revalidated after durable allocation and quiescent run retirement",
     (seams, journal, sql) =>

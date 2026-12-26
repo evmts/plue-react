@@ -51,6 +51,75 @@ for (const [name, layer] of [["local", Consensus.layerLocal], ["SQL", sql]] as c
         expect(ran).toBe(false)
       }).pipe(Effect.provide(layer)))
 
+    it.effect("rechecks an expired same-host lease after the owner renews during the probe", () =>
+      Effect.gen(function*() {
+        const service = yield* Consensus.Consensus
+        const stamp = yield* Clock.currentTimeMillis
+        yield* service.claim("renewing", owner, stamp)
+        yield* service.activate("renewing", owner, stamp, stamp)
+        yield* TestClock.adjust("31 seconds")
+        const probing = yield* Deferred.make<void>()
+        const resume = yield* Deferred.make<void>()
+        const attempted = yield* Deferred.make<Consensus.ClaimOutcome>()
+        const waiter = yield* Consensus.resourcePermit(
+          {
+            ...service,
+            steal: (...args) => service.steal(...args).pipe(Effect.tap((result) => Deferred.succeed(attempted, result)))
+          },
+          () => Effect.succeed({ owner: { id: owner, grantedAtMs: stamp, heartbeatAtMs: stamp }, claim: undefined }),
+          "renewing",
+          other,
+          (_, context) =>
+            Deferred.succeed(probing, undefined).pipe(
+              Effect.andThen(Deferred.await(resume)),
+              Effect.as(context.heartbeatAtMs! >= context.nowMs - Duration.toMillis(Consensus.heartbeatStaleAfter))
+            ),
+          Effect.die("entered while the owner was live")
+        ).pipe(Effect.forkChild)
+        yield* Deferred.await(probing)
+        const now = yield* Clock.currentTimeMillis
+        expect((yield* service.reconfirm("renewing", owner, now))._tag).toBe("Renewed")
+        yield* Deferred.succeed(resume, undefined)
+        expect(yield* Deferred.await(attempted)).toEqual({ _tag: "Rejected", reason: "owner_live" })
+        yield* Fiber.interrupt(waiter)
+        yield* service.guard("renewing", owner)
+      }).pipe(Effect.provide(layer)))
+
+    it.effect("takes a fresh same-host lease after a negative pid probe", () =>
+      Effect.gen(function*() {
+        const service = yield* Consensus.Consensus
+        const now = yield* Clock.currentTimeMillis
+        yield* service.claim("dead-pid", owner, now)
+        yield* service.activate("dead-pid", owner, now, now)
+        yield* service.withPermit("dead-pid", other, dead, service.guard("dead-pid", other))
+      }).pipe(Effect.provide(layer)))
+
+    for (const stalled of ["read", "probe"] as const) {
+      it.effect(`interrupts a waiter during a stalled ${stalled} without releasing the holder`, () =>
+        Effect.gen(function*() {
+          const service = yield* Consensus.Consensus
+          const now = yield* Clock.currentTimeMillis
+          yield* service.claim("busy", owner, now)
+          yield* service.activate("busy", owner, now, now)
+          const started = yield* Deferred.make<void>()
+          const resume = yield* Deferred.make<void>()
+          const block = Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(resume)))
+          const body = Effect.die("entered")
+          const attempt = stalled === "probe"
+            ? service.withPermit("busy", other, () => Effect.as(block, true), body)
+            : Consensus.resourcePermit(service, () => Effect.as(block, undefined), "busy", other, alive, body)
+          const waiter = yield* Effect.forkChild(attempt)
+          yield* Deferred.await(started)
+          const cancelling = yield* Fiber.interrupt(waiter).pipe(Effect.forkChild)
+          yield* TestClock.adjust("1 second")
+          const exit = waiter.pollUnsafe()
+          yield* Deferred.succeed(resume, undefined)
+          yield* Fiber.join(cancelling)
+          expect(exit !== undefined && Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+          yield* service.guard("busy", owner)
+        }).pipe(Effect.provide(layer)))
+    }
+
     it.effect("keeps stale live owners excluded while unrelated keys proceed", () =>
       Effect.gen(function*() {
         const service = yield* Consensus.Consensus
@@ -133,6 +202,43 @@ for (const [name, layer] of [["local", Consensus.layerLocal], ["SQL", sql]] as c
         expect(yield* service.withPermit("resource", other, alive, Effect.succeed("successor"))).toBe("successor")
       }).pipe(Effect.provide(layer)))
   })
+}
+
+for (const stalled of ["read", "claim", "activate"] as const) {
+  it.effect(`never starts with an expired heartbeat after a slow ${stalled}`, () =>
+    Effect.gen(function*() {
+      const local = yield* Consensus.makeLocal
+      const started = yield* Deferred.make<void>()
+      const resume = yield* Deferred.make<void>()
+      const entered = yield* Deferred.make<void>()
+      const pause = Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(resume)))
+      const strategy: Consensus.Service = {
+        ...local,
+        claim: (...args) => local.claim(...args).pipe(Effect.tap(() => stalled === "claim" ? pause : Effect.void)),
+        activate: (...args) =>
+          local.activate(...args).pipe(Effect.tap(() => stalled === "activate" ? pause : Effect.void))
+      }
+      const body = yield* Consensus.resourcePermit(
+        strategy,
+        () => stalled === "read" ? Effect.as(pause, undefined) : Effect.succeed(undefined),
+        "slow",
+        owner,
+        alive,
+        Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never))
+      ).pipe(Effect.forkChild)
+      yield* Deferred.await(started)
+      yield* TestClock.adjust("31 seconds")
+      yield* Deferred.succeed(resume, undefined)
+      yield* TestClock.adjust("100 millis")
+      expect(yield* Deferred.isDone(entered)).toBe(true)
+      const now = yield* Clock.currentTimeMillis
+      expect(yield* local.steal("slow", other, now, {
+        expectedOwner: owner,
+        checkedAtMs: now,
+        kind: "lease-expired"
+      })).toMatchObject({ _tag: "Rejected", reason: "owner_live" })
+      yield* Fiber.interrupt(body)
+    }))
 }
 
 it.effect("refuses resource work when consensus is unavailable", () =>

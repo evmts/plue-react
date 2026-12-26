@@ -439,6 +439,31 @@ const same = (made: Script) =>
 // --- the suite ------------------------------------------------------------------------------------------------------
 
 describe("the durable journal agrees with the Lean specification", () => {
+  differential("descending pages need the compacted prefix only when they exhaust the suffix", async () => {
+    const actual = await Effect.runPromise(same({
+      settings: { maxEntryBytes: 4096, threshold: null },
+      calls: [
+        { t: "hold", owner: 0 },
+        ...[0, 1, 2].map((sourceSeq): Call => ({
+          t: "emit", owner: 0, source: 0, sourceSeq, payload: "x", steal: null
+        })),
+        { t: "checkpoint", seq: 1, state: 1, owner: 0 },
+        { t: "compact", upTo: 1, owner: 0 },
+        { t: "entries", after: null, limit: 1, descending: true },
+        { t: "entries", after: null, limit: 2, descending: true },
+        { t: "entries", after: null, limit: 1, descending: false },
+        { t: "entries", after: null, limit: 2, descending: false }
+      ]
+    }))
+    const compacted = { error: "compacted", checkpointSeq: 1 }
+    expect(actual.outcomes.slice(-4)).toEqual([
+      { entries: [[2, 0, 2, units("x")]], hasMore: true },
+      compacted,
+      compacted,
+      compacted
+    ])
+  })
+
   differential("every script of durable calls is answered and persisted as the specification says", async () => {
     await agrees(script, 0, same)
   })

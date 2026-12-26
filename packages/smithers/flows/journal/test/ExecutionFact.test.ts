@@ -154,6 +154,26 @@ describe("native execution fact fold", () => {
     ).toBe("unverified-observation")
   })
 
+  it("suspends established lifecycle and wait coverage until a new baseline after missing evidence", () => {
+    const root = row("root", { treeVersion: 1, parentPolicy: "cancel" })
+    const observed = { root, current: root, humanWaits: [] }
+    const first = entry(root)
+    const missing = { ...entry(root, 1), generation: null }
+    const recovery = entry(root, 2, 0, "legacy")
+    const uncovered = { source: "unverified-observation", humanWaits: "unverified-observation" }
+    const covered = { source: "events", humanWaits: "events", fromSequence: 2, baseline: "legacy" }
+    const diagnostic = { ...missing, payload: { decision: "wake-scheduled" } }
+    expect(Facts.fold([first, diagnostic], "root", observed).provenance.source).toBe("events")
+    expect(Facts.fold([first, missing], "root", observed).provenance).toMatchObject(uncovered)
+    expect(Facts.fold([first, missing, recovery], "root", observed).provenance).toMatchObject(covered)
+    for (const payload of [{}, { executionId: "" }, { executionId: 42 }]) {
+      const gap = { kind: "control.engine.projection-gap", runId: "control", payload }
+      const events = [bound, bridge(first), gap]
+      expect(Facts.foldControl(events, "control", observed)?.provenance).toMatchObject(uncovered)
+      expect(Facts.foldControl([...events, bridge(recovery)], "control", observed)?.provenance).toMatchObject(covered)
+    }
+  })
+
   it("keeps missing-generation and unbound corrupt envelopes uncovered without adopting a guessed root", () => {
     const observed = { root: row(), current: row() }
     expect(Facts.fold([{ ...entry(row()), generation: null }], "root").view).toBeUndefined()

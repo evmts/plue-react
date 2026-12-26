@@ -6,13 +6,14 @@ import { describe, expect, it } from "@effect/vitest"
 import { DatabaseError, DurableWriter, type Service as WriterService } from "@smthrs/database/DurableWriter"
 import * as TestDatabase from "@smthrs/database/test/TestDatabase"
 import { Deferred, Effect, Fiber, Layer, Logger, Metric } from "effect"
-import type * as SqlClient from "effect/sql/SqlClient"
+import * as SqlClient from "effect/sql/SqlClient"
 import { TestClock } from "effect/testing"
 import { Journal } from "../src/Journal.ts"
 import { Input, type RunId, type SourceId, type SourceSeq } from "../src/JournalEvent.ts"
 import * as JournalMetrics from "../src/JournalMetrics.ts"
 import * as Migrations from "../src/Migrations.ts"
 import * as SqlJournal from "../src/SqlJournal.ts"
+import * as Leases from "./fixtures/leases.ts"
 
 const runId = (value: string): RunId => value as RunId
 const sourceId = (value: string): SourceId => value as SourceId
@@ -168,6 +169,37 @@ describe("JournalMetrics", () => {
       ).pipe(Effect.provide(logs.layer))
       expect(logs.lines.some((line) => line.includes("final flush"))).toBe(true)
     }))
+
+  for (const buildInside of [false, true]) {
+    for (const rollback of [false, true]) {
+      it.effect(`excludes inline and background lossy commits (buildInside=${buildInside}, rollback=${rollback})`, () =>
+        Effect.gen(function*() {
+          const run = input(0).runId
+          const owner = { hostId: "host", pid: 1, nonce: "owner" }
+          const body = Effect.gen(function*() {
+            const journal = yield* Journal
+            const sql = yield* SqlClient.SqlClient
+            yield* Leases.hold(sql, run, owner)
+            const checkpoint = yield* journal.emitDurable(input(0), owner)
+            yield* journal.checkpoint({ runId: run, seq: checkpoint.seq, state: null }, owner)
+            const transaction = journal.transact(Effect.gen(function*() {
+              yield* journal.emitLossy(input(1))
+              yield* journal.compact({ runId: run }, owner)
+              expect((yield* journal.entries({ runId: run, limit: 8 })).entries).toHaveLength(2)
+              if (rollback) return yield* Effect.fail("rollback")
+            }))
+            if (rollback) expect(yield* Effect.flip(transaction)).toBe("rollback")
+            else yield* transaction
+            yield* journal.flush
+            expect((yield* journal.entries({ runId: run, limit: 8 })).entries).toHaveLength(2)
+          })
+          const [tally] = yield* (buildInside
+            ? JournalMetrics.tally(withJournal(body))
+            : withJournal(JournalMetrics.tally(body)))
+          expect(tally).toEqual({ events: 1 })
+        }))
+    }
+  }
 
   it.effect("tallies the entries one effect committed, counted at commit", () =>
     withJournal(Effect.gen(function*() {

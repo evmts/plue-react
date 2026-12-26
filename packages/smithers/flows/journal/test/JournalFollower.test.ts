@@ -10,6 +10,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Journal } from "../src/Journal.ts"
 import { type Entry, Input, type RunId, type SourceId, type SourceSeq } from "../src/JournalEvent.ts"
+import * as JournalGeneration from "../src/JournalGeneration.ts"
 import * as Migrations from "../src/Migrations.ts"
 import * as SqlJournal from "../src/SqlJournal.ts"
 
@@ -48,6 +49,31 @@ const gateFirstWrite = (reached: Deferred.Deferred<void>, release: Deferred.Defe
 }
 
 describe("mixed-channel followers", () => {
+  it.effect("coordinates pending implicit identities on a shared client before either batch commits", () =>
+    Effect.scoped(Effect.gen(function*() {
+      const reached = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const open = () =>
+        Effect.map(
+          Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
+            Layer.provide(gateFirstWrite(reached, release))
+          )),
+          (context) => Context.get(context, Journal)
+        )
+      const left = yield* open()
+      const right = yield* open()
+      const event = new Input({ runId, sourceId: input(0).sourceId, eventType: "sample", payload: 1 })
+      yield* Effect.gen(function*() {
+        expect((yield* left.emitLossy(event)).sourceSeq).toBe(0)
+        yield* Deferred.await(reached)
+        expect((yield* right.emitLossy(event)).sourceSeq).toBe(1)
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)))
+      yield* left.flush
+      yield* right.flush
+      const { entries } = yield* left.entries({ runId, limit: 8 })
+      expect(entries.map((entry) => entry.sourceSeq).sort()).toEqual([0, 1])
+    }).pipe(Effect.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer)))))
+
   it.effect("orders a marker behind a queued answer without waiting on another run", () =>
     Effect.scoped(Effect.gen(function*() {
       const reached = yield* Deferred.make<void>()
@@ -82,6 +108,64 @@ describe("mixed-channel followers", () => {
     })))
 
   for (const independent of [false, true]) {
+    for (const grow of [false, true]) {
+      it.effect(`detects a rewind during follow (independent=${independent}, grow=${grow})`, () =>
+        Effect.acquireUseRelease(
+          Effect.promise(() => mkdtemp(join(tmpdir(), "journal-rewind-"))),
+          (directory) =>
+            Effect.scoped(Effect.gen(function*() {
+              const filename = join(directory, "journal.sqlite")
+              const open = () =>
+                Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
+                  Layer.provideMerge(migrated(filename))
+                ))
+              const first = yield* open()
+              const reader = Context.get(first, Journal)
+              const second = independent ? yield* open() : first
+              const writer = Context.get(second, Journal)
+              const sql = Context.get(second, SqlClient.SqlClient)
+              yield* reader.emitDurableUnfenced(input(0))
+              yield* reader.emitDurableUnfenced(input(1))
+              const caughtUp = yield* Deferred.make<void>()
+              const seen: Array<number> = []
+              const following = yield* reader.stream({ runId }).pipe(
+                Stream.runForEach((entry) =>
+                  Effect.sync(() => {
+                    seen.push(entry.sourceSeq)
+                    if (entry.seq === 1) Deferred.doneUnsafe(caughtUp, Effect.void)
+                  })
+                ),
+                Effect.flip,
+                Effect.forkChild
+              )
+              yield* Deferred.await(caughtUp)
+              const keepThrough = grow ? 0 : -1
+              yield* writer.transact(Effect.gen(function*() {
+                yield* sql`DELETE FROM flows_journal_events WHERE run_id = ${runId} AND seq > ${keepThrough}`
+                yield* sql`INSERT INTO flows_journal_generations (run_id, generation, after_seq)
+                  VALUES (${runId}, 1, ${keepThrough})`
+              }))
+              yield* JournalGeneration.forget([runId]).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+              yield* reader.recall!(runId)
+              expect(yield* reader.recorded!(input(0))).toBe(grow)
+              expect(yield* reader.recorded!(input(1))).toBe(false)
+              if (grow) {
+                for (const seq of [2, 3, 4]) yield* writer.emitDurableUnfenced(input(seq))
+              }
+              yield* TestClock.adjust("2 seconds")
+              yield* TestDatabase.until(Effect.sync(() => following.pollUnsafe() !== undefined))
+              expect(yield* Fiber.join(following)).toMatchObject({ code: "lineage_changed" })
+              expect(seen).toEqual([0, 1])
+              expect(yield* reader.emitLossy(input(1))).toMatchObject({ _tag: "Accepted" })
+              yield* reader.flush
+              const replacement = (yield* reader.entries({ runId, limit: 8 })).entries
+              expect(replacement.map((entry) => entry.sourceSeq)).toEqual(grow ? [0, 2, 3, 4, 1] : [1])
+              if (!grow) expect(replacement[0]!.seq).toBe(0)
+            })),
+          (directory) => Effect.promise(() => rm(directory, { recursive: true, force: true }))
+        ).pipe(Effect.provide(TestClock.layer())))
+    }
+
     it.effect(`delivers an overtaken lossy admission with ${independent ? "independent connections" : "one journal"}`, () =>
       Effect.acquireUseRelease(
         Effect.promise(() => mkdtemp(join(tmpdir(), "journal-follower-"))),

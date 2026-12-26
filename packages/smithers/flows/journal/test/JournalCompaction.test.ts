@@ -422,6 +422,16 @@ describe("compacted producer identities", () => {
             })
           )
         ).toEqual({ _tag: "Duplicate", seq: original.seq, sourceSeq: 7, status: "committed" })
+        const changed = new Input({ ...input(7), payload: { changed: true } })
+        expect(yield* service.recorded!(changed)).toBe(false)
+        expect(yield* service.recorded!(input(7))).toBe(true)
+        // Evict the winner before an optimistic identity-only tombstone hit.
+        yield* service.emitDurableUnfenced(new Input({ ...input(0), sourceId: sourceId("checkpoint") }))
+        expect((yield* service.emitLossy(new Input({ ...changed, dedupe: "identity" })))._tag).toBe("Accepted")
+        yield* service.flush
+        expect(yield* service.recorded!(changed)).toBe(false)
+        expect((yield* Effect.flip(service.emitDurableUnfenced(changed))).code).toBe("idempotency_conflict")
+        expect((yield* service.emitDurableUnfenced(input(7)))._tag).toBe("Duplicate")
         const stale = yield* service.emitDurable(input(7), { ...owner, nonce: "stale" }).pipe(Effect.flip)
         expect(stale.code).toBe("fence_lost")
         const next = yield* service.emitDurableUnfenced(

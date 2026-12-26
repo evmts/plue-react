@@ -19,7 +19,13 @@
  */
 
 import * as Dialect from "@smthrs/database/Dialect"
-import { afterCommit, DatabaseError, DurableWriter, type WriteOptions } from "@smthrs/database/DurableWriter"
+import {
+  afterCommit,
+  afterRollback,
+  DatabaseError,
+  DurableWriter,
+  type WriteOptions
+} from "@smthrs/database/DurableWriter"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
@@ -270,7 +276,12 @@ interface Prepared {
 
 type Commit =
   | { readonly entry: Entry; readonly inserted: true }
-  | { readonly entry: Pick<Entry, "seq">; readonly inserted: false }
+  | {
+    readonly entry: Pick<Entry, "seq">
+    readonly inserted: false
+    /** A compacted identity has only a digest, never recoverable content. */
+    readonly winner: Pick<SourceEvent, "eventType" | "payloadJson" | "metaJson"> | undefined
+  }
 
 interface SettledCommit {
   readonly queued: QueuedEntry
@@ -374,10 +385,9 @@ interface State {
    */
   readonly knownSequences: Set<RunId>
   /**
-   * The producers whose `sourceSequences` floor is at or above the durable
-   * `MAX(source_seq)`: read by `ensureFloors` or by implicit durable
-   * allocation. An explicit producer sequence raises the floor without
-   * reading it, so it never marks the floor known.
+   * Producers with an implicit allocation in progress. A completed batch
+   * or transaction expires this fast path. The next admission must observe
+   * any intervening commit on a different SQL client.
    */
   readonly knownSourceSequences: Set<string>
   readonly sourceEvents: Map<string, SourceEvent>
@@ -507,6 +517,14 @@ interface DeferredEntry {
 const FlushedRuns = Context.Reference<ReadonlySet<string>>("@smthrs/journal/SqlJournal/FlushedRuns", {
   defaultValue: () => new Set()
 })
+
+// Journals sharing one SQL client can see each other's uncommitted queue
+// reservations without acquiring the writer. Keep only outstanding producers.
+interface ProducerReservations {
+  count: number
+  next: number
+}
+const reservations = new WeakMap<SqlClient.SqlClient, Map<string, ProducerReservations>>()
 
 let journals = 0
 
@@ -668,6 +686,8 @@ export const make = (
     const readPageSize = Math.min(batchSize, maxEntriesLimit)
     const sql = yield* Effect.service(SqlClient.SqlClient)
     const writer = yield* DurableWriter
+    const pendingSources = reservations.get(sql) ?? new Map<string, ProducerReservations>()
+    reservations.set(sql, pendingSources)
     // Every row of a run's stream belongs to that run, so its writes name the
     // run's partition and serialize with that run's writers only
     // (`packages/smithers/flows/database/docs/decisions/0001-run-writer-locks.md`).
@@ -881,7 +901,22 @@ export const make = (
       return acquire(0)
     }
 
+    // Keep the high-water mark until both queued writes and admissions
+    // holding a potentially stale SQL result have finished on this client.
+    const trackProducer = (key: string, next: number): void => {
+      const producer = pendingSources.get(key) ?? { count: 0, next: 0 }
+      producer.count++
+      producer.next = Math.max(producer.next, next)
+      pendingSources.set(key, producer)
+    }
+
+    const releaseProducer = (key: string): void => {
+      const producer = pendingSources.get(key)!
+      if (--producer.count === 0) pendingSources.delete(key)
+    }
+
     const admitRunPending = (queued: QueuedEntry): void => {
+      trackProducer(sourceKey(queued.runId, queued.sourceId), queued.sourceSeq + 1)
       const pending = state.pendingByRun.get(queued.runId) ?? new Set<QueuedEntry>()
       pending.add(queued)
       state.pendingByRun.set(queued.runId, pending)
@@ -900,6 +935,9 @@ export const make = (
       for (const queued of batch) {
         // Every batched entry was counted by `admitRunPending` when it was
         // admitted, so the run always has a count to settle here.
+        const key = sourceKey(queued.runId, queued.sourceId)
+        releaseProducer(key)
+        state.knownSourceSequences.delete(key)
         const pending = state.pendingByRun.get(queued.runId)!
         pending.delete(queued)
         if (pending.size > 0) continue
@@ -994,8 +1032,6 @@ export const make = (
           const nested = Option.isSome(enclosing)
           const attempt: Effect.Effect<A, Exclude<E, SqlError.SqlError> | DatabaseError, R> =
             (nested ? Effect.void : awaitRunDrained(runId)).pipe(
-              // Compaction writes no new entry, so it leaves queued ones to
-              // the run's next write: they take sequences above its floor.
               Effect.andThen(writer.write(
                 barrier.compactionLock.withPermit(Effect.uninterruptibleMask((restore) =>
                   barrier.semaphore.withPermit(Effect.sync(() => {
@@ -1016,7 +1052,7 @@ export const make = (
                           // The batch still owns loss reporting and pending
                           // settlement; neither may escape an outer rollback.
                           for (const { queued, commit } of outcome.commits) {
-                            yield* Effect.asVoid(settleCommit(queued, commit, restore, undefined))
+                            yield* Effect.asVoid(settleCommit(queued, commit, restore, undefined, "lossy"))
                           }
                         }
                         return yield* Effect.asSome(effect)
@@ -1057,6 +1093,8 @@ export const make = (
     const raiseSourceSequenceFloor = (runId: RunId, sourceId: SourceId, sourceSeq: number): void => {
       const key = sourceKey(runId, sourceId)
       state.sourceSequences.set(key, Math.max(state.sourceSequences.get(key) ?? 0, sourceSeq + 1))
+      const producer = pendingSources.get(key)
+      if (producer !== undefined) producer.next = Math.max(producer.next, sourceSeq + 1)
     }
 
     /**
@@ -1311,6 +1349,7 @@ export const make = (
                   const key = sourceKey(validated.runId, validated.sourceId)
                   const nextSourceSeq = Math.max(
                     floors.sourceSeq,
+                    pendingSources.get(key)?.next ?? 0,
                     state.sourceSequences.get(key) ?? 0
                   )
                   // An explicit producer sequence was validated by
@@ -1343,11 +1382,7 @@ export const make = (
                   const seq = nextSeq as Seq
                   raiseSequenceFloor(validated.runId, seq)
                   state.sourceSequences.set(key, Math.max(nextSourceSeq, sourceSeq + 1))
-                  // `ensureFloors` read or trusted a known floor for every
-                  // number allocated here, so both are now known. A supplied
-                  // producer sequence allocated nothing and proves nothing.
                   state.knownSequences.add(validated.runId)
-                  if (validated.sourceSeq === undefined) state.knownSourceSequences.add(key)
 
                   const queued: QueuedEntry = {
                     runId: validated.runId,
@@ -1404,6 +1439,7 @@ export const make = (
                   })
                   state.pending += 1
                   admitRunPending(queued)
+                  if (validated.sourceSeq === undefined) state.knownSourceSequences.add(key)
                   if (evicted !== undefined) {
                     return {
                       _tag: "Accepted",
@@ -1444,15 +1480,23 @@ export const make = (
                 }))
               )
             ),
-            ({ prepared, indexed }) =>
-              // A cached duplicate needs neither allocation floor, including
-              // after startup when the identity index is warm but floors are
-              // cold. On a miss, release the permit before reading SQL, then
-              // recheck identity and allocation under a fresh admission.
-              indexed !== undefined ? Effect.succeed(indexed) : Effect.flatMap(
+            ({ prepared, indexed }) => {
+              // On a miss, read SQL outside the run permit, then recheck
+              // identity and allocation under a fresh admission.
+              if (indexed !== undefined) return Effect.succeed(indexed)
+              const { runId, sourceId, sourceSeq } = prepared.validated
+              const admit = Effect.flatMap(
                 ensureFloors(prepared.validated),
-                (floors) => withRunAdmission(prepared.validated.runId, admitQueued(prepared, floors, emittedAtMs))
+                (floors) => withRunAdmission(runId, admitQueued(prepared, floors, emittedAtMs))
               )
+              if (sourceSeq !== undefined) return admit
+              const key = sourceKey(runId, sourceId)
+              return Effect.acquireUseRelease(
+                Effect.sync(() => trackProducer(key, 0)),
+                () => admit,
+                () => Effect.sync(() => releaseProducer(key))
+              )
+            }
           )
         ),
         Effect.tap((receipt) => Metric.update(JournalMetrics.lossy[receipt._tag], 1))
@@ -1535,9 +1579,8 @@ export const make = (
         const floor = yield* compactionFloor(options.runId).pipe(
           Effect.mapError((cause) => error("read_failed", "durable journal read failed", cause))
         )
-        // A newest-first page that filled is made only of rows above the
-        // floor, which compaction never deletes, so it is complete whatever
-        // the cursor. Only a page that ran out of rows reached the floor.
+        // One extra matching row proves a descending page ends above the
+        // floor. An exact fit cannot prove whether more rows were lost.
         const reachedFloor = options.order !== "desc" || rows.length <= options.limit
         if (floor !== undefined && after < floor - 1 && reachedFloor) {
           return yield* Effect.fail(
@@ -1580,6 +1623,17 @@ export const make = (
         return { subscription, follower }
       })
 
+    const generation: NonNullable<Service["generation"]> = (runId) =>
+      sql<{ readonly generation: number; readonly afterSeq: number }>`
+        SELECT generation, after_seq AS "afterSeq" FROM flows_journal_generations WHERE run_id = ${runId}
+      `.pipe(
+        Effect.map(([row]) => ({
+          generation: Number(row?.generation ?? 0),
+          afterSeq: Number(row?.afterSeq ?? -1)
+        })),
+        Effect.mapError((cause) => error("read_failed", "could not read journal generation", cause))
+      )
+
     const stream = (streamOptions: StreamOptions): Stream.Stream<Entry, JournalError> =>
       Stream.unwrap(
         Effect.fn("Journal.stream")(function*() {
@@ -1592,6 +1646,7 @@ export const make = (
             (cause) => error("invalid_event", "stream options violate the journal read contract", cause)
           ))
           const { follower, subscription: wake } = yield* subscribeRun(streamOptions.runId)
+          const initial = yield* generation(streamOptions.runId)
           // The cursor lives in a registered box for the stream's lifetime
           // so `compact` can see how far every live follower has read.
           const reader = { cursor: streamOptions.afterSequence ?? -1 }
@@ -1624,6 +1679,15 @@ export const make = (
                     limit: readPageSize
                   })
               ).pipe(
+                // Check after every page, including empty polls. A rewind
+                // between capture and this read may have reused the cursor.
+                Effect.tap(() =>
+                  Effect.flatMap(generation(streamOptions.runId), (current) =>
+                    current.generation === initial.generation
+                      ? Effect.void
+                      : Effect.fail(error("lineage_changed", `run ${streamOptions.runId} was rewound. Restart replay.`))
+                  )
+                ),
                 Effect.map((page) => {
                   const last = page.entries.at(-1)
                   if (last !== undefined) {
@@ -1747,7 +1811,10 @@ export const make = (
         }
         return {
           entry: row.content_hash === null ? yield* decodeRow(row) : { seq: Number(row.seq) as Seq },
-          inserted: false
+          inserted: false,
+          winner: row.content_hash === null
+            ? { eventType: row.event_type, payloadJson: row.payload_json, metaJson: row.meta_json }
+            : undefined
         }
       })
 
@@ -1963,16 +2030,24 @@ export const make = (
           )
         },
         { discard: true }
-      ).pipe(Effect.andThen(EventTally.record(commits.filter((commit) => commit.inserted).length)))
+      )
 
-    const rememberCommitted = (queued: QueuedEntry, seq: Seq): void => {
-      retain(sourceEventKey(queued.runId, queued.sourceId, queued.sourceSeq), {
-        seq,
-        eventType: queued.eventType,
-        payloadJson: queued.payloadJson,
-        metaJson: queued.metaJson,
-        status: "committed"
-      })
+    const rememberCommitted = (queued: QueuedEntry, commit: Commit): void => {
+      const identity = sourceEventKey(queued.runId, queued.sourceId, queued.sourceSeq)
+      const { seq } = commit.entry
+      const content = commit.inserted || queued.dedupe === "content" ? queued : commit.winner
+      if (content !== undefined) {
+        retain(identity, {
+          seq,
+          eventType: content.eventType,
+          payloadJson: content.payloadJson,
+          metaJson: content.metaJson,
+          status: "committed"
+        })
+      } else if (state.sourceEvents.get(identity)?.status === "pending") {
+        // An identity-only tombstone hit did not verify the optimistic bytes.
+        state.sourceEvents.delete(identity)
+      }
       raiseSequenceFloor(queued.runId, seq)
       raiseSourceSequenceFloor(queued.runId, queued.sourceId, queued.sourceSeq)
     }
@@ -2044,7 +2119,9 @@ export const make = (
      * `knownSourceSequences` holds it. A durable reservation raises the run's
      * `seq` floor without reading the tail, and a supplied producer sequence
      * raises the producer floor without reading `MAX(source_seq)`, so either
-     * can leave a cached value below the durable one.
+     * can leave a cached value below the durable one. The run's provisional
+     * seq can move at insert. A producer identity cannot, so reuse an
+     * implicit producer floor only during the current burst of writes.
      *
      * A producer that supplies its own `sourceSeq` allocates nothing from
      * the producer floor, so that floor is not read for it. This is what
@@ -2102,11 +2179,13 @@ export const make = (
       commit: Commit,
       restoreMaintenance: (effect: Effect.Effect<void>) => Effect.Effect<void>,
       /** The owner whose fence admitted this write, when one did. */
-      owner: OwnerId | undefined
+      owner: OwnerId | undefined,
+      channel: "durable" | "lossy"
     ): Effect.Effect<Effect.Effect<void>> =>
       Effect.gen(function*() {
-        const mandatory = Effect.sync(() => rememberCommitted(queued, commit.entry.seq)).pipe(
-          Effect.andThen(publish([commit]))
+        const mandatory = Effect.sync(() => rememberCommitted(queued, commit)).pipe(
+          Effect.andThen(publish([commit])),
+          Effect.andThen(channel === "durable" && commit.inserted ? EventTally.record(1) : Effect.void)
         )
         // Restore the durable caller's policy, not unconditional interruption.
         // A cancellation finalizer may journal before releasing resources;
@@ -2134,7 +2213,12 @@ export const make = (
       effect: Effect.Effect<A, E, R>,
       options?: WriteOptions | undefined
     ): Effect.Effect<A, E | JournalError, R> =>
-      writer.write(options?.partition === undefined ? effect : flushing([options.partition], effect), options).pipe(
+      // A partitioned preflush can write even when the supplied body only
+      // reads. PostgreSQL needs a real rollback target for that savepoint.
+      writer.write(
+        options?.partition === undefined ? effect : flushing([options.partition], effect),
+        options?.partition === undefined ? options : { ...options, readOnly: false }
+      ).pipe(
         Effect.catchIf(
           (cause): cause is DatabaseError => cause instanceof DatabaseError,
           (cause) => Effect.fail(error("sink_failed", "journal transaction failed", cause))
@@ -2156,6 +2240,7 @@ export const make = (
         const sourceSeq: SourceSeq = validated.sourceSeq ??
           (Math.max(
             durableSourceSeq,
+            pendingSources.get(key)?.next ?? 0,
             state.sourceSequences.get(key) ?? 0
           ) as SourceSeq)
         if (
@@ -2189,11 +2274,24 @@ export const make = (
         // the pre-transaction source floor and reuse this identity
         // while an enclosing `transact` is still open.
         raiseSourceSequenceFloor(validated.runId, validated.sourceId, sourceSeq)
-        // Every caller read `durableSourceSeq` in this transaction when it
-        // allocates the producer sequence, so that floor is now known.
-        if (validated.sourceSeq === undefined) state.knownSourceSequences.add(key)
         return { seq, sourceSeq }
-      })))
+      }))).pipe(
+        Effect.tap(() => {
+          if (validated.sourceSeq !== undefined) return Effect.void
+          // Another fiber may need this reservation while its caller owns
+          // SQL. Once that transaction settles a peer can advance the floor.
+          const key = sourceKey(validated.runId, validated.sourceId)
+          const expire = Effect.sync(() => {
+            state.knownSourceSequences.delete(key)
+          })
+          return Effect.gen(function*() {
+            if (yield* afterCommit(expire, sql)) {
+              yield* afterRollback(expire, sql)
+              state.knownSourceSequences.add(key)
+            }
+          })
+        })
+      )
 
     const queuedOf = (prepared: Prepared, emittedAtMs: number, seq: Seq, sourceSeq: SourceSeq): QueuedEntry => {
       const { metaJson, payloadJson, validated } = prepared
@@ -2271,7 +2369,8 @@ export const make = (
                       written.queued,
                       written.commit,
                       restoreMaintenance,
-                      fence._tag === "Owned" ? fence.owner : undefined
+                      fence._tag === "Owned" ? fence.owner : undefined,
+                      "durable"
                     )
                     const receipt: DurableReceipt = written.commit.inserted
                       ? { _tag: "Accepted", seq: written.commit.entry.seq, sourceSeq: written.sourceSeq }
@@ -2348,21 +2447,26 @@ export const make = (
      */
     const flushRun = (runId: string): Effect.Effect<void, JournalError | SqlError.SqlError> =>
       Effect.gen(function*() {
+        // Enqueue replaces the array. Check, insert and retire exactly this
+        // snapshot, even if another owner enqueues while a guard is suspended.
+        const batch = deferred.get(runId) ?? []
         const owners: Array<OwnerId> = []
-        for (const { owner } of deferred.get(runId)!) {
+        const rejected: Array<OwnerId> = []
+        for (const { owner } of batch) {
           if (!owners.some((other) => sameOwner(other, owner))) owners.push(owner)
         }
         for (const owner of owners) {
           yield* fenceGuard(runId as RunId, owner).pipe(
             Effect.catchIf(
               (cause) => cause.code === "fence_lost",
-              () => Effect.sync(() => discard(runId, (entry) => sameOwner(entry.owner, owner)))
+              () => Effect.sync(() => rejected.push(owner))
             )
           )
         }
-        const batch = [...deferred.get(runId) ?? []]
-        if (batch.length === 0) return
         for (const entry of batch) {
+          // The loss itself may roll back. The batch's afterCommit below
+          // removes rejected entries together with the successful ones.
+          if (rejected.some((owner) => sameOwner(owner, entry.owner))) continue
           yield* Effect.gen(function*() {
             const validated = entry.sourceSeq === undefined
               ? entry.prepared.validated
@@ -2376,7 +2480,7 @@ export const make = (
             entry.sourceSeq = sourceSeq
             const queued = queuedOf(entry.prepared, entry.emittedAtMs, seq, sourceSeq)
             const commit = yield* insertOne(queued, guarded)
-            yield* Effect.asVoid(settleCommit(queued, commit, (effect) => effect, entry.owner))
+            yield* Effect.asVoid(settleCommit(queued, commit, (effect) => effect, entry.owner, "durable"))
             yield* Metric.update(JournalMetrics.durable[commit.inserted ? "Accepted" : "Duplicate"], 1)
           }).pipe(
             Effect.catchIf(isJournalError, (cause) =>
@@ -2468,6 +2572,36 @@ export const make = (
       })
     )
 
+    // Rewind notifications are client-local. Recall also checks the durable
+    // generation so a peer's rewind invalidates identities and high-water marks.
+    // A client-local truncation detaches only this run's outstanding recalls.
+    const recalledGeneration = new Map<RunId, { generation: number }>()
+    const forgetRun = (runId: RunId): void => {
+      state.sequences.delete(runId)
+      state.knownSequences.delete(runId)
+      const prefix = `${runId.length}:${runId}`
+      for (const key of state.sourceSequences.keys()) {
+        if (key.startsWith(prefix)) state.sourceSequences.delete(key)
+      }
+      for (const key of state.knownSourceSequences) {
+        if (key.startsWith(prefix)) state.knownSourceSequences.delete(key)
+      }
+      for (const [key, event] of state.sourceEvents) {
+        if (key.startsWith(prefix) && event.status === "committed") state.sourceEvents.delete(key)
+      }
+      // New admissions may already be pending when a peer's rewind is observed.
+      for (const pending of state.pendingByRun.get(runId) ?? []) {
+        raiseSequenceFloor(runId, pending.seq)
+        raiseSourceSequenceFloor(runId, pending.sourceId, pending.sourceSeq)
+      }
+    }
+
+    const whenCommitted: Service["whenCommitted"] = (update) =>
+      Effect.flatMap(
+        Effect.serviceOption(sql.transactionService),
+        (transaction) => Option.isNone(transaction) ? Effect.as(update, true) : afterCommit(update, sql)
+      )
+
     /**
      * Retains the run's latest committed entries, as many as the index keeps,
      * oldest first so they leave it in the order the startup read's would.
@@ -2479,17 +2613,27 @@ export const make = (
           (cause) => error("invalid_event", "run id violates the journal contract", cause)
         ))
         yield* Effect.annotateCurrentSpan({ runId: id })
-        const rows = yield* sql<JournalRow>`
+        const version = recalledGeneration.get(id) ?? { generation: 0 }
+        recalledGeneration.set(id, version)
+        // One statement snapshot, including when truncation emptied the run.
+        const rows = yield* sql<
+          { readonly generation: number } & (JournalRow | { readonly run_id: null })
+        >`
+          SELECT g.generation, e.* FROM (
+            SELECT COALESCE((SELECT generation FROM flows_journal_generations WHERE run_id = ${id}), 0) AS generation
+          ) g LEFT JOIN (
             SELECT run_id, seq, event_id, source_id, source_seq, emitted_at_ms,
               event_type, payload_json, meta_json
-            FROM flows_journal_events
-            WHERE run_id = ${id}
-            ORDER BY seq DESC
-            LIMIT ${sourceEventCache}
-          `.pipe(Effect.mapError((cause) => error("read_failed", "could not recall the run's journal entries", cause)))
-        const entries = yield* Effect.forEach(rows, decodeRow)
-        for (const entry of entries.reverse()) {
-          retain(sourceEventKey(entry.runId, entry.sourceId, entry.sourceSeq), {
+            FROM flows_journal_events WHERE run_id = ${id}
+            ORDER BY seq DESC LIMIT ${sourceEventCache}
+          ) e ON TRUE ORDER BY e.seq ASC
+        `.pipe(Effect.mapError((cause) => error("read_failed", "could not recall the run's journal entries", cause)))
+        const current = Number(rows[0]!.generation)
+        const entries = new Map<string, SourceEvent>()
+        for (const row of rows) {
+          if (row.run_id === null) continue
+          const entry = yield* decodeRow(row)
+          entries.set(sourceEventKey(id, entry.sourceId, entry.sourceSeq), {
             seq: entry.seq,
             eventType: entry.eventType,
             payloadJson: yield* Effect.fromResult(encodeFingerprint(entry.payload, "payload")),
@@ -2497,7 +2641,20 @@ export const make = (
             status: "committed"
           })
         }
-        yield* Effect.annotateCurrentSpan({ recalled: entries.length })
+        const registered = yield* whenCommitted(Effect.sync(() => {
+          if (version !== recalledGeneration.get(id) || current < version.generation) return
+          if (current > version.generation) {
+            forgetRun(id)
+            version.generation = current
+          }
+          for (const [key, event] of entries) {
+            if (state.sourceEvents.get(key)?.status !== "pending") retain(key, event)
+          }
+        }))
+        // A raw transaction has no managed commit hook. A cache miss is
+        // safe, but neither its rows nor its generation are known committed.
+        if (!registered && version === recalledGeneration.get(id) && current > version.generation) forgetRun(id)
+        yield* Effect.annotateCurrentSpan({ recalled: entries.size })
       })
     )
 
@@ -2631,6 +2788,7 @@ export const make = (
           compactOptions.runId,
           Effect.gen(function*() {
             yield* fenceGuard(compactOptions.runId, fence.owner)
+            yield* flushing([compactOptions.runId], Effect.void)
             const upTo = compactOptions.upTo
             const rows = upTo === undefined
               ? yield* sql<CheckpointRow>`
@@ -2881,7 +3039,7 @@ export const make = (
       commits: ReadonlyArray<SettledCommit>
     ): void => {
       for (const { commit, queued } of commits) {
-        rememberCommitted(queued, commit.entry.seq)
+        rememberCommitted(queued, commit)
       }
     }
 
@@ -3070,18 +3228,8 @@ export const make = (
 
     yield* JournalGeneration.onTruncate((runIds) => {
       for (const runId of runIds) {
-        state.sequences.delete(runId as RunId)
-        state.knownSequences.delete(runId as RunId)
-        const prefix = `${runId.length}:${runId}`
-        for (const key of state.sourceSequences.keys()) {
-          if (key.startsWith(prefix)) state.sourceSequences.delete(key)
-        }
-        for (const key of state.knownSourceSequences) {
-          if (key.startsWith(prefix)) state.knownSourceSequences.delete(key)
-        }
-        for (const key of state.sourceEvents.keys()) {
-          if (key.startsWith(prefix)) state.sourceEvents.delete(key)
-        }
+        recalledGeneration.delete(runId as RunId)
+        forgetRun(runId as RunId)
       }
     })
 
@@ -3120,13 +3268,7 @@ export const make = (
 
     return makeJournal({
       heads,
-      generation: (runId) =>
-        sql<{ readonly generation: number; readonly afterSeq: number }>`
-          SELECT generation, after_seq AS "afterSeq" FROM flows_journal_generations WHERE run_id = ${runId}
-        `.pipe(
-          Effect.map((rows) => rows[0] ?? { generation: 0, afterSeq: -1 }),
-          Effect.mapError((cause) => error("read_failed", "could not read journal generation", cause))
-        ),
+      generation,
       emitLossy,
       emitDurable,
       emitDurableUnfenced,
@@ -3134,11 +3276,7 @@ export const make = (
       recall,
       recorded,
       transact,
-      whenCommitted: (update) =>
-        Effect.flatMap(
-          Effect.serviceOption(sql.transactionService),
-          (transaction) => Option.isNone(transaction) ? Effect.as(update, true) : afterCommit(update, sql)
-        ),
+      whenCommitted,
       stream,
       entries: readPage,
       changes: PubSub.subscribe(changes),

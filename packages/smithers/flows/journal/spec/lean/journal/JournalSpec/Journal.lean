@@ -193,23 +193,21 @@ def above (after : Option Nat) (entries : List Entry) : List Entry :=
   | none => entries
   | some cursor => entries.filter (cursor < ·.seq)
 
-/-- `entries`: one page above the cursor, or `compacted` when the cursor is below the floor. -/
+/-- A descending page with another retained row has not reached the compaction floor. -/
 def readPage (after : Option Nat) (limit : Nat) (descending : Bool) (journal : Journal) : Outcome :=
   let behind (floor : Nat) : Bool :=
     match after with
     | none => 0 < floor
     | some cursor => cursor + 1 < floor
+  let rows := above after journal.entries
+  let rows := if descending then rows.reverse else rows
+  let more : Bool := limit < rows.length
+  let page := Outcome.page (rows.take limit) more
   match compactionFloor journal.checkpoints with
   | some floor =>
-    if behind floor then .failed "compacted" (some floor)
-    else
-      let rows := above after journal.entries
-      let rows := if descending then rows.reverse else rows
-      .page (rows.take limit) (limit < rows.length)
-  | none =>
-    let rows := above after journal.entries
-    let rows := if descending then rows.reverse else rows
-    .page (rows.take limit) (limit < rows.length)
+    if behind floor && !(descending && more) then .failed "compacted" (some floor)
+    else page
+  | none => page
 
 /-- One call. -/
 def step (config : Config) (op : Op) (journal : Journal) : Outcome × Journal :=
