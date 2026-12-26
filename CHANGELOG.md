@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-424 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+426 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -63,6 +63,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **tui:** release stalled FIFO reads without a blocking cleanup shell ([ca3db5daed](https://github.com/smithersai/smithers/commit/ca3db5daed97766f2c3f2eeb8bd194da400214b9))
 - **harness:** register benchmark currency tests with both runners ([d1e2604b37](https://github.com/smithersai/smithers/commit/d1e2604b3782aa8c5a97c9206344ffdc7d0b64de))
 - **cache:** handle cancellation and observer failures when joining a restore ([b5edc75db2](https://github.com/smithersai/smithers/commit/b5edc75db2d7897c896ad49250111e9c69348730))
 - **cache:** protect earlier restores while probing transfer capacity ([c25f8ac499](https://github.com/smithersai/smithers/commit/c25f8ac4993fcd655b93f606793ad3dfc20d03bb))
@@ -206,6 +207,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** share the pinned Smithers install in generated Node jobs ([2df8139585](https://github.com/smithersai/smithers/commit/2df8139585c17b6da27c559725401a65a55446e5))
 - **tui:** track linked sources and fixtures in isolated CI checks ([ae01b6df56](https://github.com/smithersai/smithers/commit/ae01b6df56c6aa69016a01f236e42a2558a8ea08))
 - **cli:** reduce the bytes loaded and fingerprinted by the build bundle ([36de920071](https://github.com/smithersai/smithers/commit/36de92007100157bb3ec58bd06e13ff20a479af3))
 - **build:** share Go package probes within one tree measurement ([037812ad72](https://github.com/smithersai/smithers/commit/037812ad726ab8d8b88ab85ade7b4f99414bd61a))
