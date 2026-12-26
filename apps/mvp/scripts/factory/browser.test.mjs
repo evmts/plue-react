@@ -36,6 +36,7 @@ test(
         body: "{}"
       })
       assert.equal(denied.status, 403)
+      await page.emulateMedia({ colorScheme: "dark" })
       await page.goto(reviewUrl)
       const click = (action) =>
         page
@@ -45,6 +46,21 @@ test(
       const visible = (selector) => page.locator(selector).first().waitFor({ timeout: 50000 })
       const close = () => click("close")
       await visible(".source-box")
+      const appearance = page.locator(".top [data-do=theme]")
+      await visible(".night .skyline .stars")
+      await appearance.click()
+      await page.emulateMedia({ colorScheme: "light" })
+      await appearance.focus()
+      await page.keyboard.press("Enter")
+      await visible(".night .skyline .stars")
+      assert.ok(await appearance.evaluate((el) => document.activeElement === el))
+      await page.reload()
+      await visible(".night .source-box")
+      assert.equal(await appearance.getAttribute("aria-pressed"), "true")
+      await click("theme")
+      await visible(".skyline .birds")
+      assert.equal(await appearance.getAttribute("aria-pressed"), "false")
+      assert.equal(await page.locator("body.night").count(), 0)
       await click("browse:apps")
       await visible('[data-do="browse:apps%2Fmvp"]')
       await page.goBack()
@@ -147,6 +163,16 @@ test(
       await click("goto:Code")
       await visible(".source-box")
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await click("theme")
+      await visible(".night .skyline .stars")
+      assert.equal(await page.locator(".userdot svg").evaluate((el) => getComputedStyle(el).transitionDuration), "0s")
+      assert.ok(
+        await page.locator(".myth-intro").evaluate((el) => {
+          const art = el.querySelector(".skyline").getBoundingClientRect()
+          return art.top >= el.querySelector(".intro-links").getBoundingClientRect().bottom - 1
+        })
+      )
       await page.click(".top [data-do=fold]")
       await page.click('#modal [data-do="goto:Files"]')
       await click("file:impact")

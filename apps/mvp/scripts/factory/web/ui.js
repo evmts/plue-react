@@ -1,4 +1,4 @@
-import { art } from "./art.js"
+import { art, skyline, doughnut } from "./art.js"
 const $ = (s) => document.querySelector(s),
   app = $("#app"),
   dialog = $("#modal")
@@ -163,6 +163,26 @@ const ext = (path, label, cls = "") =>
   `<a class="${cls}" href="${esc(data.github + path)}" target="_blank" rel="noopener noreferrer">${label} ${ic("arrow-up-right", 13)}</a>`
 const project = () => esc(data.name.split("/").at(-1))
 const count = (n) => `<span class="counter">${n}</span>`
+const isDark = () => document.body.classList.contains("night")
+function appearanceButton(compact = false) {
+  return `<button type="button" data-do="theme" class="${compact ? "tiny" : "outline"}"
+    title="Dark mode" aria-label="Dark mode" aria-pressed="${isDark()}">${ic(isDark() ? "sun" : "moon")}${compact ? "" : "Dark mode"}</button>`
+}
+function setAppearance(dark) {
+  document.body.classList.toggle("night", dark)
+  for (const toggle of document.querySelectorAll("[data-do=theme]")) {
+    toggle.setAttribute("aria-pressed", String(dark))
+    toggle.querySelector("svg").outerHTML = ic(dark ? "sun" : "moon")
+  }
+}
+let initialDark = matchMedia("(prefers-color-scheme: dark)").matches
+try {
+  const saved = localStorage.getItem("factory.theme")
+  if (saved) initialDark = saved === "night"
+} catch {
+  // Storage may be disabled. The toggle still works for this tab.
+}
+setAppearance(initialDark)
 function shell() {
   const group = data.name.includes("/") ? `<span>${esc(data.name.split("/")[0])}</span><span class="sep">/</span>` : ""
   const tabs = side
@@ -184,7 +204,7 @@ function shell() {
  <div class="row header-actions">${btn("search", ic("search") + "<span>Type <kbd>/</kbd> to search</span>", "quick", "Search this repository")}
  ${btn("mcp", ic("plug") + "<span>Connect agent</span>", "outline agent-link", "Connect agent")}
  ${tiny("new", "plus", "New change")}${tiny("goto:Inbox", "inbox", "Review inbox")}
- ${btn("config", "R", "userdot", "Reviewer settings")}</div></div>
+ ${appearanceButton(true)}${btn("config", doughnut(), "userdot", "Reviewer settings")}</div></div>
  <nav aria-label="Repository">${tabs}${btn("config", inline("settings", "Settings"))}</nav></header>
  <main><div id="content"></div></main>`
   render()
@@ -229,31 +249,6 @@ window.addEventListener("popstate", () => {
   locationView()
   shell()
 })
-function mythArt() {
-  return `<svg viewBox="0 0 222 90" fill="none" aria-hidden="true" class="myth-art">
-  <g stroke-width="2.6" stroke-linecap="round">
-  <path d="M7 45H91C111 45 106 17 126 17H212" stroke="#8250df"/>
-  <path d="M26 45C43 45 35 17 55 17H76C100 17 94 45 116 45H212" stroke="#388bfd"/>
-  <path d="M7 73H83C103 73 97 45 116 45M55 45C75 45 69 73 88 73H212" stroke="#27a278"/>
-  </g>
-  <g stroke-width="2.7" fill="var(--paper)">${[
-    [18, 45, 0],
-    [56, 17, 1],
-    [80, 17, 1],
-    [55, 45, 0],
-    [86, 45, 0],
-    [27, 73, 2],
-    [75, 73, 2],
-    [148, 17, 0],
-    [148, 45, 1],
-    [148, 73, 2],
-    [197, 17, 0],
-    [197, 45, 1],
-    [197, 73, 2]
-  ]
-    .map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="5.5" stroke="${["#8250df", "#388bfd", "#27a278"][c]}"/>`)
-    .join("")}</g></svg>`
-}
 function examplePair() {
   for (const bad of runs) {
     const step = bad.steps.find((s) => s.error?.includes("Input mismatch"))
@@ -273,12 +268,12 @@ function examplePair() {
 }
 function mythIntro(full = false) {
   if (full && mode === "Git")
-    return `<section class="myth-intro"><div><h2>${ic("git-commit-horizontal", 19)}Git history</h2><p>These commits record what actually happened. Switch to mythical history to see the rules behind the fixes. Editing those rules leaves Git untouched.</p>${titleLink("Show the rules", "mode:Mythical")}</div>${mythArt()}</section>`
+    return `<section class="myth-intro"><div><h2>${ic("git-commit-horizontal", 19)}Git history</h2><p>These commits record what actually happened. Switch to mythical history to see the rules behind the fixes. Editing those rules leaves Git untouched.</p>${titleLink("Show the rules", "mode:Mythical")}</div>${skyline()}</section>`
   return `<section class="myth-intro">
     <div><h2>${ic("layers-3", 19)}Mythical history</h2>
     <p>Git records how you built it. Mythical history is how you’d build it again, knowing what you know now. Turn a fix into a rule that agents can rerun as the code changes.</p>
     <div class="row intro-links">${full ? titleLink("How it works", "explain") : titleLink("Explore the rules", "goto:Stack")}
-    ${examplePair() ? btn("example-run", "Compare two builds", "textlink") : full ? btn("commits", "View Git history", "textlink") : btn("explain", "How it works", "textlink")}</div></div>${mythArt()}</section>`
+    ${examplePair() ? btn("example-run", "Compare two builds", "textlink") : full ? btn("commits", "View Git history", "textlink") : btn("explain", "How it works", "textlink")}</div></div>${skyline()}</section>`
 }
 function explain() {
   show(
@@ -331,7 +326,7 @@ async function exampleRun() {
 function sidebar(src) {
   const gitRoot = (p) => src.children?.some((c) => c.path === p)
   const total = src.languages.reduce((sum, [, n]) => sum + n, 0)
-  const colors = ["#3178c6", "#8250df", "#e3b341", "#e34c26", "#dea584", "#00add8", "#6e7781"]
+  const colors = ["#6287e8", "#a288ee", "#ffcd39", "#fc816e", "#d99b76", "#37bdb1", "#9194a5"]
   const languages = src.languages.slice(0, 6)
   const rest = total - languages.reduce((sum, [, n]) => sum + n, 0)
   if (rest) languages.push(["Other", rest])
@@ -345,7 +340,7 @@ function sidebar(src) {
  <section><h2>${btn("goto:Factory", "Factory" + ic("chevron-right", 15))}${btn(live ? "run:" + live.request : "goto:Factory", indicator(live?.state || "Draft") + status(), "repo-status " + status())}</h2>
  ${live?.total ? `<p class="statline">${live.reused} of ${live.total} outputs reused</p>` : ""}
  ${refs ? btn("goto:Files", inline("git-compare", refs.length + " tracked files reproduced")) : ""}
- ${btn("goto:Inbox", ic("git-pull-request") + changes.filter(c => c.state === "Review").length + " awaiting review")}
+ ${btn("goto:Inbox", ic("git-pull-request") + changes.filter((c) => c.state === "Review").length + " awaiting review")}
  ${btn("runall", inline("play", progress < 0 ? "Run factory" : "Running…"), "outline runbutton")}</section>
  ${
    total
@@ -380,7 +375,7 @@ function sourceView(src) {
       g = child.commit
     const msg = g ? commitLink(g, safeTitle(g.title), "subject") : ""
     const detail = child.kind === "commit" ? "Submodule" : dir ? "" : child.bytes.toLocaleString() + " B"
-    return `<div class="source-row">${browseButton(child.path, (dir ? '<svg class="ico" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 3.5A1.5 1.5 0 0 1 1.5 2H6l2 2h6.5A1.5 1.5 0 0 1 16 5.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 0 12.5z"/></svg>' : ic("file", 16)) + "<span>" + esc(child.path.split("/").at(-1)) + "</span>", dir ? "dir" : "blob")}${msg}<small>${g ? age(g.at) : detail}</small></div>`
+    return `<div class="source-row">${browseButton(child.path, (dir ? '<svg class="ico" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><path fill="#f8af32" d="M.6 3.6q0-1.2 1.2-1.2H6l1.7 1.8h6.5q1.2 0 1.2 1.2v7q0 1.2-1.2 1.2H1.8q-1.2 0-1.2-1.2Z"/><path fill="currentColor" d="M.6 6h14.8v6.4q0 1.2-1.2 1.2H1.8q-1.2 0-1.2-1.2Z"/></svg>' : ic("file", 16)) + "<span>" + esc(child.path.split("/").at(-1)) + "</span>", dir ? "dir" : "blob")}${msg}<small>${g ? age(g.at) : detail}</small></div>`
   }
   const tree = `<div class="source-box"><div class="commitbar">${last ? `<span class="author-mark">${esc(last.author?.[0] || "G")}</span><b>${esc(last.author)}</b>${commitLink(last, safeTitle(last.title), "latest")}${commitLink(last, short(last.sha), "sha")}<small>${age(last.at)}</small>` : ""}${historyLink}</div>
   ${!root ? browseButton(prev, ic("arrow-left") + "..", "uplink") : ""}
@@ -1005,8 +1000,13 @@ async function action(key) {
         )
     )
   if (a === "theme") {
-    document.body.classList.toggle("night")
-    shell()
+    const dark = !isDark()
+    setAppearance(dark)
+    try {
+      localStorage.setItem("factory.theme", dark ? "night" : "day")
+    } catch {
+      // Appearance changes need no persistent storage.
+    }
   }
   if (a === "search") search()
   if (a === "close") dialog.close()
@@ -1144,7 +1144,7 @@ async function action(key) {
             "</pre><h3>Stack edition</h3><pre>" +
             data.edition +
             "</pre><h3>Shortcuts</h3><p>⌘ K to search · Esc to dismiss</p>" +
-            btn("theme", inline("sun", "Toggle appearance"), "outline")
+            appearanceButton()
         ) +
         foot(btn("close", "Done", "primary"))
     )
