@@ -463,6 +463,7 @@ describe("reading a trace", () => {
       "/w/bare",
       "/w/db",
       "/w/locked",
+      "/w/log.txt",
       "/w/two"
     ])
     expect(paths(trace.missing)).toEqual(["/w/gone.txt", "/w/nolog"])
@@ -730,7 +731,7 @@ describe("reading a trace", () => {
     const trace = read([
       // Opened to append with no leave to make it: it was there, and keeps what it held.
       "100 openat(AT_FDCWD</w>, \"log.txt\", O_WRONLY|O_APPEND) = 3",
-      // Opened to append, made if need be: the trace does not say which, and `observe` asks the commit.
+      // An append that can create its file needs its prior state even when no other call names it.
       "100 openat(AT_FDCWD</w>, \"maybe.txt\", O_WRONLY|O_CREAT|O_APPEND, 0666) = 3",
       // The run's own: written first, then changed and removed.
       "100 openat(AT_FDCWD</w>, \"own.txt\", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3",
@@ -738,7 +739,8 @@ describe("reading a trace", () => {
       "100 unlink(\"/w/own.txt\") = 0",
       "100 unlink(\"/w/stale.txt\") = 0"
     ].join("\n"))
-    expect(paths(trace.found)).toEqual(["/w/log.txt"])
+    expect(paths(trace.found)).toEqual(["/w/log.txt", "/w/maybe.txt"])
+    expect([...trace.possiblyCreated ?? []]).toEqual(["/w/maybe.txt"])
     expect(paths(trace.unfollowed ?? new Map())).toEqual(["/w/stale.txt"])
     // Of the two names it took away, only the one it had never written was there before it.
     expect([...trace.unlinked ?? []]).toEqual(["/w/stale.txt"])
@@ -3301,10 +3303,11 @@ describe("a path a record cannot hold as the run found it", () => {
         ]])
       }).reads
     ).toEqual([["src/a.txt", a, "f:before"]])
-    // A name no commit holds is the run's own, as before, and so is every name where git cannot say.
-    expect(recorded([open(root, "src/a.txt", "O_WRONLY|O_CREAT|O_APPEND, 0666")]).reads).toEqual([])
-    expect(recorded([open(root, "src/a.txt", "O_WRONLY|O_CREAT|O_APPEND, 0666")], { held: () => undefined }).reads)
-      .toEqual([])
+    // Git says nothing about bytes in an untracked file. Even an append can depend on them.
+    const append = [open(root, "src/a.txt", "O_WRONLY|O_CREAT|O_APPEND, 0666")]
+    expect(recorded(append).reads).toEqual([["src/a.txt", a, "?"]])
+    expect(recorded(append, { held: () => undefined }).reads).toEqual([["src/a.txt", a, "?"]])
+    expect(recorded(append, { before: () => "-" }).reads).toEqual([["src/a.txt", "-"]])
     // Emptied so in a directory it listed: its bytes are the run's, its name was the commit's. The name counts in
     // the listing, so a commit that takes it away is a change.
     const emptied = recorded([listing, open(root, "src/a.txt", "O_WRONLY|O_CREAT|O_TRUNC, 0666")], { held: tracked })
@@ -5396,6 +5399,7 @@ describe("the stored records", () => {
         { kind: "shell-test" },
         { ...stored, format: "smthrs-observed-reads/5" },
         { ...stored, format: "smthrs-observed-reads/8" },
+        { ...stored, format: "smthrs-observed-reads/9" },
         { ...stored, records: "none" },
         { ...stored, records: [null] },
         { ...stored, records: ["text"] },

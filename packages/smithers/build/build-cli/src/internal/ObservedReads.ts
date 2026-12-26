@@ -117,11 +117,13 @@ import { byCodeUnit } from "./Text.ts"
  * receipts cannot prove equality across different producer records.
  * Form 9 excludes ambiguous installs with conflicting lock switches. Older
  * records may have omitted their network dependencies.
+ * Form 10 holds the prior contents of nonexclusive, nontruncating creates.
+ * Older records may have missed a descriptor-only read of an untracked file.
  *
  * @category constants
  * @since 1.0.0
  */
-export const format = "smthrs-observed-reads/9"
+export const format = "smthrs-observed-reads/10"
 
 /**
  * Records kept for one declaration. A fresh checkout and a tree a run has
@@ -2348,6 +2350,13 @@ const readTrace = (
         if (ok) meta.add(path)
         return
       }
+      // A nontruncating open can keep earlier bytes or inspect the size through its descriptor.
+      // Neither lseek nor a direct fstat needs another path lookup. Treat the open itself as the
+      // first observation, without claiming the file existed before the call began.
+      if (
+        ok && creates && !fresh && how === "changed" && !changed.has(path) && !missing.has(path) &&
+        !built.has(NodePath.posix.dirname(path)) && !hushed.has(pid) && !own(path)
+      ) first(found, path, entered)
       write(path)
       if (installing.has(pid) || installed.has(pid) || installingChildren.has(pid)) fetched.add(path)
       else {
@@ -2571,8 +2580,7 @@ const readTrace = (
           if (!creates && ok && path !== undefined && !changed.has(path)) first(required, path, entered)
           wrote(path, "emptied", creates)
         } // Opened to write without reading, and not emptied: what was there stays under what the run writes. Where
-        // the call could not have made the file, one was there, and the run found it. Where it could have, the
-        // trace does not say which: `observe` asks the commit.
+        // the call could have made the file, only a pre-run measurement can establish what was there.
         else if (/O_WRONLY/.test(flags)) wrote(creates ? path : foundFirst(path), "changed", creates)
         // Opened to read, making it if need be, in a directory the run made: the directory held nothing when
         // it was made, so the run finds there only what it put there. The name is the run's own and nothing it

@@ -548,6 +548,24 @@ describe("an observed test", () => {
     expect(await run()).toEqual({ check: "failed" })
   })
 
+  tracedIt("checks a nonexclusive creator that seeks to the end without looking up the path again", async () => {
+    const { root, run, write } = await fixture({ check: "/usr/bin/python3 -I -B seek.py" })
+    await write(
+      "seek.py",
+      "import os, sys\nfd = os.open('out', os.O_WRONLY | os.O_CREAT)\n" +
+        "if os.lseek(fd, 0, os.SEEK_END): sys.exit(1)\nos.write(fd, b'content')\n"
+    )
+    expect(await run()).toEqual({ check: "ran" })
+    await Fs.unlink(Path.join(root, "out"))
+    expect(await run()).toEqual({ check: "ran" })
+    await Fs.unlink(Path.join(root, "out"))
+    expect(await run()).toEqual({ check: "hit" })
+    await write("out", "content")
+    expect(await run()).toEqual({ check: "failed" })
+    await write("out", "different")
+    expect(await run()).toEqual({ check: "failed" })
+  })
+
   tracedIt("is reused after a run that changed the mode and the time of a file it read", async () => {
     const marking = "/bin/chmod +x input.txt\n/usr/bin/touch input.txt\n/bin/cat input.txt > /dev/null"
     const { logs, run } = await fixture({ check: marking })
