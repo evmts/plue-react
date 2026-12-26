@@ -464,23 +464,32 @@ for (const way of ways) {
             "        run: exit 41",
             ""
           ].join("\n") })
-          const { generated } = await apply()
+          await smithersCi("apply")
+          commit(repository, "apply")
+          const generated = parse(readFileSync(join(repository, appliedPath), "utf8"))
           assert.deepEqual(generated.on, ["pull_request", "push"])
           const { steps, strategy } = generated.jobs.ci
           const setup = steps.find((step) => step.name === "Keep the CLI on its own Node")
+          const drift = steps.find((step) => step.name === "Generated files are up to date")
           const selectNode = steps.find((step) => step.with?.["node-version"] === "${{ matrix.version-node }}")
           const executeStep = steps.find((step) => step.run?.includes("/.bin/smthrs ci "))
           assert.ok(setup?.run.includes(`@smthrs/cli@${packed.version}`))
-          assert.ok(steps.indexOf(selectNode) > steps.indexOf(setup))
+          const spec = `smithers-ci@${packed.version}`
+          assert.ok(setup.run.includes(spec))
+          assert.ok(steps.indexOf(drift) > steps.indexOf(setup))
+          assert.ok(steps.indexOf(selectNode) > steps.indexOf(drift))
           assert.ok(steps.indexOf(executeStep) > steps.indexOf(selectNode))
           assert.deepEqual(strategy.matrix.include.map((leg) => leg["version-node"]), [18, 20])
           for (const leg of strategy.matrix.include) {
             const temporary = join(root, `leg-${leg.leg}`)
             mkdirSync(temporary)
-            const installed = await run("bash", ["-e", "-c", runnerStep(setup, {}).run], {
-              cwd: repository, env: { ...environment, RUNNER_TEMP: temporary }
-            })
+            const runner = { cwd: repository, env: { ...environment, RUNNER_TEMP: temporary } }
+            const launch = runnerStep(setup, {}).run.replace(spec, `${registry.url}/tarballs/${packed.filename}`)
+            const installed = await run("bash", ["-e", "-c", launch], runner)
             assert.equal(installed.status, 0, installed.stdout + installed.stderr)
+            const checked = await run("bash", ["-e", "-c", runnerStep(drift, {}).run], runner)
+            assert.equal(checked.status, 0, checked.stdout + checked.stderr)
+            assert.match(checked.stdout, /the generated files are up to date/)
             const project = (await runtime())[`node${leg["version-node"]}`]
             for (const [id, event, expected] of [[1, "pull_request", 0], [2, "push", 1]]) {
               const env = runnerEnvironment(project, temporary, repository, event, id)

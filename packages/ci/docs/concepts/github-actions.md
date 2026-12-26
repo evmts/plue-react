@@ -282,6 +282,16 @@ inputs in `observe.env` or `given.env` and keep those lists disjoint from
 `inheritEnv`. Each variable must already be available to the build process.
 [How Smithers tracks each variable](how-it-works.md#a-runners-variables).
 
+### When a project selects its own Node version
+
+A job that checks generated files and selects a project Node version installs
+the pinned releases of `smithers-ci` and `@smthrs/cli` together under
+`$RUNNER_TEMP/smithers-cli`. It runs `apply --check` before setting up the
+project tools. Smithers keeps the runner's Node for the CLI while project
+scripts use the version selected by the workflow. A separate portable planner
+runs its own check. Publishers and jobs that rely on that planner install
+only the CLI they need.
+
 ### Software a runner comes with
 
 GitHub runners provide paths to installed software. For browser tests, examples

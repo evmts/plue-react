@@ -2097,7 +2097,7 @@ describe("the workspace and workflow", () => {
     // smithers-ci checks the generated files on its own Node; the repository's Node is set up after that.
     const versions = [...workflow.matchAll(/node-version: (.+)/g)].map((match) => match[1])
     expect(versions).toEqual(["26", "22.20.0"])
-    expect(workflow.indexOf("apply --check")).toBeLessThan(workflow.indexOf(`node-version: 22.20.0`))
+    expect(workflow.indexOf("Generated files are up to date")).toBeLessThan(workflow.indexOf("node-version: 22.20.0"))
   })
 })
 
@@ -2122,11 +2122,38 @@ describe("tool versions", () => {
     expect(versions).toHaveLength(2)
     expect(versions[1]).toBe("16.20.2")
     const setup = workflow.indexOf("Keep the CLI on its own Node")
-    expect(setup).toBeGreaterThan(workflow.indexOf("apply --check"))
+    expect(setup).toBeGreaterThan(0)
+    expect(setup).toBeLessThan(workflow.indexOf("Generated files are up to date"))
     expect(setup).toBeLessThan(workflow.indexOf("node-version: 16.20.2"))
     const jobSetup = generate(inventory([lint], { toolchains: [...root, pinned(lint.id, "20")] }))
     expect(content(jobSetup, workflowPath)).toContain("          node-version: 20\n")
     expect(content(jobSetup, workflowPath)).not.toContain("node-version: 16.20.2")
+  })
+
+  it("checks the same cache and Docker options with the installed CLI before project setup", () => {
+    const document = inventory([lint], { toolchains: [pinned(lint.id, "20")] })
+    const generated = generate(document, { allowDocker: true, cache: "https://cache.example.com/team" })
+    const steps = ciSteps(content(generated, workflowPath))
+    expect(steps[2]?.run).toContain("npm install --prefix \"$directory\" --ignore-scripts")
+    expect(steps[3]).toEqual({
+      name: "Generated files are up to date",
+      shell: "bash",
+      run: "node \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smithers-ci apply --check " +
+        "--cache 'https://cache.example.com/team' --allow-docker"
+    })
+    expect(steps[4]?.uses).toBe(nodeAction)
+  })
+
+  it("leaves the check in a separate portable planner and installs only the CLI on workers", () => {
+    const env = { SMITHERS_COBUILD_OFFLINE: "true", SMITHERS_CI_PORTABLE: "true" }
+    const check = step("test:1", "grep ok src/a", { inputs: ["src/**"], from: "test:1", env })
+    const document = inventory([job("test", [check])], { toolchains: [pinned("test", "22")] })
+    const jobs = parseYaml(content(generate(document), workflowPath)).jobs
+    expect(jobs.plan.steps[2].run).toContain(`--package=smithers-ci@${releaseVersion} smithers-ci apply --check`)
+    expect(jobs.ci.needs).toBe("plan")
+    expect(jobs.ci.steps[2].run).toContain(`@smthrs/cli@${releaseVersion}`)
+    expect(JSON.stringify(jobs.ci.steps)).not.toContain("smithers-ci@")
+    expect(JSON.stringify(jobs.ci.steps)).not.toContain("apply --check")
   })
 
   it("never guesses a project Node version from conflicting asdf entries", () => {
@@ -2148,9 +2175,15 @@ describe("tool versions", () => {
     const workflow = content(generated, workflowPath)
     expect(workflow).toContain("          node-version: ${{ matrix.version-node }}\n")
     const setup = workflow.indexOf("Keep the CLI on its own Node")
-    expect(setup).toBeGreaterThan(workflow.indexOf("apply --check"))
+    expect(setup).toBeGreaterThan(0)
+    expect(setup).toBeLessThan(workflow.indexOf("Generated files are up to date"))
     expect(setup).toBeLessThan(workflow.indexOf("node-version: ${{ matrix.version-node }}"))
-    expect(workflow).toContain(`--no-fund @smthrs/cli@${releaseVersion}`)
+    const steps = ciSteps(workflow)
+    expect(steps[2]?.run).toContain(`--no-fund @smthrs/cli@${releaseVersion} smithers-ci@${releaseVersion}`)
+    expect(steps[3]?.run).toBe(
+      "node \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smithers-ci apply --check"
+    )
+    expect(workflow).not.toContain("npx ")
     expect(smthrsRun(workflow)).toContain(
       "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs ci "
     )

@@ -1023,37 +1023,45 @@ const shellWord = (value: string): string => `'${value.replaceAll("'", "'\\''")}
 // directory so pnpm-only checkouts can launch both tools. The command still runs in the checkout.
 const npx = "npx --yes --prefix \"${{ runner.temp }}\""
 
-// The first step after Node: it fails, naming each file and the command to run, when the files in the commit are not
+// Before selecting the project tools, fail with the names of stale files when the files in the commit are not
 // what `apply` writes for it, as when a pull request adds a package or a test file the generated files do not list.
 // `apply` is given the cache it was given, and `--allow-docker` when it was, so it compares like with like.
-const upToDate = (cache: string | undefined, allowDocker: boolean): Yaml.Item =>
-  step([
+const upToDate = (cache: string | undefined, allowDocker: boolean, installed: boolean): Yaml.Item => {
+  const checker = installed
+    ? "node \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smithers-ci"
+    : `${npx} --package=smithers-ci@${release} smithers-ci`
+  return step([
     Yaml.entry("name", "Generated files are up to date"),
+    ...(installed ? [Yaml.entry("shell", "bash")] : []),
     Yaml.entry(
       "run",
-      `${npx} --package=smithers-ci@${release} smithers-ci apply --check${
-        cache === undefined ? "" : ` --cache ${shellWord(cache)}`
-      }${allowDocker ? " --allow-docker" : ""}`
+      `${checker} apply --check${cache === undefined ? "" : ` --cache ${shellWord(cache)}`}${
+        allowDocker ? " --allow-docker" : ""
+      }`
     )
   ])
+}
 
 // Install outside the checkout before the repository selects its own Node.
 // Running the launcher with the saved interpreter leaves PATH (and therefore
 // the Node used by project scripts) exactly as the project's setup left it.
-const installCli = step([
-  Yaml.entry("name", "Keep the CLI on its own Node"),
-  Yaml.entry("shell", "bash"),
-  Yaml.entry(
-    "run",
-    script([
-      "directory=\"$RUNNER_TEMP/smithers-cli\"",
-      "mkdir \"$directory\"",
-      "ln -s \"$(node -p process.execPath)\" \"$directory/node\"",
-      "npm install --prefix \"$directory\" --ignore-scripts \\",
-      `  --no-audit --no-fund @smthrs/cli@${release}`
-    ])
-  )
-])
+// When this job also checks generated files, install both pins in one tree.
+// A portable planner or publisher runs in a separate job and cannot share it.
+const installCli = (withCheck: boolean): Yaml.Item =>
+  step([
+    Yaml.entry("name", "Keep the CLI on its own Node"),
+    Yaml.entry("shell", "bash"),
+    Yaml.entry(
+      "run",
+      script([
+        "directory=\"$RUNNER_TEMP/smithers-cli\"",
+        "mkdir \"$directory\"",
+        "ln -s \"$(node -p process.execPath)\" \"$directory/node\"",
+        "npm install --prefix \"$directory\" --ignore-scripts \\",
+        `  --no-audit --no-fund @smthrs/cli@${release}${withCheck ? ` smithers-ci@${release}` : ""}`
+      ])
+    )
+  ])
 
 // The steps, with a comment that stands alone moved onto the step after it.
 const steps = (pieces: ReadonlyArray<Yaml.Item | string>): Yaml.Sequence => {
@@ -1216,8 +1224,7 @@ const renderWorkflow = (
     step([
       Yaml.entry("uses", pinned(setupNode, refs)),
       Yaml.entry("with", Yaml.mapping([Yaml.entry("node-version", 26)]))
-    ]),
-    upToDate(cache, allowDocker)
+    ])
   ]
   const runner = (name: string) => name.includes(",") ? name.split(",") : name
   const rows = apart
@@ -1232,8 +1239,9 @@ const renderWorkflow = (
       )
     }))
     : plan.runners.map((name) => ({ os: runner(name) }))
+  const plannerSetup = [...setup, upToDate(cache, allowDocker, false)]
   const preflight = portable && results.length === 0
-    ? portablePlan(plan, rows, setup, pinned(cacheAction, refs), workspacePath)
+    ? portablePlan(plan, rows, plannerSetup, pinned(cacheAction, refs), workspacePath)
     : undefined
   const projectNode = plan.toolchains.some((toolchain) => toolchain.name === "node")
   const installed = "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs"
@@ -1263,8 +1271,8 @@ const renderWorkflow = (
     confined,
     varying,
     [
-      ...setup.slice(0, 2),
-      installCli,
+      ...setup,
+      installCli(false),
       ...tools,
       ...sandboxSetup
     ],
@@ -1312,8 +1320,9 @@ const renderWorkflow = (
               Yaml.entry(
                 "steps",
                 steps([
-                  ...(preflight === undefined ? setup : setup.slice(0, 2)),
-                  ...(projectNode ? [installCli] : []),
+                  ...setup,
+                  ...(projectNode ? [installCli(preflight === undefined)] : []),
+                  ...(preflight === undefined ? [upToDate(cache, allowDocker, projectNode)] : []),
                   ...tools,
                   // The read sandbox's step installs what keeps the token from a step, and what gives a job its own
                   // `/tmp`, too. So does the step for a job's own `/tmp`: bubblewrap is set up once, by one step.
