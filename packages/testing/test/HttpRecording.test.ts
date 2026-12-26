@@ -700,6 +700,49 @@ describe("HttpRecording", () => {
       }
     }))
 
+  it.live("replay keeps separate queues for bodyless POSTs and JSON null at the same URL", () =>
+    Effect.gen(function*() {
+      const url = "https://api.example.test/submit"
+      const client = HttpRecording.replay({
+        exchanges: [
+          { request: { method: "POST", url }, response: { status: 200, headers: {}, body: "first" } },
+          { request: { method: "POST", url, body: null }, response: { status: 200, headers: {}, body: "null" } },
+          { request: { method: "POST", url }, response: { status: 200, headers: {}, body: "second" } }
+        ]
+      })
+      const withNull = HttpClientRequest.post(url).pipe(HttpClientRequest.bodyJsonUnsafe(null))
+      const nullResponse = yield* client.execute(withNull)
+      expect(yield* nullResponse.text).toBe("null")
+      const first = yield* client.post(url)
+      expect(yield* first.text).toBe("first")
+
+      const exhausted = defectOf(yield* Effect.exit(client.execute(withNull)))
+      expect(exhausted).toBeInstanceOf(HttpRecording.UnrecordedRequestError)
+      expect(exhausted).toMatchObject({ recorded: 1 })
+      expect(client.remaining()).toBe(1)
+      const second = yield* client.post(url)
+      expect(yield* second.text).toBe("second")
+      expect(client.remaining()).toBe(0)
+    }))
+
+  it.live("a bodyless POST cannot consume an answer recorded for JSON null", () =>
+    Effect.gen(function*() {
+      const url = "https://api.example.test/submit"
+      const client = HttpRecording.replay({
+        exchanges: [{
+          request: { method: "POST", url, body: null },
+          response: { status: 201, headers: {}, body: "created" }
+        }]
+      })
+      const missing = defectOf(yield* Effect.exit(client.post(url)))
+      expect(missing).toBeInstanceOf(HttpRecording.UnrecordedRequestError)
+      expect(missing).toMatchObject({ recorded: 0 })
+      expect(client.remaining()).toBe(1)
+      const withNull = HttpClientRequest.post(url).pipe(HttpClientRequest.setBody(HttpBody.raw("null")))
+      expect((yield* client.execute(withNull)).status).toBe(201)
+      expect(client.remaining()).toBe(0)
+    }))
+
   it.live("replay keys a text body and answers a text response; a streamed body cannot be keyed", () =>
     Effect.gen(function*() {
       const recording: HttpRecording.Recording = {

@@ -64,6 +64,10 @@ describe("the files flow every host binds", () => {
     const lines = listingValue("acme/app", "big", many).split("\n")
     expect(lines).toHaveLength(LISTING_VALUE_CAP + 2)
     expect(lines.at(-1)).toBe("… and 3 more (the card lists them all)")
+    expect(listingValue("acme/app", "big", many, true).split("\n").slice(-2)).toEqual([
+      "… and 3 more on the card",
+      "(The directory has more entries than one listing shows.)"
+    ])
   })
 
   test("a listing is one Files card, addressed and sorted, that the card schema accepts", () => {
@@ -94,6 +98,18 @@ describe("the files flow every host binds", () => {
     })
     expect(CardSchema.safeParse(card).success).toBe(true)
     expect(value).toBe("/ in acme/app:\ntest/\npackage.json")
+  })
+
+  test("an incomplete list with no returned entries does not claim the directory is empty", () => {
+    const { value } = fileListCard({ repo: "o/r", path: "", entries: [], truncated: true }, 0, 0)
+    expect(value).toBe("/ in o/r:\n(The directory has more entries than one listing shows.)")
+  })
+
+  test("each name occupies one line and the card keeps its original spelling", () => {
+    const entries = [{ kind: "dir" as const, name: "a\r\nb" }, { kind: "file" as const, name: "x\u2028y\u2029z" }]
+    const { card, value } = fileListCard({ repo: "o/r", path: "", entries }, 0, 0)
+    expect(card.payload.entries).toEqual(entries)
+    expect(value.split("\n")).toEqual(["/ in o/r:", "\"a\\r\\nb\"/", "\"x\\u2028y\\u2029z\""])
   })
 
   test("a directory cut short says so on the card and to the model", () => {

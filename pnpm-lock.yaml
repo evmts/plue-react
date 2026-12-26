@@ -43,7 +43,7 @@ patchedDependencies:
   '@tanstack/db-sqlite-persistence-core@0.4.11': ffc626aeba925645449eef10fcd79eea96e76564c9a7de33b2c8a094b855d049
   '@tanstack/db@0.15.1': c190fedebd87d63b499f41e33bb60fd1e492cc4a1eac52971e8a485f7f0a6026
   '@tanstack/offline-transactions@1.1.3': 2d311440f35b3a21fc6a4bf677669461a49a9fe2c9282ac554a888cee5d5785d
-  '@vitest/coverage-v8@5.0.0': ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5
+  '@vitest/coverage-v8@5.0.0': 0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c
   alchemy@2.0.0-beta.85: 32cafa1a4611a2e5a676c64a67de43d30408f883b68ab8efd9e9551d42df13b7
   effect@4.1.1: 4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c
   electrobun@1.18.1: 2e0ced1afef62c1c1e3cb45ab20ee0b6b9f98010ff3b877282287e36e94e18d3
@@ -1280,7 +1280,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       alchemy:
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(patch_hash=32cafa1a4611a2e5a676c64a67de43d30408f883b68ab8efd9e9551d42df13b7)(3ec0c775969701cc40ce34bbf63e584a)
@@ -1345,40 +1345,40 @@ importers:
   packages/ci:
     dependencies:
       '@smthrs/cli':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/crypto
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/engine
       '@smthrs/evals':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/agent/evals
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/flow
       '@smthrs/harness':
         specifier: workspace:*
         version: link:../smithers/agent/harness
       '@smthrs/integrations':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/agent/integrations
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/agent/model
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/plan
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/platform-node
       '@smthrs/scorers':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/agent/scorers
       '@smthrs/targets':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/build/targets
       '@types/ws':
         specifier: 8.18.2
@@ -1437,7 +1437,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       cspell:
         specifier: 10.7.0
         version: 10.7.0
@@ -1511,7 +1511,7 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/flow
       '@smthrs/fuzz':
         specifier: workspace:*
@@ -1521,7 +1521,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -1609,7 +1609,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -1684,7 +1684,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -1751,7 +1751,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -1811,7 +1811,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -1884,7 +1884,7 @@ importers:
         version: link:../smithers/flows/plan
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       fast-check:
         specifier: 5.0.1
         version: 5.0.1
@@ -1907,7 +1907,7 @@ importers:
   packages/rpc:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/canonical
       string-width:
         specifier: 9.0.0
@@ -1965,118 +1965,118 @@ importers:
         specifier: 0.5.11
         version: 0.5.11(react-devtools-core@7.0.1)(react@19.3.1)(typescript@5.9.3)(web-tree-sitter@0.25.10)(ws@8.23.3)
       '@smthrs/agent':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent
       '@smthrs/app-core':
         specifier: workspace:*
         version: link:app-core
       '@smthrs/build-cli':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:build/build-cli
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/capability
       '@smthrs/control':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:control
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/crypto
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/database
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/engine
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/engine-store
       '@smthrs/evals':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/evals
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/flow
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows
       '@smthrs/gateway':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:gateway
       '@smthrs/harness':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/harness
       '@smthrs/integrations':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/integrations
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/jj
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/kernel
       '@smthrs/mcp':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:mcp
       '@smthrs/memory':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/memory
       '@smthrs/migrate':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:migrate
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/model
       '@smthrs/notifications':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:notifications
       '@smthrs/observability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/observability
       '@smthrs/patterns':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/patterns
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/plan
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/platform-node
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/registry
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/run-store
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/sandbox
       '@smthrs/scorers':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/scorers
       '@smthrs/std':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/std
       '@smthrs/step-cache':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/step-cache
       '@smthrs/sync':
         specifier: workspace:*
         version: link:flows/sync
       '@smthrs/targets':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:build/targets
       '@smthrs/time-travel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/time-travel
       '@smthrs/triggers':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:agent/triggers
       '@types/ws':
         specifier: 8.18.2
@@ -2137,23 +2137,23 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/artifacts
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../fuzz
       '@smthrs/platform-bun':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flows/platform-bun
       '@smthrs/testing':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../testing
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2206,55 +2206,55 @@ importers:
   packages/smithers/agent:
     dependencies:
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/capability
       '@smthrs/control':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../control
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/core
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/engine-store
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/flow
       '@smthrs/harness':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:harness
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/kernel
       '@smthrs/memory':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:memory
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:model
       '@smthrs/notifications':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../notifications
       '@smthrs/observability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/observability
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/plan
       '@smthrs/plugin':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:plugin
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:registry
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/run-store
       '@smthrs/std':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:std
     devDependencies:
       '@effect/language-service':
@@ -2273,35 +2273,35 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/database
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/engine
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../fuzz
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/jj
       '@smthrs/patterns':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/patterns
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/platform-node
       '@smthrs/testing':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../testing
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2395,7 +2395,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2439,10 +2439,10 @@ importers:
   packages/smithers/agent/evals:
     dependencies:
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/scorers':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../scorers
       devalue:
         specifier: 6.0.4
@@ -2465,7 +2465,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2515,10 +2515,10 @@ importers:
   packages/smithers/agent/fs:
     dependencies:
       '@smthrs/build-cli':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../build/build-cli
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/canonical
       '@smthrs/core':
         specifier: workspace:*
@@ -2559,7 +2559,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2615,37 +2615,37 @@ importers:
         specifier: 0.32.0
         version: 0.32.0
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/capability
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/crypto':
         specifier: workspace:*
         version: link:../../flows/crypto
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/kernel
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../model
       '@smthrs/notifications':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../notifications
       '@smthrs/plan':
         specifier: workspace:*
         version: link:../../flows/plan
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../registry
       quickjs-emscripten-core:
         specifier: 0.32.0
@@ -2677,7 +2677,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2741,7 +2741,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2828,28 +2828,28 @@ importers:
   packages/smithers/agent/integrations:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/canonical
       '@smthrs/control':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../control
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/database
       '@smthrs/errors':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../../errors
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/jj
       '@smthrs/notifications':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../notifications
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/plan
       vibelang-runtime:
         specifier: 0.0.16
@@ -2868,26 +2868,26 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/engine
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/platform-bun':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/platform-bun
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/platform-node
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -2937,16 +2937,16 @@ importers:
   packages/smithers/agent/memory:
     dependencies:
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/database
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/patterns':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/patterns
     devDependencies:
       '@effect/language-service':
@@ -2969,7 +2969,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3016,22 +3016,22 @@ importers:
   packages/smithers/agent/model:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/capability
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/kernel
     devDependencies:
       '@effect/language-service':
@@ -3047,14 +3047,14 @@ importers:
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/platform-node
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3157,7 +3157,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3198,13 +3198,13 @@ importers:
   packages/smithers/agent/plugin:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/canonical
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../registry
     devDependencies:
       '@effect/language-service':
@@ -3224,7 +3224,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3277,16 +3277,16 @@ importers:
         specifier: 3.1.1
         version: 3.1.1(supports-color@10.2.2)
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/artifacts
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/plan
       vibelang-runtime:
         specifier: 0.0.16
@@ -3308,32 +3308,32 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/engine
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/engine-store
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/kernel
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/platform-node
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/run-store
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3438,16 +3438,16 @@ importers:
   packages/smithers/agent/scorers:
     dependencies:
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/database
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/journal
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/sandbox
     devDependencies:
       '@effect/language-service':
@@ -3469,20 +3469,20 @@ importers:
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/kernel
       '@smthrs/plan':
         specifier: workspace:*
         version: link:../../flows/plan
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/platform-node
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3529,19 +3529,19 @@ importers:
   packages/smithers/agent/std:
     dependencies:
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/capability
       '@smthrs/control':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../control
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/kernel
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../model
     devDependencies:
       '@effect/language-service':
@@ -3557,16 +3557,16 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/patterns':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/patterns
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/plan
       '@smthrs/platform-browser':
         specifier: workspace:*
@@ -3582,7 +3582,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3629,16 +3629,16 @@ importers:
   packages/smithers/agent/triggers:
     dependencies:
       '@smthrs/control':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../control
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/database
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/plan
     devDependencies:
       '@effect/language-service':
@@ -3654,7 +3654,7 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/engine
       '@smthrs/fuzz':
         specifier: workspace:*
@@ -3664,7 +3664,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3711,10 +3711,10 @@ importers:
   packages/smithers/app-core:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/canonical
       '@smthrs/plugin':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/plugin
     devDependencies:
       '@types/node':
@@ -3754,13 +3754,13 @@ importers:
   packages/smithers/build:
     dependencies:
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/crypto
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/flow
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/plan
       jsonc-parser:
         specifier: 3.3.1
@@ -3789,7 +3789,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3839,43 +3839,43 @@ importers:
         specifier: 1.9.0
         version: 1.9.0
       '@smthrs/build':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:..
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/canonical
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/core
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/crypto
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/engine
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/journal
       '@smthrs/keys':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/keys
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/plan
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/platform-node
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/registry
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/sandbox
       '@smthrs/targets':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../targets
       '@types/ws':
         specifier: 8.18.2
@@ -3927,14 +3927,14 @@ importers:
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/kernel
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -3984,13 +3984,13 @@ importers:
         specifier: 0.12.14
         version: 0.12.14(@xterm/xterm@6.0.0)
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/canonical
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/sandbox
       '@smthrs/targets':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../targets
     devDependencies:
       '@alchemy.run/cloudflare':
@@ -4003,20 +4003,20 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1))
       '@smthrs/build-cli':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../build-cli
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/step-cache':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/step-cache
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       alchemy:
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(patch_hash=32cafa1a4611a2e5a676c64a67de43d30408f883b68ab8efd9e9551d42df13b7)(3ec0c775969701cc40ce34bbf63e584a)
@@ -4051,25 +4051,25 @@ importers:
   packages/smithers/build/targets:
     dependencies:
       '@smthrs/build':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:..
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/model
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/plan
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/platform-node
       '@smthrs/triggers':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/triggers
       '@smthrs/views':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../ui/views
       ignore:
         specifier: 7.0.18
@@ -4098,7 +4098,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4145,34 +4145,34 @@ importers:
   packages/smithers/control:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/canonical
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/crypto
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/database
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/journal
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/model
       '@smthrs/notifications':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../notifications
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/plan
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/registry
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/run-store
     devDependencies:
       '@effect/language-service':
@@ -4185,32 +4185,32 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/core
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/engine-store
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../fuzz
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/jj
       '@smthrs/plan-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/plan-store
       '@smthrs/step-cache':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/step-cache
       '@smthrs/time-travel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/time-travel
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4257,64 +4257,64 @@ importers:
   packages/smithers/flows:
     dependencies:
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:artifacts
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:capability
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:crypto
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:database
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:engine
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:engine-store
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:flow
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:jj
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:kernel
       '@smthrs/keys':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:keys
       '@smthrs/observability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:observability
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:plan
       '@smthrs/plan-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:plan-store
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:run-store
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:sandbox
       '@smthrs/step-cache':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:step-cache
       '@smthrs/sync':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:sync
       '@smthrs/time-travel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:time-travel
     devDependencies:
       '@effect/language-service':
@@ -4336,38 +4336,38 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/control':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../control
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:core
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../fuzz
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/model
       '@smthrs/notifications':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../notifications
       '@smthrs/patterns':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:patterns
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:platform-node
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/registry
       '@smthrs/targets':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../build/targets
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4414,7 +4414,7 @@ importers:
   packages/smithers/flows/artifacts:
     dependencies:
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
     devDependencies:
       '@effect/language-service':
@@ -4437,7 +4437,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4547,7 +4547,7 @@ importers:
   packages/smithers/flows/capability:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
     devDependencies:
       '@effect/language-service':
@@ -4567,7 +4567,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4617,16 +4617,16 @@ importers:
   packages/smithers/flows/core:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
       yaml:
         specifier: 2.9.1
@@ -4645,7 +4645,7 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine
       '@smthrs/fuzz':
         specifier: workspace:*
@@ -4655,7 +4655,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4721,7 +4721,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4799,7 +4799,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4849,25 +4849,25 @@ importers:
   packages/smithers/flows/engine:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../capability
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       '@smthrs/keys':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../keys
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
       vibelang-runtime:
         specifier: 0.0.16
@@ -4888,12 +4888,15 @@ importers:
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
+      '@smthrs/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -4949,46 +4952,46 @@ importers:
   packages/smithers/flows/engine-store:
     dependencies:
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../artifacts
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../capability
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../kernel
       '@smthrs/keys':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../keys
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
       '@smthrs/plan-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan-store
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../run-store
       '@smthrs/step-cache':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../step-cache
     devDependencies:
       '@effect/language-service':
@@ -5007,20 +5010,20 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../core
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../platform-node
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5070,19 +5073,19 @@ importers:
   packages/smithers/flows/flow:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../capability
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/keys':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../keys
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
     devDependencies:
       '@effect/language-service':
@@ -5108,7 +5111,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5158,10 +5161,10 @@ importers:
   packages/smithers/flows/jj:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../capability
     devDependencies:
       '@effect/language-service':
@@ -5184,7 +5187,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5231,7 +5234,7 @@ importers:
   packages/smithers/flows/journal:
     dependencies:
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
     devDependencies:
       '@effect/language-service':
@@ -5247,7 +5250,7 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/fuzz':
         specifier: workspace:*
@@ -5257,7 +5260,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5342,7 +5345,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5392,10 +5395,10 @@ importers:
   packages/smithers/flows/keys:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
     devDependencies:
       '@effect/language-service':
@@ -5418,7 +5421,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5468,10 +5471,10 @@ importers:
   packages/smithers/flows/merge-queue:
     dependencies:
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
     devDependencies:
       '@effect/language-service':
@@ -5484,20 +5487,20 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../platform-node
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5553,7 +5556,7 @@ importers:
         specifier: 2.11.0
         version: 2.11.0(@opentelemetry/api@1.9.1)
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
     devDependencies:
       '@effect/language-service':
@@ -5594,7 +5597,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5641,10 +5644,10 @@ importers:
   packages/smithers/flows/patterns:
     dependencies:
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
     devDependencies:
       '@effect/language-service':
@@ -5664,7 +5667,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5711,13 +5714,13 @@ importers:
   packages/smithers/flows/plan:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/keys':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../keys
     devDependencies:
       '@effect/language-service':
@@ -5740,7 +5743,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5790,13 +5793,13 @@ importers:
   packages/smithers/flows/plan-store:
     dependencies:
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/keys':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../keys
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
     devDependencies:
       '@effect/language-service':
@@ -5819,7 +5822,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -5869,43 +5872,43 @@ importers:
         specifier: 1.7.2
         version: 1.7.2
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../artifacts
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine-store
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:..
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../jj
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../kernel
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../run-store
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../sandbox
       '@smthrs/std':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/std
       typescript:
         specifier: 5.9.3
@@ -5924,19 +5927,19 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/agent':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/model
       '@smthrs/observability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../observability
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/registry
       '@tanstack/browser-db-sqlite-persistence':
         specifier: 0.2.36
@@ -5952,7 +5955,7 @@ importers:
         version: 8.18.2
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       '@zenfs/core':
         specifier: 2.9.0
         version: 2.9.0
@@ -6011,19 +6014,19 @@ importers:
   packages/smithers/flows/platform-bun:
     dependencies:
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:..
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../jj
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../kernel
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../sandbox
       '@types/ws':
         specifier: 8.18.2
@@ -6063,20 +6066,20 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../artifacts
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../platform-node
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6132,37 +6135,37 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../artifacts
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine-store
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:..
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../jj
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../run-store
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../sandbox
       '@smthrs/sync':
         specifier: workspace:*
@@ -6187,17 +6190,17 @@ importers:
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/observability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../observability
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6253,46 +6256,46 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../artifacts
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../capability
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../crypto
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine-store
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:..
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../jj
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../kernel
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../run-store
       '@smthrs/sandbox':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../sandbox
       '@smthrs/std':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/std
       '@types/ws':
         specifier: 8.18.2
@@ -6329,14 +6332,14 @@ importers:
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6389,16 +6392,16 @@ importers:
   packages/smithers/flows/run-store:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       '@smthrs/observability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../observability
     devDependencies:
       '@effect/language-service':
@@ -6421,7 +6424,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6518,7 +6521,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6581,7 +6584,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6628,10 +6631,10 @@ importers:
   packages/smithers/flows/step-cache:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../canonical
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
     devDependencies:
       '@effect/language-service':
@@ -6651,7 +6654,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6698,10 +6701,10 @@ importers:
   packages/smithers/flows/sync:
     dependencies:
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       yjs:
         specifier: 13.6.33
@@ -6720,23 +6723,23 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine-store
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/time-travel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../time-travel
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6786,22 +6789,22 @@ importers:
   packages/smithers/flows/time-travel:
     dependencies:
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../database
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine-store
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../jj
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../journal
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../run-store
       '@smthrs/step-cache':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../step-cache
     devDependencies:
       '@effect/language-service':
@@ -6817,32 +6820,32 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/artifacts':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../artifacts
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../engine
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flow
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../../fuzz
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../kernel
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan
       '@smthrs/plan-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../plan-store
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -6889,22 +6892,22 @@ importers:
   packages/smithers/gateway:
     dependencies:
       '@smthrs/control':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../control
       '@smthrs/engine-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/engine-store
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/flow
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/journal
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/registry
       '@smthrs/sync':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/sync
       '@types/ws':
         specifier: 8.18.2
@@ -6938,32 +6941,32 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/database
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../fuzz
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/kernel
       '@smthrs/notifications':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../notifications
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/platform-node
       '@smthrs/run-store':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/run-store
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -7013,22 +7016,22 @@ importers:
   packages/smithers/mcp:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/canonical
       '@smthrs/capability':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/capability
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/core
       '@smthrs/harness':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/harness
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/kernel
     devDependencies:
       '@effect/language-service':
@@ -7044,32 +7047,32 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/agent':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/flow
       '@smthrs/flows':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../../fuzz
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/model
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/platform-node
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/registry
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -7157,7 +7160,7 @@ importers:
         version: 6.0.2
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -7202,52 +7205,52 @@ importers:
         version: 5.0.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.0.0)(happy-dom@21.0.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1))
     optionalDependencies:
       '@smthrs/agent':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/canonical
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/core
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/engine
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/flow
       '@smthrs/harness':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/harness
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/kernel
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/model
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/plan
       '@smthrs/platform-node':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/platform-node
       '@smthrs/registry':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../agent/registry
 
   packages/smithers/notifications:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/canonical
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/crypto
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/journal
     devDependencies:
       '@effect/language-service':
@@ -7260,7 +7263,7 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@smthrs/database':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../flows/database
       '@smthrs/fuzz':
         specifier: workspace:*
@@ -7270,7 +7273,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -7587,13 +7590,13 @@ importers:
         specifier: 8.1.8
         version: 8.1.8
       '@smthrs/crypto':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/crypto
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../flows/flow
       '@smthrs/harness':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../../agent/harness
       quickjs-emscripten-core:
         specifier: 0.32.0
@@ -7628,7 +7631,7 @@ importers:
         version: 19.3.0(@types/react@19.3.4)
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -7687,7 +7690,7 @@ importers:
   packages/smthrs-deprecation:
     dependencies:
       '@smthrs/cli':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers
     devDependencies:
       '@eslint/js':
@@ -7698,7 +7701,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -7742,43 +7745,43 @@ importers:
   packages/testing:
     dependencies:
       '@smthrs/canonical':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/canonical
       '@smthrs/core':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/core
       '@smthrs/engine':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/engine
       '@smthrs/flow':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/flow
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:../fuzz
       '@smthrs/jj':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/jj
       '@smthrs/journal':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/journal
       '@smthrs/kernel':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/kernel
       '@smthrs/model':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/agent/model
       '@smthrs/plan':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/plan
       '@smthrs/platform-browser':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/flows/platform-browser
       '@smthrs/platform-node':
         specifier: workspace:*
         version: link:../smithers/flows/platform-node
       '@smthrs/scorers':
-        specifier: 1.0.0-rc.29
+        specifier: 1.0.0-rc.30
         version: link:../smithers/agent/scorers
       string-width:
         specifier: 9.0.0
@@ -7798,7 +7801,7 @@ importers:
         version: 26.6.12
       '@vitest/coverage-v8':
         specifier: 5.0.0
-        version: 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+        version: 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       dprint:
         specifier: 0.67.1
         version: 0.67.1
@@ -26722,7 +26725,7 @@ snapshots:
       '@rolldown/pluginutils': 1.1.2
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@vitest/coverage-v8@5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)':
+  '@vitest/coverage-v8@5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)':
     dependencies:
       '@bcoe/v8-coverage': 1.0.2
       '@vitest/istanbul-lib-coverage': 1.0.1
@@ -34187,7 +34190,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@types/node': 26.6.12
-      '@vitest/coverage-v8': 5.0.0(patch_hash=ed8a636d093a32080b0d4ea4e716aae1b4cc4c0f24cd17ca109467fa8abd00a5)(vitest@5.0.0)
+      '@vitest/coverage-v8': 5.0.0(patch_hash=0ca0451a54c6d91151fc9f1afac36b0f418afd5dd33cab63d50326e4ef2ec65c)(vitest@5.0.0)
       happy-dom: 21.0.4
     transitivePeerDependencies:
       - msw

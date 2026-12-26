@@ -267,6 +267,8 @@ export class FlowRuntime extends Context.Service<
       never,
       | Success["DecodingServices"]
       | Error["DecodingServices"]
+      | Success["EncodingServices"]
+      | Error["EncodingServices"]
       | R
       | (EffectDigest.Digest | SecureRandom.SecureRandom)
       | FlowInstance

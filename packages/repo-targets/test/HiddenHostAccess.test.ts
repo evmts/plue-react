@@ -91,8 +91,30 @@ describe("hiddenHostAccess", () => {
       "// node_modules/effect/dist/internal/effect.js",
       "const util = globalThis.process?.getBuiltinModule?.(\"node:util\");",
       "function append(node) { try { node.getBuiltinModule(\"node:fs\").appendFileSync(f, v) } catch {} }",
-      "function nested() { try { return 1 } finally { cleanup() } }",
       "const env = typeof process === \"undefined\" ? {} : process.env;"
+    ].join("\n")
+    expect(findings(bundle, workspace)).toEqual([])
+  })
+
+  it("reports a dependency's required getBuiltinModule call in try/finally without a catch", () => {
+    const bundle = [
+      "// node_modules/dep/index.js",
+      "try {",
+      "  process.getBuiltinModule(\"node:fs\");",
+      "  process?.getBuiltinModule?.(\"node:util\");",
+      "} finally { cleanup() }"
+    ].join("\n")
+    expect(findings(bundle, workspace)).toEqual([
+      "3 builtin node_modules/dep/index.js process.getBuiltinModule(\"node:fs\")"
+    ])
+  })
+
+  it("recognizes an outer catch around a dependency's try/finally", () => {
+    const bundle = [
+      "// node_modules/dep/index.js",
+      "try {",
+      "  try { process.getBuiltinModule(\"node:fs\") } finally { cleanup() }",
+      "} catch {}"
     ].join("\n")
     expect(findings(bundle, workspace)).toEqual([])
   })

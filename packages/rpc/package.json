@@ -29,7 +29,7 @@
     "lint": "eslint src --max-warnings=0 && dprint check"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0-rc.29",
+    "@smthrs/canonical": "1.0.0-rc.30",
     "string-width": "9.0.0",
     "zod": "4.6.7"
   },

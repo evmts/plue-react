@@ -153,20 +153,25 @@ export function execAsync(cmd, cmdArgs, cwd, env, timeoutMs = 30 * 60_000) {
     const group = process.platform !== "win32"
     const child = spawn(cmd, cmdArgs, { cwd, env, detached: group, stdio: ["ignore", "pipe", "pipe"] })
     let timedOut = false
-    const stop = (signal) => {
-      if (child.pid === undefined) return
+    const signalChild = (signal) => {
+      if (child.pid === undefined) return false
       try {
-        if (group) process.kill(-child.pid, signal)
-        else child.kill(signal)
+        return group ? process.kill(-child.pid, signal) : child.kill(signal)
       } catch (error) {
         if (error.code !== "ESRCH") throw error
+        return false
       }
     }
+    let closed = false
     let escalation
     const deadline = setTimeout(() => {
       timedOut = true
-      stop("SIGTERM")
-      escalation = setTimeout(() => stop("SIGKILL"), 2_000)
+      signalChild("SIGTERM")
+      escalation = setTimeout(() => {
+        escalation = undefined
+        signalChild("SIGKILL")
+        if (closed) finish(1)
+      }, 2_000)
     }, timeoutMs)
     const summaries = {}
     const capture = (stream) => {
@@ -199,9 +204,7 @@ export function execAsync(cmd, cmdArgs, cwd, env, timeoutMs = 30 * 60_000) {
     child.on("error", (error) => {
       failure = error.message
     })
-    child.on("close", (code) => {
-      clearTimeout(deadline)
-      clearTimeout(escalation)
+    const finish = (code) => {
       const diagnostic = timedOut ? `Timed out after ${timeoutMs}ms` : failure
       resolvePromise({
         code: timedOut ? 1 : code ?? 1,
@@ -211,6 +214,15 @@ export function execAsync(cmd, cmdArgs, cwd, env, timeoutMs = 30 * 60_000) {
         summaries,
         ms: Date.now() - started
       })
+    }
+    child.on("close", (code) => {
+      closed = true
+      clearTimeout(deadline)
+      // Descendants with their own stdio can outlive the launcher. Keep the
+      // grace timer and wait for SIGKILL only while its process group exists.
+      if (group && escalation && signalChild(0)) return
+      clearTimeout(escalation)
+      finish(code)
     })
   })
 }

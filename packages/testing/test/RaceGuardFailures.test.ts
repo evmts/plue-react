@@ -165,6 +165,8 @@ it.scoped("reports a subject that keeps terminal results but forgets its recorde
     }
   }))
 
+const completedPrefixPin = Replay.cases.find((candidate) => candidate.name === "replay/completed-prefix")!
+
 it.scoped("completed-prefix replay rejects an engine that preserves terminal results but loses sealed steps", () =>
   Effect.gen(function*() {
     const store = yield* MemoryEngine.makeStore()
@@ -185,7 +187,73 @@ it.scoped("completed-prefix replay rejects an engine that preserves terminal res
             : Effect.andThen(forgetRecordedWinners(store, prefixKeys), base.resume(executionId))),
       journal: base.journal
     })
-    const pin = Replay.cases.find((candidate) => candidate.name === "replay/completed-prefix")!
-    const error = yield* pin.run(forgetsPrefix).pipe(Effect.flip)
-    expect(error).toMatchObject({ code: "conformance_violation", pin: pin.name })
+    const error = yield* completedPrefixPin.run(forgetsPrefix).pipe(Effect.flip)
+    expect(error).toMatchObject({ code: "conformance_violation", pin: completedPrefixPin.name })
   }))
+
+const prefixValue = { input: { command: "deterministic" }, decision: "prefix" }
+const terminalValue = { input: prefixValue, output: "completed" }
+
+for (
+  const [loss, replacement] of [
+    ["missing", {}],
+    ["truncated", { value: { output: "completed" } }]
+  ] as const
+) {
+  it.scoped(`completed-prefix replay rejects matching ${loss} journal and resume values`, () =>
+    Effect.gen(function*() {
+      const store = yield* MemoryEngine.makeStore()
+      const base = yield* MemoryEngine.make(store)
+      const losesValues = EngineSubject.make({
+        ...base,
+        name: `${loss}-replay-values`,
+        journal: (id) =>
+          Effect.map(base.journal(id), (entries) =>
+            entries.map(({ value, ...entry }) => {
+              if (entry.outcome !== "completed") return entry
+              expect(value).toEqual(entry.stepKey === `${completedPrefixPin.name}/prefix` ? prefixValue : terminalValue)
+              return { ...entry, ...replacement }
+            })),
+        resume: (id) =>
+          Effect.map(base.resume(id), ({ value, ...result }) => {
+            expect(value).toEqual(terminalValue)
+            return { ...result, ...replacement }
+          })
+      })
+
+      const error = yield* completedPrefixPin.run(losesValues).pipe(Effect.flip)
+      expect(error).toMatchObject({
+        code: "conformance_violation",
+        pin: completedPrefixPin.name,
+        expected: terminalValue
+      })
+    }))
+}
+
+for (const step of ["prefix", "terminal"] as const) {
+  it.scoped(`completed-prefix replay rejects a missing ${step} journal value even when resume is correct`, () =>
+    Effect.gen(function*() {
+      const store = yield* MemoryEngine.makeStore()
+      const base = yield* MemoryEngine.make(store)
+      const losesJournalValue = EngineSubject.make({
+        ...base,
+        name: `missing-${step}-value`,
+        journal: (id) =>
+          Effect.map(
+            base.journal(id),
+            (entries) =>
+              entries.map((entry) =>
+                entry.stepKey === `${completedPrefixPin.name}/${step}` ? { ...entry, value: undefined } : entry
+              )
+          )
+      })
+
+      const error = yield* completedPrefixPin.run(losesJournalValue).pipe(Effect.flip)
+      expect(error).toMatchObject({
+        code: "conformance_violation",
+        pin: completedPrefixPin.name,
+        expected: { prefix: prefixValue, terminal: terminalValue },
+        actual: { [step]: undefined }
+      })
+    }))
+}

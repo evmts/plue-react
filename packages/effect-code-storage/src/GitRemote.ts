@@ -27,7 +27,8 @@ import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { readPackets } from "./internal/bounded.ts"
-import { withoutRedirects } from "./internal/redirects.ts"
+import { isRedirect, withoutRedirects } from "./internal/redirects.ts"
+import { execute } from "./internal/response.ts"
 
 /**
  * Why a remote's HEAD couldn't be read:
@@ -38,7 +39,7 @@ import { withoutRedirects } from "./internal/redirects.ts"
  * - `ref_not_found`: the remote has no such branch ({@link ref});
  * - `unavailable`: any other failing status, in `status`;
  * - `transport`: no answer, or the answer broke off;
- * - `too_large`: the answer passed the read's cap (64 KiB for {@link head},
+ * - `too_large`: the answer reached the read's cap (64 KiB for {@link head},
  *   1 MiB for {@link ref}) before it said what was asked;
  * - `invalid_response`: an answer that isn't a smart HTTP ref advertisement
  *   or `ls-refs` answer, or whose lines it needed aren't UTF-8;
@@ -126,7 +127,7 @@ const advertisedHead = () => {
   const onPacket = (payload: Uint8Array | null): boolean => {
     const index = seen++
     if (index === 0) {
-      if (payload === null || text(payload)?.startsWith("# service=git-upload-pack") !== true) {
+      if (payload === null || text(payload)?.replace(/\n$/, "") !== "# service=git-upload-pack") {
         read = { _tag: "Invalid" }
         return false
       }
@@ -199,14 +200,26 @@ const withCredential = (request: HttpClientRequest.HttpClientRequest, upstream: 
  * remote the host named; the 3xx is then `unavailable`. Without one, the transport follows redirects as `git clone`
  * does, which is how a renamed public repository still answers.
  */
-const execute = (
+const uploadPackResponse = (
   client: HttpClient.HttpClient,
   request: HttpClientRequest.HttpClientRequest,
-  upstream: Upstream
-) => {
-  const sent = client.execute(request).pipe(Effect.mapError(() => new GitRemoteError({ code: "transport" })))
-  return upstream.authorization === undefined ? sent : withoutRedirects(sent)
-}
+  upstream: Upstream,
+  kind: "advertisement" | "result"
+) =>
+  Effect.gen(function*() {
+    const sent = execute(client, request).pipe(Effect.mapError(() => new GitRemoteError({ code: "transport" })))
+    const response = yield* (upstream.authorization === undefined ? sent : withoutRedirects(sent))
+    const { status } = response
+    if (status === 401 || status === 403 || status === 404) {
+      return yield* new GitRemoteError({ code: "not_found", status })
+    }
+    if (isRedirect(status) || status >= 400) return yield* new GitRemoteError({ code: "unavailable", status })
+    const mediaType = response.headers["content-type"]?.split(";", 1)[0]!.trim().toLowerCase()
+    if (status !== 200 || mediaType !== `application/x-git-upload-pack-${kind}`) {
+      return yield* new GitRemoteError({ code: "invalid_response", status })
+    }
+    return response
+  })
 
 /** One count on {@link requests} by how a read ended, and its span, which names only the remote's URL. */
 const observed = (span: string, remote: string) => <A, R>(effect: Effect.Effect<A, GitRemoteError, R>) =>
@@ -244,15 +257,8 @@ export const head = (remote: string | Upstream): Effect.Effect<Head, GitRemoteEr
       HttpClientRequest.setUrlParam("service", "git-upload-pack"),
       (request) => withCredential(request, upstream)
     )
-    const response = yield* execute(client, request, upstream)
-    const status = response.status
-    if (status === 401 || status === 403 || status === 404) {
-      return yield* new GitRemoteError({ code: "not_found", status })
-    }
-    if (status >= 300) return yield* new GitRemoteError({ code: "unavailable", status })
-    if (!(response.headers["content-type"] ?? "").startsWith("application/x-git-upload-pack-advertisement")) {
-      return yield* new GitRemoteError({ code: "invalid_response", status })
-    }
+    const response = yield* uploadPackResponse(client, request, upstream, "advertisement")
+    const { status } = response
     const reader = advertisedHead()
     const stopped = yield* readPackets(response.stream, maxAdvertisementBytes, reader.onPacket).pipe(
       Effect.mapError(() => new GitRemoteError({ code: "transport", status }))
@@ -260,7 +266,7 @@ export const head = (remote: string | Upstream): Effect.Effect<Head, GitRemoteEr
     const read = reader.result()
     if (read?._tag === "Found") return read.value
     return yield* unread(read, stopped, status, "empty")
-  }).pipe(observed("GitRemote.head", typeof remote === "string" ? remote : remote.url))
+  }).pipe(Effect.scoped, observed("GitRemote.head", typeof remote === "string" ? remote : remote.url))
 
 /** The most of an `ls-refs` answer {@link ref} reads: one prefix's refs, far less. */
 const maxRefsBytes = 1024 * 1024
@@ -325,7 +331,7 @@ const listedRef = (wanted: string) => {
     }
     const line = text(payload)
     const match = line === undefined ? null : /^([0-9a-f]{40}|[0-9a-f]{64}) ([^ \n]+)(?: [^\n]*)?\n?$/.exec(line)
-    if (match === null) {
+    if (match === null || /^0+$/.test(match[1]!)) {
       read = { _tag: "Invalid" }
       return false
     }
@@ -359,15 +365,8 @@ export const ref = (upstream: Upstream, branch: string): Effect.Effect<string, G
       HttpClientRequest.bodyUint8Array(body, "application/x-git-upload-pack-request"),
       (request) => withCredential(request, upstream)
     )
-    const response = yield* execute(client, request, upstream)
-    const status = response.status
-    if (status === 401 || status === 403 || status === 404) {
-      return yield* new GitRemoteError({ code: "not_found", status })
-    }
-    if (status >= 300) return yield* new GitRemoteError({ code: "unavailable", status })
-    if (!(response.headers["content-type"] ?? "").startsWith("application/x-git-upload-pack-result")) {
-      return yield* new GitRemoteError({ code: "invalid_response", status })
-    }
+    const response = yield* uploadPackResponse(client, request, upstream, "result")
+    const { status } = response
     const reader = listedRef(wanted)
     const stopped = yield* readPackets(response.stream, maxRefsBytes, reader.onPacket).pipe(
       Effect.mapError(() => new GitRemoteError({ code: "transport", status }))
@@ -375,4 +374,4 @@ export const ref = (upstream: Upstream, branch: string): Effect.Effect<string, G
     const read = reader.result()
     if (read?._tag === "Found") return read.value
     return yield* unread(read, stopped, status, "ref_not_found")
-  }).pipe(observed("GitRemote.ref", upstream.url))
+  }).pipe(Effect.scoped, observed("GitRemote.ref", upstream.url))

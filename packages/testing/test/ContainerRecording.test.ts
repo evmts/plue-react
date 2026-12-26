@@ -293,6 +293,41 @@ describe("ContainerRecording", () => {
       expect(replayed.remaining()).toBe(0)
     }))
 
+  it.effect("record keeps a process's inherited methods and getters on the live instance", () =>
+    Effect.gen(function*() {
+      class LiveProcess {
+        #running = true
+        get pid() {
+          return this.#running ? 42 : undefined
+        }
+        get stdin() {
+          return this.#running ? Sink.drain : undefined
+        }
+        kill() {
+          this.#running = false
+        }
+        readonly stdout = Stream.make(encoder.encode("ready"))
+        readonly stderr = undefined
+        readonly exitCode = Effect.sync(() => this.#running ? 0 : 143)
+      }
+      const live = Object.freeze(new LiveProcess())
+      const recorder = ContainerRecording.record({
+        ...liveBox().container,
+        exec: (..._args: Parameters<Box["exec"]>) => Effect.succeed(live)
+      })
+      yield* Effect.scoped(Effect.gen(function*() {
+        const process = yield* recorder.container.exec(["serve"], { stdin: "pipe", stdout: "pipe" })
+        expect(process.pid).toBe(42)
+        expect(process.stdin).toBe(live.stdin)
+        expect(yield* Stream.mkString(Stream.decodeText(process.stdout))).toBe("ready")
+        process.kill()
+        expect(live.pid).toBeUndefined()
+        expect(process.stdin).toBeUndefined()
+        expect(yield* process.exitCode).toBe(143)
+      }))
+      expect(recorder.calls()[0]!.output).toEqual({ stdout: "ready", stderr: "", exitCode: 143 })
+    }))
+
   it.effect("a failed call is recorded by its tag, and replays as a failure with that tag", () =>
     Effect.gen(function*() {
       const live = liveBox()
@@ -339,6 +374,76 @@ describe("ContainerRecording", () => {
       ])
     }))
 
+  it.effect("replays each pipe's partial output before its caught failure, independently of exit", () =>
+    Effect.gen(function*() {
+      const outError = new BoxFailure({ message: "stdout interrupted" })
+      const errError = new NamedFailure("stderr interrupted")
+      const live: Box = {
+        ...liveBox().container,
+        exec: () =>
+          Effect.succeed({
+            stdin: undefined,
+            stdout: Stream.concat(Stream.make(encoder.encode("std"), encoder.encode("out")), Stream.fail(outError)),
+            stderr: Stream.concat(Stream.make(encoder.encode("stderr")), Stream.fail(errError)),
+            exitCode: Effect.succeed(0)
+          })
+      }
+      const read = (box: Box) =>
+        Effect.scoped(Effect.gen(function*() {
+          const process = yield* box.exec(["partial"], pipe)
+          const failures: Array<unknown> = []
+          for (const name of ["stdout", "stderr"] as const) {
+            const seen: Array<number> = []
+            const error = yield* process[name]!.pipe(
+              Stream.runForEach((chunk) => Effect.sync(() => seen.push(...chunk))),
+              Effect.flip
+            )
+            expect(seen).toEqual([...encoder.encode(name)])
+            failures.push(error)
+          }
+          expect(yield* process.exitCode).toBe(0)
+          return failures
+        }))
+
+      const recorder = ContainerRecording.record(live)
+      expect(yield* read(recorder.container)).toEqual([outError, errError])
+      const calls = recorder.calls()
+      expect(calls[0]!.output).toEqual({
+        stdout: "stdout",
+        stderr: "stderr",
+        stdoutFailure: "BoxFailure",
+        stderrFailure: "NamedFailure",
+        exitCode: 0
+      })
+      const text = yield* ContainerRecording.encode({ calls })
+      expect(text).not.toContain("interrupted")
+      const replayed = ContainerRecording.replay<Box>(ContainerRecording.decode(text))
+      const failures = yield* read(replayed.container)
+      for (const error of failures) expect(error).toBeInstanceOf(ContainerRecording.ReplayedFailure)
+      expect(failures).toMatchObject([
+        { _tag: "BoxFailure", operation: "exec" },
+        { _tag: "NamedFailure", operation: "exec" }
+      ])
+      expect(replayed.remaining()).toBe(0)
+    }))
+
+  it.effect("a pipe that failed before emitting replays no empty chunk and leaves the other pipe readable", () =>
+    Effect.gen(function*() {
+      const replayed = ContainerRecording.replay<Box>({
+        calls: [{
+          operation: "exec",
+          input: { argv: ["early"], options: pipe },
+          output: { stdout: "", stdoutFailure: "BoxFailure", stderr: "warning", exitCode: 1 }
+        }]
+      })
+      const process = yield* replayed.container.exec(["early"], pipe)
+      const error = yield* Effect.flip(Stream.runHead(process.stdout!))
+      expect(error).toBeInstanceOf(ContainerRecording.ReplayedFailure)
+      expect(error).toMatchObject({ _tag: "BoxFailure", operation: "exec" })
+      expect(yield* Stream.mkString(Stream.decodeText(process.stderr!))).toBe("warning")
+      expect(yield* process.exitCode).toBe(1)
+    }).pipe(Effect.scoped))
+
   it.effect("a recorded command whose exit nobody read has no exit code to replay", () =>
     Effect.gen(function*() {
       const recorder = ContainerRecording.record(liveBox().container)
@@ -360,6 +465,41 @@ describe("ContainerRecording", () => {
       expect(recorder.calls()).toEqual([{ operation: "setInactivityTimeout", input: "<duration>", output: null }])
       const replayed = ContainerRecording.replay<Box>({ calls: recorder.calls() }, { normalize })
       yield* replayed.container.setInactivityTimeout(58_002)
+      expect(replayed.remaining()).toBe(0)
+    }))
+
+  it.effect("an in-place exec normalizer changes only the recording and replay key", () =>
+    Effect.gen(function*() {
+      const live = liveBox()
+      live.state.files.set("live.txt", "saved")
+      const normalize: ContainerRecording.Normalize = (operation, input) => {
+        if (operation === "exec") {
+          const { argv, options } = input as { argv: Array<string>; options: { stdout: string; env: { RUN: string } } }
+          argv[1] = "<file>"
+          options.stdout = "ignore"
+          options.env.RUN = "<run>"
+        }
+        return input
+      }
+      const recorder = ContainerRecording.record(live.container, { normalize })
+      const argv = ["cat", "live.txt"]
+      const options = { stdout: "pipe", env: { RUN: "live" } } as const
+      const result = yield* run(recorder.container, argv, options)
+      expect(result).toEqual({ stdout: "saved", stderr: undefined, code: 0 })
+      expect(argv).toEqual(["cat", "live.txt"])
+      expect(options).toEqual({ stdout: "pipe", env: { RUN: "live" } })
+      const calls = recorder.calls()
+      expect(calls[0]!.input).toEqual({
+        argv: ["cat", "<file>"],
+        options: { stdout: "ignore", env: { RUN: "<run>" } }
+      })
+
+      const replayed = ContainerRecording.replay<Box>({ calls }, { normalize })
+      const replayArgv = ["cat", "other.txt"]
+      const replayOptions = { stdout: "pipe", env: { RUN: "other" } } as const
+      expect(yield* run(replayed.container, replayArgv, replayOptions)).toEqual(result)
+      expect(replayArgv).toEqual(["cat", "other.txt"])
+      expect(replayOptions).toEqual({ stdout: "pipe", env: { RUN: "other" } })
       expect(replayed.remaining()).toBe(0)
     }))
 

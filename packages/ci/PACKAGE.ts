@@ -85,6 +85,7 @@ const repositoryWorkflows = Smithers.Filegroup({
       "drift",
       "native-windows",
       "npm-dist-tag",
+      "platform",
       "recorder",
       "release-auth",
       "release",
@@ -176,6 +177,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       testData: [
         ...sharedPartData,
         "vitest.part-replay.config.ts",
+        "docs/getting-started/quickstart.md",
         "test/replay/*.py",
         "test/replay/*.sh",
         "test/replay/*.mjs",
@@ -226,6 +228,13 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       testData: [
         ...sharedPartData,
         "vitest.part-*.config.ts",
+        // The onboarding tests import the evaluators, read the corpus and spawn the sandbox script.
+        "evals/customer-onboarding/aggregate.ts",
+        "evals/customer-onboarding/corpus-100.json",
+        "evals/customer-onboarding/prompt.ts",
+        "evals/customer-onboarding/runner.ts",
+        "evals/customer-onboarding/sandbox.mjs",
+        "evals/customer-onboarding/schema.ts",
         "spec/lean/lifecycle/*",
         "benchmarks/predictive-repos.json",
         "benchmarks/gh-runs/*.jsonl.gz",

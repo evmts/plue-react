@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/engine-store",
   "type": "module",
-  "version": "1.0.0-rc.29",
+  "version": "1.0.0-rc.30",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -457,20 +457,20 @@
     "test:matrix": "node ../database/scripts/test-matrix.mjs"
   },
   "dependencies": {
-    "@smthrs/artifacts": "1.0.0-rc.29",
-    "@smthrs/canonical": "1.0.0-rc.29",
-    "@smthrs/crypto": "1.0.0-rc.29",
-    "@smthrs/database": "1.0.0-rc.29",
-    "@smthrs/engine": "1.0.0-rc.29",
-    "@smthrs/flow": "1.0.0-rc.29",
-    "@smthrs/journal": "1.0.0-rc.29",
-    "@smthrs/kernel": "1.0.0-rc.29",
-    "@smthrs/keys": "1.0.0-rc.29",
-    "@smthrs/plan": "1.0.0-rc.29",
-    "@smthrs/plan-store": "1.0.0-rc.29",
-    "@smthrs/run-store": "1.0.0-rc.29",
-    "@smthrs/step-cache": "1.0.0-rc.29",
-    "@smthrs/capability": "1.0.0-rc.29"
+    "@smthrs/artifacts": "1.0.0-rc.30",
+    "@smthrs/canonical": "1.0.0-rc.30",
+    "@smthrs/crypto": "1.0.0-rc.30",
+    "@smthrs/database": "1.0.0-rc.30",
+    "@smthrs/engine": "1.0.0-rc.30",
+    "@smthrs/flow": "1.0.0-rc.30",
+    "@smthrs/journal": "1.0.0-rc.30",
+    "@smthrs/kernel": "1.0.0-rc.30",
+    "@smthrs/keys": "1.0.0-rc.30",
+    "@smthrs/plan": "1.0.0-rc.30",
+    "@smthrs/plan-store": "1.0.0-rc.30",
+    "@smthrs/run-store": "1.0.0-rc.30",
+    "@smthrs/step-cache": "1.0.0-rc.30",
+    "@smthrs/capability": "1.0.0-rc.30"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
@@ -478,9 +478,9 @@
     "@effect/sql-pg": "4.1.1",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/core": "1.0.0-rc.29",
+    "@smthrs/core": "1.0.0-rc.30",
     "@smthrs/fuzz": "workspace:*",
-    "@smthrs/platform-node": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.30",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.67.1",

@@ -181,7 +181,9 @@ const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text
 export const verb = (tool: string, given?: Verb): Verb =>
   given !== undefined
     ? { pending: capital(given.pending), done: capital(given.done) }
-    : verbs[tool] ?? { pending: `Calling ${tool}`, done: `Called ${tool}` }
+    : Object.hasOwn(verbs, tool)
+    ? verbs[tool]!
+    : { pending: `Calling ${tool}`, done: `Called ${tool}` }
 
 /**
  * Line counts as a row prints them: ` +18 -4`, ` +44`, ` -3`, or nothing.
@@ -301,14 +303,21 @@ export const clip = (text: string, width: number): string => {
 
 /**
  * A row as one line, `├ Read x ✓`; with `width`, the text is clipped so the
- * mark always shows.
+ * mark takes priority over the branch and text when space is tight.
  * @since 1.0.0
  * @category activity
  */
 export const line = (row: Row, width?: number): string => {
   const mark = row.mark === "" ? "" : ` ${row.mark}`
-  const room = width === undefined ? undefined : width - 2 - stringWidth(mark)
-  return `${row.branch} ${room === undefined ? row.text : clip(row.text, room)}${mark}`
+  if (width === undefined) return `${row.branch} ${row.text}${mark}`
+  if (width < 1) return ""
+  const room = width - 2 - stringWidth(mark)
+  if (room < 0) {
+    if (row.mark === "") return row.branch
+    if (width < 2) return row.mark
+    return row.branch + (width < 3 ? row.mark : mark)
+  }
+  return `${row.branch} ${clip(row.text, room)}${mark}`
 }
 
 /**

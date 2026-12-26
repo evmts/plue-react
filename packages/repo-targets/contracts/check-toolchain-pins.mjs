@@ -2,13 +2,11 @@
  * The toolchain drift gate.
  *
  * `.smithers/WORKSPACE.ts` declares the Node and Bun runtimes and the pnpm
- * version once. Three other files spell the same facts in their own syntax:
+ * version once. Other files spell the same facts in their own syntax:
  * package.json (`engines`, `packageManager`), flake.nix (the pinned pnpm
  * tarball and the Node major), `.node-version` (the exact Node every
- * environment runs), and the generated CI workflow (the releases the runners
- * install). This gate reads the declaration and fails on the first file that
- * disagrees with it, so the workspace declaration is the one place a version
- * moves.
+ * environment runs), and the generated CI workflows (the releases the runners
+ * install). This gate reports every disagreement with the declaration.
  *
  * Rust has the same shape with a different source: `rust-toolchain.toml` pins
  * the one channel, and every workflow, script and image that names a Rust
@@ -27,15 +25,23 @@ import { pathToFileURL } from "node:url"
 import { compare, floorOf } from "./require-toolchain.mjs"
 import { isMain, repoRoot } from "../scripts/workspace-packages.mjs"
 
-/**
- * A `with:` pin in the generated workflow, whose keys and values are quoted.
- *
- * The generator emits `"bun-version": "1.4.1"`, so a pattern written for bare
- * YAML (`bun-version:`) matched nothing and the pin went unchecked, while
- * `jj-cli@([^\s]+)` captured the closing quote and reported every job as drift
- * against the version it actually agreed with.
- */
-const inlinePin = (key) => new RegExp(`"?${key}"?:\\s*"?([^"\\s]+)"?`, "g")
+// The generator quotes both keys and values. Keep empty inputs on their
+// own line so they cannot borrow a value from the next input.
+const inlinePins = (text, key) => {
+  const pattern = new RegExp(String.raw`(?:^|[{,])[ \t]*["']?${key}["']?:[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s#,}]*))`, "gm")
+  return Array.from(text.matchAll(pattern), ([, double, single, bare]) => double ?? single ?? bare)
+}
+
+// Check each generated step separately. An empty pin represents a setup
+// without its required input, or a workflow with no pins for this tool.
+const setupPins = (ci, action, key) => {
+  const pins = ci.split(/^[ \t]*-[ \t]+/m).flatMap((step) => {
+    const values = inlinePins(step, key)
+    if (values.length === 0 && inlinePins(step, "uses").some((use) => use.startsWith(`${action}@`))) return [""]
+    return values
+  })
+  return pins.length === 0 ? [""] : pins
+}
 
 /** The file that holds the one Node release every environment runs. */
 export const nodeVersionFile = ".node-version"
@@ -83,12 +89,11 @@ export const findings = ({ workspace, packageJson, flake, ci, nodeVersion }) => 
   // release at or above the declared floor. A literal in the workflow is the
   // drift this gate exists to stop: it is how ci.yml came to install 22.19.0
   // while the Cloud bootstrap downloaded 24.21.0.
-  const nodeFileMatch = inlinePin("node-version-file").exec(ci)
-  if (nodeFileMatch === null) out.push("ci.yml sets up node without node-version-file")
-  else if (nodeFileMatch[1] !== nodeVersionFile) {
-    out.push(`ci.yml reads node from ${nodeFileMatch[1]}; the repository pins ${nodeVersionFile}`)
+  for (const file of setupPins(ci, "actions/setup-node", "node-version-file")) {
+    if (!file) out.push("ci.yml sets up node without node-version-file")
+    else if (file !== nodeVersionFile) out.push(`ci.yml reads node from ${file}; the repository pins ${nodeVersionFile}`)
   }
-  for (const [, release] of ci.matchAll(inlinePin("node-version"))) {
+  for (const release of inlinePins(ci, "node-version")) {
     out.push(`ci.yml pins node ${release} inline; it must read ${nodeVersionFile}`)
   }
   if (!/^\d+\.\d+\.\d+$/.test(nodeVersion.trim())) {
@@ -96,10 +101,15 @@ export const findings = ({ workspace, packageJson, flake, ci, nodeVersion }) => 
   } else if (compare(floorOf(nodeVersion.trim()), floorOf(runtime.version)) < 0) {
     out.push(`${nodeVersionFile} pins node ${nodeVersion.trim()}; WORKSPACE.ts declares ${runtime.version}`)
   }
-  for (const [, release] of ci.matchAll(inlinePin("bun-version"))) {
-    if (!satisfies(release, bunRuntime.version)) {
+  for (const release of setupPins(ci, "oven-sh/setup-bun", "bun-version")) {
+    if (!release) {
+      out.push("ci.yml sets up bun without bun-version")
+      continue
+    }
+    if (!/^\d+\.\d+\.\d+/.test(release) || !satisfies(release, bunRuntime.version)) {
       out.push(`ci.yml installs bun ${release}; WORKSPACE.ts declares ${bunRuntime.version}`)
     }
+    if (release !== workspace.bunVersion) out.push(`ci.yml pins bun ${release}; WORKSPACE.ts declares ${workspace.bunVersion}`)
   }
   for (const [name, version] of [["bun", workspace.bunVersion], ["jujutsu", workspace.jjVersion]]) {
     const pin = new RegExp(`assert pkgs\\.${name}\\.version == "([^"\\s]+)";`).exec(flake)
@@ -110,9 +120,6 @@ export const findings = ({ workspace, packageJson, flake, ci, nodeVersion }) => 
   if (jjPins.length === 0) out.push("ci.yml installs no jj-cli release")
   for (const [, release] of jjPins) {
     if (release !== workspace.jjVersion) out.push(`ci.yml installs jj ${release}; WORKSPACE.ts declares ${workspace.jjVersion}`)
-  }
-  for (const [, release] of ci.matchAll(inlinePin("bun-version"))) {
-    if (release !== workspace.bunVersion) out.push(`ci.yml pins bun ${release}; WORKSPACE.ts declares ${workspace.bunVersion}`)
   }
   return out
 }
@@ -175,7 +182,10 @@ export const environmentFindings = ({ index, workspace, nodeVersion, ci, toolcha
   expect("pnpm", workspace.packageManager.version, "WORKSPACE.ts")
   expect("bun", workspace.bunVersion, "WORKSPACE.ts")
   expect("jj", workspace.jjVersion, "WORKSPACE.ts")
-  expect("go", /"go-version": "([^"]*)"/.exec(ci)?.[1], ".github/workflows/ci.yml")
+  for (const release of setupPins(ci, "actions/setup-go", "go-version")) {
+    if (!release) out.push("ci.yml sets up go without go-version")
+    else expect("go", release, ".github/workflows/ci.yml")
+  }
   const channel = /^channel = "([^"]*)"/m.exec(toolchain)?.[1]
   if (pins?.rust?.channel !== channel) out.push(`${label} pins Rust ${pins?.rust?.channel}; rust-toolchain.toml pins ${channel}`)
   for (const key of ["components", "targets"]) {

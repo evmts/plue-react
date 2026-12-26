@@ -198,7 +198,7 @@ export interface Options {
   readonly benchTools?: ReadonlyArray<Reference.HostBin> | undefined
   /** Explicit environment overrides for the package benchmark target. */
   readonly benchEnv?: Readonly<Record<string, string>> | undefined
-  /** The hosts the benchmark target runs on; absent, every host. */
+  /** Restricts `VitestBench` to these hosts. Incompatible with `benchProgram` because `NodeBench` runs on all hosts. */
   readonly benchHosts?: readonly [Host, ...Array<Host>] | undefined
   /** Extra dependencies for the benchmark target beyond `reads`. */
   readonly benchDeps?: ReadonlyArray<Target.AnyTarget> | undefined
@@ -340,6 +340,9 @@ export const BuildAndCheckTypeScriptPackage = (options: Options): PackageTargets
 
 const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): PackageTargets => {
   const cwd = options.cwd
+  if (options.benchProgram !== undefined && options.benchHosts !== undefined) {
+    throw new TypeError(`BuildAndCheckTypeScriptPackage (${cwd}) cannot combine benchHosts and benchProgram`)
+  }
   const reads = options.reads ?? defaultReads(cwd)
   const sources = options.sources ?? Input.glob("src/**/*.{ts,vibe}")
   const tests = options.tests ?? Input.glob("test/**/*.test.{ts,vibe}")

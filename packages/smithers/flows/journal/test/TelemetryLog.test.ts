@@ -628,6 +628,55 @@ describe("TelemetryLog", () => {
       expect(replaced.annotations).toEqual(attribution)
     })
 
+    it("detaches nested producer attribution on both fallback paths", () => {
+      const mutable = { runId: "initial", position: { attempt: 1 } }
+      const tiny = one(Effect.logInfo("oversized"), { annotations: mutable, maximumBytes: 1 })
+      const failed = direct((fiber) => ({
+        message: ["unreadable"],
+        logLevel: "Warn",
+        cause: Cause.empty,
+        fiber: {
+          id: fiber.id,
+          get context(): never {
+            throw new Error("unreadable")
+          }
+        } as never,
+        date: new Date(0)
+      }), { annotations: mutable })
+      mutable.runId = "changed"
+      mutable.position.attempt = 2
+      expect(tiny.message).toBe(truncatedMarker)
+      expect(failed.message).toBe(unrenderableMarker)
+      for (const record of [tiny, failed]) {
+        expect(record.annotations).toEqual({ runId: "initial", position: { attempt: 1 } })
+      }
+    })
+
+    it("never invokes shadowed or visible fiber annotation getters with producer attribution", () => {
+      let calls = 0
+      const annotations = {
+        get runId() {
+          calls++
+          return "ignored"
+        },
+        get unreadable(): never {
+          calls++
+          throw new Error("must not run")
+        },
+        lane: "keep"
+      }
+      const record = direct((fiber) => ({
+        message: ["keep"],
+        logLevel: "Info",
+        cause: Cause.empty,
+        fiber: { id: fiber.id, context: fiber.context, getRef: () => annotations } as never,
+        date: new Date(0)
+      }), { annotations: attribution })
+      expect(calls).toBe(0)
+      expect(record.message).toEqual(["keep"])
+      expect(record.annotations).toEqual({ ...attribution, unreadable: unrenderableMarker, lane: "keep" })
+    })
+
     it("redacts with the rules it is given", () => {
       const line = "ran mkdir -p build/out"
       // The two rule sets disagree on this line, so the case can tell them apart.

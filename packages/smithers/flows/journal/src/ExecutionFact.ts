@@ -111,6 +111,20 @@ export const Provenance = Schema.Struct({
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
+const isRunId = Schema.is(Event.RunId)
+const isGeneration = Schema.is(Event.NonNegativeQuantity)
+const isSequence = Schema.is(Event.Seq)
+const isEventType = Schema.is(Event.Entry.fields.eventType)
+
+const diagnostics = new Set([
+  "wake-scheduled",
+  "claim-lost",
+  "activation-lost",
+  "steal-refused-owner-alive",
+  "child-policy-applied",
+  "lease-reconfirmed"
+])
+
 // The journal canonicalizes object key order. Display metadata compares JSON
 // values, so a writer's insertion order cannot turn an equal question into a gap.
 const equalJson = (left: unknown, right: unknown): boolean => {
@@ -170,49 +184,40 @@ export const fold = (inputs: ReadonlyArray<Input>, rootExecutionId: string, obse
   const states = new Map<string, State>()
   for (const input of inputs) {
     let state = states.get(input.executionId)
-    if (input.generation !== null && state !== undefined && input.generation < state.generation) continue
-    if (input.gap) {
+    const generation = isGeneration(input.generation) ? input.generation : null
+    if (generation !== null && state !== undefined && generation < state.generation) continue
+    const payload = record(input.payload)
+    const candidate = payload.executionFact
+    // Only an actual diagnostic name is harmless. Coercing JSON arrays to
+    // strings can misclassify a malformed decision as a known diagnostic.
+    const lifecycle = candidate !== undefined || input.eventType === "flows.engine.interrupted" ||
+      (input.eventType === "flows.engine.run-decision" &&
+        (typeof payload.decision !== "string" || !diagnostics.has(payload.decision)))
+    if (input.gap || (generation === null ? lifecycle : !isSequence(input.sequence))) {
       if (state === undefined) {
         states.set(input.executionId, {
-          generation: input.generation ?? -1,
+          generation: generation ?? -1,
           sequence: -1,
           uncovered: true
         })
       } else {
-        if (input.generation !== null && input.generation > state.generation) {
-          state = { generation: input.generation, sequence: -1, uncovered: true }
+        if (generation !== null && generation > state.generation) {
+          state = { generation, sequence: -1, uncovered: true }
           states.set(input.executionId, state)
         }
         state.uncovered = true
       }
       continue
     }
-    if (input.generation === null) continue
-    if (state === undefined || input.generation > state.generation) {
-      state = { generation: input.generation, sequence: -1, uncovered: state !== undefined || input.generation > 0 }
+    if (generation === null) continue
+    if (state === undefined || generation > state.generation) {
+      state = { generation, sequence: -1, uncovered: state !== undefined || generation > 0 }
       states.set(input.executionId, state)
     }
     if (input.sequence <= state.sequence) continue
     state.sequence = input.sequence
-    const payload = record(input.payload)
-    const candidate = payload.executionFact
     if (candidate === undefined) {
-      // Diagnostic decisions and wake requests are not lifecycle mutations.
-      if (
-        state.observation !== undefined && input.eventType === "flows.engine.run-decision" &&
-        ![
-          "wake-scheduled",
-          "claim-lost",
-          "activation-lost",
-          "steal-refused-owner-alive",
-          "child-policy-applied",
-          "lease-reconfirmed"
-        ]
-          .includes(String(payload.decision))
-      ) {
-        state.uncovered = true
-      }
-      if (state.observation !== undefined && input.eventType === "flows.engine.interrupted") state.uncovered = true
+      if (state.observation !== undefined && lifecycle) state.uncovered = true
       continue
     }
     if (
@@ -365,58 +370,46 @@ export const foldControl = (events: ReadonlyArray<BridgeEvent>, controlRunId: st
   let root: string | undefined
   let conflicting = false
   const inputs: Array<Input> = []
+  const sinceGap = new Set<string>()
   for (const event of events) {
     if (event.runId !== controlRunId) continue
     const payload = record(event.payload)
     if (event.kind === "control.engine.bound") {
-      if (
-        payload.version !== 1 || payload.controlRunId !== controlRunId || typeof payload.executionId !== "string" ||
-        payload.executionId.length === 0
-      ) {
+      if (payload.version !== 1 || payload.controlRunId !== controlRunId || !isRunId(payload.executionId)) {
         conflicting = true
       } else if (root !== undefined && root !== payload.executionId) conflicting = true
       else root = payload.executionId
     }
-    if (
-      event.kind === "control.engine.event" && payload.version === 1 && typeof payload.executionId === "string" &&
-      typeof payload.generation === "number" && Number.isSafeInteger(payload.generation) && payload.generation >= 0 &&
-      typeof payload.sequence === "number" && Number.isSafeInteger(payload.sequence) && payload.sequence >= 0 &&
-      typeof payload.eventType === "string"
-    ) {
-      inputs.push({
-        executionId: payload.executionId,
-        generation: payload.generation,
-        sequence: payload.sequence,
-        eventType: payload.eventType,
-        payload: payload.payload
-      })
+    if (event.kind === "control.engine.event") {
+      const { executionId, generation, sequence, eventType } = payload
+      if (!isRunId(executionId)) {
+        conflicting = true
+      } else if (payload.version === 1 && isGeneration(generation) && isSequence(sequence) && isEventType(eventType)) {
+        sinceGap.add(executionId)
+        inputs.push({ executionId, generation, sequence, eventType, payload: payload.payload })
+      } else {
+        inputs.push({ executionId, generation: null, sequence: -1, eventType: event.kind, payload, gap: true })
+      }
     }
-    if (
-      event.kind === "control.engine.event" &&
-      !(payload.version === 1 && typeof payload.executionId === "string" &&
-        typeof payload.generation === "number" && Number.isSafeInteger(payload.generation) && payload.generation >= 0 &&
-        typeof payload.sequence === "number" && Number.isSafeInteger(payload.sequence) && payload.sequence >= 0 &&
-        typeof payload.eventType === "string")
-    ) {
-      if (typeof payload.executionId !== "string") conflicting = true
-      else {inputs.push({
-          executionId: payload.executionId,
-          generation: null,
+    if (event.kind === "control.engine.projection-gap") {
+      const id = payload.executionId
+      const attributed = isRunId(id)
+      // An unscoped gap may affect every covered stream. Each needs a new
+      // baseline before the combined observation can be verified again.
+      if (!attributed && root !== undefined) sinceGap.add(root)
+      if (!attributed && sinceGap.size === 0) conflicting = true
+      const generation = attributed && isGeneration(payload.generation) ? payload.generation : null
+      for (const executionId of attributed ? [id] : sinceGap) {
+        inputs.push({
+          executionId,
+          generation,
           sequence: -1,
           eventType: event.kind,
           payload,
           gap: true
-        })}
-    }
-    if (event.kind === "control.engine.projection-gap" && typeof payload.executionId === "string") {
-      inputs.push({
-        executionId: payload.executionId,
-        generation: typeof payload.generation === "number" ? payload.generation : null,
-        sequence: -1,
-        eventType: event.kind,
-        payload,
-        gap: true
-      })
+        })
+      }
+      if (!attributed) sinceGap.clear()
     }
   }
   if (root === undefined || conflicting || observed !== undefined && observed.root.executionId !== root) {

@@ -143,6 +143,49 @@ describe("SqlJournal durable allocation", () => {
 })
 
 describe("SqlJournal.recall", () => {
+  for (const boundary of ["rollback", "savepoint", "commit", "raw"] as const) {
+    it.effect(`publishes recalled identities only after managed commit (${boundary})`, () =>
+      withDatabase((open, sql) =>
+        Effect.gen(function*() {
+          const journal = yield* open()
+          const event = input(run, "tentative")
+          const body = Effect.gen(function*() {
+            yield* journal.emitDurable(event, owner)
+            yield* journal.recall!(run)
+            expect(yield* journal.recorded!(event)).toBe(false)
+            if (boundary !== "commit") return yield* Effect.fail("rollback")
+          })
+          if (boundary === "commit") yield* journal.transact(body)
+          else if (boundary === "raw") expect(yield* Effect.flip(sql.withTransaction(body))).toBe("rollback")
+          else {
+            const failed = Effect.flip(journal.transact(body))
+            expect(yield* (boundary === "savepoint" ? journal.transact(failed) : failed)).toBe("rollback")
+          }
+          expect(yield* journal.recorded!(event)).toBe(boundary === "commit")
+          expect(yield* committed(sql, run)).toHaveLength(boundary === "commit" ? 1 : 0)
+          yield* journal.emitDeferred!(event, owner)
+          yield* journal.flush
+          expect(yield* committed(sql, run)).toHaveLength(1)
+          expect(yield* journal.recorded!(event)).toBe(true)
+        })
+      ))
+  }
+
+  it.effect("stages a cold recall of another writer's committed entry until its own transaction commits", () =>
+    withDatabase((open) =>
+      Effect.gen(function*() {
+        const reader = yield* open()
+        const writer = yield* open()
+        const event = input(run, "fresh")
+        yield* writer.emitDurable(event, owner)
+        yield* reader.transact(Effect.gen(function*() {
+          yield* reader.recall!(run)
+          expect(yield* reader.recorded!(event)).toBe(false)
+        }))
+        expect(yield* reader.recorded!(event)).toBe(true)
+      })
+    ))
+
   it.effect("reads a run's entries in one statement, so a journal that started without them knows them", () =>
     withDatabase((open, _sql, trace) =>
       Effect.gen(function*() {

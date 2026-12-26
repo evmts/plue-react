@@ -39,6 +39,8 @@ export service Stale {
   readonly mark: (confirmed: number) => void!!
   /** When this reader stops waiting for GitHub to revalidate a copy it holds, in milliseconds since the epoch. */
   readonly until?: number
+  /** Require independent upstream responses for a multi-read consistency check. */
+  readonly bypass?: boolean
   static readonly key = "@smthrs/integrations/ReadCache/Stale"
   static readonly defaultValue = () => ({ mark: (_confirmed: number) => Effect.void })
 }
@@ -93,7 +95,13 @@ export effect function make(options: { readonly store: Store; readonly upstream:
   /** One request to GitHub for `key`, storing what it learns. Never fails: a failure settles as `failed` or the copy. */
   effect function settle(key: string, entry: Entry | undefined, request: HttpClientRequest.HttpClientRequest) {
     const sent = entry === undefined ? request : HttpClientRequest.setHeader(request, "if-none-match", entry.etag)
-    const result = try Effect.result(Effect.flatMap(options.upstream.execute(sent), (response) => Effect.map(response.text, (text) => ({ response, text }))))
+    const exchange = Effect.flatMap(options.upstream.execute(sent), (response) => Effect.map(response.text, (text) => ({ response, text })))
+    const result = try Effect.result(exchange |> Effect.timeoutOrElse(%, {
+      duration: "15 seconds",
+      orElse: () => Effect.fail(new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({ request: sent, description: "GitHub read timed out" }),
+      })),
+    }))
     const now = try Clock.currentTimeMillis
     if (result._tag === "Failure") {
       if (entry !== undefined) return { _tag: "copy", entry, stale: true } as Settled
@@ -103,20 +111,26 @@ export effect function make(options: { readonly store: Store; readonly upstream:
     const { response, text } = result.success
     const headers = response.headers as Readonly<Record<string, string>>
     if (response.status === 304 && entry !== undefined) {
-      try options.store.put(key, { ...entry, confirmed: now })
+      const kept: Record<string, string> = { ...entry.headers }
+      for (const name of KEPT) if (headers[name] !== undefined) kept[name] = headers[name]!
+      const refreshed = { ...entry, etag: headers["etag"] ?? entry.etag, headers: kept, confirmed: now }
+      try options.store.put(key, refreshed)
       try record("revalidated")
-      return { _tag: "copy", entry, stale: false } as Settled
+      return { _tag: "copy", entry: refreshed, stale: false } as Settled
     }
     if (response.status === 200) {
       const etag = headers["etag"]
       if (new TextEncoder().encode(text).length > maxEntry) {
         if (entry !== undefined) try options.store.remove(key)
         try record("too_large")
-      } else if (etag !== undefined) {
+      } else if (etag !== undefined && etag.length > 0) {
         const kept: Record<string, string> = {}
         for (const name of KEPT) if (headers[name] !== undefined) kept[name] = headers[name]!
         try options.store.put(key, { etag, body: text, headers: kept, confirmed: now })
         try record("stored")
+      } else if (entry !== undefined) {
+        try options.store.remove(key)
+        try record("dropped")
       }
       return { _tag: "answer", status: 200, headers, text } as Settled
     }
@@ -129,11 +143,11 @@ export effect function make(options: { readonly store: Store; readonly upstream:
     return { _tag: "answer", status: response.status, headers, text } as Settled
   }
   return HttpClient.make((request, url) => withSpan(effect {
-    if (request.method !== "GET") return try options.upstream.execute(request)
+    const reader = try Stale
+    if (request.method !== "GET" || reader.bypass) return try options.upstream.execute(request)
     const key = "github-read/" + (try Effect.orDie(Signature.computeHmacSha256Hex(url.href, "smithers-github-read-cache-v1")))
     const entry: Entry | undefined = Schema.decodeUnknownOption(Entry)(try options.store.get(key)) |> Option.getOrUndefined(%)
     const now = try Clock.currentTimeMillis
-    const reader = try Stale
     const answer = (copy: Entry, stale: boolean) => rebuilt(request, 200, { ...copy.headers, etag: copy.etag, ...(stale ? { [STALE]: String(copy.confirmed) } : {}) }, copy.body)
     const staleCopy = effect (copy: Entry, outcome: Outcome) => {
       try reader.mark(copy.confirmed)

@@ -36,6 +36,17 @@ const at = sample.at
 const now = at + 60
 
 describe("the status", () => {
+  test("change stacks can stand alone or accompany the existing collector", () => {
+    const changes = [{ title: "Inputs", rev: 2, output: "inputs.json", state: "Review" }]
+    const body = { base: "abcdef012345", changes, state: "Passed", reused: 1, ms: 32 }
+    const feed = { name: "factory-stack", body }
+    expect(statusOf([feed]).stack).toEqual({ ...body, base: "abcdef01" })
+    expect(statusOf([feed]).stackOnly).toBe(true)
+    expect(statusOf([...documents, feed]).stackOnly).toBe(false)
+    expect(statusOf([{ name: feed.name, body: { changes: false } }]).stack).toBeNull()
+    expect(status.stack).toBeNull()
+  })
+
   test("every index document is read by its name", () => {
     expect(status.at).toBe(at)
     expect(status.agents.map((agent) => agent.name)).toEqual([

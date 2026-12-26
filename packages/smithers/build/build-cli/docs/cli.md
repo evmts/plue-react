@@ -165,6 +165,12 @@ When a confined attempt fails and the fallback passes, the row's
 milliseconds. It overlaps the target duration. A previously remembered
 failure adds `, on an earlier run` to the storage reason and has no timer.
 Older receipts without a timer cannot establish the discarded duration.
+
+A file batch uses the first file as its target label. When another file
+fails, the terminal names the relative paths reported by Vitest before
+the original error. This hint comes from redacted output and never changes
+the target identity, verdict or results file.
+
 When the discarded run reports failed suites, the current `not cached`
 line lists recognized relative test paths from Vitest and storage matrix
 summaries. It omits test titles and assertions. The fallback still determines

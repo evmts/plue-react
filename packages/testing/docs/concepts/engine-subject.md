@@ -49,8 +49,11 @@ error, and it is the one place in this package where `unknown` is correct.
 
 ## Refused execution claims
 
-A submission that conflicts with an existing execution's flow or payload fails
-with `ExecutionConflictError`. A new idempotency key on that refused submission
+Both reference subjects compare retries against the flow name and payload
+captured when the execution was claimed. Mutating the caller's object leaves
+that claim unchanged. An equal payload joins the original execution even when
+it contains deeply nested records. A different flow name or payload fails with
+`ExecutionConflictError`. A new idempotency key on that refused submission
 remains available for a later run.
 
 If the underlying runtime refuses a new submission, `FlowEngineLike` removes

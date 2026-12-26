@@ -114,6 +114,22 @@ describe("renderAgentRuntimeContext", () => {
     expect(rendered).toContain("a blank note or a title alone supplies no repository facts")
   })
 
+  test("a local line cut marks only the affected note and leaves complete characters", () => {
+    const render = (body: string) =>
+      renderAgentRuntimeContext(AgentRuntimeContextSchema.parse(contextFixture({
+        worldState: {
+          documentCount: 1,
+          documents: [{ path: "n", title: "N", confidence: 1, body, bodyTruncated: false }]
+        }
+      })))
+    const full = "a".repeat(4096)
+    expect(render(full)).not.toContain("note truncated")
+    const prefix = full.slice(1)
+    const rendered = render(`${full}x\r\n${prefix}🙂\nend`)
+    expect(rendered).toContain(`    | ${full}\n    | ${prefix}\n    | end\n`)
+    expect(rendered.match(/note truncated/g)).toHaveLength(1)
+  })
+
   test("a note-less document list still renders, so an older client is not broken by the new field", () => {
     const rendered = renderAgentRuntimeContext(
       contextFixture({
@@ -185,6 +201,11 @@ describe("renderAgentRuntimeContext", () => {
    * the user has actually seen — chatter defers to the lesson, real work
    * skips the tutorial through onboarding.act finish.
    */
+  test.each([0, 2, 3, 4])("onboarding step %i must identify an existing lesson", (step) => {
+    const context = contextFixture({ onboarding: { step, stepCount: 3, transcript: [] } })
+    expect(AgentRuntimeContextSchema.safeParse(context).success).toBe(step < 3)
+  })
+
   test("an in-progress tutorial is stated with its transcript and the defer-or-skip rule", () => {
     const rendered = renderAgentRuntimeContext(
       contextFixture({

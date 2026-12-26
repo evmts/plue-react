@@ -31,13 +31,13 @@
  * | `--upstream <origin>`   | The OpenAI-compatible origin a miss is sent to, and its gateway judge.  |
  * | `--upstream-model <id>` | The model the upstream is asked for; the fixture keeps the request's.   |
  * | `--key-env <NAME>`      | The environment variable holding the upstream's bearer key.             |
- * | `--hold <regex>`        | Hold a turn whose text matches until its key (group 1) is released.     |
+ * | `--hold <regex>`        | Hold on capture group 1. URL-encode the key when releasing it.          |
  * | `--normalize <regex>`   | Replace every match in a request with `<normalized>` before keying it.  |
  * | `--script builtin`      | Answer with `BuiltinScript` before the fixture.                         |
  * | `--script-config <path>`| `BuiltinScript.Options` as JSON; `todoFlow` is a path to the flow file. |
  * | `--trace <path>`        | Append each turn to this file as one JSON line (`TurnLog`).             |
  * | `--trace-messages`      | Keep every message's text on each traced chat turn.                     |
- * | `--host`, `--port`      | Where to listen: `127.0.0.1` and any free port by default.              |
+ * | `--host`, `--port`      | Defaults to `127.0.0.1` and any free port. Use `::1` for IPv6 loopback. |
  *
  * @since 1.0.0
  */

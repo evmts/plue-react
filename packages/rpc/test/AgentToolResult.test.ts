@@ -40,6 +40,17 @@ describe("one tool result is bounded before the next model request", () => {
     expect(bounded.modelOutput).toContain("400 bytes")
   })
 
+  test("line and byte caps preserve literal replacement characters and a leading BOM", () => {
+    expect(boundToolResult("first�\nsecond", 200, 1).modelOutput).toMatch(/^first�\n\n\[/)
+    const prefix = "\uFEFFabc�"
+    const input = `${prefix}🙂${"x".repeat(100)}`
+    const marker = boundToolResult(input, 0).modelOutput
+    for (const extra of [0, 1, 2, 3, 4]) {
+      const bounded = boundToolResult(input, utf8Bytes(prefix + marker) + extra)
+      expect(bounded.modelOutput).toBe(prefix + (extra === 4 ? "🙂" : "") + marker)
+    }
+  })
+
   test("zero and marker-only budgets remain deterministic", () => {
     const bounded = boundToolResult("large", 0, 0)
     expect(bounded.truncated).toBe(true)

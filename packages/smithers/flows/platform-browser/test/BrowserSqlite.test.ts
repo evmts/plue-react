@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { affectedRows } from "@smthrs/database/DurableWriter"
+import { affectedRows, DurableWriter, layer as durableWriterLayer } from "@smthrs/database/DurableWriter"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer"
 import * as Scope from "effect/Scope"
 import * as SqlClient from "effect/sql/SqlClient"
 import * as Stream from "effect/Stream"
+import * as TestClock from "effect/testing/TestClock"
 import { afterEach, beforeEach } from "vitest"
 import { BrowserSqlite } from "../src/index.ts"
 import * as MemoryOpfs from "./fixtures/MemoryOpfs.ts"
@@ -73,6 +74,37 @@ describe("BrowserSqlite.make", () => {
       yield* client.withTransaction(client`INSERT INTO parent (id) VALUES (9)`)
       expect(yield* client`SELECT id FROM parent`).toEqual([{ id: 9 }])
     }).pipe(Effect.provide(MemorySqlite.layer)))
+
+  it.effect("rolls nothing back when SQLite already ended the transaction, so a full disk fails once and typed", () =>
+    Effect.gen(function*() {
+      const client = yield* sql
+      const writer = yield* DurableWriter
+      yield* client`CREATE TABLE t (body BLOB)`
+      yield* client`PRAGMA max_page_count = 8`
+      let attempts = 0
+      // SQLite rolls the whole transaction back itself when the database is full.
+      const full = yield* writer.write(Effect.suspend(() => {
+        attempts++
+        return Effect.andThen(
+          client`INSERT INTO t (body) VALUES ('kept?')`,
+          client`INSERT INTO t (body) VALUES (zeroblob(1000000))`
+        )
+      })).pipe(Effect.exit)
+      expect(Exit.isFailure(full) && full.cause.reasons.map((reason) => reason._tag)).toEqual(["Fail"])
+      expect(Exit.isFailure(full) && full.cause.reasons).toMatchObject([
+        { error: { cause: { reason: { cause: { message: expect.stringMatching(/database or disk is full/i) } } } } }
+      ])
+      expect(attempts).toBe(1)
+      const nested = yield* client.withTransaction(
+        client.withTransaction(client`INSERT INTO t (body) VALUES (zeroblob(1000000))`)
+      ).pipe(Effect.exit)
+      expect(Exit.isFailure(nested) && nested.cause.reasons.map((reason) => reason._tag)).toEqual(["Fail"])
+      yield* client.withTransaction(client`INSERT INTO t (body) VALUES ('after')`)
+      expect(yield* client`SELECT body FROM t`).toEqual([{ body: "after" }])
+    }).pipe(
+      Effect.provide(Layer.provideMerge(durableWriterLayer({ maxAttempts: 2, baseDelayMs: 1 }), MemorySqlite.layer)),
+      TestClock.withLive
+    ))
 
   it.effect("fails a statement SQLite refuses with a SqlError, and refuses to stream", () =>
     Effect.gen(function*() {

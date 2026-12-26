@@ -154,6 +154,129 @@ describe("native execution fact fold", () => {
     ).toBe("unverified-observation")
   })
 
+  it("suspends established lifecycle and wait coverage until a new baseline after missing evidence", () => {
+    const root = row("root", { treeVersion: 1, parentPolicy: "cancel" })
+    const observed = { root, current: root, humanWaits: [] }
+    const first = entry(root)
+    const missing = { ...entry(root, 1), generation: null }
+    const recovery = entry(root, 2, 0, "legacy")
+    const uncovered = { source: "unverified-observation", humanWaits: "unverified-observation" }
+    const covered = { source: "events", humanWaits: "events", fromSequence: 2, baseline: "legacy" }
+    const diagnostic = { ...missing, payload: { decision: "wake-scheduled" } }
+    expect(Facts.fold([first, diagnostic], "root", observed).provenance.source).toBe("events")
+    expect(Facts.fold([first, missing], "root", observed).provenance).toMatchObject(uncovered)
+    expect(Facts.fold([first, missing, recovery], "root", observed).provenance).toMatchObject(covered)
+    for (const payload of [{}, { executionId: "" }, { executionId: 42 }]) {
+      const gap = { kind: "control.engine.projection-gap", runId: "control", payload }
+      const events = [bound, bridge(first), gap]
+      expect(Facts.foldControl(events, "control", observed)?.provenance).toMatchObject(uncovered)
+      expect(Facts.foldControl([...events, bridge(recovery)], "control", observed)?.provenance).toMatchObject(covered)
+    }
+  })
+
+  it("requires an exact diagnostic name and a valid native position to preserve replay coverage", () => {
+    const root = row("root", { status: "cancelled" })
+    const observed = { root, current: root }
+    const first = entry(root)
+    const next = entry(root, 1)
+    const decision = { ...next, payload: { decision: ["lease-reconfirmed"] } }
+    for (
+      const invalid of [
+        decision,
+        { ...decision, generation: null },
+        { ...next, generation: null, payload: {} },
+        { ...next, generation: null, eventType: "flows.engine.interrupted", payload: {} },
+        { ...next, generation: -1 },
+        { ...next, generation: Number.NaN },
+        { ...next, generation: 0.5 },
+        { ...next, sequence: -1 },
+        { ...next, sequence: 0.5 },
+        { ...next, sequence: Number.MAX_SAFE_INTEGER }
+      ]
+    ) {
+      const inputs = [first, invalid]
+      const folded = Facts.fold(inputs, "root", observed)
+      expect(folded.provenance.source).toBe("unverified-observation")
+      expect(folded.view).toBe(observed)
+      expect(Facts.fold(inputs, "root").view).toBeUndefined()
+      expect(Facts.fold([...inputs, entry(root, 2)], "root", observed).provenance).toMatchObject({
+        source: "events",
+        generation: 0,
+        baseline: "legacy",
+        fromSequence: 2,
+        throughSequence: 2
+      })
+    }
+  })
+
+  it("refuses invalid bridge positions and identifiers without advancing past a valid replacement", () => {
+    const root = row()
+    const observed = { root, current: root }
+    const first = bridge(entry(root))
+    const next = bridge(entry(root, 1))
+    for (
+      const change of [
+        { eventType: "" },
+        { eventType: "bad\u0000type" },
+        { sequence: Number.MAX_SAFE_INTEGER },
+        { sequence: -1 },
+        { generation: 1.5 }
+      ]
+    ) {
+      const invalid = { ...next, payload: { ...next.payload, ...change } }
+      const events = [bound, first, invalid]
+      expect(Facts.foldControl(events, "control", observed)?.provenance.source).toBe("unverified-observation")
+      expect(Facts.foldControl([...events, next], "control", observed)?.provenance).toMatchObject({
+        source: "events",
+        baseline: "legacy",
+        fromSequence: 1
+      })
+    }
+    for (const executionId of ["", "bad\u0000id"]) {
+      const invalid = { ...next, payload: { ...next.payload, executionId } }
+      expect(Facts.foldControl([bound, first, invalid], "control", observed)?.provenance.source)
+        .toBe("unverified-observation")
+      expect(Facts.foldControl([bound, first, invalid], "control")).toBeUndefined()
+    }
+  })
+
+  it("does not assign an earlier unscoped gap to a later binding", () => {
+    const root = row()
+    const observed = { root, current: root }
+    const gap = { kind: "control.engine.projection-gap", runId: "control", payload: {} }
+    const events = [gap, bound, bridge(entry(root))]
+    expect(Facts.foldControl(events, "control")).toBeUndefined()
+    expect(Facts.foldControl(events, "control", observed)).toEqual({
+      view: observed,
+      provenance: { source: "unverified-observation", rootExecutionId: "root", currentExecutionId: "root" }
+    })
+  })
+
+  it("requires each attached stream to recover after an unscoped gap and ignores older generation gaps", () => {
+    const root = row("root", { treeVersion: 1, parentPolicy: "cancel" })
+    const child = row("child", { treeVersion: 1, parentPolicy: "cancel", parentRunId: root.executionId })
+    const observed = { root, current: root, humanWaits: [] }
+    const gap = { kind: "control.engine.projection-gap", runId: "control", payload: {} }
+    const events = [bound, bridge(entry(root)), bridge(entry(child)), gap, bridge(entry(root, 2))]
+    expect(Facts.foldControl(events, "control", observed)?.provenance).toMatchObject({
+      source: "unverified-observation",
+      humanWaits: "unverified-observation"
+    })
+    const recovered = [
+      ...events,
+      bridge(entry(child, 0, 1)),
+      { ...gap, payload: { executionId: child.executionId, generation: 0 } }
+    ]
+    expect(Facts.foldControl(recovered, "control", observed)?.provenance).toMatchObject({
+      source: "events",
+      humanWaits: "events",
+      humanWaitSources: [
+        { executionId: "root", generation: 0, baseline: "legacy", fromSequence: 2, throughSequence: 2 },
+        { executionId: "child", generation: 1, baseline: "legacy", fromSequence: 0, throughSequence: 0 }
+      ]
+    })
+  })
+
   it("keeps missing-generation and unbound corrupt envelopes uncovered without adopting a guessed root", () => {
     const observed = { root: row(), current: row() }
     expect(Facts.fold([{ ...entry(row()), generation: null }], "root").view).toBeUndefined()

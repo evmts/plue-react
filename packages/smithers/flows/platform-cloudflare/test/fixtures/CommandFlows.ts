@@ -55,7 +55,7 @@ export const Caller: CallerFlow = Flow.make("cloudflare-test/Caller", {
 })
 
 /** Every flow a host of these runs lists. */
-export const flows: ReadonlyArray<Flow.Any> = [Caller, ...Job.flows]
+export const flows: ReadonlyArray<Flow.Any> = [Caller, ...Job.hostFlows]
 
 /** What a suite reads back: when each call first ran and when it last answered, by call id. */
 export interface Timeline {

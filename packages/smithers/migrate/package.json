@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/migrate",
   "type": "module",
-  "version": "1.0.0-rc.29",
+  "version": "1.0.0-rc.30",
   "license": "MIT",
   "smthrs": {
     "group": "agent",
@@ -420,18 +420,18 @@
     "ws": "8.23.3"
   },
   "optionalDependencies": {
-    "@smthrs/agent": "1.0.0-rc.29",
-    "@smthrs/core": "1.0.0-rc.29",
-    "@smthrs/engine": "1.0.0-rc.29",
-    "@smthrs/flow": "1.0.0-rc.29",
-    "@smthrs/harness": "1.0.0-rc.29",
-    "@smthrs/journal": "1.0.0-rc.29",
-    "@smthrs/kernel": "1.0.0-rc.29",
-    "@smthrs/model": "1.0.0-rc.29",
-    "@smthrs/plan": "1.0.0-rc.29",
-    "@smthrs/platform-node": "1.0.0-rc.29",
-    "@smthrs/registry": "1.0.0-rc.29",
-    "@smthrs/canonical": "1.0.0-rc.29"
+    "@smthrs/agent": "1.0.0-rc.30",
+    "@smthrs/core": "1.0.0-rc.30",
+    "@smthrs/engine": "1.0.0-rc.30",
+    "@smthrs/flow": "1.0.0-rc.30",
+    "@smthrs/harness": "1.0.0-rc.30",
+    "@smthrs/journal": "1.0.0-rc.30",
+    "@smthrs/kernel": "1.0.0-rc.30",
+    "@smthrs/model": "1.0.0-rc.30",
+    "@smthrs/plan": "1.0.0-rc.30",
+    "@smthrs/platform-node": "1.0.0-rc.30",
+    "@smthrs/registry": "1.0.0-rc.30",
+    "@smthrs/canonical": "1.0.0-rc.30"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",

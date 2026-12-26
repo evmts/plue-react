@@ -73,6 +73,11 @@ Direct library calls to `Flow.execute` may omit the id. A declared
 UUID for each invocation. Proxy clients must supply an id and retain it to
 retry or resume the same execution.
 
+Both transports can return `ExecutionIdentityConflict` or `StoreUnavailable`
+from execute and discard. If the store could not record a step, retry with
+the same id and payload when the store recovers. Execute can also return the
+flow's declared error.
+
 ## Serve over HTTP
 
 The HTTP form adds a group to an `HttpApi` and binds it the same way:

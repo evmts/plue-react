@@ -76,7 +76,9 @@ export const query = (input: Query, spawn: Spawn = spawnSync): string => {
   })
   if (result.error !== undefined) throw result.error
   if (result.status === 0 && result.stdout.trim() !== "") return result.stdout
-  if (pid !== undefined && result.status === 1 && result.stdout.trim() === "") return result.stdout
+  if (pid !== undefined && result.status === 1 && result.stdout.trim() === "" && result.stderr === "") {
+    return result.stdout
+  }
   throw new Error(`ps failed (${result.status}): ${result.stderr}`)
 }
 

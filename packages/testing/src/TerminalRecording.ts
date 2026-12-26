@@ -171,8 +171,14 @@ export const make = (options: Options) =>
             return yield* Effect.fail(new RecordingError({ reason: "conversion" }))
           }
           const gif = path.join(directory, "terminal.gif")
-          const header = yield* fs.readFile(gif)
-          if (new TextDecoder().decode(header.slice(0, 6)) !== "GIF89a") {
+          const bytes = yield* fs.readFile(gif)
+          // A screen descriptor, image descriptor, image data and trailer
+          // must follow the signature, even for a single-pixel recording.
+          const signature = "GIF89a"
+          if (
+            bytes.byteLength < 29 || bytes.at(-1) !== 0x3b || !bytes.includes(0x2c, 13) ||
+            new TextDecoder().decode(bytes.subarray(0, signature.length)) !== signature
+          ) {
             return yield* Effect.fail(new RecordingError({ reason: "conversion" }))
           }
           const manifest = {

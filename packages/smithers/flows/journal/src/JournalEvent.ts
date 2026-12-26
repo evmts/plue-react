@@ -434,13 +434,17 @@ export const contentDigest = (text: string): string => sha256Hex(text)
  * rewind or compaction of the run's stream never truncates one. The id is
  * `flows.companion/<stream>/<sha-256 of the run id>`, so it stays within
  * {@link maxIdentifierLength} for every run id; each fact carries its run id
- * in its payload.
+ * in its payload. An empty or malformed stream name, or one longer than
+ * 943 UTF-16 code units, is refused.
  *
  * @category constructors
  * @since 1.0.0
  */
-export const companionRunId = (stream: string, runId: string): RunId =>
-  `${companionPrefix}${stream}/${contentDigest(runId)}` as RunId
+export const companionRunId = (stream: string, runId: string): RunId => {
+  const id = `${companionPrefix}${stream}/${contentDigest(runId)}`
+  if (stream.length === 0 || !Schema.is(RunId)(id)) throw new RangeError("invalid companion stream name")
+  return id
+}
 
 /**
  * Whether a run id names a companion stream.

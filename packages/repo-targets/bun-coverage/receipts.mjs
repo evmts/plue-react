@@ -103,7 +103,8 @@ export async function collect(run, prepared, runId, rootId) {
   for (const row of complete) {
     const exit = exitMap.get(row.id)
     assert.equal(row.parent, startMap.get(row.id).parent, "Completed process parent changed")
-    assert.ok(row.phase === "exit" || row.phase === "globalAfterAll", "Invalid collection phase")
+    const mode = expectedMap.get(row.id).mode
+    assert.ok(row.phase === "exit" || (row.phase === "globalAfterAll" && mode === "test"), "Invalid collection phase")
     if (row.phase === "exit") assert.equal(row.code, exit.code, "Collected exit status differs from actual exit")
     assert.deepEqual(Object.keys(row.coverage).sort(), Object.keys(prepared.zero).sort(), "Owning source roster changed")
     for (const [path, file] of Object.entries(row.coverage)) {

@@ -1,4 +1,5 @@
 import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Option, Redacted, Stream } from "effect"
+import { gzipSync } from "node:zlib"
 import { beforeAll, describe, expect, test } from "vitest"
 import { CodeStorage } from "../src/index.ts"
 import {
@@ -11,6 +12,7 @@ import {
   keyPair,
   longBody,
   ORG,
+  pendingBody,
   telemetry
 } from "./fixtures.ts"
 
@@ -185,7 +187,223 @@ describe("listFiles", () => {
   })
 })
 
+const validCommit = {
+  sha: "a".repeat(40),
+  parent_shas: ["b".repeat(40)],
+  message: "initial",
+  author_name: "Cora",
+  author_email: "cora@example.com",
+  date: "2024-02-29T23:59:58.123456+05:30"
+}
+
+describe("listing responses", () => {
+  test.each(["listFiles", "listCommits", "listBranches", "listTags"] as const)(
+    "%s requires progress only when another page is advertised",
+    async (operation) => {
+      const h = harness()
+      const read = (client: CodeStorage.Client): Effect.Effect<
+        { readonly nextCursor: string | undefined },
+        CodeStorage.CodeStorageError
+      > => client[operation]("r", { cursor: "c" })
+      const page = (populated: boolean, next_cursor: string, has_more = true) => {
+        const items = <A>(item: A) => populated ? [item] : []
+        const listings = {
+          listFiles: {
+            ref: "main",
+            paths: items("file"),
+            entries: items({ path: "file", type: "blob", mode: "100644" })
+          },
+          listCommits: { commits: items(validCommit) },
+          listBranches: { branches: items({ name: "main", head_sha: validCommit.sha, created_at: validCommit.date }) },
+          listTags: { tags: items({ name: "v1", sha: validCommit.sha }) }
+        }
+        return Response.json({ ...listings[operation], next_cursor, has_more })
+      }
+      for (const populated of [false, true]) {
+        h.faults.push(page(populated, "c"), page(populated, "d"))
+        expect(await h.fail(read)).toMatchObject({ operation, code: "invalid_response", status: 200 })
+        expect((await h.run(read)).nextCursor).toBe("d")
+      }
+      h.faults.push(page(false, "c", false))
+      expect((await h.run(read)).nextCursor).toBeUndefined()
+    }
+  )
+
+  test.each(["", "x".repeat(40), "a".repeat(39), "b".repeat(41), "0".repeat(40), "0".repeat(64)])(
+    "rejects an invalid object id %j in every returned commit position",
+    async (sha) => {
+      const h = harness()
+      const invalid = { code: "invalid_response", status: 200 }
+      for (const change of [{ sha }, { parent_shas: [validCommit.sha, sha] }]) {
+        h.faults.push(Response.json({ commits: [{ ...validCommit, ...change }], has_more: false }))
+        expect(await h.fail((client) => client.listCommits("r"))).toMatchObject(invalid)
+      }
+      h.faults.push(
+        Response.json({ branches: [{ name: "main", head_sha: sha, created_at: validCommit.date }], has_more: false }),
+        Response.json({ tags: [{ name: "v1", sha }], has_more: false }),
+        Response.json({ target_branch: "b", commit_sha: sha })
+      )
+      expect(await h.fail((client) => client.listBranches("r"))).toMatchObject(invalid)
+      expect(await h.fail((client) => client.listTags("r"))).toMatchObject(invalid)
+      expect(await h.fail((client) => client.createBranch("r", { from: "main", branch: "b" }))).toMatchObject(invalid)
+    }
+  )
+
+  test.each([
+    "not a date",
+    "2023-02-29T00:00:00Z",
+    "2024-13-01T00:00:00Z",
+    "2024-01-01T00:00:00",
+    "2024-01-01T24:00:00Z",
+    "2024-01-01T10:10:10+08:60"
+  ])("rejects malformed commit and branch timestamps %s", async (date) => {
+    const h = harness()
+    h.faults.push(
+      Response.json({ commits: [{ ...validCommit, date }], has_more: false }),
+      Response.json({ branches: [{ name: "main", head_sha: validCommit.sha, created_at: date }], has_more: false })
+    )
+    const invalid = { code: "invalid_response", status: 200 }
+    expect(await h.fail((client) => client.listCommits("r"))).toMatchObject(invalid)
+    expect(await h.fail((client) => client.listBranches("r"))).toMatchObject(invalid)
+  })
+
+  test("preserves SHA-256 ids, fractional seconds and time zone offsets", async () => {
+    const h = harness()
+    const sha = "c".repeat(64)
+    const parent = "d".repeat(64)
+    const createdAt = "2024-03-01T00:00:00-08:00"
+    h.faults.push(
+      Response.json({ commits: [{ ...validCommit, sha, parent_shas: [parent] }], has_more: false }),
+      Response.json({ branches: [{ name: "main", head_sha: sha, created_at: createdAt }], has_more: false }),
+      Response.json({ tags: [{ name: "v1", sha }], has_more: false }),
+      Response.json({ target_branch: "b", commit_sha: sha })
+    )
+    expect((await h.run((client) => client.listCommits("r"))).commits).toMatchObject([
+      { sha, parentShas: [parent], date: validCommit.date }
+    ])
+    expect((await h.run((client) => client.listBranches("r"))).branches).toEqual([{ name: "main", sha, createdAt }])
+    expect((await h.run((client) => client.listTags("r"))).tags).toEqual([{ name: "v1", sha }])
+    expect(await h.run((client) => client.createBranch("r", { from: "main", branch: "b" }))).toEqual({
+      branch: "b",
+      sha
+    })
+  })
+
+  test("invalid UTF-8 fails successful JSON and falls back to the status for malformed problem JSON", async () => {
+    const h = harness()
+    const invalid = (json: unknown) => {
+      const bytes = new TextEncoder().encode(JSON.stringify(json))
+      bytes[bytes.indexOf(0x21)] = 0xff
+      return bytes
+    }
+    const listing = { paths: ["!"], entries: [], ref: "main", has_more: false }
+    const paths = ["\ufffd/雪🚀"]
+    const valid = new TextEncoder().encode(JSON.stringify({ ...listing, paths }))
+    h.faults.push(
+      new Response(invalid(listing)),
+      new Response(invalid({ code: "branch_not_found", detail: "!" }), { status: 404 }),
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const byte of valid) controller.enqueue(Uint8Array.of(byte))
+            controller.close()
+          }
+        })
+      )
+    )
+    const read = (client: CodeStorage.Client) => client.listFiles("r")
+    expect(await h.fail(read)).toMatchObject({ code: "invalid_response", status: 200 })
+    expect(await h.fail(read)).toMatchObject({ code: "not_found", status: 404 })
+    expect(await h.run(read)).toMatchObject({ paths, bytesRead: valid.length })
+  })
+})
+
 describe("readFile", () => {
+  const options = { path: "x", maxBytes: 10 }
+  test.each([206, 200])("rejects a partial response with status %i before returning any bytes", async (status) => {
+    const h = harness()
+    const headers = { "content-range": "bytes 0-2/10", "content-length": "3" }
+    const partial = () => new Response("abc", { status, headers })
+    h.faults.push(partial(), partial())
+    const invalid = { operation: "readFile", code: "invalid_response", status }
+    expect(await h.fail((client) => client.readFile("r", options))).toMatchObject(invalid)
+    expect(await h.fail((client) => client.streamFile("r", options))).toMatchObject(invalid)
+    expect(h.count(CodeStorage.bytesRead, { operation: "readFile" })).toBe(0)
+  })
+
+  test("a clean EOF short of the declared file size fails buffered and streamed reads", async () => {
+    const h = harness()
+    const partial = () => new Response("abc", { headers: { "content-length": "10" } })
+    h.faults.push(partial(), partial())
+    const invalid = { operation: "readFile", code: "invalid_response", status: 200 }
+    expect(await h.fail((client) => client.readFile("r", options))).toMatchObject(invalid)
+    const { stream } = await h.run((client) => client.streamFile("r", options))
+    expect(await Effect.runPromise(Effect.flip(Stream.runDrain(stream)))).toMatchObject(invalid)
+    expect(h.count(CodeStorage.fileTransfers, { outcome: "invalid_response" })).toBe(1)
+    expect(h.count(CodeStorage.bytesRead, { operation: "readFile" })).toBe(6)
+  })
+
+  test("a non-decimal Content-Length cannot override the byte limit", async () => {
+    const h = harness()
+    h.faults.push(new Response("abc", { headers: { "content-length": "1e3" } }))
+    expect((await h.run((client) => client.readFile("r", options))).bytes).toEqual(new TextEncoder().encode("abc"))
+  })
+
+  test.each(["", "abc"])("accepts a complete 200 response %j for both file methods", async (text) => {
+    const h = harness()
+    h.faults.push(new Response(text), new Response(text))
+    const expected = new TextEncoder().encode(text)
+    expect((await h.run((client) => client.readFile("r", options))).bytes).toEqual(expected)
+    const { stream } = await h.run((client) => client.streamFile("r", options))
+    const chunks = await Effect.runPromise(Stream.runCollect(stream))
+    expect(Array.from(chunks).flatMap((chunk) => Array.from(chunk))).toEqual(Array.from(expected))
+  })
+
+  test("applies maxBytes to decoded chunks even when the headers still describe the gzip body", async () => {
+    const h = harness()
+    const decoded = (text: string) =>
+      new Response(text, {
+        headers: { "content-encoding": "gzip", "content-length": String(gzipSync(text).length) }
+      })
+    for (const text of ["", "a"]) {
+      h.faults.push(decoded(text), decoded(text))
+      const file = await h.run((client) => client.readFile("r", { path: "x", maxBytes: text.length }))
+      expect(file.bytes).toEqual(new TextEncoder().encode(text))
+      const { stream } = await h.run((client) => client.streamFile("r", options))
+      await Effect.runPromise(Stream.runDrain(stream))
+    }
+    h.faults.push(decoded("a".repeat(1024)))
+    const error = await h.fail((client) => client.readFile("r", { path: "x", maxBytes: 100 }))
+    expect(error).toMatchObject({ code: "too_large", status: 200 })
+    expect(error.size).toBeUndefined()
+  })
+
+  test("attributes streamed bytes and transfer outcomes to the opening registry", async () => {
+    const h = harness()
+    const consumer = telemetry()
+    const pending = pendingBody("abc")
+    h.faults.push(new Response("abc"), new Response(brokenBody("abc")), new Response(pending.body))
+    const open = () => h.run((client) => client.streamFile("r", options))
+    const complete = await open()
+    expect(h.count(CodeStorage.fileTransfers, { outcome: "ok" })).toBe(0)
+    await Effect.runPromise(consumer.provide(Stream.runDrain(complete.stream)))
+    const broken = await open()
+    expect(await Effect.runPromise(consumer.provide(Effect.flip(Stream.runDrain(broken.stream))))).toMatchObject({
+      code: "transport"
+    })
+    const stopped = await open()
+    expect(pending.counts).toEqual({ pulls: 0, cancellations: 0 })
+    await Effect.runPromise(consumer.provide(Stream.runDrain(Stream.take(stopped.stream, 1))))
+    expect(pending.counts.cancellations).toBe(1)
+    expect(h.count(CodeStorage.requests, { operation: "readFile", outcome: "ok" })).toBe(3)
+    expect(h.count(CodeStorage.bytesRead, { operation: "readFile" })).toBe(9)
+    expect(consumer.count(CodeStorage.bytesRead, { operation: "readFile" })).toBe(0)
+    for (const outcome of ["ok", "transport", "cancelled"]) {
+      expect(h.count(CodeStorage.fileTransfers, { outcome })).toBe(1)
+      expect(consumer.count(CodeStorage.fileTransfers, { outcome })).toBe(0)
+    }
+  })
+
   test("streamFile retains original bytes, scopes the read token and classifies a broken stream", async () => {
     const h = harness()
     await h.run((client) => client.createRepo({ name: "r" }))
@@ -198,8 +416,10 @@ describe("readFile", () => {
     const chunks = await Effect.runPromise(Stream.runCollect(file.stream))
     expect(Array.from(chunks).reduce((sum, chunk) => sum + chunk.length, 0)).toBe(600 * 1024)
     expect(file.blobSha).toMatch(/^[0-9a-f]{40}$/)
-    await h.run((client) => client.streamFile("r", { path: "large.bin" }))
-    await h.run((client) => client.streamFile("r", { path: "large.bin", namespace: "default" }))
+    for (const namespace of [undefined, "default"] as const) {
+      const download = await h.run((client) => client.streamFile("r", { path: "large.bin", namespace }))
+      await Effect.runPromise(Stream.runDrain(download.stream))
+    }
     h.faults.push(new Response(brokenBody("bytes")))
     const broken = await h.run((client) => client.streamFile("r", { path: "large.bin" }))
     expect(await Effect.runPromise(Effect.flip(Stream.runDrain(broken.stream)))).toMatchObject({
@@ -465,6 +685,35 @@ describe("listTags", () => {
   })
 })
 
+test("releases unread bodies without pulling, including when cancellation fails", async () => {
+  const h = harness()
+  const unread = (status: number, headers?: Record<string, string>, failCancel = false) => {
+    const { body, counts } = pendingBody(undefined, failCancel)
+    h.faults.push(new Response(body, { status, headers: headers ?? {} }))
+    return counts
+  }
+  const expected = { pulls: 0, cancellations: 1 }
+  const deleted = unread(200, {}, true)
+  await h.run((client) => client.deleteRepo("r"))
+  expect(deleted).toEqual(expected)
+  const pulled = unread(202)
+  await h.run((client) => client.pullUpstream("r"))
+  expect(pulled).toEqual(expected)
+  const redirected = unread(302)
+  expect((await h.fail((client) => client.listFiles("r"))).code).toBe("redirect")
+  expect(redirected).toEqual(expected)
+  const oversized = unread(200, { "content-encoding": "Identity", "content-length": "100" })
+  const read = (client: CodeStorage.Client) => client.readFile("r", { path: "x", maxBytes: 10 })
+  expect(await h.fail(read)).toMatchObject({ code: "too_large", size: 100 })
+  expect(oversized).toEqual(expected)
+  const partial = unread(206)
+  expect((await h.fail(read)).code).toBe("invalid_response")
+  expect(partial).toEqual(expected)
+  const streamed = unread(206)
+  expect((await h.fail((client) => client.streamFile("r", { path: "x" }))).code).toBe("invalid_response")
+  expect(streamed).toEqual(expected)
+})
+
 describe("failures", () => {
   test("a rate limit carries Retry-After, in seconds or as a date, and is transient", async () => {
     const h = harness()
@@ -474,7 +723,7 @@ describe("failures", () => {
     const seconds = await h.fail((client) => client.listFiles("r"))
     expect(seconds).toMatchObject({ code: "rate_limited", status: 429, retryAfterMillis: 3000 })
     expect(CodeStorage.isTransient(seconds)).toBe(true)
-    // `@smthrs/flow`'s RetryPolicy.decide waits an own data property named `retryAfterMillis` instead of its backoff.
+    // RetryPolicy.decide reads the delay floor from an own data property named `retryAfterMillis`.
     expect(Object.getOwnPropertyDescriptor(seconds, "retryAfterMillis")).toMatchObject({ value: 3000 })
 
     h.faults.push(
@@ -694,7 +943,7 @@ describe("layers", () => {
     const provider = ConfigProvider.fromUnknown({
       CODE_STORAGE_ORG: ORG,
       CODE_STORAGE_KEY: pem.replaceAll("\n", "\\n"),
-      CODE_STORAGE_API_URL: "https://storage.internal"
+      CODE_STORAGE_API_URL: "https://storage.internal/prefix///"
     })
     const seen = await Effect.runPromise(
       Effect.flatMap(CodeStorage.CodeStorage, (client) => Effect.flip(client.listFiles("r"))).pipe(
@@ -704,6 +953,21 @@ describe("layers", () => {
     )
     expect(seen).toMatchObject({ code: "route_not_found", status: 404 })
     expect(service.seen[0]!.url.origin).toBe("https://storage.internal")
+    expect(service.seen[0]!.url.pathname).toMatch(/^\/prefix\/api\/repos\/r\//)
+  })
+
+  test("an API origin with a trailing slash reaches the same routes", async () => {
+    const service = codeStorage(publicKey)
+    await Effect.runPromise(
+      CodeStorage.CodeStorage.use((client) => client.createRepo({ name: "r" })).pipe(
+        Effect.provide(
+          CodeStorage.CodeStorage.layer({ org: ORG, key: Redacted.make(pem), apiUrl: `${BASE}/` }).pipe(
+            Layer.provide(httpClient(service.fetch))
+          )
+        )
+      )
+    )
+    expect(service.seen.map(({ url }) => url.href)).toEqual([`${BASE}/api/repos`])
   })
 
   test("layerConfig reads the git origin, so gitRemote follows a deployment that isn't production", async () => {

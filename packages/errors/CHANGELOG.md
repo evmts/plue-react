@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `hasSmithersErrorShape` now narrows to `SmithersErrorShape`. Foreign errors
+  can lack `_tag` and `toJSON()`, and their optional `details` can be any
+  non-array object. Use `isSmithersError` for the local class API.
+- `isSmithersError` returns `false` when a proxy throws during prototype lookup.
+
 ### Changed
 
 - Changed `ERROR_REFERENCE_URL` and the documentation suffix in every

@@ -226,13 +226,16 @@ export type ModelCredentialEnv = Readonly<Record<string, string | undefined>>
 export const modelCredentialEnvName = (name: string): string =>
   isBuiltinModelCredential(name) ? name : `${MODEL_CREDENTIAL_ENV_PREFIX}${name}`
 
+// Keep this set in sync with Endpoint.makeSecure, used by generation routes and the evaluator.
 const isLoopbackHost = (hostname: string): boolean =>
-  hostname === "localhost" || hostname === "[::1]" || hostname === "host.docker.internal" ||
-  /^127(?:\.\d{1,3}){3}$/.test(hostname)
+  hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(hostname)
+
+// URL.search and URL.hash both hide empty delimiters that survive serialization.
+const invalidBase = (url: URL): boolean => url.username !== "" || url.password !== "" || /[?#]/.test(url.href)
 
 /**
  * An origin in canonical form, or undefined when a credential may never travel
- * there: https to any host, `http:` to a loopback or Docker host alias only, and no userinfo,
+ * there: https to any host, `http:` to a loopback host only, and no userinfo,
  * query or fragment.
  *
  * @since 1.0.0
@@ -245,12 +248,12 @@ export const modelOriginOf = (value: string | undefined): string | undefined => 
   } catch {
     return undefined
   }
-  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") return undefined
+  if (invalidBase(url)) return undefined
   if (url.protocol === "https:") return url.origin
   return url.protocol === "http:" && isLoopbackHost(url.hostname) ? url.origin : undefined
 }
 /**
- * Whether a canonical origin is on this machine, including the Docker host alias.
+ * Whether the hostname is localhost or a loopback IP address.
  *
  * @since 1.0.0
  * @category guards
@@ -304,18 +307,31 @@ export const ModelCredentialListingSchema = z.strictObject({
  */
 export type ModelCredentialListing = z.infer<typeof ModelCredentialListingSchema>
 
+/** Total catalog capacity, including the built-ins.
+ * @since 1.0.0
+ * @category constants
+ */
+export const MODEL_CREDENTIAL_LISTING_MAX = 64
+
 /**
  * The credential table of a host that reads its environment: the built-ins,
- * then the operator's declared pairs. Only presence leaves this function.
+ * then the first declared pairs in environment name order that fit the catalog.
+ * Excess declarations are unavailable for planning. Only the count is reported.
  *
  * @since 1.0.0
  * @category conversions
  */
-export const hostModelCredentials = (env: ModelCredentialEnv): ReadonlyArray<ModelCredentialListing> => {
+export const hostModelCredentials = (
+  env: ModelCredentialEnv,
+  onOverflow?: (omitted: number) => void
+): ReadonlyArray<ModelCredentialListing> => {
   const present = (name: string): boolean => (env[modelCredentialEnvName(name)] ?? "").trim() !== ""
+  const declared = customModelCredentials(env)
+  const capacity = MODEL_CREDENTIAL_LISTING_MAX - MODEL_CREDENTIALS.length
+  if (declared.length > capacity) onOverflow?.(declared.length - capacity)
   return [
     ...MODEL_CREDENTIALS.map((row) => ({ name: row.name, present: present(row.name), origins: [...row.origins] })),
-    ...customModelCredentials(env).map((row) => ({ name: row.name, present: present(row.name), origins: [row.origin] }))
+    ...declared.slice(0, capacity).map((row) => ({ name: row.name, present: present(row.name), origins: [row.origin] }))
   ]
 }
 
@@ -439,10 +455,9 @@ const namesCredential = (value: unknown): boolean =>
       Object.entries(value).some(([name, field]) => credentialField.test(name) || namesCredential(field))
 
 /**
- * Validates fields a host adds to every request body it sends this model, beside the protocol's own: a provider's or
- * gateway's extension, such as routing preferences (`{ "providerOptions": { "gateway": { "order": ["cerebras"] } } }`
- * on the Vercel AI Gateway). A JSON object of at most {@link MODEL_EXTRA_BODY_MAX_BYTES} bytes, with no field named
- * for a credential; the protocol's own fields always win.
+ * Validates provider and gateway extensions to generation requests, such as routing preferences.
+ * Evaluation plans refuse this field. The JSON object is limited to {@link MODEL_EXTRA_BODY_MAX_BYTES}
+ * bytes and may contain no field named for a credential. The protocol's own fields always win.
  *
  * @since 1.0.0
  * @category schemas
@@ -460,7 +475,7 @@ const modelShape = {
   /** The provider's model id, verbatim. */
   modelId: ModelIdSchema,
   credential: ModelCredentialNameSchema,
-  /** Fields added to every request body; see {@link ModelExtraBodySchema}. */
+  /** Fields added to every generation request body. See {@link ModelExtraBodySchema}. */
   extraBody: ModelExtraBodySchema.optional()
 }
 
@@ -574,14 +589,12 @@ export interface ModelSeat {
   readonly hosts: ReadonlyArray<ModelHost>
 }
 /**
- * The active seats: chat generation and the decision model's next-step site.
- * Historical explainer assignments remain decodable.
+ * Seats offered by host catalogs. Local chat and explainer assignments remain decodable.
  *
  * @since 1.0.0
  * @category constants
  */
 export const MODEL_SEATS = [
-  { id: "chat", label: "Chat", kind: "generation", hosts: ["local"] },
   { id: "recommend", label: "Recommendations", kind: "decision", hosts: ["cloud"] }
 ] as const satisfies ReadonlyArray<ModelSeat>
 /**
@@ -860,9 +873,10 @@ export const ModelStateFieldSchema = z.strictObject({
  */
 export type ModelStateField = z.infer<typeof ModelStateFieldSchema>
 
+const maxStateFields = 64
 const DecisionCallSchema = z.strictObject({
   kind: z.literal("decision"),
-  state: z.array(ModelStateFieldSchema).max(64),
+  state: z.array(ModelStateFieldSchema).max(maxStateFields),
   // The key rule never sees the reserved id: the record parse drops it first, and the request would pass with the question gone.
   questions: unreserved<ModelQuestion>().pipe(z.record(z.string().regex(MODEL_FIELD_KEY), ModelQuestionSchema))
 })
@@ -931,7 +945,13 @@ const fieldValueOf = (field: ModelStateField): { readonly value: unknown } | und
     }
     case "json":
       try {
-        return { value: JSON.parse(field.value) }
+        // A JSON exponent can overflow even inside an array. Stringifying it would silently write null.
+        let finite = true
+        const value: unknown = JSON.parse(field.value, (_key, item: unknown) => {
+          if (typeof item === "number" && !Number.isFinite(item)) finite = false
+          return item
+        })
+        return finite ? { value } : undefined
       } catch {
         return undefined
       }
@@ -961,8 +981,8 @@ export const modelStateOf = (fields: ReadonlyArray<ModelStateField>): Record<str
 /**
  * A recorded JSON state back as authored fields, one per top-level key: a
  * string is text, a boolean and a number their own kinds, anything nested is
- * json. A state that is not an object, or has a key that cannot be a field
- * name, is one `state` field. Keeping that object whole preserves every key
+ * json. A non-object, an object with too many keys or one with an invalid
+ * field name becomes one `state` field. Keeping that object whole preserves every key
  * instead of renaming distinct keys to the same field.
  *
  * @since 1.0.0
@@ -977,7 +997,7 @@ export const modelStateFieldsOf = (state: unknown): ReadonlyArray<ModelStateFiel
     ]
   }
   const entries = Object.entries(state)
-  if (entries.some(([key]) => !MODEL_FIELD_KEY.test(key))) {
+  if (entries.length > maxStateFields || entries.some(([key]) => !MODEL_FIELD_KEY.test(key))) {
     return [{ key: "state", kind: "json", value: JSON.stringify(state) }]
   }
   return entries.map(([key, value]) => {
@@ -1522,7 +1542,7 @@ export const resolveModelEndpoint = (
   } catch {
     return failed({ code: "invalid", field: "baseUrl" })
   }
-  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
+  if (invalidBase(url)) {
     return failed({ code: "invalid", field: "baseUrl" })
   }
   // Canonicalised again here, so a table cannot admit what a declaration could not.
@@ -1552,7 +1572,7 @@ export interface ModelPlan extends ResolvedModelEndpoint {
   readonly protocol: ModelProtocol
   readonly modelId: string
   readonly credential: string
-  /** Fields added to every request body ({@link ModelExtraBodySchema}); absent, none. */
+  /** Optional fields added to generation requests. See {@link ModelExtraBodySchema}. */
   readonly extraBody?: z.infer<typeof ModelExtraBodySchema> | undefined
 }
 
@@ -1603,6 +1623,7 @@ export const planModelBinding = (
   }
   const kind = modelKindOf(binding.protocol)
   if (options.kind !== undefined && options.kind !== kind) return failed({ code: "invalid", field: "protocol" })
+  if (kind === "decision" && binding.extraBody !== undefined) return failed({ code: "invalid", field: "extraBody" })
   const resolved = resolveModelEndpoint(binding, credentials, options)
   if (!resolved.ok) return resolved
   if (
@@ -1650,7 +1671,7 @@ export const servableModels = (
  */
 export const ModelCatalogSchema = z.strictObject({
   models: z.array(ConfiguredModelSchema).max(64),
-  credentials: z.array(ModelCredentialListingSchema).max(64),
+  credentials: z.array(ModelCredentialListingSchema).max(MODEL_CREDENTIAL_LISTING_MAX),
   seats: z.array(SeatIdSchema).max(MODEL_SEAT_IDS.length),
   enrollment: ModelEnrollmentSchema.optional()
 })

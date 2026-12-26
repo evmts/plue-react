@@ -1,22 +1,14 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Jj } from "../src/Jj.ts"
 import * as NodeJj from "../src/node/NodeJj.ts"
 import { resolveJjBinary } from "../src/node/resolveJjBinary.ts"
 import { budgeted } from "./budgeted.ts"
+import { compileFixture } from "./compileFixture.ts"
 import { gitBinary } from "./gitBinary.ts"
 
 const realJj = resolveJjBinary()
@@ -26,9 +18,9 @@ describe.skipIf(!realJj.executable || gitBinary === undefined)("NodeJj real-host
     const root = mkdtempSync(join(tmpdir(), "flows-jj-patch-race-"))
     const repository = join(root, "repo")
     const target = join(root, "apply")
-    const wrapper = join(root, "jj-wrapper")
     const injected = join(root, "injected")
-    const earlyName = "early\nname.txt"
+    // Win32 forbids control characters in paths. Keep a quoted path on both hosts.
+    const earlyName = process.platform === "win32" ? "early name β.txt" : "early\nname.txt"
     const earlyContents = "early contents\n"
     const lateContents = "late contents\n"
     const previousJj = process.env.SMITHERS_JJ_PATH
@@ -39,21 +31,11 @@ describe.skipIf(!realJj.executable || gitBinary === undefined)("NodeJj real-host
     try {
       mkdirSync(target)
       execFileSync(realJj.path, ["git", "init", repository], { stdio: "ignore" })
-      writeFileSync(
-        wrapper,
-        `#!/bin/sh
-for arg in "$@"; do
-  if [ "$1" = "diff" ] && [ "$arg" = "--template" ] && [ ! -e "$JJ_RACE_MARKER" ]; then
-    printf 'late contents\\n' > "$JJ_RACE_REPOSITORY/late.txt"
-    "$JJ_RACE_REAL_BINARY" status >/dev/null || exit $?
-    : > "$JJ_RACE_MARKER"
-    break
-  fi
-done
-exec "$JJ_RACE_REAL_BINARY" "$@"
-`
+      const wrapper = compileFixture(
+        root,
+        process.platform === "win32" ? "jj-wrapper.exe" : "jj-wrapper",
+        "patch-race.ts"
       )
-      chmodSync(wrapper, 0o755)
       process.env.SMITHERS_JJ_PATH = wrapper
       process.env.JJ_RACE_REAL_BINARY = realJj.path
       process.env.JJ_RACE_REPOSITORY = repository
@@ -86,8 +68,8 @@ exec "$JJ_RACE_REAL_BINARY" "$@"
       expect(patch).toContain("diff --git")
 
       const options = { cwd: target, input: patch, encoding: "utf8" as const }
-      execFileSync(gitBinary!, ["apply", "--check", "-"], options)
-      execFileSync(gitBinary!, ["apply", "-"], options)
+      execFileSync(gitBinary!, ["-c", "core.autocrlf=false", "apply", "--check", "-"], options)
+      execFileSync(gitBinary!, ["-c", "core.autocrlf=false", "apply", "-"], options)
       expect(readdirSync(target)).toEqual([earlyName])
       expect(readFileSync(join(target, earlyName), "utf8")).toBe(earlyContents)
     } finally {

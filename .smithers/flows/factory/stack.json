@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "changes": [
+    {
+      "id": "quickstart",
+      "title": "Track the replay quickstart",
+      "summary": "Declare the documentation read by the replay history suite.",
+      "spec": "collect direct",
+      "sources": [
+        "packages/ci/test/replay/History.test.ts"
+      ],
+      "scope": "packages/ci/docs/",
+      "output": "inputs/replay.json",
+      "target": "//packages/ci:testReplay",
+      "witness": "packages/ci/PACKAGE.ts",
+      "start": "\"vitest.part-replay.config.ts\",",
+      "end": "\"test/replay/*.py\"",
+      "commits": [
+        "82b63c01230994fdec6764d05a7d795f9470a32f"
+      ],
+      "declaration": "paths"
+    },
+    {
+      "id": "onboarding",
+      "title": "Isolate customer onboarding fixtures",
+      "summary": "Follow the evaluator imports, corpus and sandbox script.",
+      "spec": "collect direct",
+      "sources": [
+        "packages/ci/test/evals/CustomerOnboarding.test.ts"
+      ],
+      "scope": "packages/ci/evals/",
+      "output": "inputs/onboarding.json",
+      "target": "//packages/ci:testRest",
+      "witness": "packages/ci/PACKAGE.ts",
+      "start": "read the corpus and spawn the sandbox script.",
+      "end": "\"spec/lean/lifecycle/*\"",
+      "commits": [
+        "003596d92c54158f60e397ade3b003263c1a4846"
+      ],
+      "declaration": "paths"
+    },
+    {
+      "id": "migration",
+      "title": "Resolve migration validators",
+      "summary": "Include checks loaded indirectly by the dependency tests.",
+      "spec": "collect transitive",
+      "sources": [
+        "packages/smithers/migrate/test/Dependencies.test.ts",
+        "packages/smithers/migrate/test/flow/Dependencies.test.ts"
+      ],
+      "scope": "",
+      "output": "inputs/migrate.json",
+      "target": "//packages/smithers/migrate:test",
+      "witness": "packages/smithers/migrate/PACKAGE.ts",
+      "start": "The lib output grants access to neither.",
+      "end": "],\n  reads:",
+      "commits": [
+        "17f8a5f16b464d8655efa3f5f47f1e3a7e928503"
+      ],
+      "declaration": "files"
+    },
+    {
+      "id": "registry",
+      "title": "Include changelog citations",
+      "summary": "Resolve cited repository files, excluding package documentation already covered by a glob.",
+      "spec": "collect citations",
+      "sources": [
+        "packages/smithers/agent/registry/CHANGELOG.md"
+      ],
+      "scope": "",
+      "output": "inputs/registry.json",
+      "target": "//packages/smithers/agent/registry:test",
+      "witness": "packages/smithers/agent/registry/PACKAGE.ts",
+      "start": "every repository path quoted in the changelog.",
+      "end": "],\n  // The executable-engine",
+      "commits": [
+        "f0b0dbca735bdd36b71712b75a6e8bb9f928b43d"
+      ],
+      "declaration": "files"
+    },
+    {
+      "id": "impact",
+      "title": "Generate the CI impact map",
+      "summary": "Map every discovered input to the test targets it affects.",
+      "spec": "index by path",
+      "needs": [
+        "quickstart",
+        "onboarding",
+        "migration",
+        "registry"
+      ],
+      "output": "impact.mjs"
+    }
+  ]
+}

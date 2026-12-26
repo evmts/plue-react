@@ -82,6 +82,62 @@ const replay = (reporter: Reporter.Reporter): void => {
 const collapse = (line: string): string => Ansi.strip(line).replace(/\s+/g, " ").trim()
 
 describe("audience-aware progress", () => {
+  it("identifies failing files inside a batch without changing the result or repeating test output", () => {
+    const term = terminal(false)
+    const env = { CI: "1", API_TOKEN: "sensitivevalue" }
+    const reporter = Reporter.make({
+      renderer: "plain",
+      terminal: term,
+      env,
+      presentation: Audience.resolve({ env, audience: "agent", stdout: false, stderr: false, silent: true })
+    })
+    const label = "//pkg:test#test/First.test.ts"
+    const other = "//pkg:test#test/Other.test.ts"
+    const failed = Object.freeze(report(label, "failed", 1250, "original cause"))
+    reporter.targetStarted(label)
+    reporter.toolOutput(label, "stdout", " ❯ test/Second.test.ts (11 tests | 1 failed) 123ms\n")
+    reporter.toolOutput(other, "stderr", " FAIL  test/Third.test.ts > a different target\n")
+    reporter.toolOutput(label, "stderr", " FAIL  test/Second.test.ts > private assertion\n")
+    reporter.toolOutput(
+      label,
+      "stderr",
+      "… failed test files in omitted output: test/Fourth.test.vibe, /tmp/bad.test.ts\n"
+    )
+    reporter.toolOutput(label, "stderr", " FAIL  test/sensitivevalue.test.ts > confidential\n")
+    reporter.targetFinished(failed)
+    reporter.targetFinished(report(other, "ran", 50))
+    reporter.targetFinished(report(other, "failed", 10, "fresh failure"))
+    reporter.targetFinished(failed)
+    reporter.close()
+    expect(term.text()).toBe([
+      label + "  failed  1.3s  Vitest reported failures in test/Second.test.ts, test/Fourth.test.vibe\noriginal cause",
+      other + "  failed  10ms  fresh failure",
+      label + "  failed  1.3s  original cause",
+      ""
+    ].join("\n"))
+    expect(failed.error).toBe("original cause")
+  })
+
+  it("keeps retries and single-file failures unambiguous", () => {
+    const term = terminal(false)
+    const reporter = Reporter.make({
+      renderer: "plain",
+      terminal: term,
+      presentation: Audience.resolve({ env: {}, audience: "agent", stdout: false, stderr: false, silent: true })
+    })
+    const label = "//pkg:test#test/A.test.ts"
+    reporter.toolOutput(label, "stdout", " FAIL  test/Previous.test.ts > stale")
+    reporter.targetStarted(label)
+    reporter.toolOutput(label, "stderr", " FAIL  test/A.test.ts > same")
+    reporter.targetFinished(report(label, "failed", 1))
+    reporter.toolOutput(label, "stderr", " FAIL  test/B.test.ts > changed")
+    reporter.targetFinished(report(label, "failed", 2))
+    reporter.close()
+    expect(term.text()).toBe(
+      label + "  failed  1ms\n" + label + "  failed  2ms  Vitest reported failures in test/B.test.ts\n"
+    )
+  })
+
   it("keeps an agent on a PTY quiet even with an explicit tty renderer", () => {
     const term = terminal(true)
     const reporter = Reporter.make({

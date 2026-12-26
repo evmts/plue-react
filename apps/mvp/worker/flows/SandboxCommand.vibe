@@ -22,7 +22,7 @@ import { SandboxBranch } from "../branch/Sandboxes.vibe"
 // `SANDBOX_COMMAND_MAX_SECONDS`) holds no step of the run that asked for it, so neither Cloudflare's 15-minute alarm limit
 // nor a host that stops mid-command loses it: the next drive probes the same command and collects its result once. The TODO agent's `sandbox/run` tool (worker/flows/TodoAgent.ts) and a person's or the branch agent's
 // `run` call (`sandbox/Call`, worker/flows/SandboxCall.ts) run their commands here. Each job runs where it was started
-// from, and a host that resolves an execution's flow by its tag lists `Command.flows` (worker/ExecutionHost.ts).
+// from, and a host that resolves an execution's flow by its tag lists `Command.hostFlows` (worker/ExecutionHost.ts).
 
 /**
  * Whose command it is: the branch whose machine runs it, the person whose user runs it, and the tool call it is for,

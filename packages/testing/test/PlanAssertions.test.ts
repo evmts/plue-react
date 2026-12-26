@@ -253,12 +253,37 @@ describe("PlanAssertions", () => {
 
   it.effect("does not confuse edges whose node ids contain the arrow separator", () =>
     Effect.gen(function*() {
-      const arrowIds: PlanLike = { nodes: [], edges: [{ from: "a -> b", to: "c" }] }
+      const left = { from: "a -> b", to: "c" }
+      const right = { from: "a", to: "b -> c" }
+      const arrowIds: PlanLike = { nodes: [], edges: [left] }
+      const other = Plan.render({ nodes: [], edges: [right] })
+      expect(Plan.edge(left)).toBe("\"a -> b\" -> c")
+      expect(Plan.render(arrowIds)).toBe("edge \"a -> b\" -> c")
+      expect(other).toBe("edge a -> \"b -> c\"")
+      expect(Plan.edge({ from: "a ->", to: "c" })).not.toBe(Plan.edge({ from: "a", to: "-> c" }))
+      yield* assertFailure(expectPlan(arrowIds).matchesSnapshot(other), "snapshot_mismatch")
       const missing = yield* expectPlan(arrowIds).edges([["a", "b -> c"]]).pipe(Effect.flip)
       expect(missing.code).toBe("missing_edge")
+      expect(missing.message).toBe("Missing edge: a -> \"b -> c\". Actual edges: \"a -> b\" -> c.")
       yield* expectPlan(arrowIds).edges([["a -> b", "c"]], { exact: true })
       const lookalike = yield* expectPlan(arrowIds).edges([["a -> b", "c"], ["a", "b -> c"]]).pipe(Effect.flip)
       expect(lookalike.code).toBe("missing_edge")
+    }))
+
+  it.effect("distinguishes one comma-containing effect from two effects in snapshots", () =>
+    Effect.gen(function*() {
+      const withEffects = (effects: ReadonlyArray<string>): PlanLike => ({
+        nodes: [{ ...plan.nodes[0]!, effects }],
+        edges: []
+      })
+      const ordinary = Plan.render(withEffects(["net:get", "fs:read"]))
+      expect(ordinary).toContain("effects=[fs:read,net:get]")
+      const combined = withEffects(["fs:read,net:get"])
+      const snapshot = Plan.render(combined)
+      expect(snapshot).toContain("effects=[\"fs:read,net:get\"]")
+      yield* assertFailure(expectPlan(combined).matchesSnapshot(ordinary), "snapshot_mismatch")
+      expect(Plan.render(withEffects(["\"fs:read", "net:get\""]))).not.toBe(snapshot)
+      expect(Plan.render(withEffects([""]))).not.toBe(Plan.render(withEffects([])))
     }))
 
   it.effect("checks key goldens and reports drift as a cache-identity break", () =>

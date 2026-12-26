@@ -274,3 +274,34 @@ describe("test-file ownership", () => {
   })
 })
 
+
+// A green retry outside the confined runner hides missing inputs and cannot populate the shared cache.
+// Check the generated graph, so both runtimes stay covered when the package declarations change.
+describe("inputs of suites that retried outside confinement", () => {
+  const flow = "packages/smithers/flows/flow"
+  const registry = "packages/smithers/agent/registry"
+  const cases = [
+    ...["test", "bunTest"].map((name) => [`//${flow}:${name}`, [
+      `${flow}/test/corpus/smithers-health-discovery-registration.json`,
+      `${flow}/test/fixtures/effect-rc112-schema-identity.json`,
+      `${flow}/test/fixtures/stableIdentity.ts`,
+      `${flow}/docs/guides/poll-until-ready.md`
+    ]]),
+    [`//${registry}:test`, [
+      `${registry}/PACKAGE.ts`,
+      "apps/site/scripts/sync-api-docs.mjs",
+      "apps/site/src/content/docs/docs/reference/api/registry.mdx"
+    ]]
+  ]
+  for (const [label, files] of cases) {
+    it(`${label} declares its fixtures and documentation`, () => {
+      const target = inventory.find((row) => row.label === label)
+      assert.ok(target, label)
+      const declared = (path) => target.inputs.some((input) =>
+        input.kind === "file" ? input.path === path :
+          input.kind === "glob" && nativePath.posix.matchesGlob(path, input.pattern) &&
+          !input.exclude.some((exclude) => nativePath.posix.matchesGlob(path, exclude)))
+      assert.deepEqual(files.filter((path) => !declared(path)), [])
+    })
+  }
+})

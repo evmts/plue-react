@@ -45,6 +45,39 @@ describe("a pane's liveness", () => {
   }, 20_000)
 })
 
+it("shares only absolute compiler caches and honors pane overrides", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tui-cache-"))
+  const keys = ["VIBELANG_CACHE_DIR", "NODE_COMPILE_CACHE", "UNRELATED_TEST_SETTING"]
+  const saved = keys.map((key) => [key, process.env[key]] as const)
+  try {
+    process.env.VIBELANG_CACHE_DIR = join(directory, "cache with spaces")
+    process.env.NODE_COMPILE_CACHE = "relative"
+    process.env.UNRELATED_TEST_SETTING = "outside"
+    for (const override of [false, true]) {
+      const tui = await Tui.start({
+        cwd: directory,
+        command:
+          `sh -c 'printf "%s|%s|%s" "$VIBELANG_CACHE_DIR" "$NODE_COMPILE_CACHE" "$UNRELATED_TEST_SETTING" > seen'`,
+        env: override ? { VIBELANG_CACHE_DIR: "override" } : {}
+      })
+      try {
+        expect(await tui.waitForExit()).toEqual({ code: 0 })
+        expect(readFileSync(join(directory, "seen"), "utf8")).toBe(
+          (override ? "override" : process.env.VIBELANG_CACHE_DIR) + "||"
+        )
+      } finally {
+        tui.dispose()
+      }
+    }
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    rmSync(directory, { recursive: true, force: true })
+  }
+}, 20_000)
+
 it("loads migrated runtime exports from a project outside the repository", async () => {
   const directory = mkdtempSync(join(tmpdir(), "tui-vibe project's-"))
   const probe = join(directory, "runtime probe.mjs")

@@ -1,5 +1,7 @@
 # Factory
 
+[Run the executable change stack](executable-factory.md) to build from a pinned Git commit, examine revisions, connect an MCP client and supply a maintainer snapshot.
+
 A repository's factory, the VibeLang factory (factory.vibelang.sh) rebuilt on Smithers: the lanes an orchestrator runs, the decisions that wait on a maintainer, failures, spec and implementation reviews, commits, media and the merge queue ([decision 0128](../decisions/0128-repository-feeds.md) §9). It is the first-party plugin `plugins/factory/` over the core's repository feeds ([feeds.md](feeds.md)): a collector pushes the status, the factory draws it. Libraries: `@smthrs/plugin` (manifest, `PluginHost`) and `@smthrs/ui` (`Table`, `Badge`, `Markdown`, `DiffHunks`, `parseUnifiedFile`, `LinkTabs`, `RelativeTime`), per [docs/libraries.md](../../../../docs/libraries.md).
 
 ## Where it shows

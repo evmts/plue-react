@@ -471,6 +471,14 @@ const duplicateOptionComplaint = (options: ReadonlyArray<string>): string | unde
   return undefined
 }
 
+// Every full permutation has the same encoded size as the options.
+const rankOptionsComplaint = (options: ReadonlyArray<string>): string | undefined => {
+  const duplicate = duplicateOptionComplaint(options)
+  if (duplicate !== undefined) return duplicate
+  const admitted = BoundedJson.admit(options, JsonSchemaSubset.answerLimits)
+  return admitted.ok ? undefined : admitted.complaint
+}
+
 /**
  * Why `value` is not a ranking of `options`: an array of the same length that
  * names every option exactly once.
@@ -530,7 +538,7 @@ export const validate = (value: unknown, request: Request): string | undefined =
     }
     case "rank": {
       const options = request.options ?? []
-      return optionsComplaint(options) ?? duplicateOptionComplaint(options) ?? rankingComplaint(value, options)
+      return optionsComplaint(options) ?? rankOptionsComplaint(options) ?? rankingComplaint(value, options)
     }
     default: {
       if (request.schema !== undefined) return JsonSchemaSubset.check(value, request.schema)
@@ -837,8 +845,8 @@ const requestOf = (payload: Payload): Effect.Effect<Request, HumanTaskFailed> =>
         )
       )
     }
-    const duplicate = payload.kind === "rank" ? duplicateOptionComplaint(options) : undefined
-    if (duplicate !== undefined) return Effect.fail(failed(payload, "request_invalid", 0, [], duplicate))
+    const complaint = payload.kind === "rank" ? rankOptionsComplaint(options) : undefined
+    if (complaint !== undefined) return Effect.fail(failed(payload, "request_invalid", 0, [], complaint))
   }
   if (payload.kind === "json" && payload.schema !== undefined) {
     const complaint = validateSchema(payload.schema)

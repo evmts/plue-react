@@ -293,6 +293,23 @@ describe("a reader's patience", () => {
     return elapsed
   }
 
+  it.effect("bounds a detached exchange and releases its URL for the next read", () => effect {
+    const world: World = { seen: [], answer: () => ok({ version: 2 }), delay: "1 hour" }
+    const client = try ReadCache.make({ store: try ReadCache.memoryStore(), upstream: github(world) })
+    const read = client.execute(at(pages[0]!))
+    const first = try forkChild(Effect.result(read))
+    try asked(world, 1)
+    try TestClock.adjust("16 seconds")
+    const timed = join first
+    delete world.delay
+    const next = try (try read).json
+    try Effect.try(() => {
+      expect(timed._tag).toBe("Failure")
+      expect(world.seen).toHaveLength(2)
+      expect(next).toEqual({ version: 2 })
+    })
+  })
+
   it.effect("a slow GitHub: once the read's patience is spent its copies answer stale, and their revalidations still land", () => effect {
     const world: World = { seen: [], answer: (path) => ok({ path, version: 1 }) }
     const client = try ReadCache.make({ store: try ReadCache.memoryStore(), upstream: github(world) })
@@ -376,6 +393,36 @@ describe("the cache over GitHub directly", () => {
   effect function cacheOver(world: World, maxEntry?: number) {
     return try ReadCache.make({ store: try ReadCache.memoryStore(), upstream: github(world), freshFor: 0, ...(maxEntry === undefined ? {} : { maxEntry }) })
   }
+  it.effect("merges an updated validator and pagination link on 304", () => effect {
+    const world: World = { seen: [], answer: () => ok([1]) }
+    const client = try cacheOver(world)
+    const read = client.execute(at("/items"))
+    try read
+    const link = '</items?page=2>; rel="next"'
+    world.answer = () => ({ status: 304, headers: { etag: "v2", link } })
+    const updated = try read
+    world.answer = () => ({ status: 304 })
+    const persisted = try read
+    try Effect.try(() => {
+      expect([updated.headers["link"], persisted.headers["link"]]).toEqual([link, link])
+      expect([updated.headers["etag"], persisted.headers["etag"], world.seen[2]?.etag]).toEqual(["v2", "v2", "v2"])
+    })
+  })
+  it.effect("drops an obsolete copy after a replacement without a validator", () => effect {
+    const world: World = { seen: [], answer: () => ok({ version: 1 }) }
+    const client = try cacheOver(world)
+    const read = client.execute(at("/items"))
+    try read
+    world.answer = () => ({ status: 200, body: "2" })
+    const replacement = try (try read).text
+    world.answer = () => ({ status: 502 })
+    const outage = try read
+    try Effect.try(() => {
+      expect(replacement).toBe("2")
+      expect(outage.status).toBe(502)
+      expect(world.seen[2]?.etag).toBeUndefined()
+    })
+  })
   it.effect("a secondary limit (403 with retry-after) and a 429 serve the copy stale; the oldest confirmation is reported", () => effect {
     const world: World = { seen: [], answer: () => ok({ id: 11 }) }
     const client = try cacheOver(world)

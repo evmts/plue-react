@@ -15,8 +15,8 @@
  * {@link hiddenHostAccess} finds both in bundled code. In a dependency's
  * module a `getBuiltinModule` call is taken as feature detection rather than
  * a dependency when the code still runs on a host without it: an optional
- * call, `process?.getBuiltinModule?.("x")`, or a call inside a `try` block in
- * the same function. Those are not reported there.
+ * call, `process?.getBuiltinModule?.("x")`, or a call inside a `try` block
+ * with a `catch` in the same function. Those are not reported there.
  *
  * A module the repository's platform rule governs, one of a workspace package
  * that is not a host package, gets no such allowance: the rule puts all
@@ -64,12 +64,12 @@ export interface HiddenAccess {
 const literal = (argument: ts.Expression | undefined): boolean =>
   argument !== undefined && ts.isStringLiteralLike(argument)
 
-/** Whether a `try` block of the enclosing function holds `node`. */
-const insideTry = (node: ts.Node): boolean => {
+/** Whether a `catch` in the same function handles errors from `node`. */
+const insideTryWithCatch = (node: ts.Node): boolean => {
   let child = node
   for (let parent = node.parent; parent !== undefined; child = parent, parent = parent.parent) {
     if (ts.isFunctionLike(parent)) return false
-    if (ts.isTryStatement(parent) && parent.tryBlock === child) return true
+    if (ts.isTryStatement(parent) && parent.tryBlock === child && parent.catchClause !== undefined) return true
   }
   return false
 }
@@ -83,7 +83,7 @@ const kindOf = (call: ts.CallExpression, governed: boolean): HiddenAccessKind | 
   }
   if (
     ts.isPropertyAccessExpression(callee) && callee.name.text === "getBuiltinModule"
-    && (governed || call.questionDotToken === undefined && !insideTry(call))
+    && (governed || call.questionDotToken === undefined && !insideTryWithCatch(call))
   ) {
     return "builtin"
   }

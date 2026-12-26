@@ -55,6 +55,7 @@ export const JournalErrorCode = Schema.Literals([
   "projection_failed",
   "checkpoint_invalid",
   "reader_behind",
+  "lineage_changed",
   "compacted",
   "unknown"
 ])
@@ -406,6 +407,8 @@ export type Compacted = typeof Compacted.Type
  *   sequence is the canonical order for replay, paging, streams, and projections.
  * - `sourceSeq` is assigned synchronously per `(runId, sourceId)`, or supplied
  *   by the producer, and is the idempotency key for producer retries.
+ *   Concurrent lossy writers on separate SQL clients need distinct producer
+ *   IDs or coordinated explicit sequences.
  *
  * Rejected or dropped admissions consume both allocations, so gaps are valid.
  * A retry the in-process index still holds returns `Duplicate` with the
@@ -543,7 +546,9 @@ export interface Service {
    * Reads the run's committed entries, its latest ones up to what this
    * journal keeps in memory, so that a re-emission of one is answered without
    * a write: `emitDeferred` drops an identical one, and `recorded` reports
-   * it. A resumed run calls it once before it replays.
+   * it. A resumed run calls it once before it replays. A managed write
+   * publishes these answers only on commit. Raw transactions cannot seed
+   * the cache. Recall checks for a rewind even from a different SQL client.
    *
    * Optional: a journal without it answers every re-emission with a write.
    */
@@ -595,6 +600,8 @@ export interface Service {
    * `options.partition` names the partition the transaction writes, such as
    * the run it advances (`DurableWriter.WriteOptions`): it then serializes
    * only with that run's writers. Omitted, it serializes with every writer.
+   * A partition can flush deferred entries, so even a read-only body needs
+   * a writable savepoint when it names a partition.
    */
   readonly transact: <A, E, R>(
     effect: Effect.Effect<A, E, R>,
@@ -618,15 +625,17 @@ export interface Service {
    * after the whole run; it reports a sink loss that happens while it is
    * following; and a cursor below the run's compaction floor fails with
    * `compacted` and the sequence to resync from, never a silently shortened
-   * history.
+   * history. A rewind during replay or follow fails with `lineage_changed`.
+   * Discard the cursor and rebuild from the new history.
    */
   readonly stream: (options: StreamOptions) => Stream.Stream<Entry, JournalError>
   /**
    * Reads one page of the run's durable history in sequence order.
    *
-   * `hasMore` reports whether another page follows. A cursor below the run's
-   * compaction floor fails with `compacted`, exactly as `stream` does, so a
-   * poller and a follower cannot disagree about what history exists.
+   * `hasMore` reports whether another page follows. A cursor that needs
+   * truncated entries fails with `compacted`. A descending read succeeds
+   * while it has more retained rows than the limit, even with no cursor.
+   * Once it exhausts those rows the same compaction check applies.
    */
   readonly entries: (options: EntriesOptions) => Effect.Effect<EntriesPage, JournalError>
   /**

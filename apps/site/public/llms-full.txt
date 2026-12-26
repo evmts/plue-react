@@ -2891,7 +2891,7 @@ Thrown by `HumanTask.decode` when the schema has no JSON Schema form and no `ver
 - **Type:** `Schema.TaggedError` with fields `code`, `flow: string`, `node: string`, and `message: string`
 - **Since:** `0.1.0`
 
-A graph the interpreter refuses to drive. The `code` is one of `incomplete_graph`, `duplicate_node_id`, `unresolved_action`, `implementation_version_mismatch`, `missing_implementation_version`, `unresolved_reference`, `unsupported_call`, `missing_operation`, `node_record_too_large`, `plan_changed` (a durable resume rebuilt a different plan than the run recorded), `payload_changed` (a durable resume's build no longer decodes the payload the run recorded), `uncanonical_payload` (a recorded payload has no canonical JSON representation, naming its node before dispatch), or `join_mismatch` (a race, any, or quorum journaled members, or a losing child boundary, its plan can no longer reproduce).
+A graph the interpreter refuses to drive. The `code` is one of `incomplete_graph`, `duplicate_node_id`, `unresolved_action`, `implementation_version_mismatch`, `implementation_declaration_mismatch` (the registered schemas or tier differ), `missing_implementation_version`, `unresolved_reference`, `unsupported_call`, `missing_operation`, `node_record_too_large`, `plan_changed` (a durable resume rebuilt a different plan than the run recorded), `payload_changed` (a durable resume's build no longer decodes the payload the run recorded), `uncanonical_payload` (a recorded payload has no canonical JSON representation, naming its node before dispatch), or `join_mismatch` (a race, any, or quorum journaled members, or a losing child boundary, its plan can no longer reproduce).
 
 A refused run settles failed with the error as its defect. `Flow.Result` stores the error's fields and decodes them back into this class, so `poll`, a browser engine's `result`, and every other reader of the stored run see the same `code`.
 
@@ -3475,11 +3475,14 @@ Provide a runtime that implements `FlowRuntime`, then run `Deploy.execute({ id: 
 
 ## `ExternalJob`
 
+Use `job.hostFlows` to register the job, launch, observe and stop declarations.
+The optional `flows` metadata contains string tags.
+
 | Export          | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `StatusOptions` | `{ waitMs: number }`, the adapter status call's wait allowance in milliseconds.                                                                                                                                                                                                                                                                                                                                                                                              |
 | `Operations`    | `Operations<P, H, A, E, R>` adapter contract: `start(payload, key): Effect<H, E, R>`, `status(handle, key, options?): Effect<Status, E, R>`, `collect(handle, key, exited): Effect<A, E \| Again, R>`, `cancel(handle, key): Effect<void, E, R>`, optional `abandon(payload, key): Effect<void, E, R>`. Include the adapter failure union in the declaration's error schema. Cancel/abandon inside a step retain engine retries; rollback without a step attempts them once. |
-| `stepWaits`     | Histogram `flows_external_job_step_wait_ms`, measuring how long run waited for job work inside its calling step; labels `job` and `outcome` (`collected`, `handed_off`, `failed_inline`, `interrupted`).                                                                                                                                                                                                                                                                     |
+| `stepWaits`     | Histogram `flows_external_job_step_wait_ms`, measuring how long run waited for job work inside its calling step; labels `job` and `outcome` (`collected`, `handed_off`, `failed_inline`, `timed_out`, `interrupted`).                                                                                                                                                                                                                                                        |
 
 ## `RunMetrics`
 
@@ -3899,11 +3902,11 @@ Refuses a flow set whose generated operation names are ambiguous. It throws `Flo
 - **Since:** `0.1.0`
 - **Related:** `FlowProxyServer.layerRpcHandlers`, `FlowProxy.ConvertRpcs`
 
-Derives an `RpcGroup` from a list of flows, giving every flow execute, discard, resume, and interrupt operations. The execute RPC carries the flow's `successSchema` and combines its `errorSchema` with `FlowRuntime.ExecutionIdentityConflict`. Discard also declares `ExecutionIdentityConflict`; interrupt declares `FlowRuntime.CancelRequestFailed`. Resume has no typed error. Each operation other than execute succeeds with `void`. Each RPC merges the flow's own annotations.
+Derives an `RpcGroup` from a list of flows, giving every flow execute, discard, resume, and interrupt operations. Execute carries the flow's `successSchema` and `errorSchema`. Both execute and discard also declare `FlowRuntime.ExecutionIdentityConflict` and `FlowRuntime.StoreUnavailable` on RPC and HTTP. Interrupt declares `FlowRuntime.CancelRequestFailed`. Resume has no typed error. Each operation other than execute succeeds with `void`. Each RPC merges the flow's own annotations.
 
 ### `FlowProxy.ConvertRpcs`
 
-- **Type:** ``type ConvertRpcs<Flows extends Flow.Any, Prefix extends string> = Flows extends Flow.Flow< infer _Name, infer _Payload, infer _Success, infer _Error, infer _Requires > ? | Rpc.Rpc< `${Prefix}${_Name}`, ExecutePayload<_Payload>, _Success, Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict]> > | Rpc.Rpc< `${Prefix}${_Name}Discard`, ExecutePayload<_Payload>, typeof Schema.Void, typeof FlowRuntime.ExecutionIdentityConflict > | Rpc.Rpc<`${Prefix}${_Name}Resume`, typeof ResumePayload> | Rpc.Rpc<`${Prefix}${_Name}Interrupt`, typeof ResumePayload, typeof Schema.Void, typeof CancelRequestFailed> : never``
+- **Type:** ``type ConvertRpcs<Flows extends Flow.Any, Prefix extends string> = Flows extends Flow.Flow< infer _Name, infer _Payload, infer _Success, infer _Error, infer _Requires > ? | Rpc.Rpc< `${Prefix}${_Name}`, ExecutePayload<_Payload>, _Success, Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict, typeof FlowRuntime.StoreUnavailable]> > | Rpc.Rpc< `${Prefix}${_Name}Discard`, ExecutePayload<_Payload>, typeof Schema.Void, typeof AdmissionError > | Rpc.Rpc<`${Prefix}${_Name}Resume`, typeof ResumePayload> | Rpc.Rpc<`${Prefix}${_Name}Interrupt`, typeof ResumePayload, typeof Schema.Void, typeof CancelRequestFailed> : never``
 - **Since:** `0.1.0`
 
 The RPC definitions generated for one flow's execute, discard, resume, and interrupt operations. The internal payload schemas require `executionId` to contain 1 to 4,096 well-formed UTF-16 code units; execute and discard also carry the flow payload.
@@ -3918,7 +3921,7 @@ Derives an `HttpApiGroup` from a list of flows. Each flow gets four POST endpoin
 
 ### `FlowProxy.ConvertHttpApi`
 
-- **Type:** ``type ConvertHttpApi<Flows extends Flow.Any> = Flows extends Flow.Flow< infer _Name, infer _Payload, infer _Success, infer _Error, infer _Requires > ? | HttpApiEndpoint.HttpApiEndpoint< _Name, "POST", `/${string}`, never, never, ExecutePayload<_Payload>, never, _Success, Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict]> > | HttpApiEndpoint.HttpApiEndpoint< `${_Name}Discard`, "POST", `/${string}/discard`, never, never, ExecutePayload<_Payload>, never, typeof Schema.Void, typeof FlowRuntime.ExecutionIdentityConflict > | HttpApiEndpoint.HttpApiEndpoint< `${_Name}Resume`, "POST", `/${string}/resume`, never, never, typeof ResumePayload > | HttpApiEndpoint.HttpApiEndpoint< `${_Name}Interrupt`, "POST", `/${string}/interrupt`, never, never, typeof ResumePayload, never, typeof Schema.Void, typeof CancelRequestFailed > : never``
+- **Type:** ``type ConvertHttpApi<Flows extends Flow.Any> = Flows extends Flow.Flow< infer _Name, infer _Payload, infer _Success, infer _Error, infer _Requires > ? | HttpApiEndpoint.HttpApiEndpoint< _Name, "POST", `/${string}`, never, never, ExecutePayload<_Payload>, never, _Success, Schema.Union<[_Error, typeof FlowRuntime.ExecutionIdentityConflict, typeof FlowRuntime.StoreUnavailable]> > | HttpApiEndpoint.HttpApiEndpoint< `${_Name}Discard`, "POST", `/${string}/discard`, never, never, ExecutePayload<_Payload>, never, typeof Schema.Void, typeof AdmissionError > | HttpApiEndpoint.HttpApiEndpoint< `${_Name}Resume`, "POST", `/${string}/resume`, never, never, typeof ResumePayload > | HttpApiEndpoint.HttpApiEndpoint< `${_Name}Interrupt`, "POST", `/${string}/interrupt`, never, never, typeof ResumePayload, never, typeof Schema.Void, typeof CancelRequestFailed > : never``
 - **Since:** `0.1.0`
 
 The HTTP endpoints generated for one flow's execute, discard, resume, and interrupt operations. The path is typed as `` `/${string}` `` because the concrete segment is derived from the flow tag at run time.
@@ -5359,8 +5362,8 @@ directly. Use matching versions of the CLI and target library.
 ```json
 {
   "devDependencies": {
-    "@smthrs/build-cli": "1.0.0-rc.29",
-    "@smthrs/targets": "1.0.0-rc.29",
+    "@smthrs/build-cli": "1.0.0-rc.30",
+    "@smthrs/targets": "1.0.0-rc.30",
     "effect": "4.1.1"
   }
 }
@@ -17194,7 +17197,7 @@ const ignoredNotice: (name: string) => string
 The one line an ignored name gets:
 
 ```text
-ignored: SMITHERS_TEST_PG_URL has no effect in 1.0.0-rc.29 (use SMITHERS_POSTGRES_URL to select PostgreSQL)
+ignored: SMITHERS_TEST_PG_URL has no effect in 1.0.0-rc.30 (use SMITHERS_POSTGRES_URL to select PostgreSQL)
 ```
 
 It is a notice, not a refusal: it changes no exit code and no result.
@@ -17289,7 +17292,7 @@ class UnsupportedDatabase extends Schema.TaggedError<UnsupportedDatabase>()(
 ) {}
 ```
 
-A refusal to open a durable database in 1.0.0-rc.29, raised as a defect rather
+A refusal to open a durable database in 1.0.0-rc.30, raised as a defect rather
 than a typed failure because neither refusal is recoverable at run time.
 `NodeDatabase`, `BunDatabase` and `PostgresDatabase` re-export the same
 constructor, code schema and refinement.
@@ -17297,7 +17300,7 @@ constructor, code schema and refinement.
 | Code                        | Refused when                                                       | Message                                                                                                        |
 | --------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | `unsupported_runtime`       | `process.versions.bun` is set                                      | `Use @smthrs/database/bun/BunDatabase under Bun; NodeDatabase requires Node.js >=22.19.0`                      |
-| `unsupported_database_file` | the file has at least one table and no `flows_migrations` table    | `<path> is not a Smithers 1.0 database (1.0.0-rc.29 does not load a 0.x smithers.db)`                          |
+| `unsupported_database_file` | the file has at least one table and no `flows_migrations` table    | `<path> is not a Smithers 1.0 database (1.0.0-rc.30 does not load a 0.x smithers.db)`                          |
 | `database_locked`           | a peer held the file for the whole open ladder                     | `<path> could not be inspected because another process holds it`                                               |
 | `postgres_url_missing`      | `SMITHERS_BACKEND=postgres` with no PostgreSQL URL set             | `PostgreSQL requires SMITHERS_POSTGRES_URL or DATABASE_URL`                                                    |
 | `postgres_url_invalid`      | the selected URL is not a parseable `postgres://` URL              | `PostgreSQL configuration requires a postgres:// or postgresql:// URL`, or `Invalid PostgreSQL connection URL` |
@@ -19473,8 +19476,8 @@ https://smithers.sh/docs/reference/api/errors/
 
 > **Source:** [implementation](https://github.com/smithersai/smithers/tree/main/packages/errors/src) · [reference source](https://github.com/smithersai/smithers/blob/main/packages/errors/docs/api.md) · [package docs](https://github.com/smithersai/smithers/tree/main/packages/errors/docs)
 
-`@smthrs/errors` exports eleven names from two modules. Both are importable
-from the root entry point and from their own subpath:
+`@smthrs/errors` exports two modules. You can import their members from the
+root entry point or from each module's subpath.
 
 ```ts
 import { SmithersError, smithersErrorDefinitions } from "@smthrs/errors"
@@ -19606,15 +19609,30 @@ interface SmithersErrorOptions {
 const isSmithersError: (value: unknown) => value is SmithersError
 ```
 
-Whether `value` is a `SmithersError`. Uses `instanceof` only, so it accepts
-every subclass and rejects an `Error` whose `name` was set to
-`"SmithersError"`. It does not detect an instance produced by a duplicate copy
-of this package; `hasSmithersErrorShape` does.
+Checks `instanceof` against the local `SmithersError` constructor. It accepts
+subclasses and returns `false` if a proxy throws during prototype lookup.
+Use `hasSmithersErrorShape` for errors from another copy of this package.
+
+### SmithersErrorShape
+
+```ts
+interface SmithersErrorShape extends Error {
+  readonly code: SmithersErrorCode
+  readonly summary: string
+  readonly docsUrl: string
+  readonly details?: object | undefined
+}
+```
+
+A foreign error can match this shape without `_tag` or `toJSON()`. Use
+`isSmithersError` when you need those members. The structural check accepts
+objects such as `Date` and `Map` in `details`, so check for individual keys
+before reading them.
 
 ### hasSmithersErrorShape
 
 ```ts
-const hasSmithersErrorShape: (value: unknown) => value is SmithersError
+const hasSmithersErrorShape: (value: unknown) => value is SmithersErrorShape
 ```
 
 Whether `value` has the structural fields of a `SmithersError`. Answers `true`
@@ -19624,7 +19642,7 @@ when all four hold:
 2. `isSmithersErrorCode(value.code)`, so the code is one of the two documented
    codes.
 3. `value.summary` and `value.docsUrl` are both strings.
-4. `value.details` is absent, or is a non-null object that is not an array.
+4. `value.details` is absent, `undefined`, or a non-null, non-array object.
 
 Every inspection runs inside a `try`. A throwing property getter on any of the
 four fields, or a proxy whose prototype lookup throws, answers `false` rather
@@ -24612,11 +24630,11 @@ other sets installed in a shared control database, or use it on its own for
 a separate cursor database. The same composition can reopen the database
 without resetting its cursor.
 
-| Export  | Signature           | Notes                                                                                                               |
-| ------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `set`   | `MigrationSet`      | Namespace `integrations`: `0001_integration_cursors`, `0002_integration_records`, `0003_integration_records_swept`. |
-| `run`   | `Effect<void, ...>` | Applies the set.                                                                                                    |
-| `layer` | `Layer<never, ...>` | Runs `run` once as a layer.                                                                                         |
+| Export  | Signature           | Notes                                                                                                                                               |
+| ------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `set`   | `MigrationSet`      | Namespace `integrations`: `0001_integration_cursors`, `0002_integration_records`, `0003_integration_records_swept`, `0004_integration_checkpoints`. |
+| `run`   | `Effect<void, ...>` | Applies the set.                                                                                                                                    |
+| `layer` | `Layer<never, ...>` | Runs `run` once as a layer.                                                                                                                         |
 
 ### Core.IntegrationError
 
@@ -24778,13 +24796,36 @@ driver that keeps them current.
   `thread`, author, text, payload, version, deletion) with `compare`,
   `supersedes`, `tombstone`, and `reference`.
 - `SourceStore`: `layerMemory` and `layerSql` (requires `Core.Migrations`).
-  `commit` applies a page and advances the stream cursor in one transaction;
-  a copy replaces the stored one only when it is newer; tombstones and
-  revocation purge content; `retrieve` filters by the caller's `Grant`s inside
-  the query; `validate` re-checks references a run kept.
-- `Sync.runSync(adapter, options)`: reads the committed cursor, asks the
-  `SyncAdapter` for pages, and commits each. A `reset` listing tombstones
-  whatever it did not contain. A revoked connection is refused first.
+  `commit` applies a page and advances its cursor atomically. Both built-in
+  stores implement `Core.SourceStore.CheckpointedSourceStore`. When calling
+  `commit` directly, pass the result of `checkpoint(connectionId, stream)`
+  from before the fetch as `expected` to reject a delayed page.
+  Sync cursors now live on stream rows. Migration 8004
+  moves matching legacy keys to their registered streams. If two
+  adapters already shared a key, verify both positions before resuming
+  because only the last value survived.
+  The store tracks the latest observation separately so seeing identical
+  content again preserves existing references. Deletion and revocation
+  purge content. `retrieve` enforces grants and `validate` checks references.
+- `Sync.runSync({ adapter, maxPages })` refuses revoked connections. A
+  completed `reset` listing tombstones omitted records.
+  GitHub sync restarts a numbered boundary if the page size changes or the
+  preceding page moves.
+  - **Existing custom stores** can keep implementing `SourceStore` without
+    `checkpoint`. The driver reads `cursor(connectionId, stream)` once per run
+    and commits the original page shape without an `expected` field. Serialize
+    writers for each connection and stream across all processes. Overlapping
+    runs can move the cursor backwards or sweep records from a newer listing.
+  - **To support concurrent syncs**, implement `checkpoint` to read the cursor
+    and revision together. The driver reads it once per run and supplies
+    `expected` on every page. In the same transaction as the page, reject a
+    mismatch in either field before making any changes and increment the
+    revision by one on every successful commit. A null page cursor keeps the
+    prior cursor. Even an unchanged cursor needs a new revision. Checkpoint
+    and commit failures propagate without a fallback to unchecked writes.
+- `Channel.fromSource` sorts nested payload keys and keeps array order. A
+  replay in the original order can match an older receipt. If the original
+  order is lost, the stored fingerprint alone cannot establish equality.
 - `Source.runWithCursor(sourceId, poll, onBatch, options)`: runs inside a flow
   implementation with `RunContext`. It journals poll results, handler receipts
   and cursor commits separately, committing only after the handler succeeds.
@@ -24852,15 +24893,15 @@ Service interface:
 | Method     | Signature                                                                                                                                                                                                                                              | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `request`  | `(method: RequestMethod, path: string, body?: unknown, options?: RequestOptions) => Effect<unknown, IntegrationError>`, or `<A>(method: RequestMethod, path: string, body: unknown, options: DecodedRequestOptions<A>) => Effect<A, IntegrationError>` | One REST call. Without a schema the result is the parsed JSON as `unknown`; a `schema` decodes it, fixes the result type, and fails `decode-failed` when the body does not match. A rate limit (a 429, or the 403 forms GitHub uses for a secondary limit) is never repeated: it fails `retryable` for every method, with the server's `Retry-After` or `x-ratelimit-reset`, capped at one minute, as `details.retryAfterMillis`. A 5xx or transport failure is `retryable` only for a read, with a 5xx's `Retry-After`; on a write it always reports `outcomeUnknown`; `retryUnsafeWrites` additionally permits retrying. The retry policy of the step that made the call decides whether there is another attempt. An unserializable body or an unparseable path fails `invalid-config` before any request. Interrupting the fiber aborts the request in flight. Each request also carries the configured `requestTimeout`; expiring aborts the exchange and fails `delivery-failed` with `timedOut: true`, and on a write with `outcomeUnknown: true`. |
-| `paginate` | `(path: string, options?: { perPage?: number; maxPages?: number }) => Effect<Page, IntegrationError>`                                                                                                                                                  | Follows `Link: rel="next"` within the page budget and concatenates the pages. `perPage` defaults to 100 and accepts 1 to 100; `maxPages` defaults to 10 and accepts 1 to 1000. A bound outside its range fails `invalid-config` before the first request. Running out of budget with a next link outstanding is reported as `truncated: true`, never as a short but complete answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `count`    | `(path: string, options?: RequestOptions) => Effect<Count, IntegrationError>`                                                                                                                                                                          | One request for pages of one item (`per_page=1`): `total` is the `rel="last"` link's page, so a repository's branches, tags, commits or contributors are counted without walking them, and `first` is the first item as parsed JSON (`undefined` for an empty list). A list with no `last` link holds what its one page holds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `paginate` | `(path: string, options?: { perPage?: number; maxPages?: number; withNext?: boolean; requireArray?: boolean }) => Effect<Page, IntegrationError>`                                                                                                      | Follows `Link: rel="next"` within the page budget. `requireArray` checks each page before flattening. `perPage` defaults to 100 and accepts 1 to 100; `maxPages` defaults to 10 and accepts 1 to 1000. A bound outside its range fails `invalid-config` before the first request. Running out of budget with a next link outstanding is reported as `truncated: true`, never as a short but complete answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `count`    | `(path: string, options?: RequestOptions) => Effect<Count, IntegrationError>`                                                                                                                                                                          | One request for pages of one item (`per_page=1`): `total` is the `rel="last"` link's page, so a repository's branches, tags, commits or contributors are counted without walking them, and `first` is the first item as parsed JSON (`undefined` for an empty list). A successor without a numeric last page fails with `incomplete: true`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 | Export                | Signature                                                                             | Notes                                                                                                                                                                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GitHubClient`        | service tag and interface                                                             |                                                                                                                                                                                                                                |
 | `make`                | `(config?: GitHubConfig, env?) => Effect<GitHubClient, IntegrationError, HttpClient>` | Builds the client over the `HttpClient` in context. Fails `invalid-config` for an `apiBaseUrl` that is not a valid HTTPS URL (HTTP is allowed only on loopback) or a `requestTimeout` that is not a finite, positive duration. |
 | `layer`               | `(config?: GitHubConfig, env?) => Layer<GitHubClient, IntegrationError, HttpClient>`  | The client as a layer. An invalid config fails the build with `invalid-config`.                                                                                                                                                |
-| `isRateLimitResponse` | `(status: number, headers: Headers, body: unknown) => boolean`                        | Whether a response is GitHub telling the client to slow down.                                                                                                                                                                  |
+| `isRateLimitResponse` | `(status: number, headers: Headers, body: unknown, path?: string) => boolean`         | Whether a response is GitHub telling the client to slow down.                                                                                                                                                                  |
 | `retryAfterMs`        | `(headers: Headers, nowMs?: number) => number \| null`                                | The wait a rate limit asked for, from `Retry-After` or `x-ratelimit-reset`, capped at one minute.                                                                                                                              |
 | `nextPageUrl`         | `(linkHeader: string \| null) => string \| null`                                      | The `rel="next"` URL in an RFC 5988 `Link` header.                                                                                                                                                                             |
 | `lastPageNumber`      | `(linkHeader: string \| null) => number \| null`                                      | The `page` of the `rel="last"` URL in an RFC 5988 `Link` header; `null` without one or for a page that isn't a whole number.                                                                                                   |
@@ -24912,8 +24953,8 @@ The limiter the [GitHub proxy](#githubproxy) runs for each principal, so a
 machine stays inside GitHub's documented limits. Before a request it waits for
 a write slot (`POST`, `PATCH`, `PUT`, `DELETE`: 1 s apart, at most 80 a minute
 and 500 an hour), a concurrency permit (50), the pause a limit response
-imposed, and the primary budget of the request's resource, modeled as the latest
-response's `x-ratelimit-remaining` less the requests still in flight, so a
+imposed, and the primary budget of the request's resource. This uses the
+lowest `x-ratelimit-remaining` in the window less in-flight reservations. A
 request GitHub does not charge (a `304`, or one that never got a response)
 does not drain it. A `403` or `429` limit response pauses
 every caller: for `retry-after`, until `x-ratelimit-reset` when the budget is
@@ -25040,25 +25081,25 @@ are idempotent, so a lost answer fails `retryable` rather than
 `outcomeUnknown` and a step repeats them without looking first. Coordinates,
 label names included, are validated as `Repository.repositoryPath` does.
 
-| Export                                             | Signature                                                                                                                           | Notes                                                                                                                                                                                                                                  |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getIssue`                                         | `(owner, repo, number) => Effect<Issue, IntegrationError, GitHubClient>`                                                            | `GET /repos/{owner}/{repo}/issues/{number}`.                                                                                                                                                                                           |
-| `listComments`                                     | `(owner, repo, number, options?) => Effect<{ items, truncated }, IntegrationError, GitHubClient>`                                   | Oldest first; `options.since` (ISO 8601) and `options.maxPages` (default 10).                                                                                                                                                          |
-| `createIssue`                                      | `(owner, repo, { title, body }) => Effect<Issue, IntegrationError, GitHubClient>`                                                   | `POST /repos/{owner}/{repo}/issues`. A lost answer fails `outcomeUnknown`.                                                                                                                                                             |
-| `createComment`                                    | `(owner, repo, number, body) => Effect<IssueComment, IntegrationError, GitHubClient>`                                               | `POST /repos/{owner}/{repo}/issues/{number}/comments`. A lost answer fails `outcomeUnknown`.                                                                                                                                           |
-| `findIssueByWrite`                                 | `(owner, repo, { writeId, since }) => Effect<Option<Issue>, IntegrationError, GitHubClient>`                                        | Issues updated since `since`, newest created first, at most `Actions.RECONCILE_PAGES` pages; pull requests skipped. The earliest-created match wins. Running out of pages without a match fails `poll-failed` with `incomplete: true`. |
-| `findCommentByWrite`                               | `(owner, repo, number, { writeId, since? }) => Effect<Option<IssueComment>, IntegrationError, GitHubClient>`                        | The same for one issue's comments; without `since`, the whole thread.                                                                                                                                                                  |
-| `addLabels`                                        | `(owner, repo, number, names: readonly [string, ...string[]]) => Effect<ReadonlyArray<IssueLabel>, IntegrationError, GitHubClient>` | `POST /repos/{owner}/{repo}/issues/{number}/labels`; answers every label the issue carries after. Each name is 1 to 50 characters.                                                                                                     |
-| `removeLabel`                                      | `(owner, repo, number, name) => Effect<boolean, IntegrationError, GitHubClient>`                                                    | `DELETE /repos/{owner}/{repo}/issues/{number}/labels/{name}`. `true` when removed; `false` on a 404, which GitHub also answers for an issue it does not show the token. `.` and `..` are refused.                                      |
-| `createLabel`                                      | `(owner, repo, { name, color, description? }) => Effect<boolean, IntegrationError, GitHubClient>`                                   | `POST /repos/{owner}/{repo}/labels`. `true` when created; `false` on a 422, the label exists. `color` is six hex digits without `#`.                                                                                                   |
-| `writeMarker`                                      | `(writeId: string) => string`                                                                                                       | `<!-- smithers:write=ID -->`; `ID` is 1 to 100 letters, digits and hyphens, else throws `invalid-config`.                                                                                                                              |
-| `withWriteMarker`                                  | `(body: string, writeId: string) => string`                                                                                         | `body`, a blank line, then the marker.                                                                                                                                                                                                 |
-| `writeIdOf`                                        | `(body: string \| null \| undefined) => string \| undefined`                                                                        | The last marker's write id; whitespace tolerated.                                                                                                                                                                                      |
-| `withoutWriteMarker`                               | `(body: string) => string`                                                                                                          | The body with every marker, and the blank line before it, removed.                                                                                                                                                                     |
-| `Issue`, `IssueComment`, `IssueUser`, `IssueLabel` | schemas                                                                                                                             | GitHub's JSON narrowed to the fields Smithers reads; a label to its `name`. A missing `state_reason` decodes as `null` and missing `labels` as `[]`; `pull_request` is present on a pull request.                                      |
-| `WRITE_ID_PATTERN`                                 | regex                                                                                                                               | The write id rule.                                                                                                                                                                                                                     |
-| `LABEL_COLOR_PATTERN`                              | regex                                                                                                                               | Six hex digits.                                                                                                                                                                                                                        |
-| `MAX_LABEL_DESCRIPTION`                            | `100`                                                                                                                               | The longest label description GitHub accepts.                                                                                                                                                                                          |
+| Export                                             | Signature                                                                                                                           | Notes                                                                                                                                                                                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getIssue`                                         | `(owner, repo, number) => Effect<Issue, IntegrationError, GitHubClient>`                                                            | `GET /repos/{owner}/{repo}/issues/{number}`.                                                                                                                                                                                |
+| `listComments`                                     | `(owner, repo, number, options?) => Effect<{ items, truncated }, IntegrationError, GitHubClient>`                                   | Oldest first; `options.since` (ISO 8601) and `options.maxPages` (default 10).                                                                                                                                               |
+| `createIssue`                                      | `(owner, repo, { title, body }) => Effect<Issue, IntegrationError, GitHubClient>`                                                   | `POST /repos/{owner}/{repo}/issues`. A lost answer fails `outcomeUnknown`.                                                                                                                                                  |
+| `createComment`                                    | `(owner, repo, number, body) => Effect<IssueComment, IntegrationError, GitHubClient>`                                               | `POST /repos/{owner}/{repo}/issues/{number}/comments`. A lost answer fails `outcomeUnknown`.                                                                                                                                |
+| `findIssueByWrite`                                 | `(owner, repo, { writeId, since }) => Effect<Option<Issue>, IntegrationError, GitHubClient>`                                        | Issues updated since `since`, newest created first, at most `Actions.RECONCILE_PAGES` pages; pull requests skipped. The earliest-created match wins. A truncated issue listing fails `poll-failed` with `incomplete: true`. |
+| `findCommentByWrite`                               | `(owner, repo, number, { writeId, since? }) => Effect<Option<IssueComment>, IntegrationError, GitHubClient>`                        | The same for one issue's comments; without `since`, the whole thread.                                                                                                                                                       |
+| `addLabels`                                        | `(owner, repo, number, names: readonly [string, ...string[]]) => Effect<ReadonlyArray<IssueLabel>, IntegrationError, GitHubClient>` | `POST /repos/{owner}/{repo}/issues/{number}/labels`; answers every label the issue carries after. Each name is 1 to 50 characters.                                                                                          |
+| `removeLabel`                                      | `(owner, repo, number, name) => Effect<boolean, IntegrationError, GitHubClient>`                                                    | `DELETE /repos/{owner}/{repo}/issues/{number}/labels/{name}`. `true` when removed; `false` on a 404, which GitHub also answers for an issue it does not show the token. `.` and `..` are refused.                           |
+| `createLabel`                                      | `(owner, repo, { name, color, description? }) => Effect<boolean, IntegrationError, GitHubClient>`                                   | `POST /repos/{owner}/{repo}/labels`. `true` when created; `false` on a 422, the label exists. `color` is six hex digits without `#`.                                                                                        |
+| `writeMarker`                                      | `(writeId: string) => string`                                                                                                       | `<!-- smithers:write=ID -->`; `ID` is 1 to 100 letters, digits and hyphens, else throws `invalid-config`.                                                                                                                   |
+| `withWriteMarker`                                  | `(body: string, writeId: string) => string`                                                                                         | `body`, a blank line, then the marker.                                                                                                                                                                                      |
+| `writeIdOf`                                        | `(body: string \| null \| undefined) => string \| undefined`                                                                        | The last marker's write id; whitespace tolerated.                                                                                                                                                                           |
+| `withoutWriteMarker`                               | `(body: string) => string`                                                                                                          | The body with every marker, and the blank line before it, removed.                                                                                                                                                          |
+| `Issue`, `IssueComment`, `IssueUser`, `IssueLabel` | schemas                                                                                                                             | GitHub's JSON narrowed to the fields Smithers reads; a label to its `name`. A missing `state_reason` decodes as `null` and missing `labels` as `[]`; `pull_request` is present on a pull request.                           |
+| `WRITE_ID_PATTERN`                                 | regex                                                                                                                               | The write id rule.                                                                                                                                                                                                          |
+| `LABEL_COLOR_PATTERN`                              | regex                                                                                                                               | Six hex digits.                                                                                                                                                                                                             |
+| `MAX_LABEL_DESCRIPTION`                            | `100`                                                                                                                               | The longest label description GitHub accepts.                                                                                                                                                                               |
 
 ### GitHub.Contents
 
@@ -25094,7 +25135,7 @@ idempotent.
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `getPull`                                                    | `(owner, repo, number) => Effect<PullRequest, IntegrationError, GitHubClient>`                                           | `GET /repos/{owner}/{repo}/pulls/{number}`, with merge state and size.                                                                                                                                                                                                                                                                                                                                        |
 | `listPulls`                                                  | `(owner, repo, options?: { state?, head?, maxPages? }) => Effect<{ items, truncated }, IntegrationError, GitHubClient>`  | Most recently updated first; `state` defaults to `all`; `head` is a branch of the repository itself, or a fork's `owner:branch`.                                                                                                                                                                                                                                                                              |
-| `findPullByHead`                                             | `(owner, repo, { head, writeId? }) => Effect<Option<PullRequest>, IntegrationError, GitHubClient>`                       | The earliest-opened pull request from `head`, carrying `writeId`'s marker when given. A listing that runs out of pages without a match fails `poll-failed` with `incomplete: true`.                                                                                                                                                                                                                           |
+| `findPullByHead`                                             | `(owner, repo, { head, writeId? }) => Effect<Option<PullRequest>, IntegrationError, GitHubClient>`                       | The earliest-opened pull request from `head`, carrying `writeId`'s marker when given. Every truncated pull listing fails `poll-failed` with `incomplete: true`.                                                                                                                                                                                                                                               |
 | `createPull`                                                 | `(owner, repo, { head, base, title, body, draft? }) => Effect<PullRequest, IntegrationError, GitHubClient>`              | `POST /repos/{owner}/{repo}/pulls`. 422 for no commits, a duplicate or a refused draft. A lost answer fails `outcomeUnknown`.                                                                                                                                                                                                                                                                                 |
 | `closePull`                                                  | `(owner, repo, number) => Effect<PullRequest, IntegrationError, GitHubClient>`                                           | `PATCH` with `state: closed`; a lost answer fails `retryable`.                                                                                                                                                                                                                                                                                                                                                |
 | `setBase`                                                    | `(owner, repo, number, base) => Effect<PullRequest, IntegrationError, GitHubClient>`                                     | `PATCH` with `base`: a stacked pull request moves onto the default branch once the one below merged. Idempotent; a lost answer fails `retryable`; 422 for a missing base or a closed pull request.                                                                                                                                                                                                            |
@@ -25966,7 +26007,7 @@ Fallible journal operations use `JournalError` with a stable `code`.
 | `changes`             | `Effect<PubSub.Subscription<Entry>, never, Scope>`                                                                                                      | post-commit publication, bounded and sliding                                                                                                                                |
 | `project`             | `<S, E, R>(projection: Projection<S, E, R>, options: StreamOptions) => Stream<S, JournalError, R>`                                                      | folds `stream` through a deterministic reducer                                                                                                                              |
 | `awaitRunDrained?`    | `(runId: RunId) => Effect<void, JournalError>`                                                                                                          | waits for queued and active writes for one run outside a transaction                                                                                                        |
-| `flush`               | `Effect<void, JournalError>`                                                                                                                            | barrier for the lossy queue                                                                                                                                                 |
+| `flush`               | `Effect<void, JournalError>`                                                                                                                            | waits for lossy writes and commits deferred entries                                                                                                                         |
 | `checkpoint`          | `(options: CheckpointOptions, owner: OwnerId) => Effect<Checkpoint, JournalError>`                                                                      | durably captures replay state at a committed sequence, in `transact`'s discipline                                                                                           |
 | `latestCheckpoint`    | `(runId: RunId) => Effect<Option<Checkpoint>, JournalError>`                                                                                            | the resync point for a compacted run                                                                                                                                        |
 | `compact`             | `(options: CompactOptions, owner: OwnerId) => Effect<Compacted, JournalError>`                                                                          | truncates strictly below a checkpoint, atomically with the floor advance                                                                                                    |
@@ -25985,8 +26026,8 @@ savepoints and transaction retries discard their registrations. See
 
 `emitDeferred` queues a fenced lifecycle entry instead of writing it, and the
 run's next durable write through the journal commits it first: the next
-`emitDurable`, `emitDurableUnfenced` or `checkpoint` of the run, a `transact`
-that names the run's partition, or `flush`. Inside an open transaction it writes
+`emitDurable`, `emitDurableUnfenced`, `checkpoint` or `compact` of the run,
+a `transact` that names its partition, or `flush`. Inside a transaction it writes
 at once. The entry's sequence is allocated when it commits, so the run reads in
 emission order and nothing commits behind a reader's cursor. An owner that lost
 the run meanwhile loses what it queued and learns so from its own next fenced
@@ -26005,9 +26046,12 @@ SQL failures keep the batch for retry. Sequence reservations may leave gaps when
 An entry the journal knows is committed with the same content is dropped
 rather than queued. The journal knows what it committed itself, what its
 startup read retained (the latest `sourceEventCache` entries), and what
-`recall(runId)` read: the run's latest committed entries, in one statement. A
-resumed run recalls its journal once and then re-emits every node record its
-first walk wrote; none of them reaches the database.
+`recall(runId)` reads. Recall reads the latest entries and rewind generation in
+one statement. A newer generation invalidates old identities and allocation
+floors. Managed transactions publish the result at commit. A raw transaction
+without a commit hook can invalidate stale entries but cannot warm this cache.
+Once a reader detects a rewind, delayed callbacks from older recalls cannot
+restore archived identities. Pending lossy entries keep their reservations.
 
 `recorded(input)` answers the same question for a caller that would emit
 durably: `true` when an entry with the producer identity (`sourceId` and
@@ -26055,8 +26099,8 @@ through any injected [`Consensus`](#consensus).
 `JournalErrorCode` is one of `invalid_event`, `idempotency_conflict`,
 `sequence_conflict`, `fence_lost`, `queue_overflow`, `journal_closed`,
 `sink_failed`, `read_failed`, `decode_failed`, `projection_failed`,
-`checkpoint_invalid`, `reader_behind`, `compacted`, and `unknown`. Each one is
-diagnosed in [Troubleshooting](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/journal/docs/troubleshooting.md).
+`checkpoint_invalid`, `reader_behind`, `compacted`, `lineage_changed` and
+`unknown`. See [Troubleshooting](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/journal/docs/troubleshooting.md) for recovery steps.
 
 ### Receipts
 
@@ -26633,7 +26677,9 @@ lossless follower. Entries published to `changes` are frozen, so one subscriber
 cannot mutate another's view.
 
 Reads below a run's compaction floor fail with `compacted`. A newest-first
-page that fills is complete and succeeds whatever its cursor. See
+page can succeed below the floor when another matching row proves `hasMore`.
+A rewind during `stream` or `project` fails the follower with `lineage_changed`.
+See
 [Checkpoints and compaction](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/journal/docs/concepts/compaction.md) and the
 [`@smthrs/journal` error codes](/docs/reference/errors/#smthrsjournal).
 
@@ -26695,6 +26741,9 @@ be quiescent and pending lossy admissions flushed before truncation.
 scope. `SqlJournal` registers automatically, and `SqlTimeTravelStore.archiveAndTruncate`
 notifies after commit for the parent and attached descendants. Re-emitting an
 archived lossy source identity is then admitted against the retained history.
+Journals on other clients must call `recall(runId)` before relying on cached
+identities after a rewind. A running follower checks the generation on every
+page, including empty polls.
 
 ## Native execution facts and human waits
 
@@ -26704,6 +26753,13 @@ human waits. Current observations include the additive `treeVersion: 1`,
 `parentPolicy`, and redacted `waiting.request`/`waiting.point` metadata. Detached
 subtrees do not roll their questions into an ancestor's status. A settled wait
 leaves the derived open-wait set.
+
+A lifecycle decision with an unknown generation or an invalid sequence
+interrupts verification until a new complete fact establishes a legacy
+baseline. A known diagnostic such as `lease-reconfirmed` without a generation
+leaves the baseline intact. Only exact string decision names qualify.
+Unused sequence numbers are harmless. `foldControl` checks native event
+identifiers and positions before attributing facts to the bound execution.
 
 `Provenance.humanWaits` distinguishes covered events from legacy or unverified
 observations. Old version-1 facts lacking these fields cannot establish tree-wait
@@ -51748,7 +51804,7 @@ a `data:image/…` URL; `Preview` and `Checked` accept that larger inline value.
 # CLI reference
 https://smithers.sh/docs/reference/cli/
 
-Install discovery for `smthrs` 1.0.0-rc.29, plus additional local commands, as their `--help` describes them.
+Install discovery for `smthrs` 1.0.0-rc.30, plus additional local commands, as their `--help` describes them.
 
 Other callable library commands stay outside install discovery. Use their explicit `--help`; see the [library command reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/reference/cli/README.md) and [CLI API](/docs/reference/api/cli/).
 

@@ -80,16 +80,23 @@ const check = Smithers.Typecheck({
   cwd
 }).provide(lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads)
 
-// Node and Bun run the same Trampoline and StableIdentity documentation checks.
+// Both runtimes read the replay corpus and schema fixture. DocCitations walks source and
+// test comments, so a newly cited page must also be visible in the confined suite.
 const suiteData = [
   Smithers.file("PACKAGE.ts"),
-  Smithers.file("docs/concepts/suspension-and-replay.md"),
-  Smithers.file("docs/concepts/trampoline-rounds.md"),
-  Smithers.file("docs/guides/cancel-and-roll-back.md"),
-  Smithers.file("docs/guides/build-a-body.md"),
-  Smithers.file("docs/testing.md"),
-  Smithers.file("docs/quickstart.md"),
-  Smithers.file("docs/README.md"),
+  Smithers.file("README.md"),
+  Smithers.file("package.json"),
+  Smithers.glob("spec/lean/flow/**/*.lean"),
+  Smithers.file("spec/lean/flow/lakefile.toml"),
+  Smithers.file("spec/lean/flow/lean-toolchain"),
+  Smithers.glob("docs/**/*.md"),
+  Smithers.glob("test/**/*.{ts,vibe}"),
+  Smithers.file("test/corpus/smithers-health-discovery-registration.json"),
+  Smithers.file("test/fixtures/effect-rc112-schema-identity.json"),
+  Smithers.file("tsconfig.json"),
+  Smithers.file("tsconfig.test.json"),
+  Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
+  Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
   Smithers.file("//packages/smithers/flows/engine/SourceInputs.ts")
 ]
 
@@ -172,17 +179,7 @@ const circular = CircularImports({ sources: [sources], cwd })
 const bunTest = Smithers.BunSuite({
   cwd,
   sources,
-  // What `test` reads beside its sources: the helpers and examples its cases import, the tsconfigs the VibeLang
-  // plugin compiles under, the setup file vitest.config.ts loads, and the files the suite holds the code to.
-  data: [
-    examples,
-    Smithers.glob("test/**/*.{ts,vibe}"),
-    Smithers.file("tsconfig.json"),
-    Smithers.file("tsconfig.test.json"),
-    Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
-    Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
-    ...suiteData
-  ]
+  data: [examples, ...suiteData]
 }).provide(lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads)
 
 // --- reference docs pipeline ----------------------------------------------

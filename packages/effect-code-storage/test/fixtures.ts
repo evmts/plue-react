@@ -282,6 +282,21 @@ export const growth = async (
   return ratios.sort((a, b) => a - b)[3]!
 }
 
+/** No read-ahead. Once any prefix is consumed, the body stays open until explicitly cancelled. */
+export const pendingBody = (prefix?: string, failCancel = false) => {
+  const counts = { pulls: 0, cancellations: 0 }
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (counts.pulls++ === 0 && prefix !== undefined) controller.enqueue(new TextEncoder().encode(prefix))
+    },
+    cancel() {
+      counts.cancellations++
+      if (failCancel) throw new Error("injected cancellation failure")
+    }
+  }, { highWaterMark: 0 })
+  return { body, counts }
+}
+
 /** A body that sends `first` and then breaks, as a connection reset mid-response would. */
 export const brokenBody = (first: string) => {
   let pulls = 0

@@ -91,6 +91,31 @@ describe("analyze: module references", () => {
     expect(names("b.ts", text)).toEqual(["8 @alchemy.run/cloudflare Workflows type"])
   })
 
+  it.each(["ts", "vibe"])("unwraps literal module arguments but skips dynamic values in .%s", (extension) => {
+    const text = [
+      'import(("one"))',
+      'require(("two"))',
+      'import("three" as const)',
+      'require("four" as const)',
+      'module.require((`five` as const))',
+      'const load = createRequire(import.meta.url)',
+      'load((("six" as const)))',
+      'import((name as string))',
+      'require((`prefix/${name}` as const))',
+      'other(("ignored" as const))'
+    ].join("\n")
+    const file = `loads.${extension}`
+    expect(references(file, text)).toEqual([
+      "1 dynamic-import one",
+      "2 require two",
+      "3 dynamic-import three",
+      "4 require four",
+      "5 require five",
+      "7 require six"
+    ])
+    expect(unnamed(file, text)).toEqual(["1 one", "2 two", "3 three", "4 four", "5 five", "7 six"])
+  })
+
   it("reads import() with attributes and every call that loads a module, whatever follows the specifier", () => {
     const text = [
       "function early() { return late(\"tinyglobby\") }",
@@ -268,6 +293,57 @@ describe("analyze: binding uses", () => {
 })
 
 describe("analyze: calls", () => {
+  it.each(["ts", "vibe"])("distinguishes defaulted targets from reads and spread values in .%s", (extension) => {
+    const text = [
+      "let run, copy",
+      ";({ runPromise: run = fallback } = Effect)",
+      "copy = { ...source }"
+    ].join("\n")
+    const refs = analyze(`defaults.${extension}`, text, true).calls.map(({ callee }) => callee)
+    expect(refs).toContain("Effect.runPromise")
+    expect(refs).toContain("fallback")
+    expect(refs).toContain("source")
+    expect(refs).not.toContain("run")
+  })
+
+  it.each(["ts", "vibe"])("reads destructuring assignments like declarations in .%s", (extension) => {
+    const file = `assign.${extension}`
+    const text = [
+      'import * as Effect from "effect/Effect"',
+      "let run, runSync, other, rest",
+      "const { runPromise: declared } = Effect",
+      ";({ runPromise: run } = Effect)",
+      ";({",
+      '  ["runFork"]: run,',
+      "  runSync",
+      "} = (Effect!))",
+      ";({ [key]: other, runCallback: run, ...rest } = Effect)",
+      "const held = ({ runPromise: run } = Effect)"
+    ].join("\n")
+    expect(calls(file, text)).toEqual([])
+    expect(names(file, text)).toEqual([
+      "3 effect/Effect runPromise via Effect",
+      "4 effect/Effect runPromise via Effect",
+      "6 effect/Effect runFork via Effect",
+      "7 effect/Effect runSync via Effect"
+    ])
+    expect(unnamed(file, text)).toEqual(["9 effect/Effect via Effect", "10 effect/Effect via Effect"])
+    expect(analyze(file, text, true).calls).toEqual([
+      { callee: "Effect.runPromise", line: 3, reference: true },
+      { callee: "Effect", line: 3, reference: true },
+      { callee: "Effect.runPromise", line: 4, reference: true },
+      { callee: "Effect", line: 4, reference: true },
+      { callee: "Effect.runFork", line: 6, reference: true },
+      { callee: "Effect.runSync", line: 7, reference: true },
+      { callee: "Effect", line: 8, reference: true },
+      { callee: "Effect.runCallback", line: 9, reference: true },
+      { callee: "key", line: 9, reference: true },
+      { callee: "Effect", line: 9, reference: true },
+      { callee: "Effect.runPromise", line: 10, reference: true },
+      { callee: "Effect", line: 10, reference: true }
+    ])
+  })
+
   it("records a call whose callee is a dotted name, without parentheses, assertions or optional chaining", () => {
     const text = [
       "class Answer extends Base {",

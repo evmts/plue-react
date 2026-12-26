@@ -1,3 +1,4 @@
+import stringWidth from "string-width"
 import { describe, expect, test } from "vitest"
 import * as SubagentCard from "../src/SubagentCard.ts"
 import type { Status } from "../src/WorkerControls.ts"
@@ -78,6 +79,15 @@ describe("activity rows", () => {
       .toBe("Delegated backfill")
   })
 
+  test.each(["constructor", "toString", "__proto__", "other"])("uses explicit or fallback verbs for %s", (tool) => {
+    expect(SubagentCard.verb(tool)).toEqual({ pending: `Calling ${tool}`, done: `Called ${tool}` })
+    expect(SubagentCard.verb(tool, { pending: "trying", done: "tried" })).toEqual({
+      pending: "Trying",
+      done: "Tried"
+    })
+    expect(SubagentCard.describe({ ...read, tool }).text).toBe(`Called ${tool} auth/login.ts`)
+  })
+
   test("cuts a command or text to its first line", () => {
     expect(
       SubagentCard.describe({ kind: "tool", tool: "bash", state: "done", target: "\n  bun   test\nsecond line" }).text
@@ -125,6 +135,17 @@ describe("activity rows", () => {
     expect(shown.earlier).toBeUndefined()
     expect(shown.rows.map((row) => row.branch)).toEqual(["├", "└"])
     expect(SubagentCard.activity([])).toEqual({ hidden: 0, earlier: undefined, rows: [] })
+  })
+
+  test.each(["", "✓", "✗", "■"] as const)("narrow rows fit and prioritize %j", (mark) => {
+    const row = { branch: "├", text: "界界", mark, state: "done" } as const
+    for (const width of [0, 1, 2, 3, 4, 5]) {
+      const line = SubagentCard.line(row, width)
+      expect(stringWidth(line)).toBeLessThanOrEqual(width)
+      if (width === 0) expect(line).toBe("")
+      else if (mark === "") expect(line.startsWith(row.branch)).toBe(true)
+      else expect(line.endsWith(mark)).toBe(true)
+    }
   })
 
   test("clips a row to its width but keeps the mark", () => {

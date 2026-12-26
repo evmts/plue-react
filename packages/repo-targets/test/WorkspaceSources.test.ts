@@ -1,7 +1,7 @@
 import * as Filegroup from "@smthrs/targets/Filegroup"
 import * as Input from "@smthrs/targets/Input"
 import * as Target from "@smthrs/targets/Target"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -70,6 +70,45 @@ describe("WorkspaceSources", () => {
     ])
   })
 
+  it("keeps both source groups when a nested path flattens to a hyphenated package directory", () => {
+    const root = workspace({
+      own: { dependencies: { "@w/nested": "workspace:*", "@w/a-b": "workspace:*" } },
+      "a/b": { name: "@w/nested" },
+      "a-b": {}
+    })
+    writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n  - packages/a/*\n")
+    const groups = WorkspaceSources({ cwd: "packages/own", root, files: ["src/**"] })
+    expect(Object.keys(groups)).toEqual(["sources-packages-a-b", "sources-packages-a-b-2"])
+    expect(sourcesOf(groups["sources-packages-a-b"]!)).toEqual([
+      { base: "", source: Input.glob("packages/a-b/src/**") }
+    ])
+    expect(sourcesOf(groups["sources-packages-a-b-2"]!)).toEqual([
+      { base: "", source: Input.glob("packages/a/b/src/**") }
+    ])
+  })
+
+  it("reserves existing suffixes and keeps the same key across different dependency sets", () => {
+    const root = workspace({
+      own: { dependencies: { "@w/a-b": "workspace:*", "@w/other": "workspace:*", "@w/numbered": "workspace:*" } },
+      other: { dependencies: { "@w/nested": "workspace:*" } },
+      "a-b": {},
+      "a/b": { name: "@w/nested" },
+      "a/b-2": { name: "@w/numbered" }
+    })
+    writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n  - packages/a/*\n")
+    const groups = WorkspaceSources({ cwd: "packages/own", root, files: ["package.json"] })
+    expect(Object.keys(groups)).toEqual([
+      "sources-packages-a-b",
+      "sources-packages-a-b-3",
+      "sources-packages-a-b-2",
+      "sources-packages-other"
+    ])
+    expect(sourcesOf(groups["sources-packages-a-b-2"]!)).toEqual([
+      { base: "", source: Input.file("packages/a/b-2/package.json") }
+    ])
+    expect(Object.keys(reachedSources({ cwd: "packages/other", root })!)).toEqual(["sources-packages-a-b-3"])
+  })
+
   /**
    * `@smthrs/migrate` lists every workspace package it imports under
    * `optionalDependencies`. pnpm links them like any other, so a confined
@@ -89,8 +128,8 @@ describe("WorkspaceSources", () => {
 
   it("answers undefined, not an error, for a directory that is not a workspace package", () => {
     const root = workspace({ own: { dependencies: { "@w/runtime": "workspace:*" } }, runtime: {} })
-    expect(reachedSources({ cwd: "packages/missing", root })).toBeUndefined()
     expect(Object.keys(reachedSources({ cwd: "packages/own", root })!)).toEqual(["sources-packages-runtime"])
+    expect(reachedSources({ cwd: "packages/missing", root })).toBeUndefined()
   })
 
   it("takes the files a run reads of each package", () => {
@@ -180,8 +219,62 @@ describe("WorkspaceSources", () => {
   it("invalidates cached package input lists when pnpm-workspace.yaml changes", () => {
     const root = workspace({ own: { dependencies: { "@w/runtime": "workspace:*" } }, runtime: {} })
     expect(Object.keys(WorkspaceSources({ cwd: "packages/own", root }))).toEqual(["sources-packages-runtime"])
-    writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n  # changed\n")
-    expect(Object.keys(WorkspaceSources({ cwd: "packages/own", root }))).toEqual(["sources-packages-runtime"])
+    writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/own\n")
+    expect(Object.keys(WorkspaceSources({ cwd: "packages/own", root }))).toEqual([])
+  })
+
+  it("refreshes direct and transitive dependencies without a workspace YAML edit", () => {
+    const root = workspace({
+      own: { dependencies: { "@w/one": "workspace:*" } },
+      one: {},
+      two: {}
+    })
+    const names = () => Object.keys(WorkspaceSources({ cwd: "packages/own", root }))
+    expect(names()).toEqual(["sources-packages-one"])
+    // Replace the manifest with one of the same size, as an editor might.
+    const path = join(root, "packages/own/package.json")
+    writeFileSync(`${path}.new`, JSON.stringify({ name: "@w/own", dependencies: { "@w/two": "workspace:*" } }))
+    renameSync(`${path}.new`, path)
+    expect(names()).toEqual(["sources-packages-two"])
+    writeFileSync(join(root, "packages/two/package.json"), JSON.stringify({
+      name: "@w/two",
+      dependencies: { "@w/one": "workspace:*" }
+    }))
+    expect(names()).toEqual(["sources-packages-one", "sources-packages-two"])
+    rmSync(join(root, "packages/one/package.json"))
+    expect(names()).toEqual(["sources-packages-two"])
+  })
+
+  it("refreshes export declarations and nested export paths independently", () => {
+    const root = workspace({
+      own: { dependencies: { "@w/runtime": "workspace:*" } },
+      runtime: { exports: { "./data": "./assets/data.json", "./fixtures/*": "./assets/fixtures/*.ts" } }
+    })
+    const assets = join(root, "packages/runtime/assets")
+    mkdirSync(assets)
+    const manifest = { base: "", source: Input.file("packages/runtime/package.json") }
+    const inputs = () => {
+      const groups = WorkspaceSources({ cwd: "packages/own", root, files: ["package.json"] })
+      return sourcesOf(groups["sources-packages-runtime"]!)
+    }
+    expect(inputs()).toEqual([manifest])
+    writeFileSync(join(assets, "data.json"), "{}")
+    mkdirSync(join(assets, "fixtures"))
+    writeFileSync(join(assets, "fixtures/example.ts"), "\n")
+    expect(inputs()).toEqual([
+      manifest,
+      { base: "", source: Input.file("packages/runtime/assets/data.json") },
+      { base: "", source: Input.glob("packages/runtime/assets/fixtures/*.ts") }
+    ])
+    rmSync(join(assets, "fixtures"), { recursive: true })
+    rmSync(join(assets, "data.json"))
+    expect(inputs()).toEqual([manifest])
+    writeFileSync(join(assets, "other.json"), "{}")
+    writeFileSync(join(root, "packages/runtime/package.json"), JSON.stringify({
+      name: "@w/runtime",
+      exports: { "./data": "./assets/other.json" }
+    }))
+    expect(inputs()).toEqual([manifest, { base: "", source: Input.file("packages/runtime/assets/other.json") }])
   })
 
   it("reads this repository when no root is given", () => {

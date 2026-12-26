@@ -1,0 +1,543 @@
+{
+  "corpusSha256": "8947a5fea56df88bf80b20e4f10fb839e6a3fc4ac39b4d538d0254c0423a065f",
+  "workers": 4,
+  "holdout": 0.3,
+  "seed": 20261215,
+  "changes": 565,
+  "changesWithNewFailure": 90,
+  "repositoriesWithNewFailure": 17,
+  "arms": {
+    "usual": {
+      "sameOrderAsWarm": 47,
+      "medianFirstFailureMs": 235000,
+      "meanFirstFailureMs": 481200,
+      "extraWaitOverWarm": {
+        "meanMs": 129733,
+        "low95Ms": 49419,
+        "high95Ms": 223745
+      },
+      "versusWarm": {
+        "sooner": 12,
+        "later": 47
+      },
+      "versusFresh": {
+        "sooner": 26,
+        "later": 29
+      }
+    },
+    "warm": {
+      "sameOrderAsWarm": 565,
+      "medianFirstFailureMs": 110500,
+      "meanFirstFailureMs": 351467,
+      "extraWaitOverWarm": {
+        "meanMs": 0,
+        "low95Ms": 0,
+        "high95Ms": 0
+      },
+      "versusWarm": {
+        "sooner": 0,
+        "later": 0
+      },
+      "versusFresh": {
+        "sooner": 38,
+        "later": 11
+      }
+    },
+    "fresh": {
+      "sameOrderAsWarm": 69,
+      "medianFirstFailureMs": 205000,
+      "meanFirstFailureMs": 614433,
+      "extraWaitOverWarm": {
+        "meanMs": 262967,
+        "low95Ms": 31480,
+        "high95Ms": 748221
+      },
+      "versusWarm": {
+        "sooner": 11,
+        "later": 38
+      },
+      "versusFresh": {
+        "sooner": 0,
+        "later": 0
+      }
+    },
+    "restored": {
+      "sameOrderAsWarm": 565,
+      "medianFirstFailureMs": 110500,
+      "meanFirstFailureMs": 351467,
+      "extraWaitOverWarm": {
+        "meanMs": 0,
+        "low95Ms": 0,
+        "high95Ms": 0
+      },
+      "versusWarm": {
+        "sooner": 0,
+        "later": 0
+      },
+      "versusFresh": {
+        "sooner": 38,
+        "later": 11
+      }
+    },
+    "observations-only": {
+      "sameOrderAsWarm": 116,
+      "medianFirstFailureMs": 150500,
+      "meanFirstFailureMs": 348767,
+      "extraWaitOverWarm": {
+        "meanMs": -2700,
+        "low95Ms": -30000,
+        "high95Ms": 23303
+      },
+      "versusWarm": {
+        "sooner": 15,
+        "later": 11
+      },
+      "versusFresh": {
+        "sooner": 39,
+        "later": 11
+      }
+    },
+    "model-only": {
+      "sameOrderAsWarm": 141,
+      "medianFirstFailureMs": 132000,
+      "meanFirstFailureMs": 394733,
+      "extraWaitOverWarm": {
+        "meanMs": 43267,
+        "low95Ms": 10776,
+        "high95Ms": 90164
+      },
+      "versusWarm": {
+        "sooner": 6,
+        "later": 22
+      },
+      "versusFresh": {
+        "sooner": 35,
+        "later": 19
+      }
+    },
+    "observations-10-runs-old": {
+      "sameOrderAsWarm": 93,
+      "medianFirstFailureMs": 169000,
+      "meanFirstFailureMs": 424733,
+      "extraWaitOverWarm": {
+        "meanMs": 73267,
+        "low95Ms": 24027,
+        "high95Ms": 130464
+      },
+      "versusWarm": {
+        "sooner": 12,
+        "later": 27
+      },
+      "versusFresh": {
+        "sooner": 29,
+        "later": 26
+      }
+    },
+    "observations-last-20-runs": {
+      "sameOrderAsWarm": 80,
+      "medianFirstFailureMs": 154500,
+      "meanFirstFailureMs": 377344,
+      "extraWaitOverWarm": {
+        "meanMs": 25878,
+        "low95Ms": -39,
+        "high95Ms": 52567
+      },
+      "versusWarm": {
+        "sooner": 12,
+        "later": 16
+      },
+      "versusFresh": {
+        "sooner": 38,
+        "later": 16
+      }
+    }
+  },
+  "repositories": [
+    {
+      "repo": "smithersai/smithers",
+      "trainingRuns": 74,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 1087277,
+        "last20Runs": 181888,
+        "model": 1030058
+      },
+      "changes": 33,
+      "changesWithNewFailure": 8,
+      "medianFirstFailureMs": {
+        "usual": 1621500,
+        "warm": 1562500,
+        "fresh": 1653500,
+        "restored": 1562500,
+        "observations-only": 1703500,
+        "model-only": 1825500,
+        "observations-10-runs-old": 1822500,
+        "observations-last-20-runs": 1720500
+      }
+    },
+    {
+      "repo": "Effect-TS/effect",
+      "trainingRuns": 84,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 1663685,
+        "last20Runs": 293199,
+        "model": 575831
+      },
+      "changes": 36,
+      "changesWithNewFailure": 1,
+      "medianFirstFailureMs": {
+        "usual": 195000,
+        "warm": 195000,
+        "fresh": 195000,
+        "restored": 195000,
+        "observations-only": 195000,
+        "model-only": 195000,
+        "observations-10-runs-old": 195000,
+        "observations-last-20-runs": 195000
+      }
+    },
+    {
+      "repo": "pingdotgg/t3code",
+      "trainingRuns": 75,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 888978,
+        "last20Runs": 156372,
+        "model": 237025
+      },
+      "changes": 36,
+      "changesWithNewFailure": 0
+    },
+    {
+      "repo": "wevm/viem",
+      "trainingRuns": 37,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 947940,
+        "last20Runs": 364859,
+        "model": 362761
+      },
+      "changes": 16,
+      "changesWithNewFailure": 1,
+      "medianFirstFailureMs": {
+        "usual": 479000,
+        "warm": 479000,
+        "fresh": 694000,
+        "restored": 479000,
+        "observations-only": 479000,
+        "model-only": 1645000,
+        "observations-10-runs-old": 1639000,
+        "observations-last-20-runs": 479000
+      }
+    },
+    {
+      "repo": "wevm/ox",
+      "trainingRuns": 75,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 755632,
+        "last20Runs": 181740,
+        "model": 324382
+      },
+      "changes": 33,
+      "changesWithNewFailure": 6,
+      "medianFirstFailureMs": {
+        "usual": 187500,
+        "warm": 90000,
+        "fresh": 92500,
+        "restored": 90000,
+        "observations-only": 90000,
+        "model-only": 90000,
+        "observations-10-runs-old": 90000,
+        "observations-last-20-runs": 170000
+      }
+    },
+    {
+      "repo": "wevm/incur",
+      "trainingRuns": 75,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 389792,
+        "last20Runs": 96102,
+        "model": 124401
+      },
+      "changes": 33,
+      "changesWithNewFailure": 1,
+      "medianFirstFailureMs": {
+        "usual": 54000,
+        "warm": 86000,
+        "fresh": 86000,
+        "restored": 86000,
+        "observations-only": 54000,
+        "model-only": 86000,
+        "observations-10-runs-old": 54000,
+        "observations-last-20-runs": 54000
+      }
+    },
+    {
+      "repo": "wevm/wagmi",
+      "trainingRuns": 23,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 316815,
+        "last20Runs": 180348,
+        "model": 126505
+      },
+      "changes": 11,
+      "changesWithNewFailure": 2,
+      "medianFirstFailureMs": {
+        "usual": 119500,
+        "warm": 217500,
+        "fresh": 169000,
+        "restored": 217500,
+        "observations-only": 208000,
+        "model-only": 260000,
+        "observations-10-runs-old": 254000,
+        "observations-last-20-runs": 208000
+      }
+    },
+    {
+      "repo": "evmts/tevm",
+      "trainingRuns": 80,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 100481,
+        "last20Runs": 16606,
+        "model": 224468
+      },
+      "changes": 35,
+      "changesWithNewFailure": 13,
+      "medianFirstFailureMs": {
+        "usual": 570000,
+        "warm": 570000,
+        "fresh": 570000,
+        "restored": 570000,
+        "observations-only": 570000,
+        "model-only": 570000,
+        "observations-10-runs-old": 570000,
+        "observations-last-20-runs": 570000
+      }
+    },
+    {
+      "repo": "vitest-dev/vitest",
+      "trainingRuns": 83,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 1819588,
+        "last20Runs": 285146,
+        "model": 662648
+      },
+      "changes": 36,
+      "changesWithNewFailure": 13,
+      "medianFirstFailureMs": {
+        "usual": 714000,
+        "warm": 416000,
+        "fresh": 885000,
+        "restored": 416000,
+        "observations-only": 258000,
+        "model-only": 435000,
+        "observations-10-runs-old": 473000,
+        "observations-last-20-runs": 255000
+      }
+    },
+    {
+      "repo": "typeorm/typeorm",
+      "trainingRuns": 80,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 2928197,
+        "last20Runs": 380543,
+        "model": 992516
+      },
+      "changes": 35,
+      "changesWithNewFailure": 1,
+      "medianFirstFailureMs": {
+        "usual": 785000,
+        "warm": 4000,
+        "fresh": 701000,
+        "restored": 4000,
+        "observations-only": 4000,
+        "model-only": 4000,
+        "observations-10-runs-old": 4000,
+        "observations-last-20-runs": 4000
+      }
+    },
+    {
+      "repo": "TanStack/router",
+      "trainingRuns": 79,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 187396,
+        "last20Runs": 32663,
+        "model": 95797
+      },
+      "changes": 36,
+      "changesWithNewFailure": 2,
+      "medianFirstFailureMs": {
+        "usual": 436500,
+        "warm": 436500,
+        "fresh": 436500,
+        "restored": 436500,
+        "observations-only": 436500,
+        "model-only": 436500,
+        "observations-10-runs-old": 436500,
+        "observations-last-20-runs": 436500
+      }
+    },
+    {
+      "repo": "trpc/trpc",
+      "trainingRuns": 84,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 1328951,
+        "last20Runs": 200508,
+        "model": 394231
+      },
+      "changes": 36,
+      "changesWithNewFailure": 7,
+      "medianFirstFailureMs": {
+        "usual": 206000,
+        "warm": 55000,
+        "fresh": 226000,
+        "restored": 55000,
+        "observations-only": 55000,
+        "model-only": 55000,
+        "observations-10-runs-old": 186000,
+        "observations-last-20-runs": 55000
+      }
+    },
+    {
+      "repo": "TanStack/query",
+      "trainingRuns": 82,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 215667,
+        "last20Runs": 32323,
+        "model": 92884
+      },
+      "changes": 36,
+      "changesWithNewFailure": 5,
+      "medianFirstFailureMs": {
+        "usual": 155000,
+        "warm": 155000,
+        "fresh": 155000,
+        "restored": 155000,
+        "observations-only": 155000,
+        "model-only": 155000,
+        "observations-10-runs-old": 155000,
+        "observations-last-20-runs": 155000
+      }
+    },
+    {
+      "repo": "wevm/abitype",
+      "trainingRuns": 32,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 440669,
+        "last20Runs": 186235,
+        "model": 137023
+      },
+      "changes": 14,
+      "changesWithNewFailure": 1,
+      "medianFirstFailureMs": {
+        "usual": 29000,
+        "warm": 29000,
+        "fresh": 29000,
+        "restored": 29000,
+        "observations-only": 29000,
+        "model-only": 61000,
+        "observations-10-runs-old": 29000,
+        "observations-last-20-runs": 29000
+      }
+    },
+    {
+      "repo": "wevm/mppx",
+      "trainingRuns": 79,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 790272,
+        "last20Runs": 182026,
+        "model": 315202
+      },
+      "changes": 34,
+      "changesWithNewFailure": 3,
+      "medianFirstFailureMs": {
+        "usual": 46000,
+        "warm": 2000,
+        "fresh": 2000,
+        "restored": 2000,
+        "observations-only": 2000,
+        "model-only": 2000,
+        "observations-10-runs-old": 2000,
+        "observations-last-20-runs": 2000
+      }
+    },
+    {
+      "repo": "vitejs/vite",
+      "trainingRuns": 81,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 843899,
+        "last20Runs": 194590,
+        "model": 343972
+      },
+      "changes": 35,
+      "changesWithNewFailure": 9,
+      "medianFirstFailureMs": {
+        "usual": 177000,
+        "warm": 190000,
+        "fresh": 147000,
+        "restored": 190000,
+        "observations-only": 172000,
+        "model-only": 181000,
+        "observations-10-runs-old": 153000,
+        "observations-last-20-runs": 147000
+      }
+    },
+    {
+      "repo": "aomi-labs/aomi",
+      "trainingRuns": 84,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 1173385,
+        "last20Runs": 227425,
+        "model": 447759
+      },
+      "changes": 36,
+      "changesWithNewFailure": 12,
+      "medianFirstFailureMs": {
+        "usual": 195500,
+        "warm": 3000,
+        "fresh": 105000,
+        "restored": 3000,
+        "observations-only": 3000,
+        "model-only": 3000,
+        "observations-10-runs-old": 79500,
+        "observations-last-20-runs": 3000
+      }
+    },
+    {
+      "repo": "microsoft/TypeScript",
+      "trainingRuns": 74,
+      "retrainedModelIsIdentical": true,
+      "storeBytes": {
+        "observations": 3029473,
+        "last20Runs": 435144,
+        "model": 637530
+      },
+      "changes": 34,
+      "changesWithNewFailure": 5,
+      "medianFirstFailureMs": {
+        "usual": 704000,
+        "warm": 5000,
+        "fresh": 3265000,
+        "restored": 5000,
+        "observations-only": 5000,
+        "model-only": 5000,
+        "observations-10-runs-old": 5000,
+        "observations-last-20-runs": 5000
+      }
+    }
+  ]
+}

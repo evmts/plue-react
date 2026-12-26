@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync, statSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { libraryPackages, repoRoot } from "../scripts/workspace-packages.mjs"
 
-/** Read package manifests independently of test/config presence, including nested packages. */
-export const readWorkspaceInventory = (root = resolve(import.meta.dirname, "../../..")) => {
+/** Read declared packages even when an ancestor has no manifest or a package has no test config. */
+export const readWorkspaceInventory = (root = repoRoot) => {
   const packagesDir = join(root, "packages")
   const isFile = (path: string) => {
     try {
@@ -11,22 +12,15 @@ export const readWorkspaceInventory = (root = resolve(import.meta.dirname, "../.
       return false
     }
   }
-  const directories = (parent: string): Array<string> =>
-    readdirSync(join(packagesDir, parent), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && entry.name !== "node_modules")
-      .flatMap((entry) => {
-        const name = parent === "" ? entry.name : `${parent}/${entry.name}`
-        return isFile(join(packagesDir, name, "package.json")) ? [name, ...directories(name)] : []
-      })
-  const manifests = directories("").map((name) => {
-    const path = join(packagesDir, name, "package.json")
-    const manifest = JSON.parse(readFileSync(path, "utf8")) as {
+  const manifests = libraryPackages(root).map(({ dir, manifestPath, manifest }) => ({
+    name: dir.slice("packages/".length),
+    path: manifestPath,
+    manifest: manifest as {
       readonly name?: string
       readonly private?: boolean
       readonly smthrs?: { readonly group?: unknown }
     }
-    return { name, path, manifest }
-  })
+  }))
   // One carve-out, named rather than derived: the private UI kits use
   // Bun tests and have no Vitest config or publication exports. They
   // remain unpublished, so no public surface escapes the gate.
@@ -44,19 +38,14 @@ export const readWorkspaceInventory = (root = resolve(import.meta.dirname, "../.
     "smithers/ui/terminal-frame",
     "smithers/ui/ui-css"
   ])
-  // A carve-out for nested members that are not libraries:
-  // `packages/smithers/build/infra` is the hosted cache Cloudflare Worker that ships
-  // inside `smithers-build`. It is private, unpublished, and has no
-  // publication exports for these cells to describe; it is a workspace member
-  // only so its own suite and typecheck run under the root fan-out. It was
-  // outside this universe when the derivation read one directory level, and it
-  // stays outside now the derivation descends. Every other nested package is a
-  // published library and is held to every assertion below.
-  // The agent regression suite (`packages/smithers/agent/regression`) is an
-  // offline eval of the agent package, private and unpublished, nested beside
-  // what it measures (#4090).
-  const nestedNonLibraries = new Set(["smithers/build/infra", "smithers/agent/regression"])
-  // A fourth carve-out, for the private contract package.
+  // The hosted cache Worker, offline agent regression suite and operator-run
+  // SWE-bench eval are private tooling. Keep them in manifests for containment.
+  const nestedNonLibraries = new Set([
+    "smithers/build/infra",
+    "smithers/agent/regression",
+    "smithers/agent/harness/benchmarks/swebench"
+  ])
+  // A carve-out for the private contract package.
   // `@smthrs/rpc` is runtime-free zod schemas and route constants imported by
   // `apps/mvp`, `apps/tui` and other workspace packages; it runs its tests beside its sources,
   // ships no `src/index.ts` barrel and no publication exports, and is never

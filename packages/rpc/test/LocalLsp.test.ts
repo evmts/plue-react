@@ -131,6 +131,10 @@ describe("the code-intelligence wire model", () => {
       .toEqual([location])
     // An empty list with omitted targets is a definition elsewhere, and the shape carries that fact.
     expect(LspDefinitionResponseSchema.parse({ locations: [], total: 1, omitted: 1, digest }).omitted).toBe(1)
+    const withOmission = { locations: [location], omitted: 1, digest }
+    expect(LspDefinitionResponseSchema.safeParse({ ...withOmission, total: 1 }).success).toBe(false)
+    expect(LspDefinitionResponseSchema.safeParse({ ...withOmission, total: 2 }).success).toBe(true)
+    expect(LspDefinitionResponseSchema.safeParse({ ...withOmission, total: 100 }).success).toBe(true)
     expect(LspDefinitionResponseSchema.safeParse({ locations: [], digest }).success).toBe(false)
     expect(
       LspDefinitionResponseSchema.safeParse({
@@ -144,6 +148,8 @@ describe("the code-intelligence wire model", () => {
   })
 
   test("diagnostics distinguish an empty publication from none within the wait, and carry the total behind the cap", () => {
+    const inconsistent = { path: "a.ts", version: 1, items: [diagnostic], total: 0, digest }
+    expect(LspDiagnosticsResponseSchema.safeParse(inconsistent).success).toBe(false)
     expect(
       LspDiagnosticsResponseSchema.parse({ path: "src/index.ts", version: 1, items: [diagnostic], total: 1, digest })
         .items
@@ -192,6 +198,7 @@ describe("the code-intelligence wire model", () => {
       digest
     }
     expect(LspDiagnosticsMessageSchema.parse(frame)).toEqual(frame)
+    expect(LspDiagnosticsMessageSchema.safeParse({ ...frame, total: 0 }).success).toBe(false)
     expect(
       LspServersResponseSchema.parse({ servers: [{ repoId: "r1", language: "typescript", state: "ready" }] }).servers[0]
         ?.state

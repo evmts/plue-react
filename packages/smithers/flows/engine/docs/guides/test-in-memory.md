@@ -110,14 +110,16 @@ Its limits are the honest boundary of what an in-memory test can prove:
   `poll` fails `FlowExecutionNotFound` and `execute` runs it anew. Live and
   parked runs are never forgotten. A completion sent before its run is admitted
   is held for at most 1,024 such execution ids.
-- The retry hooks are absent: `actionRetryOrigin` and
-  `actionLatestAttempt`. There is no durable retry origin and no persisted
-  attempt counter, so the schedule-to-close budget and the attempt number are
-  in-process. A test that must prove those survive a restart needs the
-  durable engine from [`@smthrs/engine-store`](/api/engine-store). Memory also
-  omits `actionSnapshot`, `recordNode`, and `nodeRecordBytes`: snapshots are
-  process-local and no graph journal is retained. Two optional members are
-  implemented in memory: `deferredDoneIfWaiting`
+- Memory implements `actionRetryOrigin`, `actionLatestAttempt`, and
+  `actionSnapshot`. Each execution keeps its first attempt time, highest
+  settled or suspended attempt, and earliest compensable snapshot across
+  parks. Only a durable engine such as [`@smthrs/engine-store`](/api/engine-store) can
+  recover them after a restart. Memory omits `recordNode` and `nodeRecordBytes`.
+- With a cache environment, shared sealed successes can cross runs. Flow
+  scope limits reuse to one flow tag and run scope to one execution. A
+  result older than `ttlMs` cannot serve a new run. Replay still uses the
+  result recorded by that execution.
+- `deferredDoneIfWaiting`
   completes a deferred only while the round that annotated the wait is
   parked, so conditional completion on a reason and token can be tested
   here, and `resumeSignal` wakes a caller parked on the suspension backoff

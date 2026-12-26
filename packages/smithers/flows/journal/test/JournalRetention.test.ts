@@ -505,6 +505,11 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
         yield* service.flush
         const evicted = yield* service.emitLossy(identified(0, "replayed"))
         yield* service.flush
+        const winner = new Input({ ...input(0), payload: { value: "recorded" } })
+        const loser = new Input({ ...input(0), payload: { value: "replayed" } })
+        expect(yield* service.recorded!(winner)).toBe(true)
+        expect(yield* service.recorded!(loser)).toBe(false)
+        expect((yield* Effect.flip(service.emitLossy(loser))).code).toBe("idempotency_conflict")
         // And once more from the index, which is holding entry 0 again.
         const cached = yield* service.emitLossy(identified(0, "replayed twice"))
         yield* service.flush
@@ -513,6 +518,15 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
         Effect.provide(journal({ capacity: 64, overflow: "reject", sourceEventCache: 2 })),
         Effect.scoped
       )
+
+      yield* Effect.gen(function*() {
+        const reopened = yield* Journal
+        const loser = new Input({ ...input(0), payload: { value: "changed" } })
+        expect((yield* reopened.emitDurableUnfenced(new Input({ ...loser, dedupe: "identity" })))._tag)
+          .toBe("Duplicate")
+        expect(yield* reopened.recorded!(loser)).toBe(false)
+        expect(yield* reopened.recorded!(new Input({ ...input(0), payload: { value: "recorded" } }))).toBe(true)
+      }).pipe(Effect.provide(journal({ capacity: 8, overflow: "reject" })), Effect.scoped)
 
       expect(receipts.first._tag).toBe("Accepted")
       expect(receipts.evicted._tag).toBe("Accepted")
@@ -529,7 +543,7 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
     }))
 
   effect(
-    "keeps cache hits and implicit producer sequences off every admission read",
+    "answers cached retries without SQL and refreshes the implicit producer floor after each flush",
     () =>
       Effect.gen(function*() {
         const queries: Array<string> = []
@@ -542,17 +556,15 @@ describe("SqlJournal dedup behind an evicted index entry", () => {
           expect((yield* service.emitLossy(input(0)))._tag).toBe("Duplicate")
           expect(queries).toEqual([])
 
-          queries.length = 0
-          yield* service.emitLossy(
-            new Input({
-              runId: run,
-              sourceId: source,
-              eventType: "implicit",
-              payload: { value: 1 }
-            }, { disableChecks: true })
-          )
-          expect(queries.some((query) => query.includes("WHERE event_id"))).toBe(false)
-          yield* service.flush
+          const implicit = new Input({ runId: run, sourceId: source, eventType: "implicit", payload: { value: 1 } })
+          for (const sourceSeq of [1, 2]) {
+            queries.length = 0
+            expect(yield* service.emitLossy(implicit)).toMatchObject({ _tag: "Accepted", sourceSeq })
+            expect(queries.some((query) => query.includes("WHERE event_id"))).toBe(false)
+            expect(queries.filter((query) => query.includes("MAX(source_seq) + 1"))).toHaveLength(1)
+            expect(queries.some((query) => query.includes("MAX(seq) + 1"))).toBe(false)
+            yield* service.flush
+          }
         }).pipe(
           Effect.provide(journal(
             { capacity: 64, overflow: "reject", sourceEventCache: 2 },

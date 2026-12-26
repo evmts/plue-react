@@ -5,10 +5,24 @@ import { join } from "node:path"
 import { it } from "node:test"
 import { readWorkspaceInventory } from "./readWorkspaceInventory.ts"
 
-it("includes nested and config-less packages while excluding installed dependencies", () => {
+it("includes declared config-less packages and skips undeclared manifests and installed dependencies", () => {
   const root = mkdtempSync(join(tmpdir(), "smithers-workspace-inventory-"))
   try {
-    for (const name of ["smithers", "smithers/flows", "smithers/flows/new-engine", "smithers/node_modules/installed"]) {
+    writeFileSync(join(root, "pnpm-workspace.yaml"), `packages:
+  - packages/*
+  - packages/smithers/*
+  - packages/smithers/flows/*
+  - '!packages/smithers/flows/excluded'
+`)
+    for (const name of [
+      "smithers",
+      "smithers/flows",
+      "smithers/flows/new-engine",
+      "smithers/flows/new-engine/template",
+      "smithers/flows/new-engine/dist/cjs",
+      "smithers/flows/excluded",
+      "smithers/node_modules/installed"
+    ]) {
       const path = join(root, "packages", name)
       mkdirSync(path, { recursive: true })
       writeFileSync(join(path, "package.json"), JSON.stringify({ name, smthrs: { group: "engine" } }))
@@ -30,6 +44,38 @@ it("includes nested and config-less packages while excluding installed dependenc
   }
 })
 
+it("finds declared members below a manifestless group and exempts only the named SWE-bench eval", () => {
+  const root = mkdtempSync(join(tmpdir(), "smithers-workspace-inventory-"))
+  try {
+    const group = "smithers/agent/harness/benchmarks"
+    const sibling = `${group}/new-package`
+    const evalPath = `${group}/swebench`
+    writeFileSync(join(root, "pnpm-workspace.yaml"), `packages:
+  - packages/${group}/*
+  - packages/${sibling}
+  - apps/*
+`)
+    const members = {
+      [`packages/${evalPath}`]: "@smthrs/eval-swebench",
+      [`packages/${sibling}`]: "@smthrs/new-package",
+      "apps/example": "@smthrs/example"
+    }
+    for (const [dir, name] of Object.entries(members)) {
+      const path = join(root, dir)
+      mkdirSync(path, { recursive: true })
+      writeFileSync(join(path, "package.json"), JSON.stringify({ name, private: true, smthrs: { group: "tooling" } }))
+    }
+    const { manifests, packages, configs } = readWorkspaceInventory(root)
+    assert.deepEqual(manifests.map(({ name }) => name), [sibling, evalPath])
+    assert.equal(manifests[1]?.path, join(root, "packages", evalPath, "package.json"))
+    assert.equal(manifests[1]?.manifest.name, "@smthrs/eval-swebench")
+    assert.deepEqual(packages, [sibling])
+    assert.deepEqual(configs, [{ name: sibling, path: join(root, "packages", sibling, "vitest.config.ts"), source: "" }])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 it("keeps non-library members in the full inventory used by barrel and containment checks", () => {
   const inventory = readWorkspaceInventory()
   for (
@@ -40,11 +86,16 @@ it("keeps non-library members in the full inventory used by barrel and containme
       "smithers/ui/repo-view",
       "smithers/ui/terminal-frame",
       "smithers/ui/ui-css",
-      "smithers/build/infra"
+      "smithers/build/infra",
+      "smithers/agent/regression",
+      "smithers/agent/harness/benchmarks/swebench"
     ]
   ) {
-    assert.ok(inventory.manifests.some((entry) => entry.name === name))
-    assert.ok(!inventory.packages.includes(name))
+    const member = inventory.manifests.find((entry) => entry.name === name)
+    assert.ok(member, name)
+    assert.equal(member.manifest.private, true, name)
+    assert.ok(!inventory.packages.includes(name), name)
+    assert.ok(!inventory.configs.some((config) => config.name === name), name)
   }
   assert.ok(inventory.packages.includes("smithers/flows"))
   assert.ok(inventory.packages.includes("smithers/flows/kernel"))

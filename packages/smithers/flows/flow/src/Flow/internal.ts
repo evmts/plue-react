@@ -17,6 +17,7 @@ import { ExecutionIdentityConflict } from "../FlowRuntime/ExecutionIdentityConfl
 import { FlowRuntime } from "../FlowRuntime/FlowRuntime.ts"
 import { RetryFromRefused } from "../FlowRuntime/RetryFromRefused.ts"
 import * as DeclarationSite from "../internal/DeclarationSite.ts"
+import { ExecutionMiddleware } from "../internal/ExecutionMiddleware.ts"
 import * as SpanFailure from "../internal/SpanFailure.ts"
 import type * as RetryPolicy from "../RetryPolicy.ts"
 import { CurrentExecutionIds } from "./ExecutionIds.ts"
@@ -125,7 +126,8 @@ const Proto = {
     )
   },
   call(this: AnyWithProps, payload: unknown) {
-    return Node.flowCall(this, this._tag, "inline", payload)
+    const middleware = Context.get(this.annotations, ExecutionMiddleware)
+    return Node.flowCall(this, this._tag, middleware?.boundary === true ? "boundary" : "inline", payload)
   },
   child(this: AnyWithProps, payload: unknown) {
     return Node.flowCall(this, this._tag, "boundary", payload)

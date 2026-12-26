@@ -819,6 +819,13 @@ export const RepositoryImportRequestSchema = z.object({
  */
 export type RepositoryImportRequest = z.infer<typeof RepositoryImportRequestSchema>
 
+const diagnosticsFit = (payload: {
+  readonly diagnostics?: ReadonlyArray<unknown> | undefined
+  readonly diagnosticsTotal?: number | undefined
+}): boolean =>
+  payload.diagnostics === undefined || payload.diagnosticsTotal === undefined ||
+  payload.diagnostics.length <= payload.diagnosticsTotal
+
 /**
  * Validates card values at the RPC boundary.
  *
@@ -1937,7 +1944,7 @@ const CurrentCardSchema = z.discriminatedUnion("kind", [
         /** What the card prints under the state: the install line on `missing`, the host's message on `unavailable`. */
         note: z.string().optional()
       }).optional()
-    })
+    }).refine(diagnosticsFit, { path: ["diagnosticsTotal"] })
   }),
   /*
    * Lane change (ADR 0003 — the change is the unit): the change card. One
@@ -2124,8 +2131,9 @@ const CurrentCardSchema = z.discriminatedUnion("kind", [
   z.object({
     ...cardBaseShape,
     kind: z.literal("agents"),
+    // A shallow merge must never discard fields belonging to the other inventory.
     payload: z.union([
-      z.object({
+      z.strictObject({
         /** False on the web host: no local harnesses, so nothing local is listed. */
         native: z.boolean(),
         install: z.boolean().optional(),
@@ -2200,7 +2208,7 @@ const CurrentCardSchema = z.discriminatedUnion("kind", [
         /** The last act's honest refusal, kept on the card. */
         error: z.string().optional()
       }),
-      z.object({
+      z.strictObject({
         cloud: z.literal(true),
         repo: z.string(),
         sessions: z.array(z.object({
@@ -2600,6 +2608,20 @@ const retiredFlows = new Set<string>([
  * @category models
  */
 export type CardSchemaOptions = typeof CurrentCardSchema.options
+
+const variantKeys = (options: ReadonlyArray<z.ZodObject>): Array<string> =>
+  options.flatMap((option) => Object.keys(option.shape))
+
+// Preserve the usual stripping of unrelated fields, but let the strict variants see
+// every inventory field, including malformed values from the other variant.
+const inventoryKeys = new Set(
+  CurrentCardSchema.options.flatMap(({ shape }) =>
+    shape.kind.value === "agents" && shape.payload instanceof z.ZodUnion
+      ? variantKeys(shape.payload.options as ReadonlyArray<z.ZodObject>)
+      : []
+  )
+)
+
 /**
  * One persisted card, decoded by kind. Explicitly legacy kinds become titled
  * records retaining their bodies and payloads; unknown kinds and malformed current kinds fail decoding.
@@ -2658,12 +2680,14 @@ export const CardSchema: z.ZodType<z.infer<typeof CurrentCardSchema>, unknown> &
     if (row.kind === "retired" && typeof payload === "object" && payload !== null && "recorded" in payload) {
       return { ...row, payload: { ...payload, recorded: recordedCardPayload(payload.was, payload.recorded) } }
     }
-    if (row.kind === "agents" && Array.isArray(payload?.agents)) {
+    if (row.kind === "agents" && typeof payload === "object" && payload !== null) {
+      const inventory = Object.fromEntries(Object.entries(payload).filter(([key]) => inventoryKeys.has(key)))
+      if (!Array.isArray(inventory.agents)) return { ...row, payload: inventory }
       return {
         ...row,
         payload: {
-          ...payload,
-          agents: payload.agents.map((entry: unknown) => {
+          ...inventory,
+          agents: inventory.agents.map((entry: unknown) => {
             if (typeof entry !== "object" || entry === null) return entry
             const saved = entry as Record<string, unknown>
             // A row the saved payload itself called built-in reads its facts
@@ -2743,9 +2767,7 @@ const patchPayload = (payload: z.ZodType): z.ZodType => {
     // Strip unrelated fields once, then require a branch that understands every
     // supplied payload field. An empty partial branch would otherwise swallow
     // another branch's fields, or accept its malformed nested values.
-    const fields = Object.fromEntries(
-      options.flatMap((option) => Object.keys(option.shape).map((key) => [key, z.unknown().optional()]))
-    )
+    const fields = Object.fromEntries(variantKeys(options).map((key) => [key, z.unknown().optional()]))
     return z.object(fields).pipe(z.union(options.map((option) => patchObject(option).strict())))
   }
   // Current payloads are objects or unions of objects, audited in Cards.test.ts.
@@ -2766,17 +2788,23 @@ const cardPatchOptions = CurrentCardSchema.options.map((card) => {
   })
 })
 
+const partialCard = z.discriminatedUnion(
+  "kind",
+  cardPatchOptions as [typeof cardPatchOptions[number], ...Array<typeof cardPatchOptions[number]>]
+) as z.ZodType<PatchFor<Card>>
+
 /**
  * Validates kind-specific, shallow payload patches at the RPC boundary.
  * Consumers must match the existing kind and validate the merged card.
+ * A file patch can supply either diagnostic field alone, but a supplied pair must agree.
  *
  * @since 1.0.0
  * @category schemas
  */
-export const CardPatchSchema: z.ZodType<PatchFor<Card>> = z.discriminatedUnion(
-  "kind",
-  cardPatchOptions as [typeof cardPatchOptions[number], ...Array<typeof cardPatchOptions[number]>]
-) as z.ZodType<PatchFor<Card>>
+export const CardPatchSchema: z.ZodType<PatchFor<Card>> = partialCard.refine(
+  (patch) => patch.kind !== "file" || patch.payload === undefined || diagnosticsFit(patch.payload),
+  { path: ["payload", "diagnosticsTotal"] }
+)
 
 /**
  * The decoded value accepted by {@link CardPatchSchema}.

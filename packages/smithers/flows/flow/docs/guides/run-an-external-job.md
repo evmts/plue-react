@@ -97,6 +97,11 @@ a restart starts the same key, or joins the job an earlier attempt handed its
 work to. Interrupted, it cancels the work only when its run was cancelled: a
 host that stops leaves the work to the step's next attempt.
 
+The inline wait counts toward the timeout. The first durable initialization
+journals the original start time passed through the calling Effect context.
+A host that moves initialization to a different process must propagate that
+context or use `wait: 0` to start durably.
+
 On Cloudflare a job's execution and each probe round live on their own Durable
 Objects, and the run that asked parks and replays when the job settles. `run`
 skips all of it for short work: on the platform's benchmark a command that exits
@@ -127,7 +132,11 @@ declared type and use the runtime's repeat-safe retry policy.
 step the engine retries them as it retries `start`, so a stop the provider
 could not record is never journaled as done and a replacement waits for it.
 
-The deadline bounds each provider call, not the engine's retry waits: a
+Each cleanup request has its own budget of the shorter of the job timeout
+and 30 seconds, with a one millisecond minimum. A cleanup timeout fails its
+step with `AttemptTimedOut`. Rollback logs a failed stop once.
+
+The work deadline excludes retry waits. A
 `start` that failed transiently and is retried after the deadline is abandoned
 at that next attempt, so its abandonment can lag the deadline by one retry
 backoff.
@@ -151,11 +160,14 @@ object of its own. A generation stopped in process may therefore be asked to
 
 ## Hosts that route by tag
 
+When upgrading, change `Build.flows` to `Build.hostFlows` in host registration
+lists. The optional `flows` metadata on a flow contains string tags.
+
 `call` runs the job as its own child execution, each round hands off to
 one of two private continuations, `<tag>/launch` and `<tag>/observe`, and a
 cancellation of a parked observation starts `<tag>/stop`. A host that finds an
 execution's flow by its tag, such as a Durable Object per execution, must list
-all four: `[...otherFlows, ...Build.flows]`. Otherwise the child's object
+all four: `[...otherFlows, ...Build.hostFlows]`. Otherwise the child's object
 refuses the job as an unknown flow and the job never starts, or a stop never
 runs.
 

@@ -29,6 +29,11 @@
 
 ### Fixed
 
+- Execution replay rejects malformed diagnostic names, invalid positions and
+  invalid control event identifiers. A later complete fact can restore coverage
+  for a known execution.
+- A raw SQL recall that observes a rewind now prevents delayed callbacks from
+  restoring archived producer identities.
 - Automatic compaction is fenced
   ([#4555](https://github.com/smithersai/smithers/issues/4555)). The policy ran
   unfenced after any committed entry, lossy ones included, so a process that

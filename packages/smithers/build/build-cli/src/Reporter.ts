@@ -25,6 +25,7 @@ import { Writable } from "node:stream"
 import * as Ansi from "./Ansi.ts"
 import type * as Audience from "./Audience.ts"
 import type { Summary, TargetReport } from "./Executor.ts"
+import * as FailedTestFiles from "./internal/FailedTestFiles.ts"
 import * as OutputStream from "./OutputStream.ts"
 
 /**
@@ -630,14 +631,40 @@ export const make = (options: MakeOptions): Reporter => {
   const reporter = makeRenderer(options)
   if (options.presentation === undefined) return reporter
   const redact = OutputStream.redactor(options.env)
+  // A file batch takes its label from its first member. Keep only validated
+  // paths from the redacted live stream, separate from results and receipts.
+  const batches = new Map<string, ReturnType<typeof FailedTestFiles.make>>()
   return {
     ...reporter,
-    targetFinished: (report) =>
-      reporter.targetFinished({
-        ...report,
-        ...(report.error === undefined ? {} : { error: redact(report.error) })
-      }),
-    toolOutput: (label, stream, chunk) => reporter.toolOutput(label, stream, redact(chunk)),
+    targetStarted: (label) => {
+      batches.delete(label)
+      reporter.targetStarted(label)
+    },
+    targetFinished: (report) => {
+      const batch = batches.get(report.label)
+      batches.delete(report.label)
+      const files = report.status === "failed" && batch?.first() !== undefined ? batch.summary() : undefined
+      const cause = report.error === undefined ? undefined : redact(report.error)
+      const error = files === undefined || report.label.endsWith("#" + files)
+        ? cause
+        : `Vitest reported failures in ${files}${cause === undefined ? "" : "\n" + cause}`
+      reporter.targetFinished(error === undefined ? report : { ...report, error })
+    },
+    toolOutput: (label, stream, chunk) => {
+      const clean = redact(chunk)
+      if (/#(?:tests?|src)\//.test(label)) {
+        const batch = batches.get(label) ?? FailedTestFiles.make()
+        batches.set(label, batch)
+        for (const line of lines(clean)) {
+          if (line.startsWith(FailedTestFiles.omittedPrefix)) {
+            for (const path of line.slice(FailedTestFiles.omittedPrefix.length).split(", ")) batch.addPath(path)
+          } else {
+            batch.add(line)
+          }
+        }
+      }
+      reporter.toolOutput(label, stream, clean)
+    },
     note: (line) => reporter.note(redact(line)),
     warn: (line) => reporter.warn(redact(line))
   }

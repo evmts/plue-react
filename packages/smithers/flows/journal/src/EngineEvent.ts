@@ -472,9 +472,14 @@ const isFilesystemRoot = (root: string): boolean => root === "" || root === "/" 
  */
 export const relativePath = (root: string | undefined, path: string): string | undefined => {
   if (root === undefined || isFilesystemRoot(root) || path === "") return undefined
-  const base = root.endsWith("/") ? root : `${root}/`
-  if (!path.startsWith(base)) return undefined
-  const relative = path.slice(base.length)
+  // Keep literal backslashes in POSIX names. Drive and UNC paths can
+  // mix native and portable separators, including at the root boundary.
+  const windows = /^[A-Za-z]:[\\/]|^\\\\/.test(root)
+  const directory = windows ? root.replaceAll("\\", "/") : root
+  const file = windows ? path.replaceAll("\\", "/") : path
+  const base = directory.endsWith("/") ? directory : `${directory}/`
+  if (!file.startsWith(base)) return undefined
+  const relative = file.slice(base.length)
   return isRepoRelativePath(relative) ? relative : undefined
 }
 

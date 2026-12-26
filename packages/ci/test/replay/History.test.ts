@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it, vi } from "vitest"
@@ -16,7 +16,6 @@ import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Par
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { cannotFetch, fetchMissing, noRemote, readyHistory, shallow } from "../../src/replay/History.vibe"
 import { Progress, run } from "../../src/replay/index.vibe"
-import { read } from "../docFiles.ts"
 import { job, makeSmallRepository } from "./fixture.ts"
 import { options, parts } from "./TestParts.vibe"
 
@@ -255,7 +254,8 @@ describe("a replay of a shallow clone", () => {
     git(root, "switch", "-q", branch)
     git(root, "merge", "--no-ff", "-q", "-m", "merge", "side")
     const args = ["rev-list", "--first-parent", "--max-count=11", "--reverse", "HEAD"]
-    expect(read("docs/getting-started/quickstart.md")).toContain(`git ${args.join(" ")}`)
+    const guide = new URL("../../docs/getting-started/quickstart.md", import.meta.url)
+    expect(readFileSync(guide, "utf8")).toContain(`git ${args.join(" ")}`)
     const clone = cloneOf(root, "--depth", "11")
     expect(git(clone, "rev-parse", "--is-shallow-repository")).toBe("true")
     const commits = git(clone, ...args).split("\n")

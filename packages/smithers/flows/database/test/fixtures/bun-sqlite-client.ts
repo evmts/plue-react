@@ -25,7 +25,20 @@ const writable = Effect.gen(function*() {
     writer.write(sql`INSERT INTO parent VALUES (1)`.raw.pipe(Effect.flatMap(DurableWriter.affectedRows)))
   )
   const journal = yield* sql`PRAGMA journal_mode`
-  return { driver: sql.driver, rejected: rejected.code, afterRejected, nested, journal }
+  // A full database makes SQLite end the transaction itself, before the client can roll it back.
+  yield* sql`CREATE TABLE filled (body BLOB)`
+  yield* sql`PRAGMA max_page_count = 16`
+  let attempts = 0
+  const refused = yield* Effect.exit(writer.write(Effect.suspend(() => {
+    attempts++
+    return Effect.andThen(sql`INSERT INTO filled VALUES (1)`, sql`INSERT INTO filled VALUES (zeroblob(1000000))`)
+  })))
+  const full = {
+    attempts,
+    reasons: Exit.isFailure(refused) ? refused.cause.reasons.map((reason) => reason._tag) : [],
+    rows: yield* sql`SELECT * FROM filled`
+  }
+  return { driver: sql.driver, rejected: rejected.code, afterRejected, nested, journal, full }
 }).pipe(
   Effect.provide(Layer.provideMerge(DurableWriter.layer(), BunDatabase.layer({ filename }))),
   Effect.scoped

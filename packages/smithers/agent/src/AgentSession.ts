@@ -5546,41 +5546,29 @@ export const make = (
       launch: Effect.fn("AgentSession.launch")(launch),
       requestComplete: Effect.fn("AgentSession.requestComplete")((input) =>
         Effect.gen(function*() {
-          let run = yield* runtime.getRun(input.runId)
-          let waiting = yield* engineState.waiting(input.runId)
-          // Native polling briefly clears the wait while the control projection
-          // can briefly fall back to accepted. Observe an eligible durable wait; never invent it.
-          for (let poll = 0; poll < 100; poll++) {
-            if (["completed", "failed", "cancelled"].includes(run.status)) {
-              break
-            }
-            if (run.status === "parked" && Option.isSome(waiting) && waiting.value.reason === "event") {
-              break
-            }
-            if (
-              !options.reenterModules?.includes(run.flowId) ||
-              !["accepted", "parked", "running"].includes(run.status) ||
-              Option.isSome(waiting) && waiting.value.reason !== "event"
-            ) break
-            yield* Effect.sleep("10 millis")
-            run = yield* runtime.getRun(input.runId)
-            waiting = yield* engineState.waiting(input.runId)
-          }
-          if (["completed", "failed", "cancelled"].includes(run.status)) {
-            return { _tag: "Terminal", runId: input.runId, status: run.status } as const
-          }
           // The check, the marker and the resume request commit in one writer
           // transaction: the one a steer's admission and wake take, and a
           // drive's claim. Checked outside it, a steer could wake the run in
           // between, and a body that launched the next module beside this
           // marker failed the run on every later drive (#4958).
-          const sequence = yield* journal.transact(Effect.gen(function*() {
-            run = yield* runtime.getRun(input.runId)
-            waiting = yield* engineState.waiting(input.runId)
+          let remaining = 100
+          const attempt = journal.transact(Effect.gen(function*() {
+            const run = yield* runtime.getRun(input.runId)
+            if (["completed", "failed", "cancelled"].includes(run.status)) {
+              return { _tag: "Terminal", runId: input.runId, status: run.status } as const
+            }
+            const waiting = yield* engineState.waiting(input.runId)
             if (
               run.status !== "parked" || Option.isNone(waiting) || waiting.value.reason !== "event" ||
               !options.reenterModules?.includes(run.flowId)
             ) {
+              // Native polling can clear the wait before the writer acquires the
+              // lock. Retry only transient states and sleep outside the transaction.
+              if (
+                remaining > 0 && options.reenterModules?.includes(run.flowId) &&
+                ["accepted", "parked", "running"].includes(run.status) &&
+                (Option.isNone(waiting) || waiting.value.reason === "event")
+              ) return undefined
               return yield* Effect.fail(
                 new PersistenceError({
                   operation: "AgentSession.requestComplete",
@@ -5670,6 +5658,13 @@ export const make = (
             )
             return yield* runtime.requestResume(input.runId)
           }))
+          let sequence = yield* attempt
+          while (sequence === undefined) {
+            remaining--
+            yield* Effect.sleep("10 millis")
+            sequence = yield* attempt
+          }
+          if (typeof sequence !== "number") return sequence
           yield* takeUpOfferedResume(input.runId, sequence)
           return { _tag: "Accepted", receiptId: input.receiptId, runId: input.runId } as const
         }).pipe(Effect.mapError((cause) =>

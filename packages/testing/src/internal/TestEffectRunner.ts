@@ -36,6 +36,7 @@ export const runEffectTest = async <R, E, A, E2>(
   body: Body<A, E2, R | Scope.Scope>,
   signal: AbortSignal
 ): Promise<A> => {
+  if (signal.aborted) return Effect.runPromise(Effect.interrupt)
   const runtime = ManagedRuntime.make(Layer.mergeAll(layer, base))
   const fiber = runtime.runFork(Effect.scoped(evaluate(body)))
   const onAbort = () => {

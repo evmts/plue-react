@@ -50,6 +50,20 @@ describe("typeScriptOf", () => {
     expect(typeScriptOf(join(root, "ts/load.ts"))).toContain("yield* Effect.succeed(")
   })
 
+  it("refreshes the projection after a same-length edit to the same .vibe file", () => {
+    const path = join(root, "edit.ts")
+    try {
+      write("edit.vibe", "export effect function value() { return try Effect.succeed(1) }\n")
+      const first = typeScriptOf(path)
+      expect(first).toContain("yield* $run(Effect.succeed(1))")
+      expect(typeScriptOf(path)).toBe(first)
+      write("edit.vibe", "export effect function value() { return try Effect.succeed(2) }\n")
+      expect(typeScriptOf(path)).toContain("yield* $run(Effect.succeed(2))")
+    } finally {
+      rmSync(join(root, "edit.vibe"), { force: true })
+    }
+  })
+
   it("reads a VibeLang module as VibeLang's TypeScript projection: its text kept, try lowered to yield*", () => {
     const projected = typeScriptOf(join(root, "vibe/load.ts"))
     expect(projected).toContain("export        function load(id: string)")

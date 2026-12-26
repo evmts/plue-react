@@ -46,14 +46,14 @@ const projections = new Map()
 export const typeScriptOf = (path) => {
   const file = modulePath(path)
   if (!/\.vibex?$/.test(file) && !isVibeLangFile(file)) return readFileSync(file, "utf8")
-  let text = projections.get(file)
-  if (text === undefined) {
-    const [command, args] = compilerCommand(findCompiler(dirname(file)), ["--ts-projection", file])
-    const output = execFileSync(command, args, {
-      input: readFileSync(file), encoding: "utf8", maxBuffer: 64 * 1024 * 1024
-    })
-    text = JSON.parse(output).text
-    projections.set(file, text)
-  }
+  const source = readFileSync(file)
+  const cached = projections.get(file)
+  if (cached?.source.equals(source)) return cached.text
+  const [command, args] = compilerCommand(findCompiler(dirname(file)), ["--ts-projection", file])
+  const output = execFileSync(command, args, {
+    input: source, encoding: "utf8", maxBuffer: 64 * 1024 * 1024
+  })
+  const text = JSON.parse(output).text
+  projections.set(file, { source, text })
   return text
 }

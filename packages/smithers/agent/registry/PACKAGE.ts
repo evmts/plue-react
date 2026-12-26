@@ -39,7 +39,17 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
     test: Smithers.file("test/quickstart.test.vibe")
   }],
   // ModuleMetadata.test.ts projects migrate's emitted module; a change to it must rerun the test.
-  testData: ["test/fixtures/**", "CHANGELOG.md", "eslint.config.js", "README.md", "docs/**/*.md"],
+  testData: [
+    "test/fixtures/**",
+    "CHANGELOG.md",
+    "eslint.config.js",
+    "README.md",
+    "docs/**/*.md",
+    // Docs.test.ts resolves every repository path quoted in the changelog.
+    Smithers.file("PACKAGE.ts"),
+    Smithers.file("//apps/site/scripts/sync-api-docs.mjs"),
+    Smithers.file("//apps/site/src/content/docs/docs/reference/api/registry.mdx")
+  ],
   // The executable-engine and authority suites start jj on throwaway repositories.
   testTools: [Smithers.Host.bin("jj")]
 }).provide(migratedFixture, issueSweepSources)

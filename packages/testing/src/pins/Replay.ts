@@ -68,13 +68,12 @@ const completedPrefixReplay: ConformanceCase = {
         ]
       }
       const executionId = "testing/replay/completed-prefix/execution"
+      // A subject can lose the same value from both the journal and the resumed result.
+      const payload = { command: "deterministic" }
+      const expectedPrefix = { input: { ...payload }, decision: "prefix" }
+      const expectedOutput = { input: expectedPrefix, output: "completed" }
 
-      const fresh = yield* invoke(deterministicReplayPin, "run", () =>
-        engine.run({
-          flow,
-          payload: { command: "deterministic" },
-          executionId
-        }))
+      const fresh = yield* invoke(deterministicReplayPin, "run", () => engine.run({ flow, payload, executionId }))
       const freshJournal = yield* invoke(
         deterministicReplayPin,
         "journal(fresh)",
@@ -103,11 +102,26 @@ const completedPrefixReplay: ConformanceCase = {
       )
       yield* assert(
         deterministicReplayPin,
-        frontierInvocations === 2 &&
-          same(replayed.value, freshJournal.find((entry) => entry.stepKey === terminalKey)?.value),
-        "Resume must re-enter the frontier and reconstruct the completed prefix output.",
-        freshJournal.find((entry) => entry.stepKey === terminalKey)?.value,
+        frontierInvocations === 2,
+        "Resume must re-enter the suspended frontier once.",
+        2,
+        frontierInvocations
+      )
+      yield* assert(
+        deterministicReplayPin,
+        same(replayed.value, expectedOutput),
+        "Resume must reconstruct the completed prefix output.",
+        expectedOutput,
         replayed.value
+      )
+      const recordedPrefix = entriesFor(freshJournal, prefixKey, "completed")[0]?.value
+      const recordedOutput = entriesFor(freshJournal, terminalKey, "completed")[0]?.value
+      yield* assert(
+        deterministicReplayPin,
+        same(recordedPrefix, expectedPrefix) && same(recordedOutput, expectedOutput),
+        "The fresh journal must record both sealed step outputs.",
+        { prefix: expectedPrefix, terminal: expectedOutput },
+        { prefix: recordedPrefix, terminal: recordedOutput }
       )
       yield* assert(
         deterministicReplayPin,

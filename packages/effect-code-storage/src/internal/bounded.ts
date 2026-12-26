@@ -74,7 +74,7 @@ export const readAtMost = <E, R>(
  * @since 0.2.0
  */
 export interface PacketsRead {
-  /** The stream had more than the cap; every packet that fit inside it was delivered. */
+  /** The byte budget ran out while the reader was still waiting for another packet. */
   readonly truncated: boolean
   /** A packet header wasn't four lowercase hex digits, or named a length from 1 to 3. */
   readonly invalid: boolean
@@ -97,7 +97,7 @@ const headerLength = (bytes: Uint8Array): number | undefined => {
  * each payload's bytes in order, or `null` for a flush packet, until it
  * returns `false`. A length counts bytes, so framing happens on bytes, before
  * any decoding. Reading also stops at a malformed header, at the stream's
- * end, and at `maxBytes`, where it is `truncated`.
+ * end, and at `maxBytes`, where it is `truncated` if the reader needs more.
  *
  * Each byte is read once and copied at most a fixed number of times, so the
  * cost is linear in what is read however the network cuts it: only a packet
@@ -113,6 +113,7 @@ export const readPackets = <E, R>(
 ): Effect.Effect<PacketsRead, E, R> =>
   Effect.suspend(() => {
     if (!isReadLimit(maxBytes)) return Effect.die(new RangeError("Invalid byte read limit"))
+    if (maxBytes === 0) return Effect.succeed({ truncated: true, invalid: false })
     // Bytes received and not yet delivered, kept as the chunks they came in until a step needs them joined.
     let parts: Array<Uint8Array> = []
     let size = 0
@@ -156,12 +157,14 @@ export const readPackets = <E, R>(
       Effect.sync(() => {
         const room = maxBytes - read
         const kept = chunk.length > room ? chunk.subarray(0, room) : chunk
-        truncated = chunk.length > room
         read += kept.length
         if (kept.length > 0) {
           parts.push(kept)
           size += kept.length
         }
-        return deliver() && !truncated
+        // The final byte can finish the requested packet. Only a reader still waiting has exhausted its budget.
+        if (!deliver()) return false
+        truncated = read === maxBytes
+        return !truncated
       })).pipe(Effect.map(() => ({ truncated, invalid })))
   })

@@ -9,12 +9,14 @@
  * @since 0.1.0
  */
 
+import { systemError } from "effect/PlatformError"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { childrenOf, endedOrNamed, endOrphans, keeper, processes, socketName } from "@smthrs/targets/JobKeeper"
 import { type Confined, held } from "./Confine.vibe"
 import { launcherEnvironment, nodePath, reaperProgram } from "./Environment.ts"
-import { exec, outputLimit } from "./Process.vibe"
+import { exec, orFail, outputLimit } from "./Process.vibe"
+import { failure } from "./Summary.vibe"
 
 /**
  * A baseline job's keeper: the directory it listens in, and the process
@@ -33,8 +35,8 @@ export interface Keeper {
  * `writable`, listening in a new directory under `parent`, and waits until it
  * listens. When the scope closes the keeper is ended, and every process of
  * the job with it, and its directory is removed. Nothing where the job has no
- * jail, or the keeper does not listen within ten seconds: there a program a
- * step leaves running ends with its step. When the scope closes it waits for
+ * jail. A jailed job fails before running any steps if its keeper exits or
+ * does not listen within ten seconds. When the scope closes it waits for
  * the job's namespace to be empty; what still runs ten seconds on is named
  * through `say`.
  *
@@ -84,15 +86,48 @@ export effect function keeperIn(
       if (still !== undefined) try say(`smithers-ci: ${still}`)
     })
   )
-  for (let waited = 0; waited < 10_000; waited += 20) {
-    if (try fs.exists(path.join(directory, socketName))) {
+  const socket = path.join(directory, socketName)
+  // Check once more after the last sleep. A socket can appear during it,
+  // and an exited keeper can leave its socket behind.
+  const until = (try Clock.currentTimeNanos) + 10_000_000_000n
+  while (true) {
+    const listening = try fs.exists(socket)
+    if (!(try handle.isRunning)) {
+      const code = handle.exitCode catch () => undefined
+      const status = code === undefined ? "" : ` (exit ${code})`
+      throw systemError({
+        _tag: "Unknown", module: "Job", method: "keeperIn",
+        description: `the keeper of a job ended before accepting steps${status}`
+      })
+    }
+    if (listening) {
       first.push(...childrenOf(Number(handle.pid)))
       return { directory, pid: Number(handle.pid) } satisfies Keeper
     }
-    if (!(try handle.isRunning)) return undefined
+    if ((try Clock.currentTimeNanos) >= until) throw systemError({
+      _tag: "TimedOut", module: "Job", method: "keeperIn",
+      description: "the keeper of a job did not accept steps within 10 seconds"
+    })
     try sleep("20 millis")
   }
-  return undefined
+}
+
+/**
+ * Starts the keeper after replay has selected a shared namespace for the
+ * job. A missing jail here must fail the job before any step can run.
+ *
+ * @category constructors
+ * @since 0.1.0
+ */
+export effect function requiredKeeperIn(
+  place: Confined,
+  writable: ReadonlyArray<string>,
+  parent: string,
+  say: (line: string) => void!!
+) {
+  const job = try orFail(keeperIn(place, writable, parent, say), "could not start the keeper of a job")
+  if (job === undefined) throw failure("command-failed", "the job has no jail for its keeper")
+  return job
 }
 
 /**

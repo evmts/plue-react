@@ -518,6 +518,25 @@ describe("resolveToolchainRequirements pattern and structural derivation", () =>
 })
 
 describe("real repository CI graph tool derivation", () => {
+  it("provisions jj for the harness calibration tests in isolation", () => {
+    const pattern = "//packages/smithers/agent/harness:test"
+    const harness = resolveToolchainRequirements([{ verb: Verb.Test, pattern }])
+    expect(harness.selectedLabels).toEqual([pattern])
+    expect(harness.fallbackReasons).toEqual([])
+    expect(harness.capabilities.jj).toBe(true)
+    expect(buildCiToolchain(harness.capabilities, sampleTools).jj).toEqual(sampleTools.jj)
+  })
+
+  it("omits jj when only the harness circular and import checks run", () => {
+    const checks = resolveToolchainRequirements([{
+      verb: Verb.Test,
+      pattern: "//packages/smithers/agent/harness:circular",
+      additionalPatterns: ["//packages/smithers/agent/harness:importRules"]
+    }])
+    expect(checks.fallbackReasons).toEqual([])
+    expect(checks.capabilities.jj).toBe(false)
+  })
+
   it("provisions native PostgreSQL for the agent suite even on hosts without Docker", () => {
     const agent = resolveToolchainRequirements([{ verb: Verb.Test, pattern: "//packages/smithers/agent:test" }])
     expect(agent.fallbackReasons).toEqual([])

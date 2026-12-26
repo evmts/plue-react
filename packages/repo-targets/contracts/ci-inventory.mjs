@@ -174,6 +174,25 @@ export function runnerFor(metadata, workspace, verb) {
   return [metadata.target]
 }
 
+// The CLI has already computed every key. Keep the declarations for each
+// inventory row without sending the expanded files and key material over IPC.
+export function inventorySelection(plan) {
+  return {
+    roots: plan.roots,
+    targets: plan.targets.map(({ label, target, kinds, attrs, key, keyPreview, cacheable, argv, declaredInputs }) => ({
+      label,
+      target,
+      kinds,
+      attrs,
+      key,
+      keyPreview,
+      cacheable,
+      argv,
+      declaredInputs: declaredInputs?.map(({ declaration }) => ({ declaration }))
+    }))
+  }
+}
+
 /** The CLI's ci report already includes metadata. For package verbs, observe
  * the same plan inside the serial worker. Preserve the external JSON shape
  * and send only the fields used by the inventory across the worker boundary.
@@ -187,7 +206,10 @@ export async function inventoryPlan(verb, patterns, workspace, planIndex, select
       await planner.close()
     }
   }
-  if (verb === "ci") return plannedInProcess(verb, patterns, workspace, planIndex, selection)
+  if (verb === "ci") {
+    const plan = await plannedInProcess(verb, patterns, workspace, planIndex, selection)
+    return inventorySelection(plan)
+  }
   const plans = channel("smithers.build.package-plan")
   const seen = []
   const observe = (nodes) => seen.push(nodes)

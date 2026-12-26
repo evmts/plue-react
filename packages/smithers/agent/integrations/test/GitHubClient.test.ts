@@ -355,6 +355,23 @@ describe("GitHubClient over a real HTTP server", () => {
     expect(exit._tag).toBe("Failure")
   })
 
+  it("keeps malformed reads distinct from ambiguous writes", async () => {
+    fixture = await startFixture((_request, response) => json(response, 200, {}))
+    const schema = Schema.Struct({ id: Schema.Number })
+    const read = await Effect.runPromise(Effect.flip(client().request("GET", "/items", undefined, { schema })))
+    expect(read.reason).toBe("decode-failed")
+    expect(read.details?.["outcomeUnknown"]).toBeUndefined()
+    for (const retryUnsafeWrites of [false, true]) {
+      const write = await Effect.runPromise(Effect.flip(
+        client().request("POST", "/items", {}, {
+          schema,
+          retryUnsafeWrites
+        })
+      ))
+      expect(write.details).toMatchObject({ outcomeUnknown: true, retryable: retryUnsafeWrites })
+    }
+  })
+
   it("follows Link rel=next and concatenates the pages", async () => {
     fixture = await startFixture((request, response) => {
       const page = new URL(`http://x${request.url}`).searchParams.get("page") ?? "1"
@@ -406,6 +423,15 @@ describe("GitHubClient over a real HTTP server", () => {
     expect(page.items).toEqual([])
     expect(page.truncated).toBe(false)
   })
+
+  it.each(["</items?page=2>; rel=\"next\"", "</items?after=end>; rel=\"last\""])(
+    "refuses an indeterminate count for %s",
+    async (link) => {
+      fixture = await startFixture((_request, response) => json(response, 200, [{ id: 1 }], { link }))
+      const error = await Effect.runPromise(Effect.flip(client().count("/items")))
+      expect(error.details).toMatchObject({ incomplete: true })
+    }
+  )
 
   it("counts a list from its last page at one item per page, and answers its first item", async () => {
     fixture = await startFixture((_request, response) =>

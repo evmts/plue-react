@@ -456,15 +456,23 @@ describe("pull, issue, comment and review", () => {
     expect(writes()).toBe(6)
   })
 
-  it("fail rather than answer none when a listing runs out of pages", async () => {
+  it("refuse an incomplete listing even with a newer matching pull request", async () => {
     github = await startGitHub()
     github.refs.set("smithers/t1-fix", "e".repeat(40))
     for (let n = 0; n <= RECONCILE_PAGES; n++) {
       await run(Issues.createIssue("o", "r", { title: `t${n}`, body: "x" }))
       await run(Issues.createComment("o", "r", 7, "x"))
       await run(Pulls.createReview("o", "r", 7, { commitId: BASE, event: "COMMENT", body: "x" }))
-      await run(Pulls.createPull("o", "r", { head: "smithers/t1-fix", base: "main", title: "t", body: "x" }))
+      await run(Pulls.createPull("o", "r", {
+        head: "smithers/t1-fix",
+        base: "main",
+        title: "t",
+        body: n === 0 || n === RECONCILE_PAGES ? Issues.withWriteMarker("x", KEY) : "x"
+      }))
     }
+    // The most recently updated PR comes first. The earliest matching
+    // number is just outside the page budget.
+    github.pulls.reverse()
     github.pageSize = 1
     const finds: ReadonlyArray<(key: string) => Effect.Effect<Option.Option<unknown>, IntegrationError, GitHubClient>> =
       [

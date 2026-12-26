@@ -2,7 +2,7 @@ import { Effect, Fiber, Redacted } from "effect"
 import * as Result from "effect/Result"
 import { describe, expect, test } from "vitest"
 import { GitRemote } from "../src/index.ts"
-import { brokenBody, growth, httpClient, telemetry } from "./fixtures.ts"
+import { brokenBody, growth, httpClient, pendingBody, telemetry } from "./fixtures.ts"
 
 // A scripted git host on the `fetch` seam, answering `info/refs` the way GitHub does (checked against
 // github.com/octocat/Spoon-Knife on 2026-10-19): the service line, a flush, then HEAD with its capabilities.
@@ -20,6 +20,19 @@ const advertisement = (...refs: Array<string>) =>
   `${pkt("# service=git-upload-pack\n")}0000${refs.map(pkt).join("")}0000`
 const headLine = (capabilities: string, sha = SHA) =>
   `${sha} HEAD\0multi_ack thin-pack side-band ofs-delta ${capabilities} agent=git/github\n`
+
+/** Make any read past the prefix observable, even if it would just return EOF. */
+const budgetBody = (prefix: string, after: "pending" | "eof" | "failure") => {
+  let pulls = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulls++ === 0) controller.enqueue(encoder.encode(prefix))
+      else if (after === "eof") controller.close()
+      else if (after === "failure") controller.error(new Error("read after budget"))
+    }
+  }, { highWaterMark: 0 })
+  return { body, pulls: () => pulls }
+}
 
 /** Bytes as a stream of `size`-byte chunks, then (when `endless`) chunks of more refs forever, counted in `extra`. */
 const trickle = (text: string | Uint8Array, endless = false, size = 1) => {
@@ -184,6 +197,9 @@ describe("GitRemote.head", () => {
 
   test("an answer that isn't a smart HTTP advertisement is invalid_response", async () => {
     const bodies: Array<Response> = [
+      ok(advertisement(headLine("")), ADVERTISEMENT + "-extra"),
+      ok(`${pkt("# service=git-upload-pack-other\n")}0000${pkt(headLine(""))}0000`),
+      ok(`${pkt("# service=git-upload-pack\n\n")}0000${pkt(headLine(""))}0000`),
       ok(advertisement(headLine("")), "text/plain"),
       new Response(trickle(advertisement(headLine(""))), { status: 200 }),
       ok("zzzz"),
@@ -199,6 +215,30 @@ describe("GitRemote.head", () => {
       const { run } = read(() => body)
       expect(await run).toMatchObject({ failure: { code: "invalid_response" } })
     }
+  })
+
+  test("accepts the exact service without LF and a mixed-case parameterized media type", async () => {
+    const body = `${pkt("# service=git-upload-pack")}0000${pkt(headLine(""))}0000`
+    const { run } = read(() => ok(body, ADVERTISEMENT.toUpperCase() + " ; charset=utf-8"))
+    expect(await run).toMatchObject({ success: { sha: SHA } })
+  })
+
+  const preamble = pkt("# service=git-upload-pack\n") + "0000"
+  const headRoom = 64 * 1024 - preamble.length
+  test.each(["pending", "eof", "failure"] as const)("stops at 64 KiB before %s", async (after) => {
+    const prefix = preamble + pkt(`${SHA} HEAD\0agent=`.padEnd(headRoom - 4, "x") + "\n").slice(0, -1)
+    expect(prefix.length).toBe(64 * 1024)
+    const source = budgetBody(prefix, after)
+    expect(await read(() => ok(source.body)).run).toMatchObject({ failure: { code: "too_large", status: 200 } })
+    expect(source.pulls()).toBe(1)
+  })
+
+  test("accepts HEAD ending exactly at 64 KiB", async () => {
+    const prefix = preamble + pkt(`${SHA} HEAD\0agent=`.padEnd(headRoom - 5, "x") + "\n")
+    expect(prefix.length).toBe(64 * 1024)
+    const source = budgetBody(prefix, "failure")
+    expect(await read(() => ok(source.body)).run).toMatchObject({ success: { sha: SHA } })
+    expect(source.pulls()).toBe(1)
   })
 
   test("an advertisement whose HEAD line doesn't arrive inside the 64 KiB cap is too_large", async () => {
@@ -303,6 +343,36 @@ describe("GitRemote.ref", () => {
     )
     expect(await run).toEqual(Result.succeed(SHA))
     expect(seen[0]!.request.headers.get("authorization")).toBeNull()
+  })
+
+  test("accepts parameterized result media types and a non-null SHA-256 ref", async () => {
+    const sha = "a".repeat(64)
+    const { run } = readRef(() => answer(listed(`${sha} refs/heads/main`), RESULT.toUpperCase() + "; v=2"), "main")
+    expect(await run).toEqual(Result.succeed(sha))
+  })
+
+  // Each padding packet is smaller than the protocol's 65,520 byte maximum.
+  const atCap = (last: string) => {
+    const line = `${SHA} refs/heads/main-old attr:`
+    const prefix = pkt(line.padEnd(60_000 - 4, "x")).repeat(17)
+    const rest = 1024 * 1024 - prefix.length - last.length
+    return prefix + pkt(line.padEnd(rest - 4, "x")) + last
+  }
+  test.each(["pending", "eof", "failure"] as const)("stops at 1 MiB before %s", async (after) => {
+    const source = budgetBody(atCap(""), after)
+    const { run } = readRef(() => answer(source.body), "main")
+    expect(await run).toMatchObject({ failure: { code: "too_large", status: 200 } })
+    expect(source.pulls()).toBe(1)
+  })
+
+  test("accepts a matching ref or terminal flush ending exactly at 1 MiB", async () => {
+    for (const last of [pkt(`${SHA} refs/heads/main\n`), "0000"]) {
+      const source = budgetBody(atCap(last), "failure")
+      const { run } = readRef(() => answer(source.body), "main")
+      if (last === "0000") expect(await run).toMatchObject({ failure: { code: "ref_not_found" } })
+      else expect(await run).toEqual(Result.succeed(SHA))
+      expect(source.pulls()).toBe(1)
+    }
   })
 
   test("Unicode branch names frame by bytes, however the network cuts the answer", async () => {
@@ -414,6 +484,9 @@ describe("GitRemote.ref", () => {
     ["a failing remote", () => new Response("", { status: 503 }), "main", "unavailable"],
     ["no answer", () => "throw" as const, "main", "transport"],
     ["another content type", () => answer(listed(`${SHA} refs/heads/main\n`), "text/html"), "main", "invalid_response"],
+    ["a suffixed type", () => answer(listed(`${SHA} refs/heads/main`), RESULT + "-extra"), "main", "invalid_response"],
+    ["a null SHA-1 id", () => answer(listed(`${"0".repeat(40)} refs/heads/main`)), "main", "invalid_response"],
+    ["a null SHA-256 id", () => answer(listed(`${"0".repeat(64)} refs/heads/main`)), "main", "invalid_response"],
     ["no content type", () => new Response(encoder.encode("0000"), { status: 200 }), "main", "invalid_response"],
     ["an answer with no end", () => answer(pkt(`${SHA} refs/heads/main-2\n`)), "main", "invalid_response"],
     ["a malformed packet header", () => answer("zzzz"), "main", "invalid_response"],
@@ -469,6 +542,52 @@ describe("redirects", () => {
     return { fetch, seen }
   }
   const upstream = { url: "https://acme.code.storage/r.git", authorization: Redacted.make("Basic eDp5") }
+
+  describe.each(
+    [
+      ["head", () => Effect.asVoid(GitRemote.head(upstream)), ADVERTISEMENT, advertisement(headLine(""))],
+      [
+        "ref",
+        () => Effect.asVoid(GitRemote.ref(upstream, "main")),
+        "application/x-git-upload-pack-result",
+        pkt(`${SHA} refs/heads/main\n`) + "0000"
+      ]
+    ] as const
+  )("%s response handling", (_name, call, type, valid) => {
+    test("counts opaque redirects as unavailable after one manual request", async () => {
+      const recorded = telemetry()
+      const seen: Array<RequestRedirect | undefined> = []
+      const fetch: typeof globalThis.fetch = async (_input, init) => {
+        seen.push(init?.redirect)
+        return Response.error()
+      }
+      const result = await Effect.runPromise(
+        recorded.provide(Effect.flip(call()).pipe(Effect.provide(httpClient(fetch))))
+      )
+      expect(result).toMatchObject({ code: "unavailable", status: 0 })
+      expect(seen).toEqual(["manual"])
+      expect(recorded.count(GitRemote.requests, { outcome: "unavailable" })).toBe(1)
+    })
+
+    test("rejects partial status even with valid packets", async () => {
+      const response = new Response(valid, { status: 206, headers: { "content-type": type } })
+      const error = await Effect.runPromise(Effect.flip(call()).pipe(Effect.provide(httpClient(async () => response))))
+      expect(error).toMatchObject({ code: "invalid_response", status: 206 })
+    })
+
+    test.each([[200, "invalid_response"], [302, "unavailable"], [404, "not_found"], [502, "unavailable"]] as const)(
+      "cancels an unread %i body",
+      async (status, code) => {
+        const { body, counts } = pendingBody()
+        const response = new Response(body, { status, headers: { "content-type": "text/plain" } })
+        const error = await Effect.runPromise(
+          Effect.flip(call()).pipe(Effect.provide(httpClient(async () => response)))
+        )
+        expect(error).toMatchObject({ code, status })
+        expect(counts).toEqual({ pulls: 0, cancellations: 1 })
+      }
+    )
+  })
 
   test.each(
     [

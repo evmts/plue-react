@@ -51,6 +51,12 @@ omitted and the producer floor is uncached, it also reads
 `MAX(source_seq) + 1` for `(runId, sourceId)`. An explicit `sourceSeq` avoids
 the producer-floor read, but does not warm the run floor by itself.
 
+Journals sharing a SQL client coordinate pending lossy reservations. Once a
+batch settles, the next implicit allocation checks SQL again for other writers.
+Simultaneous admissions on separate clients can read the same floor. Use a
+distinct `sourceId` per concurrent producer or coordinate explicit `sourceSeq`
+values across those clients.
+
 A retained duplicate needs no allocation floors and returns from the identity
 cache even when those floors are cold. For a new admission, cold floor reads
 run outside the run permit. Admission then checks the compaction gate,
@@ -96,11 +102,11 @@ that read dependency. Admit outside that transaction when the required floors
 may be cold, including after truncation invalidates them. Do not wait for
 `flush` while holding a transaction the queued writer needs.
 
-## flush is the lossy barrier only
+## Flushing queued entries
 
-`flush` waits for everything currently queued to reach disk. It says nothing
-about the durable channel, which was already committed when its receipt
-arrived.
+`flush` waits for queued lossy entries and commits deferred lifecycle entries.
+An ordinary durable write already waits for commit unless it joins an outer
+transaction.
 
 A producer still waiting for a cold allocation-floor read has not queued an
 entry. Await its `emitLossy` receipt before flushing to cover that entry. If

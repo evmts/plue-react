@@ -2240,6 +2240,9 @@ const executeWith = (
         const cached = yield* joined((signal) =>
           store.get(key, {
             signal,
+            // Planning already hashed every member. A Filegroup hit saves only a no-op,
+            // so keep local reuse without a network round trip for each source group.
+            localOnly: node.rule === "Filegroup",
             target: node.rule,
             label: node.label,
             outputsPresent: declared === undefined || node.evidence !== undefined ? undefined : async (entry) => {

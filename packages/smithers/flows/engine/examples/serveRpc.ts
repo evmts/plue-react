@@ -14,7 +14,7 @@
  */
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
-import { Action, Flow, Interpreter } from "@smthrs/flow"
+import { Action, Flow, type FlowRuntime, Interpreter } from "@smthrs/flow"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { RpcTest } from "effect/rpc"
@@ -47,15 +47,15 @@ const prefix = "flows_" as const
  * runs start empty.
  *
  * @returns The two joined results, how many times the review step ran, and
- *   the error the rejected document failed with: its declared error, or
- *   the conflict every execute operation can answer.
+ *   the rejected call's error. Execute can also report an identity conflict
+ *   or a store that could not record a step.
  * @since 1.0.0
  */
 export const runServeRpc = (): Promise<{
   readonly first: string
   readonly second: string
   readonly reviews: number
-  readonly rejection: "rejected" | FlowEngine.ExecutionIdentityConflict
+  readonly rejection: "rejected" | FlowRuntime.ExecutionIdentityConflict | FlowRuntime.StoreUnavailable
 }> => {
   let reviews = 0
 

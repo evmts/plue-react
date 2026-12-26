@@ -309,6 +309,155 @@ describe("the interpreter settles a body's root outcome", () => {
     })
   })
 
+  it.effect("unwraps prioritized inline completions without unwrapping ordinary records", () =>
+    withCrypto(Effect.gen(function*() {
+      const Child = Flow.make("inline/done", {
+        payload: {},
+        success: Schema.Number,
+        body: () => Node.priority(Node.priority(Flow.done(2), 1), 2)
+      })
+      const data = { _tag: "Done", value: 9 }
+      const Plain = Flow.make("inline/plain", {
+        payload: {},
+        success: Schema.Unknown,
+        body: () => Node.succeed(data)
+      })
+      const Parent = Flow.make("inline/combine", {
+        payload: {},
+        success: Schema.Unknown,
+        body: () =>
+          Node.all({
+            mapped: Node.map(Child.call({}), (n) => n + 1),
+            direct: Child.call({}),
+            plain: Plain.call({})
+          })
+      })
+      const result = yield* Parent.execute({}).pipe(Effect.provide(wired(Interpreter.layer(Parent))))
+      expect(result).toEqual({ mapped: 3, direct: 2, plain: data })
+    })))
+
+  it.effect("a prioritized inline park stops the continuation", () =>
+    withCrypto(Effect.gen(function*() {
+      let continued = false
+      const Child = Flow.make("inline/park", {
+        payload: {},
+        success: Schema.Number,
+        body: () => Node.priority(Node.priority(Flow.park("approval", "check"), 2), 1)
+      })
+      const instance = makeInstance(Child, "inline-park")
+      const result = yield* Interpreter.interpret(Node.map(Child.call({}), (n) => {
+        continued = true
+        return n + 1
+      })).pipe(
+        Flow.intoResult,
+        Effect.provideService(FlowRuntime.FlowInstance, instance),
+        Effect.provide(wired(Interpreter.layer(Child)))
+      )
+      expect(result._tag).toBe("Suspended")
+      expect(instance.waiting).toMatchObject({ reason: "approval", token: "check" })
+      expect(continued).toBe(false)
+    })))
+
+  it.effect("forwards an inline handoff through the selected branch and the end of a sequence", () =>
+    withCrypto(Effect.gen(function*() {
+      const Forward = Flow.make("inline/tail", {
+        payload: { forward: Schema.Boolean },
+        success: Schema.Number,
+        body: ({ forward }) =>
+          Node.andThen(
+            Node.succeed("ready"),
+            Node.branch(Node.succeed(forward), {
+              if: (value) => value,
+              then: () => EncodedSource.call({}),
+              else: () => Node.succeed(7)
+            })
+          )
+      })
+      yield* Effect.gen(function*() {
+        expect(yield* Forward.execute({ forward: false })).toBe(7)
+        expect(yield* Forward.execute({ forward: true })).toMatchObject({
+          _tag: "Handoff",
+          flow: EncodedTarget._tag,
+          payload: { count: "2" }
+        })
+      }).pipe(Effect.provide(wired(Interpreter.layer(Forward))))
+    })))
+
+  it.effect("preserves the encoded handoff from an inline recovery arm", () =>
+    withCrypto(Effect.gen(function*() {
+      const recovered = Node.catch(Node.fail("retry"), { onFailure: () => EncodedSource.call({}) })
+      const result = yield* Interpreter.interpret(recovered).pipe(
+        Effect.provideService(FlowRuntime.FlowInstance, makeInstance(EncodedSource, "inline-recovery")),
+        Effect.provide(wired(Interpreter.layer(EncodedSource)))
+      )
+      expect(result.value).toEqual({ _tag: "To", flow: EncodedTarget._tag, payload: { count: "2" } })
+      expect(result.failed.get("root.protected")).toBe("retry")
+    })))
+
+  it.effect("refuses an inline handoff used as the prerequisite of another step", () =>
+    withCrypto(Effect.gen(function*() {
+      const instance = makeInstance(EncodedSource, "inline-prerequisite")
+      const sequence = Node.andThen(EncodedSource.call({}), Node.succeed(7))
+      const exit = yield* Effect.exit(
+        Interpreter.interpret(sequence).pipe(
+          Effect.provideService(FlowRuntime.FlowInstance, instance),
+          Effect.provide(wired(Interpreter.layer(EncodedSource)))
+        )
+      )
+      expect(Exit.isFailure(exit) && exit.cause.reasons[0]).toMatchObject({
+        error: { code: "unsupported_call", node: "root.andThen" }
+      })
+      expect(instance.handoff).toBeUndefined()
+    })))
+
+  it.effect("refuses a handoff under a mapper before invoking it", () =>
+    withCrypto(Effect.gen(function*() {
+      const instance = makeInstance(EncodedSource, "inline-handoff")
+      const exit = yield* Effect.exit(
+        Interpreter.interpret(Node.map(EncodedSource.call({}), () => {
+          throw new Error("continuation ran")
+        })).pipe(
+          Effect.provideService(FlowRuntime.FlowInstance, instance),
+          Effect.provide(wired(Interpreter.layer(EncodedSource)))
+        )
+      )
+      expect(Exit.isFailure(exit) && exit.cause.reasons[0]).toMatchObject({ error: { code: "unsupported_call" } })
+    })))
+
+  it.effect("constructs omitted fields for inline, child and handoff calls alongside planned inputs", () =>
+    withCrypto(Effect.gen(function*() {
+      const Child = Flow.make("inline/default", {
+        payload: { n: Schema.Number.pipe(Schema.withConstructorDefault(Effect.succeed(7))), id: Schema.String },
+        success: Schema.Number,
+        body: ({ n }) => Node.succeed(n ?? 0)
+      })
+      const Parent = Flow.make("inline/defaults", {
+        payload: {},
+        success: Schema.Unknown,
+        body: () =>
+          Node.all({
+            omitted: Child.call({ id: "a" }),
+            explicit: Child.call({ id: "b", n: 4 }),
+            planned: Node.succeed("c").pipe(Node.bindPlanned((id) => Child.call({ id }))),
+            child: Child.child({ id: "d" })
+          })
+      })
+      const Next = Flow.make("inline/next", {
+        payload: {},
+        success: Schema.Number,
+        body: () => Child.to({ id: "e" })
+      })
+      yield* Effect.gen(function*() {
+        expect(yield* Child.execute({ id: "f" })).toBe(7)
+        expect(yield* Parent.execute({})).toEqual({ omitted: 7, explicit: 4, planned: 7, child: 7 })
+        expect(yield* Next.execute({})).toMatchObject({ _tag: "Handoff", payload: { id: "e", n: 7 } })
+      }).pipe(Effect.provide(wired(Layer.mergeAll(
+        Interpreter.layer(Child),
+        Interpreter.layer(Parent),
+        Interpreter.layer(Next)
+      ))))
+    })))
+
   it.effect("answers with the value a done arm carried", () =>
     Effect.gen(function*() {
       const value = yield* withCrypto(

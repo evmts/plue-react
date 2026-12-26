@@ -50,3 +50,17 @@ it.each(["check", "test"])("keys %s on every package its suites and engine impor
   ])
   expect([...imported].filter((name) => !covered.has(name))).toEqual([])
 })
+
+it("includes the Lean oracle sources in confined test inputs", () => {
+  const data = declaration.slice(declaration.indexOf("const suiteData"), declaration.indexOf("const bench"))
+  for (const file of ["**/*.lean", "lakefile.toml", "lean-toolchain"]) {
+    expect(data).toContain(`"spec/lean/flow/${file}"`)
+  }
+})
+
+it.each(["README.md", "docs/installation.md"])("%s states the supported peer and tested baseline", (file) => {
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+  const text = readFileSync(join(root, file), "utf8").replace(/\s+/g, " ")
+  expect(text).toContain("peer range is `" + manifest.peerDependencies.effect + "`")
+  expect(text).toContain("tests against `" + manifest.devDependencies.effect + "`")
+})

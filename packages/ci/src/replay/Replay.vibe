@@ -134,7 +134,7 @@ import { recordText } from "./Record.ts"
 import { readableNames, readyHistory } from "./History.vibe"
 import { couldNotStart, fixesOf, homeOf, namedInStepHome, putOnPath } from "./HomeTools.vibe"
 import { backTo, keep, snapshot, viewOf } from "./Kept.vibe"
-import { endLeftIn, keeperIn, keepsPrograms, processesBefore, reapedBy, reaperIn } from "./Job.vibe"
+import { endLeftIn, type Keeper, keepsPrograms, processesBefore, reapedBy, reaperIn, requiredKeeperIn } from "./Job.vibe"
 import { client } from "@smthrs/targets/JobKeeper"
 import { printsNotes, readsListener, recorderStopped } from "./Reads.vibe"
 import { defaultStallMinutes, type StallLimit, type Table, tableFor, type Watch, watchFor } from "./Stall.vibe"
@@ -1198,6 +1198,9 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         ...startEnv(site),
         ...given,
         ...printsNotes,
+        // This checkout disappears after replay. The caller keeps the real
+        // report, and each build still writes its requested results file.
+        SMITHERS_CI_SUPPRESS_SAVED_REPORT: "1",
         ...(targets === undefined && spent !== undefined ? { SMITHERS_CI_RECEIPT: "plan" } : {})
       }
       const handed = starter === undefined ? undefined : token
@@ -1443,20 +1446,20 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         // many steps it outlives.
         // A child of the job's scope: a run stopped before its last step ends the job's processes too.
         const keeping = try Scope.fork(own)
-        const job = !keeps ? undefined : try orFail(
-          Scope.provide(
-            keeperIn(
+        let job: Keeper | undefined = undefined
+        if (keeps) {
+          const keeper = try Scope.provide(
+            requiredKeeperIn(
               place,
               writable,
               path.join(work, "jobs", `${path.basename(way.home)}-${name}`),
               progress.say
             ),
             keeping
-          ),
-          "could not start the keeper of a job"
-        )
-        if (keeps && job === undefined) throw failure("command-failed", "the keeper of a job ended before accepting steps")
-        if (job !== undefined) try Scope.addFinalizer(keeping, sync(count(job.pid)))
+          )
+          try Scope.addFinalizer(keeping, sync(count(keeper.pid)))
+          job = keeper
+        }
         const results: Array<TargetResult> = []
         let failed: string | undefined = undefined
         for (const step of stepsThrough(sequence, wanted)) {

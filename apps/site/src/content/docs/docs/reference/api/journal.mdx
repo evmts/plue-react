@@ -71,7 +71,7 @@ Fallible journal operations use `JournalError` with a stable `code`.
 | `changes`             | `Effect<PubSub.Subscription<Entry>, never, Scope>`                                                                                                      | post-commit publication, bounded and sliding                                                                                                                                |
 | `project`             | `<S, E, R>(projection: Projection<S, E, R>, options: StreamOptions) => Stream<S, JournalError, R>`                                                      | folds `stream` through a deterministic reducer                                                                                                                              |
 | `awaitRunDrained?`    | `(runId: RunId) => Effect<void, JournalError>`                                                                                                          | waits for queued and active writes for one run outside a transaction                                                                                                        |
-| `flush`               | `Effect<void, JournalError>`                                                                                                                            | barrier for the lossy queue                                                                                                                                                 |
+| `flush`               | `Effect<void, JournalError>`                                                                                                                            | waits for lossy writes and commits deferred entries                                                                                                                         |
 | `checkpoint`          | `(options: CheckpointOptions, owner: OwnerId) => Effect<Checkpoint, JournalError>`                                                                      | durably captures replay state at a committed sequence, in `transact`'s discipline                                                                                           |
 | `latestCheckpoint`    | `(runId: RunId) => Effect<Option<Checkpoint>, JournalError>`                                                                                            | the resync point for a compacted run                                                                                                                                        |
 | `compact`             | `(options: CompactOptions, owner: OwnerId) => Effect<Compacted, JournalError>`                                                                          | truncates strictly below a checkpoint, atomically with the floor advance                                                                                                    |
@@ -90,8 +90,8 @@ savepoints and transaction retries discard their registrations. See
 
 `emitDeferred` queues a fenced lifecycle entry instead of writing it, and the
 run's next durable write through the journal commits it first: the next
-`emitDurable`, `emitDurableUnfenced` or `checkpoint` of the run, a `transact`
-that names the run's partition, or `flush`. Inside an open transaction it writes
+`emitDurable`, `emitDurableUnfenced`, `checkpoint` or `compact` of the run,
+a `transact` that names its partition, or `flush`. Inside a transaction it writes
 at once. The entry's sequence is allocated when it commits, so the run reads in
 emission order and nothing commits behind a reader's cursor. An owner that lost
 the run meanwhile loses what it queued and learns so from its own next fenced
@@ -110,9 +110,12 @@ SQL failures keep the batch for retry. Sequence reservations may leave gaps when
 An entry the journal knows is committed with the same content is dropped
 rather than queued. The journal knows what it committed itself, what its
 startup read retained (the latest `sourceEventCache` entries), and what
-`recall(runId)` read: the run's latest committed entries, in one statement. A
-resumed run recalls its journal once and then re-emits every node record its
-first walk wrote; none of them reaches the database.
+`recall(runId)` reads. Recall reads the latest entries and rewind generation in
+one statement. A newer generation invalidates old identities and allocation
+floors. Managed transactions publish the result at commit. A raw transaction
+without a commit hook can invalidate stale entries but cannot warm this cache.
+Once a reader detects a rewind, delayed callbacks from older recalls cannot
+restore archived identities. Pending lossy entries keep their reservations.
 
 `recorded(input)` answers the same question for a caller that would emit
 durably: `true` when an entry with the producer identity (`sourceId` and
@@ -160,8 +163,8 @@ through any injected [`Consensus`](#consensus).
 `JournalErrorCode` is one of `invalid_event`, `idempotency_conflict`,
 `sequence_conflict`, `fence_lost`, `queue_overflow`, `journal_closed`,
 `sink_failed`, `read_failed`, `decode_failed`, `projection_failed`,
-`checkpoint_invalid`, `reader_behind`, `compacted`, and `unknown`. Each one is
-diagnosed in [Troubleshooting](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/journal/docs/troubleshooting.md).
+`checkpoint_invalid`, `reader_behind`, `compacted`, `lineage_changed` and
+`unknown`. See [Troubleshooting](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/journal/docs/troubleshooting.md) for recovery steps.
 
 ### Receipts
 
@@ -738,7 +741,9 @@ lossless follower. Entries published to `changes` are frozen, so one subscriber
 cannot mutate another's view.
 
 Reads below a run's compaction floor fail with `compacted`. A newest-first
-page that fills is complete and succeeds whatever its cursor. See
+page can succeed below the floor when another matching row proves `hasMore`.
+A rewind during `stream` or `project` fails the follower with `lineage_changed`.
+See
 [Checkpoints and compaction](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/journal/docs/concepts/compaction.md) and the
 [`@smthrs/journal` error codes](/docs/reference/errors/#smthrsjournal).
 
@@ -800,6 +805,9 @@ be quiescent and pending lossy admissions flushed before truncation.
 scope. `SqlJournal` registers automatically, and `SqlTimeTravelStore.archiveAndTruncate`
 notifies after commit for the parent and attached descendants. Re-emitting an
 archived lossy source identity is then admitted against the retained history.
+Journals on other clients must call `recall(runId)` before relying on cached
+identities after a rewind. A running follower checks the generation on every
+page, including empty polls.
 
 ## Native execution facts and human waits
 
@@ -809,6 +817,13 @@ human waits. Current observations include the additive `treeVersion: 1`,
 `parentPolicy`, and redacted `waiting.request`/`waiting.point` metadata. Detached
 subtrees do not roll their questions into an ancestor's status. A settled wait
 leaves the derived open-wait set.
+
+A lifecycle decision with an unknown generation or an invalid sequence
+interrupts verification until a new complete fact establishes a legacy
+baseline. A known diagnostic such as `lease-reconfirmed` without a generation
+leaves the baseline intact. Only exact string decision names qualify.
+Unused sequence numbers are harmless. `foldControl` checks native event
+identifiers and positions before attributing facts to the bound execution.
 
 `Provenance.humanWaits` distinguishes covered events from legacy or unverified
 observations. Old version-1 facts lacking these fields cannot establish tree-wait

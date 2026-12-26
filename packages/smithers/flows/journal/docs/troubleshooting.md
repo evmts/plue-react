@@ -107,8 +107,11 @@ the service, or provide a real layer where one is required.
 
 ## sink_failed
 
-**What happened.** The database failed on a write path. The cause carries the
-underlying `DatabaseError`.
+**What happened.** A write, allocation read, or content fingerprint failed.
+An implicit `emitLossy` may need a fresh producer sequence after a previous
+write commits. If the allocation read fails, the call fails before queueing
+and `flush` has no loss to report for that entry. If the writer loses an
+accepted batch, `flush` reports that loss once.
 
 **What to change.** Read the cause first: a missing table is a composition
 problem, and a locked or unreadable file is an operational one. A transient
@@ -164,6 +167,14 @@ it declined to truncate below.
 **What to change.** Let the reader catch up, or drop it, then compact again.
 Readers in other processes cannot be seen from here, so they are protected by
 the read-side `compacted` guard rather than by this refusal.
+
+## lineage_changed
+
+**What happened.** A rewind changed the run's generation while `stream` or
+`project` was following it. The replacement history may reuse sequence numbers.
+
+**What to change.** Discard the old cursor and projection. Rebuild from the
+current history or a checkpoint in the new generation and start a new follower.
 
 ## compacted
 

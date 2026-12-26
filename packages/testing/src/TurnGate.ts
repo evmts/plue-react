@@ -105,6 +105,6 @@ export const model = (inner: Model.Model, options: ModelOptions): Model.Model =>
       const key = options.key(request)
       return key === undefined
         ? inner.stream(request)
-        : Stream.unwrap(options.gate.hold(key).pipe(Effect.as(inner.stream(request))))
+        : Stream.unwrap(options.gate.hold(key).pipe(Effect.map(() => inner.stream(request))))
     }
   })

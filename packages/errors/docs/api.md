@@ -5,8 +5,8 @@ sidebar:
   order: 2
 ---
 
-`@smthrs/errors` exports eleven names from two modules. Both are importable
-from the root entry point and from their own subpath:
+`@smthrs/errors` exports two modules. You can import their members from the
+root entry point or from each module's subpath.
 
 ```ts
 import { SmithersError, smithersErrorDefinitions } from "@smthrs/errors"
@@ -138,15 +138,30 @@ interface SmithersErrorOptions {
 const isSmithersError: (value: unknown) => value is SmithersError
 ```
 
-Whether `value` is a `SmithersError`. Uses `instanceof` only, so it accepts
-every subclass and rejects an `Error` whose `name` was set to
-`"SmithersError"`. It does not detect an instance produced by a duplicate copy
-of this package; `hasSmithersErrorShape` does.
+Checks `instanceof` against the local `SmithersError` constructor. It accepts
+subclasses and returns `false` if a proxy throws during prototype lookup.
+Use `hasSmithersErrorShape` for errors from another copy of this package.
+
+### SmithersErrorShape
+
+```ts
+interface SmithersErrorShape extends Error {
+  readonly code: SmithersErrorCode
+  readonly summary: string
+  readonly docsUrl: string
+  readonly details?: object | undefined
+}
+```
+
+A foreign error can match this shape without `_tag` or `toJSON()`. Use
+`isSmithersError` when you need those members. The structural check accepts
+objects such as `Date` and `Map` in `details`, so check for individual keys
+before reading them.
 
 ### hasSmithersErrorShape
 
 ```ts
-const hasSmithersErrorShape: (value: unknown) => value is SmithersError
+const hasSmithersErrorShape: (value: unknown) => value is SmithersErrorShape
 ```
 
 Whether `value` has the structural fields of a `SmithersError`. Answers `true`
@@ -156,7 +171,7 @@ when all four hold:
 2. `isSmithersErrorCode(value.code)`, so the code is one of the two documented
    codes.
 3. `value.summary` and `value.docsUrl` are both strings.
-4. `value.details` is absent, or is a non-null object that is not an array.
+4. `value.details` is absent, `undefined`, or a non-null, non-array object.
 
 Every inspection runs inside a `try`. A throwing property getter on any of the
 four fields, or a proxy whose prototype lookup throws, answers `false` rather

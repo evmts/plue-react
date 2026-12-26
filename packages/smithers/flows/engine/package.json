@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/engine",
   "type": "module",
-  "version": "1.0.0-rc.29",
+  "version": "1.0.0-rc.30",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -151,13 +151,13 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0-rc.29",
-    "@smthrs/capability": "1.0.0-rc.29",
-    "@smthrs/crypto": "1.0.0-rc.29",
-    "@smthrs/flow": "1.0.0-rc.29",
-    "@smthrs/journal": "1.0.0-rc.29",
-    "@smthrs/keys": "1.0.0-rc.29",
-    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/canonical": "1.0.0-rc.30",
+    "@smthrs/capability": "1.0.0-rc.30",
+    "@smthrs/crypto": "1.0.0-rc.30",
+    "@smthrs/flow": "1.0.0-rc.30",
+    "@smthrs/journal": "1.0.0-rc.30",
+    "@smthrs/keys": "1.0.0-rc.30",
+    "@smthrs/plan": "1.0.0-rc.30",
     "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
@@ -184,7 +184,8 @@
     "vibelang-unplugin": "0.0.13",
     "vibelang-vite": "0.0.13",
     "vitest": "5.0.0",
-    "@smthrs/fuzz": "workspace:*"
+    "@smthrs/fuzz": "workspace:*",
+    "@smthrs/kernel": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

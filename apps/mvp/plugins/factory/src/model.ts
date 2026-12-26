@@ -41,6 +41,14 @@ export interface Answered {
 
 /** The repository's status: every index document, by its name, with what each view reads typed. */
 export interface Status {
+  readonly stack: {
+    readonly base: string
+    readonly state: string
+    readonly reused: number
+    readonly ms: number
+    readonly changes: ReadonlyArray<{ readonly title: string; readonly rev: number; readonly output: string; readonly state: string }>
+  } | null
+  readonly stackOnly: boolean
   readonly at: Seconds | null
   readonly agents: ReadonlyArray<Agent>
   readonly commits: ReadonlyArray<{ readonly id: string; readonly title: string; readonly author: string; readonly at: Seconds | null; readonly lane: string }>
@@ -138,7 +146,19 @@ const findingOf = (value: Json): Finding => {
 export const statusOf = (documents: ReadonlyArray<{ readonly name: string; readonly body: Json }>): Status => {
   const doc = new Map(documents.map((document) => [document.name, document.body]))
   const vip = fields(doc.get("vip"))
+  const stack = fields(doc.get("factory-stack"))
   return {
+    stackOnly: doc.size === 1 && doc.has("factory-stack"),
+    stack: typeof stack.base !== "string" || !Array.isArray(stack.changes) ? null : {
+      base: text(stack.base).slice(0, 8),
+      state: text(stack.state),
+      reused: count(stack.reused),
+      ms: count(stack.ms),
+      changes: stack.changes.slice(0, 64).map((value) => {
+        const row = fields(value)
+        return { title: text(row.title), rev: count(row.rev), output: text(row.output), state: text(row.state) }
+      }),
+    },
     at: seconds(doc.get("at")),
     agents: list(doc.get("agents")).map(agentOf),
     commits: list(doc.get("commits")).map((value) => {

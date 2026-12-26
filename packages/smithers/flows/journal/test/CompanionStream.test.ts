@@ -3,7 +3,7 @@
  * beside the run's own, named by the SHA-256 of the run id.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import * as JournalEvent from "../src/JournalEvent.ts"
 
 describe("companion stream ids", () => {
@@ -17,11 +17,21 @@ describe("companion stream ids", () => {
     ]
     expect(new Set(ids).size).toBe(4)
     for (const id of ids) {
+      expect(Schema.is(JournalEvent.RunId)(id)).toBe(true)
       expect(JournalEvent.isCompanionRunId(id)).toBe(true)
       expect(id.length).toBeLessThanOrEqual(JournalEvent.maxIdentifierLength)
     }
     expect(ids[0]).toBe(JournalEvent.companionRunId("run-store", "a"))
     expect(JournalEvent.isCompanionRunId("run-x")).toBe(false)
+  })
+
+  it("accepts only names that fit a persistable companion id", () => {
+    const id = JournalEvent.companionRunId("s".repeat(943), "run")
+    expect(id.length).toBe(JournalEvent.maxIdentifierLength)
+    expect(Schema.is(JournalEvent.RunId)(id)).toBe(true)
+    for (const name of ["", "s".repeat(944), "a\u0000b", "\ud800", "\udfff"]) {
+      expect(() => JournalEvent.companionRunId(name, "run")).toThrow()
+    }
   })
 
   it.effect("derives the id from the SHA-256 of the run id's UTF-8 bytes", () =>

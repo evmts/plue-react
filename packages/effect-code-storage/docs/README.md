@@ -22,17 +22,21 @@ what a host needs to import one and browse it.
   `Authorization` header, which Effect's HTTP client never records.
 - **Typed failures without the provider's text.** A failure is a
   `CodeStorageError` with Code Storage's stable `code`, the HTTP status and
-  `Retry-After` in milliseconds as `retryAfterMillis`, the field a durable
-  flow's `RetryPolicy` waits. Its free-text `detail` is never copied, so a
+  `Retry-After` in milliseconds as `retryAfterMillis`. A durable flow uses
+  this hint to raise its backoff within its retry limits.
+  The provider's free-text `detail` is never copied, so a
   failure can be logged and traced as is. `isTransient` says which failures
   may succeed unchanged on another try. Retrying is yours to decide, for
   example with a durable flow's `RetryPolicy`.
 - **Bounded reads.** JSON answers stop at 8 MiB, error bodies at 16 KiB, and a
-  file at the `maxBytes` you pass. A file whose declared size is over the cap
-  fails `too_large` before its body is read.
+  buffered file at the `maxBytes` you pass. An uncompressed file whose
+  declared size exceeds the cap fails `too_large` before its body is read.
+  For encoded responses, `readFile` applies the limit to decoded bytes.
 - **Observable.** Each call is one span, `CodeStorage.<operation>`, whose only
   attribute is the repository, plus one count on `code_storage_requests` by
-  `operation` and `outcome`. Effect's HTTP client span is its child.
+  `operation` and `outcome`. For `streamFile`, this tracks acquisition.
+  `code_storage_file_transfers` records how consumption ended.
+  Effect's HTTP client span is a child of the request span.
 - **Metered.** Every response byte received counts on
   `code_storage_bytes_read` by `operation`, and each page reports its own
   `bytesRead`. Code Storage bills outbound transfer but has no usage API, so
@@ -83,7 +87,7 @@ reads as every call, including `Retry-After`. The client never retries;
 Each call records `CodeStorage.deleteRepo` and one `code_storage_requests`
 count with `operation=deleteRepo` and `outcome=ok`, `defect`, `interrupted` or
 the failure code. Like
-`pullUpstream`, it does not consume the success body. Error-body bytes read
+`pullUpstream`, it releases the success body without reading it. Error-body bytes read
 count on `code_storage_bytes_read` with `operation=deleteRepo`.
 
 The endpoint, scope, 200 acceptance and 409 already-deleted response are from
@@ -161,7 +165,9 @@ From `https://code.storage/docs/llms.txt` and its pages, read 2026-10-19:
   region and inbound addresses. `GET /api/repos/{repo}` and `GET /api/repos`
   return names, default branch, creation time and upstream, with no size.
 - **No published rate limit.** A `429 rate_limited` carries `Retry-After`,
-  the minimum delay, which takes precedence, and the IETF `RateLimit` field.
+  the requested minimum delay, and the IETF `RateLimit` field.
+  To honor this minimum, allow enough time in the flow's `maxMs` and
+  remaining `expirationMs`. Either can shorten the delay.
   The gateway's capacity is dynamic, so there is no `RateLimit-Policy`.
 - **Unknown codes.** New codes can be added; treat an unknown one as its
   status's generic code. The client does.
@@ -190,7 +196,7 @@ on 2026-10-23: `ReposBranchesCreateRequest.base_is_ephemeral` and
 file and commits. The [namespace guide](https://code.storage/docs/repos/ephemeral-branches.md)
 documents the remote suffix and isolation from GitHub.
 
-For a sandbox that may read only one ephemeral branch, use
+For a sandbox that may read only one ephemeral branch in a SHA-1 repository, use
 `GitProxy.uploadPack(request, upstream, branch)` with its persisted branch.
 An ephemeral namespace alone is not an access boundary: it can contain other
 conversations' refs. The scoped proxy synthesizes a one-branch v0 advertisement

@@ -272,6 +272,11 @@ export const make = (plan: PlanLike): PlanLike => ({
 
 const stable = (value: unknown): string => JSON.stringify(canonical(value))
 
+// Reserve quotes for JSON strings so a literal label cannot mimic an escaped
+// one. An empty effect must also stay distinct from an empty list.
+const renderLabel = (value: string, separator: string): string =>
+  value === "" || value.includes(separator) || /["\r\n]/.test(value) ? JSON.stringify(value) : value
+
 /**
  * Renders a plan as a stable, line-oriented canonical string.
  *
@@ -296,10 +301,10 @@ export const render = (plan: PlanLike): string => {
     if (item.mode !== undefined) parts.push(`mode=${item.mode}`)
     parts.push(`tier=${item.tier}`)
     parts.push(`sealed=${item.sealed}`)
-    parts.push(`effects=[${[...item.effects].sort().join(",")}]`)
+    parts.push(`effects=[${item.effects.map((effect) => renderLabel(effect, ",")).join(",")}]`)
     lines.push(parts.join(" "))
   }
-  for (const value of ordered.edges) lines.push(`edge ${value.from} -> ${value.to}`)
+  for (const value of ordered.edges) lines.push(`edge ${edge(value)}`)
   return lines.join("\n")
 }
 
@@ -318,4 +323,5 @@ export const node = (plan: PlanLike, id: string): PlanNodeLike | undefined =>
  * @category formatting
  * @since 0.0.0
  */
-export const edge = (value: PlanLike["edges"][number]): string => `${value.from} -> ${value.to}`
+export const edge = (value: PlanLike["edges"][number]): string =>
+  `${renderLabel(value.from, "->")} -> ${renderLabel(value.to, "->")}`

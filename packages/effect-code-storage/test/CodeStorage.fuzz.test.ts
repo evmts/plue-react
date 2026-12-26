@@ -30,6 +30,7 @@ describe("@smthrs/effect-code-storage comprehensive fuzz security invariants", (
         scoped: Schema.Boolean,
         bodyKind: Schema.Literals([
           "validWant",
+          "unsupportedAck",
           "wrongSha",
           "hasHave",
           "hasShallow",
@@ -44,8 +45,14 @@ describe("@smthrs/effect-code-storage comprehensive fuzz security invariants", (
     const report = await Effect.runPromise(
       Fuzz.run(
         arb,
-        ({ method, path, query, scoped, bodyKind, gitProtocol }) =>
+        (sample) =>
           Effect.gen(function*() {
+            const { bodyKind, gitProtocol } = sample
+            // Exercise both capability fixtures on an eligible route without relying on a rare combination of draws.
+            const negotiation = bodyKind === "validWant" || bodyKind === "unsupportedAck"
+            const { method, path, query, scoped } = negotiation
+              ? { method: "POST", path: "/repo.git/git-upload-pack", query: "", scoped: true }
+              : sample
             let uploadPackCalled = false
             const fakeClient = HttpClient.make((req) => {
               if (req.url.includes("git-upload-pack") && req.headers["git-protocol"] === "version=2") {
@@ -66,12 +73,15 @@ describe("@smthrs/effect-code-storage comprehensive fuzz security invariants", (
             })
             const url = `https://proxy.example${path}${query}`
             const kind = GitProxy.classify(method, url)
+            if (negotiation && kind !== "upload-pack") return false
             if (path.includes("receive-pack") || query.includes("receive-pack")) {
               if (kind !== undefined) return false
             }
 
             let bodyText = "0000"
             if (bodyKind === "validWant") {
+              bodyText = `${pkt(`want ${validSha} side-band-64k ofs-delta\n`)}0000${pkt("done\n")}`
+            } else if (bodyKind === "unsupportedAck") {
               bodyText = `${pkt(`want ${validSha} multi_ack_detailed side-band-64k\n`)}0000${pkt("done\n")}`
             } else if (bodyKind === "wrongSha") {
               bodyText = `${pkt(`want ${otherSha}\n`)}0000${pkt("done\n")}`
@@ -111,18 +121,8 @@ describe("@smthrs/effect-code-storage comprehensive fuzz security invariants", (
               if (uploadPackCalled || res.status !== 403) return false
             }
             if (scoped && kind === "upload-pack") {
-              // Non-tip SHA, shallow, thin-pack, filter, corrupt, badGzip, or v2 protocol MUST be refused (400/403)
-              if (
-                gitProtocol === "version=9" ||
-                bodyKind === "wrongSha" ||
-                bodyKind === "hasShallow" ||
-                bodyKind === "hasThinPack" ||
-                bodyKind === "hasFilter" ||
-                bodyKind === "corrupt" ||
-                bodyKind === "badGzip"
-              ) {
-                if (uploadPackCalled || (res.status !== 400 && res.status !== 403)) return false
-              }
+              const allowed = gitProtocol !== "version=9" && (bodyKind === "validWant" || bodyKind === "hasHave")
+              if (uploadPackCalled !== allowed || res.status !== (allowed ? 200 : 403)) return false
             }
             for (const v of Object.values(res.headers)) {
               if (String(v).includes("TOP_SECRET_GIT_TOKEN_999")) return false

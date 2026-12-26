@@ -322,6 +322,27 @@ describe("SqlJournal durable emission across connections", () => {
       (context) => Context.get(context, Journal) as Service
     )
 
+  for (const identical of [true, false]) {
+    it.live(`allocates implicit lossy identities across alternating connections (identical=${identical})`, () =>
+      withTempFile((filename) =>
+        Effect.scoped(Effect.gen(function*() {
+          const left = yield* connection(filename)
+          const right = yield* connection(filename)
+          const run = runId("alternating")
+          const source = sourceId("shared")
+          const payloads = identical ? [1, 1, 1] : [1, 2, 3]
+          for (const [index, writer] of [left, right, left].entries()) {
+            const receipt = yield* writer.emitLossy(input(run, source, "sample", payloads[index]))
+            expect(receipt).toMatchObject({ _tag: "Accepted", sourceSeq: index })
+            yield* writer.flush
+          }
+          const { entries } = yield* right.entries({ runId: run, limit: 8 })
+          expect(entries.map((entry) => entry.sourceSeq)).toEqual([0, 1, 2])
+          expect(entries.map((entry) => entry.payload)).toEqual(payloads)
+        }))
+      ))
+  }
+
   // Independent connections contend for SQLite's write lock. The current
   // driver returns that contention as a typed SqlError, which the database
   // write contract also verifies. WriteRetry retries the transient failure.

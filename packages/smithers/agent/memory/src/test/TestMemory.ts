@@ -40,6 +40,11 @@ const crypto = Layer.merge(
   })
 )
 
+// One layer build memoizes `TestDatabase.layer`, so another fixture in the same
+// build, such as `TestJournal`, would migrate this database concurrently. If
+// memory's higher block won that race, the ledger would refuse the lower one.
+const privateDatabase = Layer.fresh(TestDatabase.layer)
+
 /**
  * Provides the authoritative memory store over a fresh in-memory database with
  * deterministic test services. Every build allocates its own database and
@@ -48,7 +53,7 @@ const crypto = Layer.merge(
  * @category layers
  * @since 0.1.0
  */
-export const layer = MemoryStore.layer.pipe(Layer.provide(Layer.merge(TestDatabase.layer, crypto)))
+export const layer = MemoryStore.layer.pipe(Layer.provide(Layer.merge(privateDatabase, crypto)))
 
 /**
  * Provides both the authoritative memory store and its in-memory Database.
@@ -56,4 +61,4 @@ export const layer = MemoryStore.layer.pipe(Layer.provide(Layer.merge(TestDataba
  * @category layers
  * @since 0.1.0
  */
-export const layerWithDatabase = Layer.provideMerge(MemoryStore.layer, Layer.merge(TestDatabase.layer, crypto))
+export const layerWithDatabase = Layer.provideMerge(MemoryStore.layer, Layer.merge(privateDatabase, crypto))

@@ -1,5 +1,17 @@
 # @smthrs/testing
 
+## [Unreleased]
+
+### Fixed
+
+- The memory engine compares the payload submitted at claim time and keeps
+  replay slots separate from journal markers. Store construction and engine
+  signatures are unchanged.
+- Command recordings can include optional `stdoutFailure` and `stderrFailure`
+  tags. Existing recordings still replay. Live process methods stay usable.
+- The model server accepts URL-encoded spaces in hold keys and brackets IPv6
+  addresses in the URL it returns.
+
 ## [1.0.0-rc.0]
 
 ### Added
@@ -34,6 +46,8 @@
 
 ### Fixed
 
+- Both reference engines compare retries against the original payload even
+  after caller mutation and accept equal deeply nested payloads.
 - Cyclic fixture snapshots keep their own record and array references without
   freezing the caller's values.
 - Structural assertions compare equal deeply nested values correctly and

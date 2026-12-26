@@ -39,7 +39,10 @@ describe("built artifacts", () => {
   it(
     "preserves constructor identity between root and subpath exports",
     () => {
-      execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: packageRoot })
+      // Smithers provides this revision's lib output. Standalone Vitest needs a fresh build.
+      if (process.env["SMITHERS_TEST_BUILT_PACKAGE"] !== "journal") {
+        execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: packageRoot })
+      }
       execFileSync(process.execPath, ["test/fixtures/artifact-esm.mjs"], { cwd: packageRoot })
       execFileSync(process.execPath, ["test/fixtures/artifact-cjs.cjs"], { cwd: packageRoot })
     },

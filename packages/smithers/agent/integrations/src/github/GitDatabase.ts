@@ -16,7 +16,7 @@
  *   only from the value its caller read.
  * - **A refused or lost update is read back.** GitHub answers a `beforeOid`
  *   mismatch with a generic GraphQL error, and a lost answer says nothing, so
- *   after any failure the refs are read: a ref that left its old value is a
+ *   after an ambiguous failure the refs are read. A ref that moved is a
  *   `conflict`; every ref at its new value is the update having landed; every
  *   ref still at its old value is `unavailable`, and retrying is safe.
  * - **Capability.** A GitHub without the `updateRefs` mutation fails
@@ -120,7 +120,7 @@ const person = (who: Repository.Person) => ({ name: who.name, email: who.email, 
 
 const base64Text = (content: string): string => {
   const bytes = Uint8Array.from(atob(content.replace(/\s/g, "")), (char) => char.charCodeAt(0))
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes)
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
 }
 
 // A GraphQL error saying the server has no `updateRefs` mutation.
@@ -177,10 +177,18 @@ export const make = (
           RefsAnswer
         )
         const found = answer.data?.repository
+        if (answer.errors?.length) return yield* fail("unavailable", method, "GitHub reported a ref lookup error")
         if (found === undefined || found === null) {
           return yield* fail("unavailable", method, "GitHub answered no repository")
         }
-        return refs.map((ref, i): Repository.RefValue => ({ ref, oid: found[`r${i}`]?.target?.oid ?? null }))
+        const values: Array<Repository.RefValue> = []
+        for (const [i, ref] of refs.entries()) {
+          const entry = found[`r${i}`]
+          if (entry === null) values.push({ ref, oid: null })
+          else if (entry?.target && Repository.isObjectId(entry.target.oid)) values.push({ ref, oid: entry.target.oid })
+          else return yield* fail("unavailable", method, "GitHub returned an incomplete ref lookup")
+        }
+        return values
       })
 
     return Repository.make({
@@ -190,7 +198,11 @@ export const make = (
           Effect.gen(function*() {
             const id = yield* Repository.requireObjectId("readBlob", oid)
             const blob = yield* rest("readBlob", "GET", `git/blobs/${id}`, undefined, BlobAnswer)
-            return blob.encoding === "base64" ? base64Text(blob.content) : blob.content
+            if (blob.encoding !== "base64") return blob.content
+            return yield* Effect.try({
+              try: () => base64Text(blob.content),
+              catch: () => Repository.repositoryError("unavailable", "readBlob", "GitHub returned unreadable text")
+            })
           })
         ),
       writeBlob: (text) =>
@@ -297,10 +309,9 @@ export const make = (
               if (id === undefined) return yield* fail("unavailable", "updateRefs", "GitHub answered no repository")
               repositoryId = id
             }
-            const sent = yield* graphql(
-              "updateRefs",
-              "mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }",
-              {
+            const sent = yield* client.request("POST", "/graphql", {
+              query: "mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }",
+              variables: {
                 input: {
                   repositoryId,
                   clientMutationId: operation,
@@ -311,9 +322,15 @@ export const make = (
                     force: true
                   }))
                 }
-              },
-              UpdateAnswer
-            ).pipe(Effect.result)
+              }
+            }, { schema: UpdateAnswer }).pipe(Effect.result)
+            if (
+              sent._tag === "Failure" &&
+              (sent.failure.details?.["rateLimited"] === true || sent.failure.reason === "rate-limited")
+            ) {
+              return yield* Effect.fail(fromIntegration("updateRefs")(sent.failure))
+            }
+            const delay = sent._tag === "Failure" ? waitOf(sent.failure.details) : undefined
             if (sent._tag === "Success") {
               const errors = sent.success.errors ?? []
               if (missingMutation(errors)) {
@@ -327,14 +344,32 @@ export const make = (
               }
             }
             // Refused or lost: what the refs hold now says which.
-            const now = yield* readRefs("updateRefs", updates.map((update) => update.ref))
+            const now = yield* readRefs("updateRefs", updates.map((update) => update.ref)).pipe(
+              Effect.mapError((error) =>
+                error.code === "unavailable" && delay !== undefined && delay > (error.retryAfterMillis ?? 0)
+                  ? Repository.repositoryError(
+                    "unavailable",
+                    "updateRefs",
+                    "GitHub did not confirm the update",
+                    undefined,
+                    delay
+                  )
+                  : error
+              )
+            )
             const at = (ref: string) => now.find((value) => value.ref === ref)!.oid
             if (updates.every((update) => at(update.ref) === update.after)) return
             const moved = updates.filter((update) => at(update.ref) !== update.before).map((update) => update.ref)
             if (moved.length > 0) {
               return yield* fail("conflict", "updateRefs", "a ref no longer holds its old value", moved)
             }
-            return yield* fail("unavailable", "updateRefs", "GitHub refused or lost the update; no ref moved")
+            return yield* Effect.fail(Repository.repositoryError(
+              "unavailable",
+              "updateRefs",
+              "GitHub refused or lost the update; no ref moved",
+              undefined,
+              delay
+            ))
           })
         )
     })

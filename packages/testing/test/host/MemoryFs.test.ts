@@ -159,6 +159,18 @@ describe("TestHost memory filesystem operations", () => {
       expect(decoder.decode(second)).toBe("stable")
     }))
 
+  it("isolates stored bytes from a Node Buffer view and subsequent reads", async () => {
+    const memory = makeMemoryFs()
+    const input = Buffer.from("[stable]").subarray(1, 7)
+    await memory.writeFile("/copy.txt", input)
+    input.fill(0)
+
+    const first = await memory.readFile("/copy.txt")
+    expect(decoder.decode(first)).toBe("stable")
+    first.fill(1)
+    expect(decoder.decode(await memory.readFile("/copy.txt"))).toBe("stable")
+  })
+
   it.effect("stats files and directories with the corresponding type and mtime", () =>
     Effect.gen(function*() {
       const fs = fileSystem()

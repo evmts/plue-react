@@ -7,6 +7,9 @@
  * cursor, so one bad line never stops the queue or shifts the letters after
  * it.
  *
+ * A read can catch the last line half written. It is not counted until it is
+ * whole, so the letter it becomes is still after the cursor.
+ *
  * A change id is handed in once. The queue forgets a change when it ends, so
  * it cannot refuse an ended id itself; the inbox does. An `enqueue` line whose
  * id an earlier line already enqueued is passed over like a line that is not
@@ -69,19 +72,30 @@ export interface Options {
 const unavailable = (detail: string) => new Unavailable({ service: "inbox", detail })
 
 /**
+ * The inbox's text; empty when the file does not exist yet.
+ */
+const text = (path: string): Effect.Effect<string, Unavailable, FileSystem.FileSystem> =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    return (yield* fs.exists(path)) ? yield* fs.readFileString(path) : ""
+  }).pipe(Effect.catchTag("PlatformError", (error) => Effect.fail(unavailable(error.message))))
+
+/**
  * The lines of the inbox file; none when the file does not exist yet.
+ *
+ * A last line with no line break yet is left out until it holds a whole
+ * letter: part of a JSON object is never a letter, so a line that is one has
+ * been written to its end.
  *
  * @category accessors
  * @since 0.1.0
  */
 export const lines = (path: string): Effect.Effect<ReadonlyArray<string>, Unavailable, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const exists = yield* fs.exists(path)
-    if (!exists) return []
-    const text = yield* fs.readFileString(path)
-    return text.split("\n").filter((line) => line.trim() !== "")
-  }).pipe(Effect.catchTag("PlatformError", (error) => Effect.fail(unavailable(error.message))))
+  Effect.map(text(path), (written) => {
+    const all = written.split("\n")
+    if (letter(all.at(-1)!) === undefined) all.pop()
+    return all.filter((line) => line.trim() !== "")
+  })
 
 /**
  * The letter a line holds, or `undefined` for a line that is not a letter.
@@ -101,7 +115,8 @@ export const letter = (line: string): Letter | undefined => {
 
 /**
  * Appends one letter to the inbox file. This is what an `enqueue` command
- * calls.
+ * calls. Require a line break before adding a letter, as another writer
+ * might still be completing the last line. Writers must append whole lines.
  *
  * @category constructors
  * @since 0.1.0
@@ -112,8 +127,15 @@ export const append = (
 ): Effect.Effect<void, Unavailable, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
-    yield* fs.writeFileString(path, JSON.stringify(line) + "\n", { flag: "a" })
-  }).pipe(Effect.catchTag("PlatformError", (error) => Effect.fail(unavailable(error.message))))
+    const file = yield* fs.open(path, { flag: "a+" })
+    const { size } = yield* file.stat
+    if (size > 0n) {
+      const last = new Uint8Array(1)
+      yield* file.read(last, { position: size - 1n })
+      if (last[0] !== 10) return yield* unavailable("Finish the last inbox line with a newline before appending")
+    }
+    yield* file.writeAll(new TextEncoder().encode(JSON.stringify(line) + "\n"))
+  }).pipe(Effect.scoped, Effect.catchTag("PlatformError", (error) => Effect.fail(unavailable(error.message))))
 
 /**
  * The `Inbox` over a file.

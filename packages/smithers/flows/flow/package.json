@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/flow",
   "type": "module",
-  "version": "1.0.0-rc.29",
+  "version": "1.0.0-rc.30",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -340,11 +340,11 @@
     "coverage": "vitest --coverage --coverage.reportsDirectory=coverage"
   },
   "dependencies": {
-    "@smthrs/crypto": "1.0.0-rc.29",
-    "@smthrs/keys": "1.0.0-rc.29",
-    "@smthrs/plan": "1.0.0-rc.29",
-    "@smthrs/canonical": "1.0.0-rc.29",
-    "@smthrs/capability": "1.0.0-rc.29"
+    "@smthrs/crypto": "1.0.0-rc.30",
+    "@smthrs/keys": "1.0.0-rc.30",
+    "@smthrs/plan": "1.0.0-rc.30",
+    "@smthrs/canonical": "1.0.0-rc.30",
+    "@smthrs/capability": "1.0.0-rc.30"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",

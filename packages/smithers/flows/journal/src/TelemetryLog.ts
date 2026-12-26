@@ -28,7 +28,7 @@ import * as Redacted from "effect/Redacted"
 import * as References from "effect/References"
 import * as Schema from "effect/Schema"
 import * as Tracer from "effect/Tracer"
-import { type operations, TelemetryText } from "./internal/TelemetryText.ts"
+import { operations, TelemetryText } from "./internal/TelemetryText.ts"
 import * as Redaction from "./Redaction.ts"
 
 /**
@@ -331,7 +331,8 @@ const snapshotValue = (
   value: unknown,
   budget: SnapshotBudget,
   ancestors: WeakSet<object>,
-  depth = 0
+  depth = 0,
+  annotationKeys?: ReadonlyArray<string>
 ): unknown => {
   if (budget.bytes <= 0) return truncatedMarker
   if (depth > maximumSnapshotDepth) return Redaction.depthMarker
@@ -424,7 +425,7 @@ const snapshotValue = (
       return output
     }
     const record: Record<string, unknown> = Object.create(null)
-    const names = Object.getOwnPropertyNames(value)
+    const names = annotationKeys ?? Object.getOwnPropertyNames(value)
     for (let index = 0; index < names.length && budget.members > 0; index++) {
       budget.members--
       const key = names[index]!
@@ -468,30 +469,27 @@ const isLog = Schema.is(Log)
  * the budget names the loss inside a record instead of replacing the record
  * with a scalar the schema refuses.
  */
-const snapshotAnnotations = (value: unknown, budget: SnapshotBudget): Readonly<Record<string, unknown>> => {
-  const snapshot = snapshotValue(value, budget, new WeakSet())
+const snapshotAnnotations = (
+  value: unknown,
+  budget: SnapshotBudget,
+  keys?: ReadonlyArray<string>
+): Readonly<Record<string, unknown>> => {
+  const snapshot = snapshotValue(value, budget, new WeakSet(), 0, keys)
   return typeof snapshot === "object" && snapshot !== null && !Array.isArray(snapshot)
     ? snapshot as Readonly<Record<string, unknown>>
     : { [truncatedMarker]: truncatedMarker }
 }
 
-/**
- * The fiber's annotations without the producer's names, which the producer's
- * own values replace. An unusable reference contributes nothing beside them.
- */
+/** Filter producer keys before reading the remaining data descriptors. */
 const others = (
   fiberAnnotations: unknown,
-  own: Readonly<Record<string, unknown>>
+  own: Readonly<Record<string, unknown>>,
+  budget: SnapshotBudget
 ): Readonly<Record<string, unknown>> => {
   if (typeof fiberAnnotations !== "object" || fiberAnnotations === null || Array.isArray(fiberAnnotations)) return {}
-  const copy: Record<string, unknown> = { ...fiberAnnotations }
-  for (const key of Object.keys(own)) delete copy[key]
-  return copy
+  const keys = Object.keys(fiberAnnotations).filter((key) => !Object.hasOwn(own, key))
+  return keys.length === 0 ? {} : snapshotAnnotations(fiberAnnotations, budget, keys)
 }
-
-/** The fiber's other annotations, copied only when there are any. */
-const rest = (values: Readonly<Record<string, unknown>>, budget: SnapshotBudget): Readonly<Record<string, unknown>> =>
-  Object.keys(values).length === 0 ? {} : snapshotAnnotations(values, budget)
 
 /**
  * Snapshots one Effect log event into a bounded, redacted, decodable
@@ -513,7 +511,15 @@ export const snapshot = (options: Logger.Options<unknown>, settings: SnapshotOpt
     ? Math.max(0, Math.min(maximumSnapshotBytes, Math.floor(requested)))
     : maximumSnapshotBytes
   const bounded = settings.maximumBytes !== undefined
-  const kept = settings.annotations ?? {}
+  // A fallback can outlive both the caller and its fiber. Give attribution
+  // its own bounded copy even if the record budget or fiber was unusable.
+  const kept = () =>
+    snapshotAnnotations(settings.annotations ?? {}, {
+      text: operations,
+      bytes: maximumSnapshotBytes,
+      members: maximumSnapshotMembers,
+      limit: maximumSnapshotBytes
+    })
   try {
     const text = Context.get(options.fiber.context, TelemetryText)
     const span = Option.getOrUndefined(Context.getOption(options.fiber.context, Tracer.ParentSpan))
@@ -552,7 +558,7 @@ export const snapshot = (options: Logger.Options<unknown>, settings: SnapshotOpt
         message,
         annotations: own === undefined
           ? snapshotAnnotations(fiberAnnotations, budget)
-          : { ...own, ...rest(others(fiberAnnotations, own), budget), ...own },
+          : { ...own, ...others(fiberAnnotations, own, budget), ...own },
         cause: snapshotCause(options.cause, budget),
         fiberId: options.fiber.id,
         ...ids,
@@ -580,7 +586,7 @@ export const snapshot = (options: Logger.Options<unknown>, settings: SnapshotOpt
       : {
         ...projected.candidate,
         message: truncatedMarker,
-        annotations: kept,
+        annotations: kept(),
         cause: { version: 1, reasons: [] }
       }
   } catch {
@@ -588,7 +594,7 @@ export const snapshot = (options: Logger.Options<unknown>, settings: SnapshotOpt
       version: 1,
       level: options.logLevel,
       message: unrenderableMarker,
-      annotations: kept,
+      annotations: kept(),
       cause: { version: 1, reasons: [] },
       fiberId: options.fiber.id,
       timestamp: options.date.toISOString()

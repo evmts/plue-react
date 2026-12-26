@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
-import { describe, test } from "vitest"
+import { describe, expect, test } from "vitest"
 import * as GitProxy from "../src/GitProxy.ts"
 import * as bounded from "../src/internal/bounded.ts"
 import * as scopedGit from "../src/internal/scopedGit.ts"
@@ -14,9 +14,9 @@ const sampleUrls = [
 
 const tipSha = "0123456789abcdef0123456789abcdef01234567"
 const encoder = new TextEncoder()
-const negotiationPayload = encoder.encode(
-  `${scopedGit.packet(`want ${tipSha} multi_ack_detailed side-band-64k\n`)}0000${scopedGit.packet("done\n")}`
-)
+const want = scopedGit.packet(`want ${tipSha} side-band-64k ofs-delta\n`) + "0000"
+const done = scopedGit.packet("done\n")
+const negotiationPayload = encoder.encode(want + scopedGit.packet(`have ${"b".repeat(40)}\n`) + done)
 
 const streamChunks: ReadonlyArray<Uint8Array> = Array.from(
   { length: 32 },
@@ -33,6 +33,7 @@ describe("effect-code-storage hot paths", () => {
   })
 
   test("scopedGit pkt-line framing and negotiation check", async ({ bench }) => {
+    expect(scopedGit.negotiation(negotiationPayload, tipSha)).toBe(want + done)
     await bench("validate branch + frame pkt-line + inspect upload-pack negotiation", () => {
       scopedGit.validBranch("feat/incremental-bench-targets")
       scopedGit.packet(`want ${tipSha}\n`)

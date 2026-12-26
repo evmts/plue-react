@@ -197,6 +197,33 @@ const getJson = (url: string, path: string) =>
     fetch(new URL(path, url)).then((response) => response.json() as Promise<Record<string, unknown>>)
   )
 
+describe("ModelServerCli.serve", () => {
+  it.live("releases a --hold capture containing spaces through its encoded URL", () =>
+    Effect.gen(function*() {
+      const config = ModelServerCli.parse(["--script", "builtin", "--hold", "\\[HOLD ([a-z ]+)\\]"], {})
+      const { url } = yield* ModelServerCli.serve(config)
+      const holdKey = "draft plan"
+      const turn = yield* Effect.forkChild(post(url, ModelServer.paths.chat, chatBody(`[HOLD ${holdKey}]`)))
+      const held = yield* Effect.promise(() => fetch(`${url}${ModelServer.paths.held}`).then((r) => r.text())).pipe(
+        Effect.repeat({ until: (body) => body !== "[]" })
+      )
+      expect(JSON.parse(held)).toEqual([holdKey])
+      expect((yield* post(url, `${ModelServer.paths.release}draft%2`, {})).status).toBe(404)
+      expect((yield* post(url, `${ModelServer.paths.release}${encodeURIComponent(holdKey)}`, {})).status).toBe(204)
+      expect((yield* Fiber.join(turn)).body).toContain("scripted")
+      expect(yield* getJson(url, ModelServer.paths.turns)).toMatchObject({ held: [] })
+    }).pipe(Effect.scoped, Effect.timeout("5 seconds")))
+
+  it.live("returns a usable base URL for an IPv6 loopback listener", () =>
+    Effect.gen(function*() {
+      const config = ModelServerCli.parse(["--script", "builtin", "--host", "::1"], {})
+      const { url } = yield* ModelServerCli.serve(config)
+      expect(url).toMatch(/^http:\/\/\[::1\]:\d+$/)
+      const health = yield* Effect.promise(() => fetch(new URL(ModelServer.paths.health, url)).then((r) => r.text()))
+      expect(health).toBe("ok")
+    }).pipe(Effect.scoped))
+})
+
 describe("ModelServerCli.run --script builtin", () => {
   it.live("answers builtin steps and judgments, settles any other turn, and traces each", () =>
     withDirectory((directory) =>

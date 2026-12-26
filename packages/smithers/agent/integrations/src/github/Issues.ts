@@ -370,7 +370,8 @@ const byAuthor = (item: unknown, author: string | undefined): boolean => {
   if (author === undefined) return true
   // Only called behind markedWith, which established an object with a body.
   const user = (item as { readonly user?: unknown }).user
-  return typeof user === "object" && user !== null && (user as { readonly login?: unknown }).login === author
+  return typeof user === "object" && user !== null && "login" in user && typeof user.login === "string" &&
+    user.login.toLowerCase() === author.toLowerCase()
 }
 
 const isPullRequest = (item: unknown): boolean =>
@@ -433,7 +434,10 @@ export const listComments = (
     const issue = yield* requireIssueNumber(number)
     const since = yield* requireSince(options?.since)
     const path = `/repos/${repository}/issues/${issue}/comments`
-    const page = yield* client.paginate(`${path}${query({ since })}`, { maxPages: options?.maxPages })
+    const page = yield* client.paginate(`${path}${query({ since })}`, {
+      requireArray: true,
+      maxPages: options?.maxPages
+    })
     const items = yield* decodeAll(IssueComment, page.items, path)
     return { items, truncated: page.truncated }
   }).pipe(Effect.withSpan("GitHub.Issues.listComments", { attributes: spanAttributes(owner, repo, number) }))
@@ -460,7 +464,11 @@ export const listAllIssuesPage = (
     const client = yield* GitHubClient
     const repository = yield* requireRepositoryPath(owner, repo)
     const query = options?.cursor ?? "state=all&sort=created&direction=asc"
-    const page = yield* client.paginate(`/repos/${repository}/issues?${query}`, { maxPages: 1, withNext: true })
+    const page = yield* client.paginate(`/repos/${repository}/issues?${query}`, {
+      requireArray: true,
+      maxPages: 1,
+      withNext: true
+    })
     const next = page.next ?? null
     return { items: page.items, next: next === null ? null : new URL(next).search.slice(1) }
   }).pipe(Effect.withSpan("GitHub.Issues.listAllIssuesPage"))
@@ -481,7 +489,10 @@ export const listSubIssues = (
     const client = yield* GitHubClient
     const repository = yield* requireRepositoryPath(owner, repo)
     const issue = yield* requireIssueNumber(number)
-    const page = yield* client.paginate(`/repos/${repository}/issues/${issue}/sub_issues`, { maxPages: 1 })
+    const page = yield* client.paginate(`/repos/${repository}/issues/${issue}/sub_issues`, {
+      requireArray: true,
+      maxPages: 1
+    })
     return page.items
   }).pipe(Effect.withSpan("GitHub.Issues.listSubIssues", { attributes: spanAttributes(owner, repo, number) }))
 
@@ -561,7 +572,7 @@ export const findIssueByWrite = (
     const path = `/repos/${repository}/issues`
     const page = yield* client.paginate(
       `${path}${query({ state: "all", sort: "created", direction: "desc", since })}`,
-      { maxPages: RECONCILE_PAGES }
+      { requireArray: true, maxPages: RECONCILE_PAGES }
     )
     // Newest first, so the last match is the earliest created.
     let found: unknown
@@ -596,7 +607,7 @@ export const findCommentByWrite = (
     const writeId = yield* requireWriteId(options.writeId)
     const since = yield* requireSince(options.since)
     const path = `/repos/${repository}/issues/${issue}/comments`
-    const page = yield* client.paginate(`${path}${query({ since })}`, { maxPages: RECONCILE_PAGES })
+    const page = yield* client.paginate(`${path}${query({ since })}`, { requireArray: true, maxPages: RECONCILE_PAGES })
     // Oldest first, so the first match is the earliest created.
     const found = page.items.find((item) => markedWith(item, writeId) && byAuthor(item, options.author))
     if (found === undefined && page.truncated) return yield* Effect.fail(incomplete("findCommentByWrite"))

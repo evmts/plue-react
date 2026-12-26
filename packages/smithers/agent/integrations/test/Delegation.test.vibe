@@ -521,6 +521,26 @@ it.live("the site client signs, calls the one route, and maps every answer", () 
   const missing = try live(keyed.find(key))
   override = { status: 200, body: { number: 3 } }
   const receipt = try live(keyed.perform(key))
+  for (const body of [{}, { id: 5 }, { number: 0 }, { number: -2 }, { number: 2.5 }]) {
+    override = { status: 200, body }
+    const incomplete = try Effect.result(live(keyed.perform(key)))
+    override = { status: 200, body: { found: true, receipt: body } }
+    const incompleteFind = try Effect.result(live(keyed.find(key)))
+    try Effect.try(() => {
+      expect(incomplete._tag === "Failure" && incomplete.failure.reason).toBe("unknown")
+      expect(incompleteFind._tag === "Failure" && incompleteFind.failure.reason).toBe("unavailable")
+    })
+  }
+  override = { status: 200, body: { found: true } }
+  const noReceipt = try Effect.result(live(keyed.find(key)))
+  try Effect.try(() => expect(noReceipt._tag).toBe("Failure"))
+  for (const op of [branchOp, commitOp, commentOp, pullOp]) {
+    override = { status: 200, body: {} }
+    const incomplete = try Effect.result(live(client.keyed(7, f.installed.delegation, op).perform(key)))
+    try Effect.try(() => expect(incomplete._tag).toBe("Failure"))
+  }
+  try live(client.write(7, f.installed.delegation, key, unkeyedOps[0]!))
+  override = { status: 200, body: { number: 3 } }
   try live(client.write(7, f.installed.delegation, key, create))
   try live(client.revoke(7, f.installed.delegation))
   override = { status: 200, body: "malformed" }
@@ -556,12 +576,12 @@ it.live("the site client signs, calls the one route, and maps every answer", () 
   try promise(() => server.close())
   const unreachable = try Effect.result(live(keyed.perform(key)))
   try Effect.try(() => {
-    expect(notJson._tag === "Failure" && notJson.failure.reason).toBe("unavailable")
+    expect(notJson._tag === "Failure" && notJson.failure.reason).toBe("unknown")
     expect(brokenTransport._tag === "Failure" && brokenTransport.failure.reason).toBe("unavailable")
     expect(found).toEqual(Option.some({ number: 9, id: 5 }))
     expect(missing).toEqual(Option.none())
     expect(receipt).toEqual({ number: 3 })
-    expect(badReceipt._tag === "Failure" && badReceipt.failure.reason).toBe("unavailable")
+    expect(badReceipt._tag === "Failure" && badReceipt.failure.reason).toBe("unknown")
     expect(badFind._tag === "Failure" && badFind.failure.reason).toBe("unavailable")
     expect(refusal._tag === "Failure" && refusal.failure.reason).toBe("install")
     expect(unknownAnswer._tag === "Failure" && unknownAnswer.failure.reason).toBe("unavailable")
@@ -577,6 +597,26 @@ it.live("the site client signs, calls the one route, and maps every answer", () 
     expect(noBranch).toEqual(Option.none())
     expect(unreachable._tag === "Failure" && unreachable.failure.reason).toBe("unavailable")
   })
+})
+
+it.effect("an unreadable success leaves a write unknown and its receipt lookup unavailable", () => effect {
+  const site = try Delegation.site({ origin, brokerOrigin, secret })
+  const keyed = site.keyed(7, "d".repeat(43), create)
+  let requests = 0
+  const http = HttpClient.make((request) => effect {
+    requests += 1
+    const truncated = HttpServerResponse.text("{", { status: 200, contentType: "application/json" })
+    return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(truncated))
+  })
+  provide HttpClient.HttpClient = http {
+    const write = try Effect.result(keyed.perform(key))
+    const lookup = try Effect.result(keyed.find(key))
+    try Effect.try(() => {
+      expect(write._tag === "Failure" && write.failure.reason).toBe("unknown")
+      expect(lookup._tag === "Failure" && lookup.failure.reason).toBe("unavailable")
+      expect(requests).toBe(2)
+    })
+  }
 })
 
 it.effect("a delegated read keeps its query: a read at a commit reads that commit", () => effect {

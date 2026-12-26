@@ -46,6 +46,23 @@ const doneWith = (value: unknown) => {
 }
 
 describe("Graph.build payload walk", () => {
+  it("preserves an array of planned inputs when splicing a low-level inline call", () => {
+    const Forward = Flow.make("graph-edges/forward", {
+      payload: { label: Schema.optionalKey(Schema.String) },
+      success: Schema.Unknown,
+      body: (payload) => Node.succeed(payload)
+    })
+    // Node.flowCall accepts arbitrary payloads. Filling missing struct
+    // fields by spreading this array would turn it into a numbered record.
+    const graph = Graph.build(
+      Node.bindPlanned(Node.succeed(42), (value) => Node.flowCall(Forward, Forward._tag, "inline", [value]))
+    )
+    expect(node(graph, "root.then.flow").draft.material.inputs).toEqual([
+      { _tag: "Literal", value: [{ _tag: "PlannedInput", input: 0, path: [] }] },
+      { _tag: "Ref", from: "root.andThen", path: [] }
+    ])
+  })
+
   it("hydrates one container a payload holds twice, since sharing it is not a cycle", () => {
     const shared = { value: 1 }
     const graph = Graph.build(Node.succeed({ left: shared, right: shared }))

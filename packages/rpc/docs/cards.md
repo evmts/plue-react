@@ -43,6 +43,10 @@ validation, including file diagnostic caps. Consumers must require the patch kin
 to match the existing card, merge payload fields, then validate the resulting card
 with `CardSchema` before storing the parsed result. The UI store fills in the
 existing kind for local transitions; model frames must provide it.
+An `agents` update must stay within its host or cloud inventory. To switch
+inventories, replace the whole payload. Mixed inventories fail validation.
+When both file diagnostics and a total are present, the total must cover
+every returned diagnostic.
 Legacy kinds, including `env`, are not accepted by `CardPatchSchema`.
 Recorded environment rows discard `value` rather than keeping a masked preview.
 

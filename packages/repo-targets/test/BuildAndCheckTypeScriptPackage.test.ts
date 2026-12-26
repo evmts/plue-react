@@ -15,11 +15,13 @@ import { cpSync, globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 
 import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
+import { Package as ModelPackage } from "../../smithers/agent/model/PACKAGE.ts"
 import { Package as PluginPackage } from "../../smithers/agent/plugin/PACKAGE.ts"
 import { Package as RegistryPackage } from "../../smithers/agent/registry/PACKAGE.ts"
 import * as Discovery from "../../smithers/agent/registry/src/Discovery.ts"
 import { inputPackage } from "../../smithers/build/build-cli/src/internal/InputPackage.ts"
 import { Package as DatabasePackage } from "../../smithers/flows/database/PACKAGE.ts"
+import { Package as JournalPackage } from "../../smithers/flows/journal/PACKAGE.ts"
 import { Package as ObservabilityPackage } from "../../smithers/flows/observability/PACKAGE.ts"
 import { Package as StepCachePackage } from "../../smithers/flows/step-cache/PACKAGE.ts"
 import { BuildAndCheckTypeScriptPackage } from "../src/BuildAndCheckTypeScriptPackage.ts"
@@ -348,12 +350,15 @@ describe("BuildAndCheckTypeScriptPackage test data", () => {
       Target.metadata(target).target === "NodeTest"
     )
     expect(matrix).toBeDefined()
-    for (const [suite, lib, name] of [
-      [matrix!, DatabasePackage.lib, "database"],
-      [DatabasePackage.test, DatabasePackage.lib, "database"],
-      [ObservabilityPackage.test, ObservabilityPackage.lib, "observability"],
-      [StepCachePackage.test, StepCachePackage.lib, "step-cache"]
-    ] as const) {
+    for (
+      const [suite, lib, name] of [
+        [matrix!, DatabasePackage.lib, "database"],
+        [DatabasePackage.test, DatabasePackage.lib, "database"],
+        [JournalPackage.test, JournalPackage.lib, "journal"],
+        [ObservabilityPackage.test, ObservabilityPackage.lib, "observability"],
+        [StepCachePackage.test, StepCachePackage.lib, "step-cache"]
+      ] as const
+    ) {
       expect(Target.metadata(suite).dependencies, name).toContain(lib)
       expect(attrsOf<{ readonly env: Record<string, string> }>(suite).env, name).toMatchObject({
         SMITHERS_TEST_BUILT_PACKAGE: name
@@ -363,6 +368,14 @@ describe("BuildAndCheckTypeScriptPackage test data", () => {
       expect(paths, name).toContain("test/fixtures/artifact-cjs.cjs")
       if (name === "database") expect(paths).toContain("test/fixtures/artifact-types.mjs")
     }
+  })
+
+  it("runs model consumers against the built library and declares the package file checked by the changelog", () => {
+    expect(Target.metadata(ModelPackage.test).dependencies).toContain(ModelPackage.lib)
+    expect(attrsOf<{ readonly env: Record<string, string> }>(ModelPackage.test).env).toMatchObject({
+      SMITHERS_TEST_BUILT_PACKAGE: "model"
+    })
+    expect(declaredInputs(ModelPackage.test)).toContain("PACKAGE.ts")
   })
 
   it("declares both artifact fixtures executed by the plugin suite", () => {
@@ -862,6 +875,16 @@ describe("BuildAndCheckTypeScriptPackage option propagation", () => {
 })
 
 describe("BuildAndCheckTypeScriptPackage declaration failures", () => {
+  it("rejects benchHosts when benchProgram selects NodeBench", () => {
+    expect(() =>
+      BuildAndCheckTypeScriptPackage({
+        cwd: "packages/example",
+        benchProgram: Input.file("bench/run.mjs"),
+        benchHosts: ["linux"]
+      })
+    ).toThrow(/benchHosts.*benchProgram/)
+  })
+
   it("rejects a non-integer testTimeoutMs at declaration time, as the README's failure contracts state", () => {
     expect(() =>
       BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/smithers/flows/plan", testTimeoutMs: 1.5 })
@@ -974,6 +997,7 @@ it("forwards VitestBench options to the package bench target", () => {
     readme: extraDep
   })
   expect(Target.metadata(targets.bench).target).toBe("VitestBench")
+  expect(Target.metadata(targets.bench).hosts).toEqual(["linux"])
 })
 
 it("emits a NodeBench target when benchProgram is declared, with and without packageManager", () => {

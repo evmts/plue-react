@@ -84,7 +84,9 @@ recorded. A body that has not started yet observes the flag on its first
 instruction and self-interrupts, so a cancellation that arrives before the work
 does still counts.
 
-A child execution is cancelled with its parent. The engine records the linked
+A child execution is cancelled with its parent. A refused join creates no
+link, so cancellation leaves the original execution alone. A rejected new
+submission leaves the id available for a later run. The engine records the linked
 cancellation when the parent is torn down interrupted; a store that cannot
 record it has the failure logged rather than swallowed, and a durable store
 cascades cancellation over its own persisted parent edges independently, so the

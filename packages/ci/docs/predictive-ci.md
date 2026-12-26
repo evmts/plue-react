@@ -136,10 +136,35 @@ runs capture the additional signals.
 
 The default store in a Git checkout is `<git-dir>/smithers-ci/predictive`.
 It contains changed paths, labels, outcomes, durations, model data and
-verification records. Treat it as repository data. A fresh CI checkout will
-not automatically inherit another machine's history. Use `smithers-ci predict disable`
+verification records. Treat it as repository data. Use `smithers-ci predict disable`
 to turn off predictive ranking, or omit the predictive flags for ordinary
 verification. Use `smithers-ci predict enable` to undo that setting.
+
+### Keep history on short-lived runners
+
+A fresh CI checkout starts with an empty store. In a [replay of 18 projects](https://github.com/smithersai/smithers/blob/main/packages/ci/benchmarks/results/2026-12-25-history-portability/README.md),
+the median simulated time to the first newly failing check on four workers
+was 110.5 seconds with restored history, 205 seconds with an empty store and
+235 seconds in the usual order. These times exclude startup, scoring, training
+and copying.
+
+Save `observations.jsonl` after each run. Run `smithers-ci predict train` to
+create `model.json` and save it too. Running `check --predict` alone does
+not train a model. Restore both files before the next check. Together they
+reproduced the original order on all 565 changes in the replay. Either file
+alone helped at the median.
+
+Restore the repository's trusted `config.json` if present. Without it the store
+uses default settings. To keep prediction disabled on a fresh runner, restore
+the disabled configuration or run `smithers-ci predict disable` before the check.
+
+- **Copy only between runs of one repository that you trust.** Whoever writes
+  the store influences the order. It cannot skip a required check.
+- **Copy whole files, with no check running.** If a copy ends partway through a line,
+  the next recorded check makes the history unreadable. Live checks then rank
+  without the observations and give no warning. `smithers-ci predict status` reports the bad line.
+- **Parallel runners don't merge.** If two runners save the same store, the
+  last one wins and the other's results are lost.
 
 ## Evaluate a recorded history
 

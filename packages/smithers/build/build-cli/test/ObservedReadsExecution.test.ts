@@ -2226,6 +2226,36 @@ describe("a job of observed steps", () => {
 })
 
 describe("a step that reaches a file by other rules than an open's", () => {
+  tracedIt("retries only transient scoped opens without changing the directory or constraints", () => {
+    const script = `${KernelProbe.definitions}
+import errno
+
+def check(form, error, attempts, recover):
+    calls = []
+    def simulated(directory, path, scope, flags):
+        calls.append((directory, path, scope, flags))
+        assert len(calls) <= attempts
+        if recover and len(calls) == attempts:
+            return 17, 0
+        return -1, error
+
+    global openat2, fd_text
+    openat2 = simulated
+    fd_text = lambda fd: "ok"
+    assert resolved(form, "sub/back", base=".")() == recover
+    assert len(calls) == attempts and len(set(calls)) == 1
+    assert calls[0][2] == RESOLVE[form]
+
+check("in-root", EAGAIN, 2, True)
+check("beneath", EAGAIN, 2, True)
+check("in-root", EAGAIN, 4, False)
+check("in-root", errno.EACCES, 1, False)
+check("no-symlinks", EAGAIN, 1, False)
+`
+    const check = spawnSync("python3", ["-c", script], { encoding: "utf8", timeout: 5000 })
+    expect(check.status, check.stderr).toBe(0)
+  })
+
   /** Each recorder this host has: strace, and smthrs-observe where the package holds one that runs here. */
   const recorders = (): ReadonlyArray<readonly [string, ExecutionServices]> => {
     const supervisor = ObservedReads.supervisorPath(process.platform, process.arch, {

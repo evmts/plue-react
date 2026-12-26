@@ -112,14 +112,17 @@ export interface BoundaryIdentity {
 }
 
 /**
- * A schema that decodes without services — the only kind a durable store can
- * reconstruct a journaled value with.
+ * A schema that encodes and decodes without services. A durable store must
+ * record and reconstruct the value without the caller’s services.
  *
  * @category models
  * @since 0.1.0
  * @slop
  */
-export type DurableSchema<A> = Schema.Schema<A> & { readonly "DecodingServices": never }
+export type DurableSchema<A> = Schema.Schema<A> & {
+  readonly "DecodingServices": never
+  readonly "EncodingServices": never
+}
 
 /**
  * One nondeterministic read the controller must perform exactly once per run.

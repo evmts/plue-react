@@ -75,7 +75,8 @@ export const layer = <
 >(
   action: Action.Declared<Tag, Payload, Success, Error, Requires>,
   placement: Placement.Placement,
-  body: (payload: Payload["Type"]) => Effect.Effect<Success["Type"], Error["Type"], R>
+  body: (payload: Payload["Type"]) => Effect.Effect<Success["Type"], Error["Type"], R>,
+  registrationOptions?: Parameters<typeof action.toLayer>[1]
 ) =>
   action.toLayer((payload) =>
     Effect.gen(function*() {
@@ -91,5 +92,4 @@ export const layer = <
         executionId: key,
         payload
       }))
-    })
-  )
+    }), registrationOptions)

@@ -1,10 +1,16 @@
 import * as Dialect from "@smthrs/database/Dialect"
 import * as TestDatabase from "@smthrs/database/test/TestDatabase"
-import { Effect, Layer, Option } from "effect"
+import { Deferred, Effect, Fiber, Layer, Option } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import { describe, expect, it } from "vitest"
 import { IntegrationError } from "../src/core/IntegrationError.ts"
-import { layerMemory, SourceStore } from "../src/core/SourceStore.ts"
+import {
+  type CheckpointedSourceStore,
+  layerMemory,
+  makeMemory,
+  type Page,
+  SourceStore
+} from "../src/core/SourceStore.ts"
 import { type Changes, DEFAULT_MAX_PAGES, MAX_PAGES_LIMIT, runSync, type SyncAdapter } from "../src/core/Sync.ts"
 import { record, runWith, sqlLayer } from "./SourceStoreFixtures.ts"
 
@@ -45,6 +51,35 @@ const contract = (name: string, layer: Layer.Layer<SourceStore>) => {
   const run = runWith(layer)
 
   describe(name, () => {
+    it("rejects a delayed final page even when the reset reuses the same cursor", async () => {
+      const result = await run(Effect.gen(function*() {
+        const store = yield* SourceStore
+        yield* runSync({ adapter: scripted({ "<start>": changes(["a", "b"], "same", { done: true }) }).adapter })
+        const started = yield* Deferred.make<void>()
+        const finish = yield* Deferred.make<Changes>()
+        const older = scripted({}, {
+          changes: () => Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(finish))
+        }).adapter
+        const delayed = yield* Effect.forkChild(Effect.flip(runSync({ adapter: older })))
+        yield* Deferred.await(started)
+        const { adapter } = scripted({ same: changes(["a"], "same", { reset: true }) })
+        const maxPages = 1
+        yield* runSync({ adapter, maxPages })
+        yield* Deferred.succeed(finish, changes(["stale"], "old", { done: true }))
+        const failure = yield* Fiber.join(delayed)
+        const cursor = yield* store.cursor("team-chat", "c-general")
+        const b = Option.getOrThrow(yield* store.get("team-chat", "b"))
+        const stale = yield* store.get("team-chat", "stale")
+        const resumed = yield* runSync({ adapter: scripted({ same: changes(["b"], "end", { done: true }) }).adapter })
+        return { failure, cursor, b, stale, resumed }
+      }))
+      expect(result.failure.details).toMatchObject({ retryable: true })
+      expect(result.cursor).toBe("same")
+      expect(result.b.record.deleted).toBe(false)
+      expect(Option.isNone(result.stale)).toBe(true)
+      expect(result.resumed.swept).toBe(0)
+    })
+
     it("commits page after page until the adapter is done, and reports the counts", async () => {
       const { adapter, asked } = scripted({
         "<start>": changes(["a", "b"], "p1"),
@@ -194,6 +229,93 @@ const contract = (name: string, layer: Layer.Layer<SourceStore>) => {
 
 contract("runSync (memory)", layerMemory)
 contract("runSync (SQLite)", sqlLayer as unknown as Layer.Layer<SourceStore>)
+
+describe("runSync with custom source stores", () => {
+  const scope = { provider: "example", connectionId: "team-chat", stream: "c-general" }
+
+  it("passes the original page shape to a cursor-only store and resumes a failed commit", async () => {
+    const { checkpoint, ...legacy } = await Effect.runPromise(makeMemory)
+    const failure = new IntegrationError("delivery-failed", "second page refused")
+    const attempts: Array<Page> = []
+    const store: SourceStore = {
+      ...legacy,
+      commit: (page) => {
+        attempts.push(page)
+        return attempts.length === 2 ? Effect.fail(failure) : legacy.commit(page)
+      }
+    }
+    const run = runWith(Layer.succeed(SourceStore, store))
+    const first = changes(["a"], "p1", { reset: true })
+    const last = changes(["b"], null, { done: true })
+    const { adapter, asked } = scripted({ "<start>": first, p1: last })
+
+    expect(await run(Effect.flip(runSync({ adapter })))).toBe(failure)
+    expect(await run(store.cursor(scope.connectionId, scope.stream))).toBe("p1")
+    expect(Option.isNone(await run(store.get(scope.connectionId, "b")))).toBe(true)
+    expect(await run(runSync({ adapter }))).toMatchObject({ pages: 1, inserted: 1, swept: 0, cursor: "p1", done: true })
+    expect(asked).toEqual([null, "p1", "p1"])
+    expect(attempts).toStrictEqual([
+      { ...scope, changes: first },
+      { ...scope, changes: last },
+      { ...scope, changes: last }
+    ])
+    const visible = await run(store.retrieve({
+      allowed: [{ connectionId: scope.connectionId, containers: ["*"] }],
+      limit: 2
+    }))
+    expect(visible.map(({ externalId }) => externalId)).toEqual(["a", "b"])
+    expect(await run(checkpoint(scope.connectionId, scope.stream))).toEqual({ cursor: "p1", revision: 2 })
+  })
+
+  it("rejects a stale reset when a custom store advances its revision without moving the cursor", async () => {
+    const memory = await Effect.runPromise(makeMemory)
+    const expected: Array<Page["expected"]> = []
+    const store: CheckpointedSourceStore = {
+      ...memory,
+      cursor: () => Effect.die(new Error("checkpoint reads must not fall back to cursor")),
+      commit: (page) => {
+        expected.push(page.expected)
+        return memory.commit(page)
+      }
+    }
+    const run = runWith(Layer.succeed(SourceStore, store))
+    await run(memory.commit({ ...scope, changes: changes(["seed"], null, { done: true }) }))
+    const adapter: SyncAdapter = {
+      ...scope,
+      changes: (cursor) =>
+        cursor === null
+          ? Effect.succeed(changes(["a"], "same"))
+          : Effect.as(
+            memory.commit({ ...scope, changes: changes(["winner"], "same", { done: true }) }),
+            changes(["stale"], "old", { reset: true, done: true })
+          )
+    }
+
+    const failure = await run(Effect.flip(runSync({ adapter })))
+    expect(failure.reason).toBe("delivery-failed")
+    expect(failure.details).toMatchObject({ retryable: true })
+    expect(expected).toEqual([{ cursor: null, revision: 1 }, { cursor: "same", revision: 2 }])
+    expect(await run(store.checkpoint(scope.connectionId, scope.stream))).toEqual({ cursor: "same", revision: 3 })
+    expect(Option.getOrThrow(await run(store.get(scope.connectionId, "winner"))).record.deleted).toBe(false)
+    expect(Option.isNone(await run(store.get(scope.connectionId, "stale")))).toBe(true)
+  })
+
+  it("propagates a checkpoint read failure before fetching or committing a page", async () => {
+    const memory = await Effect.runPromise(makeMemory)
+    const failure = new IntegrationError("delivery-failed", "checkpoint unavailable")
+    const store: CheckpointedSourceStore = {
+      ...memory,
+      checkpoint: () => Effect.fail(failure),
+      cursor: () => Effect.die(new Error("a failed checkpoint must stop the sync"))
+    }
+    const run = runWith(Layer.succeed(SourceStore, store))
+    const { adapter, asked } = scripted({ "<start>": changes(["a"], "p1", { done: true }) })
+
+    expect(await run(Effect.flip(runSync({ adapter })))).toBe(failure)
+    expect(asked).toEqual([])
+    expect(await run(memory.checkpoint(scope.connectionId, scope.stream))).toEqual({ cursor: null, revision: 0 })
+  })
+})
 
 describe("runSync (SQLite) crash between page and checkpoint", () => {
   // The page's write fails inside its transaction, as a crash between writing

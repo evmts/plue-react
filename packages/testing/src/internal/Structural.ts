@@ -311,6 +311,15 @@ const render = (value: unknown, depthLimit: number): string => {
 export const canonical = (value: unknown): string => render(value, maximumDepth)
 
 /**
+ * Captures structural equality at a point in time, including values deeper
+ * than the diagnostic limit of {@link canonical}.
+ *
+ * @since 0.0.0
+ * @category encoding
+ */
+export const structuralKey = (value: unknown): string => render(value, Infinity)
+
+/**
  * Structural equality using the same rendering as {@link canonical}, without
  * its diagnostic depth limit. An explicit stack compares deeply nested values
  * by their contents rather than the identity of their truncated tails.
@@ -319,7 +328,7 @@ export const canonical = (value: unknown): string => render(value, maximumDepth)
  * @category encoding
  */
 export const same = (left: unknown, right: unknown): boolean =>
-  Object.is(left, right) || render(left, Infinity) === render(right, Infinity)
+  Object.is(left, right) || structuralKey(left) === structuralKey(right)
 
 const copy = (value: unknown, copies: Map<object, object>, depth: number): unknown => {
   if (depth >= maximumDepth || typeof value !== "object" || value === null) return value

@@ -450,7 +450,12 @@ export class ConsensusError extends Schema.TaggedError<ConsensusError>()("@smthr
  * @category models
  */
 export interface Service {
-  /** Holds a named durable resource lease through work, with heartbeat supervision. */
+  /**
+   * Holds a named resource lease through work, with heartbeat supervision.
+   * For a fresh same-host lease with a different pid, return false only
+   * after confirming process death. For an expired lease, false only permits
+   * a takeover conditional on the persisted heartbeat still being stale.
+   */
   readonly withPermit: <A, E, R>(
     key: string,
     owner: OwnerId,
@@ -835,10 +840,10 @@ export const resourcePermit = <A, E, R>(
       let waitMs = permitPollMinMs
       while (true) {
         const admitted = yield* Effect.uninterruptible(Effect.gen(function*() {
-          const nowMs = yield* Clock.currentTimeMillis
           // A held resource needs a read, not a rejected write transaction on
           // every poll. Leave the writer available for its owner's heartbeat.
-          const lease = yield* read()
+          const lease = yield* restore(read())
+          const nowMs = yield* Clock.currentTimeMillis
           let grant = lease?.owner === undefined && lease?.claim === undefined
             ? yield* strategy.claim(key, owner, nowMs)
             : rejected("owner_held")
@@ -846,18 +851,19 @@ export const resourcePermit = <A, E, R>(
             const held = lease?.claim === undefined
               ? lease?.owner
               : { id: lease.claim.id, heartbeatAtMs: lease.claim.claimedAtMs }
+            if (held === undefined) return false
+            const expired = held.heartbeatAtMs < nowMs - staleAfterMs
+            const localPeer = lease?.claim === undefined && held.id.hostId === owner.hostId && held.id.pid !== owner.pid
             if (
-              held !== undefined &&
-              (held.heartbeatAtMs < nowMs - staleAfterMs ||
-                (lease?.claim === undefined && held.id.hostId === owner.hostId && held.id.pid !== owner.pid)) &&
-              !(yield* isAlive(held.id, { claimant: owner, heartbeatAtMs: held.heartbeatAtMs, nowMs }))
+              (expired || localPeer) &&
+              !(yield* restore(isAlive(held.id, { claimant: owner, heartbeatAtMs: held.heartbeatAtMs, nowMs })))
             ) {
+              // A negative answer about an expired snapshot may be based
+              // solely on its age. Never let it bypass a concurrent renewal.
               const evidence: LivenessEvidence = {
                 expectedOwner: held.id,
                 checkedAtMs: nowMs,
-                kind: held.id.hostId === owner.hostId && held.id.pid !== owner.pid
-                  ? "same-host-pid-dead"
-                  : "lease-expired"
+                kind: expired ? "lease-expired" : "same-host-pid-dead"
               }
               if (lease?.claim !== undefined) {
                 yield* strategy.recover(key, held.id, lease.claim.claimedAtMs, owner, nowMs, evidence)
@@ -867,12 +873,18 @@ export const resourcePermit = <A, E, R>(
             }
           }
           if (grant._tag !== "Claimed") return false
-          const activated = yield* strategy.activate(key, owner, grant.grantedAtMs, nowMs).pipe(
+          const activationMs = yield* Clock.currentTimeMillis
+          const activated = yield* strategy.activate(key, owner, grant.grantedAtMs, activationMs).pipe(
             Effect.onError(() => release)
           )
           if (activated._tag === "Activated") {
-            confirmedAtMs = nowMs
-            return true
+            // Activation itself may have stalled. Leave time for the first
+            // pulse or release and reacquire before entering the body.
+            const age = (yield* Clock.currentTimeMillis) - activationMs
+            if (age + Duration.toMillis(heartbeatInterval) < Duration.toMillis(heartbeatWriteTolerance)) {
+              confirmedAtMs = activationMs
+              return true
+            }
           }
           yield* strategy.release(key, owner)
           return false

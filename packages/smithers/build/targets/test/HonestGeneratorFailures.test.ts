@@ -191,19 +191,26 @@ it("retains recovery bytes when a parent disappears during file restoration", as
   retained.push(backup)
   expect(await Fs.readFile(join(backup, "files/nested/value"), "utf8")).toBe("original")
 })
-it("rejects a wrong descriptor type while restoring a file mode", async () => {
+// A POSIX host can return an open directory. Also exercise the Windows
+// case, where a directory cannot be opened as a regular file.
+const descriptors = process.platform === "win32" ? ["metadata"] : ["metadata", "directory"]
+it.each(descriptors)("rejects a wrong descriptor type while restoring a file mode (%s)", async (kind) => {
   let opens = 0
   const io: typeof Fs = {
     ...Fs,
     open: async (...args) => {
-      if (args[0] === join(root, "value") && ++opens === 4) return Fs.open(root, constants.O_RDONLY)
+      if (args[0] === join(root, "value") && ++opens === 4) {
+        if (kind === "directory") return Fs.open(root, constants.O_RDONLY)
+        const handle = await Fs.open(...args)
+        return Object.assign(handle, { stat: () => Fs.stat(root) })
+      }
       return Fs.open(...args)
     }
   }
   const error = await Effect.runPromise(
     Effect.flip(Compose.checkGenerator({ workspaceRoot: root }, {
       changes: ["value"],
-      run: run("require('node:fs').chmodSync('value',0o700)")
+      run: run("require('node:fs').chmodSync('value',0o444)")
     })).pipe(Effect.provideService(PublicationFileSystem, io))
   )
   if (!("message" in error)) throw new Error("expected drift error")

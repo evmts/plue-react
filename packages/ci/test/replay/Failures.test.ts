@@ -498,7 +498,7 @@ describe("a replay that cannot run", () => {
       prepare: (checkout) => Effect.sync(() => linkTargets(checkout))
     })
     const result = await failureOf(replay(root, {}, {}, Layer.merge(host, lostKeeper) as never))
-    expect(result.message).toContain("the keeper of a job ended before accepting steps")
+    expect(result.message).toContain("the keeper of a job ended before accepting steps (exit 0)")
   }, 120_000)
 
   it("reports a temporary directory it cannot make", async () => {

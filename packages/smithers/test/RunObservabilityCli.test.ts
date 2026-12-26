@@ -3,7 +3,7 @@
  * spawned a child execution, through the real CLI and its separate stores.
  */
 import * as Audience from "@smthrs/build-cli/Audience"
-import { spawn } from "node:child_process"
+import { type ChildProcess, spawn } from "node:child_process"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -79,7 +79,7 @@ type CommandProgress = {
   stdoutBytes: number
   stderrBytes: number
 }
-const activeCommands = new Set<() => CommandProgress>()
+const activeCommands = new Map<ChildProcess, { root: string; progress: () => CommandProgress }>()
 const command = (root: string, args: ReadonlyArray<string>, format: ReadonlyArray<string> = ["--json"]) => {
   const child = spawn(
     process.execPath,
@@ -105,13 +105,13 @@ const command = (root: string, args: ReadonlyArray<string>, format: ReadonlyArra
     stdoutBytes: Buffer.byteLength(stdout),
     stderrBytes: Buffer.byteLength(stderr)
   })
-  activeCommands.add(progress)
+  activeCommands.set(child, { root, progress })
   const finished = new Promise<Result>((resolve, reject) => {
     child.stdout.on("data", (chunk) => stdout += chunk)
     child.stderr.on("data", (chunk) => stderr += chunk)
     child.once("error", reject)
     child.once("close", (code) => {
-      activeCommands.delete(progress)
+      activeCommands.delete(child)
       resolve({ code, stdout, stderr })
     })
   })
@@ -188,31 +188,39 @@ describe("runs show and runs logs on a live parent run", { timeout: 180_000 }, (
   it("names the flow, lists the child, advances updatedAt, and prints recorded steps", async () => {
     const started = Date.now()
     const stages: Array<{ stage: string; elapsedMs: number }> = []
-    let cleanup:
-      | {
-        commands: Array<CommandProgress>
-        run: ReturnType<typeof controlRun>
-        processes: ReturnType<typeof processStages>
-      }
-      | undefined
     const mark = (stage: string) => stages.push({ stage, elapsedMs: Date.now() - started })
+    mark("create project")
+    const root = await realpath(await mkdtemp(join(tmpdir(), "smithers-run-observability-")))
+    const owned = () => [...activeCommands].filter(([, command]) => command.root === root)
+    const commands = () => owned().map(([, command]) => command.progress())
+    // Vitest can report a timeout while the body still awaits a CLI process, before finally runs.
+    const snapshot = () => {
+      let run: ReturnType<typeof controlRun>
+      try {
+        run = controlRun(root)
+      } catch {
+        run = undefined
+      }
+      return { commands: commands(), run, processes: processStages(root) }
+    }
+    let cleanup: ReturnType<typeof snapshot> | undefined
     const reportProgress = () =>
       "Live run progress " + JSON.stringify({
         stages,
         elapsedMs: Date.now() - started,
-        cleanup,
-        commands: [...activeCommands].map((progress) => progress())
+        commands: commands(),
+        cleanup: cleanup ?? snapshot()
       })
     onTestFailed(({ task }) => {
       const receipt = reportProgress()
+      // Stop only this project's outstanding children, after preserving their last known phases.
+      for (const [child] of owned()) child.kill("SIGKILL")
       for (const error of task.result?.errors ?? []) error.message += `\n${receipt}`
       console.error(receipt)
     })
     onTestFinished(({ task }) => {
       if (task.result?.state === "pass") console.info(reportProgress())
     })
-    mark("create project")
-    const root = await realpath(await mkdtemp(join(tmpdir(), "smithers-run-observability-")))
     let runner: ReturnType<typeof command> | undefined
     try {
       const flow = join(root, ".smithers", "flows", "parent", "flow.ts")
@@ -295,13 +303,7 @@ describe("runs show and runs logs on a live parent run", { timeout: 180_000 }, (
       expect(settled.diagnosis.endedAt).toEqual(expect.any(Number))
       expect(settled.executions[0]).toMatchObject({ executionId: runId, status: "cancelled", running: null })
     } finally {
-      let run: ReturnType<typeof controlRun>
-      try {
-        run = controlRun(root)
-      } catch {
-        run = undefined
-      }
-      cleanup = { commands: [...activeCommands].map((progress) => progress()), run, processes: processStages(root) }
+      cleanup = snapshot()
       mark("cleanup launcher")
       runner?.child.kill("SIGKILL")
       await runner?.finished

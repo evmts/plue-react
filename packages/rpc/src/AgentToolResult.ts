@@ -38,7 +38,8 @@ const byteSafePrefix = (text: string, maxBytes: number): string => {
   if (maxBytes <= 0) return ""
   const bytes = encoder.encode(text)
   if (bytes.byteLength <= maxBytes) return text
-  return new TextDecoder().decode(bytes.slice(0, maxBytes))
+  // Streaming leaves a partial trailing sequence buffered. Keep a literal leading BOM.
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.subarray(0, maxBytes), { stream: true })
 }
 
 /**
@@ -74,7 +75,7 @@ export const boundToolResult = (
   const marker = `\n\n[Tool result truncated: ${totalBytes} bytes, ${totalLines} lines total.]`
   const contentBudget = Math.max(0, maxBytes - utf8Bytes(marker))
   const lineLimited = lines.slice(0, maxLines).join("\n")
-  const prefix = byteSafePrefix(lineLimited, contentBudget).replace(/\uFFFD$/u, "")
+  const prefix = byteSafePrefix(lineLimited, contentBudget)
   return {
     modelOutput: `${prefix}${marker}`,
     truncated: true,

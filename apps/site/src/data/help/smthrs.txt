@@ -1,4 +1,4 @@
-smthrs@1.0.0-rc.29 — Build workspace targets and operate durable agent flows
+smthrs@1.0.0-rc.30 — Build workspace targets and operate durable agent flows
 
 Usage: smthrs <command>
 

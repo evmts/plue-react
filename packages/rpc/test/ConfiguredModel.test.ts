@@ -16,6 +16,7 @@ import {
   MODEL_CALL_TEXT_MAX,
   MODEL_CREDENTIAL_CUT_MIN,
   MODEL_CREDENTIAL_ENV_PREFIX,
+  MODEL_CREDENTIAL_LISTING_MAX,
   MODEL_CREDENTIALS,
   MODEL_FIELD_KEY,
   MODEL_KINDS,
@@ -77,7 +78,7 @@ import { WORKER_FAILURE_CODES } from "../src/WorkerFailureCodes.ts"
 
 const LOOPBACK = "http://127.0.0.1:4010"
 
-/** A host table: the five built-ins, all set, plus one operator-declared loopback credential. */
+/** A host table with the built-ins and one operator-declared loopback credential. */
 const table: ReadonlyArray<ModelCredentialListing> = hostModelCredentials({
   ANTHROPIC_API_KEY: "sk-ant",
   OPENAI_API_KEY: "sk-oai",
@@ -172,6 +173,7 @@ describe("credentials", () => {
   test.each([
     ["http to a private host", "http://10.0.0.5:8080"],
     ["http to a public host", "http://example.com"],
+    ["http to the Docker host", "http://host.docker.internal:8080"],
     ["userinfo", "https://user:pass@example.com"],
     ["a query", "https://example.com/?key=1"],
     ["another scheme", "ftp://127.0.0.1"],
@@ -188,8 +190,7 @@ describe("credentials", () => {
     "http://127.0.0.1:1",
     "http://127.8.9.10",
     "http://[::1]:8080",
-    "http://localhost",
-    "http://host.docker.internal:8080"
+    "http://localhost"
   ])(
     "%s is local to the host, so http is allowed",
     (origin) => {
@@ -314,17 +315,10 @@ describe("credential mutation boundary", () => {
   })
 
   test("classifies only local origin aliases as loopback, and malformed origins as foreign", () => {
-    for (
-      const origin of [
-        "http://127.0.0.1:4010",
-        "http://localhost:4010",
-        "http://[::1]:4010",
-        "http://host.docker.internal:4010"
-      ]
-    ) {
+    for (const origin of ["http://127.0.0.1:4010", "http://localhost:4010", "http://[::1]:4010"]) {
       expect(isLoopbackOrigin(origin)).toBe(true)
     }
-    for (const origin of ["https://example.com", "http://10.0.0.1", "not a URL"]) {
+    for (const origin of ["https://example.com", "http://10.0.0.1", "http://host.docker.internal:4010", "not a URL"]) {
       expect(isLoopbackOrigin(origin)).toBe(false)
     }
   })
@@ -436,12 +430,12 @@ describe("origin pinning", () => {
 })
 
 describe("seats", () => {
-  test("lists the seats each host reads", () => {
+  test("lists only the seats offered in the local and cloud catalogs", () => {
     expect(MODEL_SEATS.map(({ id, kind, hosts }) => ({ id, kind, hosts }))).toEqual([
-      { id: "chat", kind: "generation", hosts: ["local"] },
       { id: "recommend", kind: "decision", hosts: ["cloud"] }
     ])
-    expect(modelSeatsOf("local")).toEqual(["chat"])
+    expect(modelSeatsOf("local")).toEqual([])
+    expect(SeatAssignmentSchema.parse({ id: "chat", recordId: "fast-local" }).id).toBe("chat")
     expect(modelSeatsOf("cloud")).toEqual(["recommend"])
     expect(SeatIdSchema.safeParse("front-door").success).toBe(false)
     expect(SeatIdSchema.safeParse("role:ui").success).toBe(false)
@@ -457,6 +451,45 @@ describe("seats", () => {
 
 describe("the planner", () => {
   const jev = { protocol: "evaluation", modelId: DECISION_MODEL_IDS[0], credential: "AI_GATEWAY_API_KEY" } as const
+
+  test.each(["?", "#", "?#"])("an empty delimiter %s cannot absorb the evaluation path", (suffix) => {
+    const baseUrl = LOOPBACK + suffix
+    expect(modelOriginOf(baseUrl)).toBeUndefined()
+    expect(planModelBinding(bindingOf(chat({ baseUrl, protocol: "evaluation" })), table))
+      .toEqual({ ok: false, failure: { code: "invalid", field: "baseUrl" } })
+  })
+
+  test("encoded delimiters stay in the base path", () => {
+    const baseUrl = `${LOOPBACK}/a%3Fb%23c`
+    expect(modelOriginOf(baseUrl)).toBe(LOOPBACK)
+    const planned = planModelBinding(bindingOf(chat({ baseUrl, protocol: "evaluation" })), table)
+    expect(planned.ok && planned.plan.url).toBe(`${baseUrl}/v4/ai/evaluation-model`)
+  })
+
+  test.each([
+    "http://localhost:4010",
+    "http://127.8.9.10:4010",
+    "http://[::1]:4010",
+    "https://host.docker.internal:4010",
+    "https://models.example"
+  ])("generation plans resolve the provider path on %s", (baseUrl) => {
+    const row = chat({ baseUrl })
+    const listings = [{ name: row.credential, present: true, origins: [baseUrl] }]
+    const planned = planModelBinding(bindingOf(row), listings)
+    expect(planned.ok && planned.plan.url).toBe(`${baseUrl}/v1/chat/completions`)
+    expect(servableModels([row], listings)).toEqual([row])
+  })
+
+  test("all protocols reject Docker HTTP even with an exact listing", () => {
+    const baseUrl = "http://host.docker.internal:4010"
+    const listings = [{ name: chat().credential, present: true, origins: [baseUrl] }]
+    for (const protocol of MODEL_PROTOCOLS) {
+      const row = chat({ protocol, baseUrl })
+      const planned = planModelBinding(bindingOf(row), listings)
+      expect(planned).toEqual({ ok: false, failure: { code: "endpoint_forbidden" } })
+      expect(servableModels([row], listings)).toEqual([])
+    }
+  })
 
   test("turns a binding into a plan that holds a name and an address, never a value", () => {
     const planned = planModelBinding(bindingOf(chat()), table)
@@ -487,6 +520,15 @@ describe("the planner", () => {
       .toEqual({ ok: false, failure: { code: "invalid", field: "extraBody" } })
     expect(planModelBinding({ ...binding, extraBody: ["not", "an", "object"] }, table))
       .toEqual({ ok: false, failure: { code: "invalid", field: "extraBody" } })
+  })
+
+  test("evaluation refuses body extensions that its adapter cannot send", () => {
+    const row = { ...jev, id: "custom", extraBody: { region: "eu" } }
+    expect(planModelBinding(bindingOf(row), table)).toEqual({
+      ok: false,
+      failure: { code: "invalid", field: "extraBody" }
+    })
+    expect(servableModels([row], table)).toEqual([])
   })
 
   test("plans the allowlisted decision model at the gateway", () => {
@@ -733,6 +775,23 @@ describe("the catalog and the card", () => {
     expect(JSON.stringify(catalog)).not.toContain("sk-")
   })
 
+  test.each([63, 64, 65])("the inventory of %i declarations including built-ins fits the catalog", (total) => {
+    expect(MODEL_CREDENTIAL_LISTING_MAX).toBe(64)
+    const count = total - MODEL_CREDENTIALS.length
+    const names = Array.from({ length: count }, (_, i) => `DEMO_${String(i).padStart(2, "0")}`)
+    const env = Object.fromEntries(names.map((name) => [`SMITHERS_MODEL_KEY_${name}_ORIGIN`, LOOPBACK]).reverse())
+    const overflow: Array<number> = []
+    const credentials = hostModelCredentials(env, (omitted) => overflow.push(omitted))
+    const expected = [...MODEL_CREDENTIALS.map((row) => row.name), ...names].slice(0, 64)
+    expect(credentials.map((row) => row.name)).toEqual(expected)
+    expect(overflow).toEqual(total > 64 ? [1] : [])
+    expect(ModelCatalogSchema.parse({ ...catalog, credentials }).credentials).toEqual(hostModelCredentials(env))
+    if (total === 65) {
+      expect(ModelCatalogSchema.safeParse({ ...catalog, credentials: [...credentials, credentials[0]] }).success)
+        .toBe(false)
+    }
+  })
+
   test("the catalog has no field a value could ride in", () => {
     const leaky = {
       ...catalog,
@@ -845,6 +904,30 @@ describe("a composed call", () => {
     expect(modelStateOf(fields)).toEqual({ state: recorded })
     expect(modelCallProblemOf({ ...decision, state: [...fields] })).toBeUndefined()
     expect(fields.every((field) => ModelStateFieldSchema.safeParse(field).success)).toBe(true)
+  })
+
+  test.each([64, 65])("restoring %i keys produces an askable draft without dropping state", (count) => {
+    const recorded = Object.fromEntries(Array.from({ length: count }, (_, index) => [`k${index}`, index]))
+    const fields = modelStateFieldsOf(recorded)
+    expect(fields).toHaveLength(count > 64 ? 1 : 64)
+    expect(modelStateOf(fields)).toEqual(count > 64 ? { state: recorded } : recorded)
+    const draft = ModelCallDraftSchema.parse({ ...decision, state: fields })
+    expect(modelCallProblemOf(draft)).toBeUndefined()
+    expect(ModelCallInputSchema.parse(modelCallInputOf(draft))).toEqual(draft)
+  })
+
+  test.each(["1e400", "{\"n\":1e400}", "[{\"n\":[-1e400]}]"])("rejects JSON number overflow in %s", (value) => {
+    const draft = { ...decision, state: [{ key: "meta", kind: "json" as const, value }] }
+    expect(modelCallProblemOf(draft)).toEqual({ code: "field_invalid", key: "meta", kind: "json" })
+    expect(modelCallInputOf(draft)).toBeUndefined()
+    expect(ModelCallInputSchema.safeParse(draft).success).toBe(false)
+    expect(modelStateOf(draft.state)).toEqual({})
+  })
+
+  test("finite JSON exponents retain their values", () => {
+    const draft = { ...decision, state: [{ key: "meta", kind: "json" as const, value: "[1e300,-2e-20]" }] }
+    expect(ModelCallInputSchema.parse(modelCallInputOf(draft))).toEqual(draft)
+    expect(modelStateOf(draft.state)).toEqual({ meta: [1e300, -2e-20] })
   })
 
   test("malformed authored fields do not become state values, while primitive recorded state keeps its type", () => {

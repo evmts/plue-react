@@ -17,8 +17,9 @@ import * as Schema from "effect/Schema"
  * call the interpreter does not execute, and a deferred function that did not
  * survive serialization beside its AST. `missing_implementation_version`
  * names a content-reusable action that lacks the canonical version contract;
- * `implementation_version_mismatch` names a declaration and registry that
- * disagree. Both are preflight failures, before action dispatch.
+ * `implementation_version_mismatch` reports a different attested version.
+ * `implementation_declaration_mismatch` reports different payload, result
+ * or error schemas or a different tier. All are checked before dispatch.
  * `join_mismatch` names a race, any, or quorum whose journaled decision this
  * plan's members can no longer reproduce. `plan_changed` refuses a durable
  * resume whose rebuilt graph differs from its first recorded plan. Moved
@@ -45,6 +46,7 @@ export class InterpreterError extends Schema.TaggedError<InterpreterError>()(
       "duplicate_node_id",
       "unresolved_action",
       "implementation_version_mismatch",
+      "implementation_declaration_mismatch",
       "missing_implementation_version",
       "unresolved_reference",
       "unsupported_call",

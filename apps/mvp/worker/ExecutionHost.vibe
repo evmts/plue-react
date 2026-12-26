@@ -170,7 +170,7 @@ export const withTodos = <ROut, E, R, SE, SR, DE, DR, ME, MR, IE, IR>(
   flows: [
     ...flows.flows,
     Todo.Todo,
-    ...TodoSession.Session.flows,
+    ...TodoSession.Session.hostFlows,
     TodoDrop.Drop,
     TodoBaseClosed.Invalidate,
     Checks.ChecksRun,
@@ -234,7 +234,7 @@ export const withSandboxTools = <ROut, E, R, DE, DR, ME, MR>(
   machines: Layer.Layer<Machines, ME, MR>,
   idleMs?: number,
 ) => ({
-  flows: [...flows.flows, SandboxCall.SandboxCall, SandboxKeep.Keep, ...SandboxCommand.Command.flows],
+  flows: [...flows.flows, SandboxCall.SandboxCall, SandboxKeep.Keep, ...SandboxCommand.Command.hostFlows],
   registration: Layer.mergeAll(
     flows.registration,
     SandboxCall.registration(database) |> Layer.provide(%, machines),

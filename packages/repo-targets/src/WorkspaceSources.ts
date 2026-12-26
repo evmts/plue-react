@@ -37,31 +37,93 @@ import { Filegroup } from "@smthrs/targets/Filegroup"
 import * as Input from "@smthrs/targets/Input"
 import { existsSync, statSync } from "node:fs"
 import { join } from "node:path"
-import { repoRoot, workspacePackages } from "../scripts/workspace-packages.mjs"
+import { repoRoot, type WorkspacePackage, workspacePackages } from "../scripts/workspace-packages.mjs"
 
-type Member = ReturnType<typeof workspacePackages>[number]
+interface Candidate {
+  readonly source: Input.File | Input.Glob
+  readonly paths: ReadonlyArray<string>
+}
 
-const cachedMembers = new Map<
-  string,
-  { readonly mtimeMs: number; readonly size: number; readonly members: ReadonlyArray<Member> }
->()
+interface Member extends WorkspacePackage {
+  readonly sourceKey: string
+  readonly version: string | undefined
+  readonly candidates: Map<string, ReadonlyArray<Candidate>>
+  reached?: ReadonlyArray<Member>
+}
 
-type SourceEntry = Input.File | Input.Glob
+interface Workspace {
+  readonly version: string | undefined
+  readonly byName: ReadonlyMap<string, Member>
+  readonly byDir: ReadonlyMap<string, Member>
+}
 
-const cachedSrcs = new Map<string, ReadonlyArray<SourceEntry>>()
+const cachedWorkspaces = new Map<string, Workspace>()
 
-const loadWorkspacePackages = (root: string): ReadonlyArray<Member> => {
-  const manifestPath = join(root, "pnpm-workspace.yaml")
-  const stat = statSync(manifestPath)
-  const hit = cachedMembers.get(root)
-  if (hit !== undefined && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.members
-  const members = workspacePackages(root)
-  cachedMembers.set(root, { mtimeMs: stat.mtimeMs, size: stat.size, members })
-  // Invalidate cached input lists for this root if workspace membership changed.
-  for (const key of cachedSrcs.keys()) {
-    if (key.startsWith(`${root}\0`)) cachedSrcs.delete(key)
+const versionOf = (path: string): string | undefined => {
+  const stat = statSync(path, { throwIfNoEntry: false })
+  return stat && `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+}
+
+const reach = ({ byName, byDir }: Workspace, cwd: string) => {
+  const own = byDir.get(cwd)
+  if (own === undefined) return undefined
+  if (own.reached !== undefined) return { own, members: own.reached }
+  const reached = new Map<string, Member>()
+  const visit = (manifest: Member["manifest"], fields: ReadonlyArray<string>): void => {
+    for (const field of fields) {
+      for (const name of Object.keys((manifest as Record<string, Record<string, string> | undefined>)[field] ?? {})) {
+        const member = byName.get(name)
+        if (member === undefined || member === own || reached.has(member.dir)) continue
+        reached.set(member.dir, member)
+        visit(member.manifest, ["dependencies", "optionalDependencies", "peerDependencies"])
+      }
+    }
   }
-  return members
+  visit(own.manifest, ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"])
+  own.reached = [...reached.values()].sort((left, right) => left.dir < right.dir ? -1 : 1)
+  return { own, members: own.reached }
+}
+
+const current = (member: Member): boolean => member.version === versionOf(member.manifestPath)
+
+// Allocate in workspace directory order so every caller sees the same keys.
+// Reserve all original names before assigning suffixes to colliding paths.
+const sourceKeys = (packages: ReadonlyArray<WorkspacePackage>) => {
+  const bases = packages.map(({ dir }) => `sources-${dir.replaceAll("/", "-")}`)
+  const nextSuffix = new Map(bases.map((base) => [base, 1]))
+  return bases.map((base) => {
+    let suffix = nextSuffix.get(base)!
+    while (suffix > 1 && nextSuffix.has(`${base}-${suffix}`)) suffix++
+    nextSuffix.set(base, suffix + 1)
+    return suffix === 1 ? base : `${base}-${suffix}`
+  })
+}
+
+// Reuse the sorted reach while the manifests that supplied its edges are
+// unchanged. A cache hit only checks the caller and its reached packages.
+const reachedMembers = (root: string, cwd: string) => {
+  const version = versionOf(join(root, "pnpm-workspace.yaml"))
+  const hit = cachedWorkspaces.get(root)
+  if (hit !== undefined && hit.version === version) {
+    const previous = reach(hit, cwd)
+    if (previous === undefined) return undefined
+    if (current(previous.own) && previous.members.every(current)) return previous.members
+  }
+  const packages = workspacePackages(root)
+  const keys = sourceKeys(packages)
+  const members = packages.map((member, index): Member => ({
+    ...member,
+    sourceKey: keys[index]!,
+    version: versionOf(member.manifestPath),
+    candidates: new Map()
+  }))
+  const workspace: Workspace = {
+    version,
+    byName: new Map(members.map((member) => [member.name, member])),
+    byDir: new Map(members.map((member) => [member.dir, member]))
+  }
+  cachedWorkspaces.set(root, workspace)
+  return reach(workspace, cwd)?.members
 }
 
 /**
@@ -82,6 +144,26 @@ const exportedFiles = (manifest: Member["manifest"]): ReadonlyArray<string> => {
   }
   walk((manifest as { readonly exports?: unknown }).exports)
   return [...targets].filter((file) => !/^(?:src|bin|dist)\//.test(file) && file !== "package.json").sort()
+}
+
+// Cache the input declarations and paths to probe, never a file's presence.
+const candidatesFor = (root: string, member: Member, files: ReadonlyArray<string>): ReadonlyArray<Candidate> => {
+  const base = join(root, member.dir)
+  const candidate = (file: string, paths: ReadonlyArray<string>): Candidate => ({
+    source: /[*?{[]/.test(file) ? Input.glob(file) : Input.file(file),
+    paths
+  })
+  const defaults = files.map((file) => {
+    const directory = /^([^*?{[]+)\/\*\*$/.exec(file)?.[1]
+    if (directory !== undefined) return candidate(file, [join(base, directory)])
+    const alternatives = /^\{([^}]+)\}([^*?{[]*)$/.exec(file)
+    if (alternatives === null) return candidate(file, [])
+    return candidate(file, alternatives[1]!.split(",").map((part) => join(base, `${part}${alternatives[2]!}`)))
+  })
+  const exported = exportedFiles(member.manifest).map((file) =>
+    candidate(file, [join(base, file.includes("*") ? file.slice(0, file.lastIndexOf("/") + 1) : file)])
+  )
+  return [...defaults, ...exported]
 }
 
 /**
@@ -108,8 +190,9 @@ export interface Options {
 
 /**
  * One file group per workspace package reached from the package at `cwd`,
- * keyed by `sources-` and the package's directory with `/` as `-`. The
- * package itself is not among them.
+ * keyed by `sources-` and the package's directory with `/` as `-`. When
+ * directories share a key, later ones in directory order get the next free
+ * suffix (`-2`, `-3`, ...). The package itself is not among them.
  *
  * @category macros
  * @since 0.1.0
@@ -131,52 +214,19 @@ export const reachedSources = (
   options: Options
 ): Readonly<Record<string, ReturnType<typeof Filegroup>>> | undefined => {
   const root = options.root ?? repoRoot
-  const members = loadWorkspacePackages(root)
-  const byName = new Map(members.map((member) => [member.name, member]))
-  const own = members.find((member) => member.dir === options.cwd)
-  if (own === undefined) return undefined
-  const reached = new Map<string, Member>()
-  const visit = (manifest: Member["manifest"], fields: ReadonlyArray<string>): void => {
-    for (const field of fields) {
-      for (const name of Object.keys((manifest as Record<string, Record<string, string> | undefined>)[field] ?? {})) {
-        const member = byName.get(name)
-        if (member === undefined || member === own || reached.has(member.dir)) continue
-        reached.set(member.dir, member)
-        visit(member.manifest, ["dependencies", "optionalDependencies", "peerDependencies"])
-      }
-    }
-  }
-  visit(own.manifest, ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"])
+  const reached = reachedMembers(root, options.cwd)
+  if (reached === undefined) return undefined
   const files = options.files ?? ["src/**", "bin/**", "package.json", "{tsconfig,jsconfig,vibe.config}.json"]
   const filesKey = files.join("\0")
-  const present = (member: Member, file: string): boolean => {
-    const directory = /^([^*?{[]+)\/\*\*$/.exec(file)?.[1]
-    if (directory !== undefined) return existsSync(join(root, member.dir, directory))
-    const alternatives = /^\{([^}]+)\}([^*?{[]*)$/.exec(file)
-    if (alternatives !== null) {
-      return alternatives[1]!.split(",").some((part) =>
-        existsSync(join(root, member.dir, `${part}${alternatives[2]!}`))
-      )
+  const srcsFor = (member: Member) => {
+    let candidates = member.candidates.get(filesKey)
+    if (candidates === undefined) {
+      candidates = candidatesFor(root, member, files)
+      member.candidates.set(filesKey, candidates)
     }
-    return true
-  }
-  const srcsFor = (member: Member): ReadonlyArray<SourceEntry> => {
-    const cacheKey = `${root}\0${member.dir}\0${filesKey}`
-    let srcs = cachedSrcs.get(cacheKey)
-    if (srcs === undefined) {
-      const exported = exportedFiles(member.manifest).filter((file) =>
-        existsSync(join(root, member.dir, /\*/.test(file) ? file.slice(0, file.lastIndexOf("/") + 1) : file))
-      )
-      srcs = [...files.filter((file) => present(member, file)), ...exported]
-        .map((file) => /[*?{[]/.test(file) ? Input.glob(file) : Input.file(file))
-      cachedSrcs.set(cacheKey, srcs)
-    }
-    return srcs
+    return candidates.filter(({ paths }) => paths.length === 0 || paths.some(existsSync)).map(({ source }) => source)
   }
   return Object.fromEntries(
-    [...reached.values()].sort((left, right) => left.dir < right.dir ? -1 : 1).map((member) => [
-      `sources-${member.dir.replaceAll("/", "-")}`,
-      Filegroup({ srcs: srcsFor(member), cwd: member.dir })
-    ])
+    reached.map((member) => [member.sourceKey, Filegroup({ srcs: srcsFor(member), cwd: member.dir })])
   )
 }

@@ -8,6 +8,12 @@ are history, not the release that carries it.
 
 ## [Unreleased]
 
+## [1.0.0-rc.30] - 2026-12-25
+
+### Changed
+
+- Released with the workspace package train. No change to this package since the previous release.
+
 ## [1.0.0-rc.29] - 2026-12-19
 
 ### Changed

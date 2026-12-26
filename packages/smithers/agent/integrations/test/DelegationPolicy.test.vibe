@@ -57,7 +57,7 @@ describe("DelegationPolicy.permits", () => {
   })
   // Neon D2-005: a prefix test alone admitted `vibelang/../main`, which GitHub resolves to `main`.
   for (const name of [
-    "vibelang/../main", "vibelang/./x", "vibelang//x", "vibelang/x/", "vibelang/.hidden", "vibelang/x.lock", "vibelang/a..b", "vibelang/x y",
+    "vibelang/../main", "vibelang/./x", "vibelang//x", "vibelang/x/", "vibelang/.hidden", "vibelang/x.lock", "vibelang/x.", "vibelang/a..b", "vibelang/x y",
     "vibelang/x\tz", "vibelang/x?ref=main", "vibelang/x#main", "vibelang/%2e%2e/main", "vibelang/x:y", "vibelang/" + "x".repeat(Policy.MAX_BRANCH),
   ]) check(`refuses the branch %s for a commit and as a pull request head`.replace("%s", JSON.stringify(name)), () => {
     expect(permits(commit("apps/vibelang/wiki/x.md", { branch: name }))).toBe(false)
@@ -65,6 +65,10 @@ describe("DelegationPolicy.permits", () => {
   })
   check("judges a new branch by the whole name its prefix and label make", () => {
     const branch = (prefix: string, label: string) => permits({ kind: "branch.create", repository: wiki, prefix, label, at: "a" })
+    const prefix = "vibelang/wiki-"
+    const room = Policy.MAX_BRANCH - prefix.length - 1 - 12
+    expect(branch(prefix, "x".repeat(room))).toBe(true)
+    expect(branch(prefix, "x".repeat(room + 1))).toBe(false)
     expect([branch("vibelang/wiki-", ""), branch("vibelang/wiki/", "p"), branch("vibelang/wiki-", "a/b")]).toEqual([true, true, true])
     expect([
       branch("vibelang/../main-", "p"), branch("vibelang/wiki-", "../../main"), branch("vibelang/wiki-", "a..b"), branch("vibelang/wiki-", "a b"),

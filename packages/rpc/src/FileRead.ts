@@ -8,6 +8,7 @@
 
 import type { AgentCommand } from "./AgentCommands.ts"
 import type { Card } from "./Cards.ts"
+import { textPrefix } from "./internal/textPrefix.ts"
 
 /**
  * The flow's catalog entry: its name, as the catalog, the journal and the conversation name it, its summary, its
@@ -30,12 +31,12 @@ export const FILES_READ_COMMAND = {
 export const CARD_CONTENT_CAP = 16 * 1024
 
 /**
- * One path or repository token, quoted when it holds whitespace, a quote or a backslash.
+ * One literal token. Quote paths that would otherwise be read as anchors or options.
  * @since 1.0.0
  * @category utilities
  */
 export const quoteFileArg = (value: string): string =>
-  value === "" || /[\s"'\\]/.test(value) ? JSON.stringify(value) : value
+  value === "" || value === "--ref" || /[\s"'\\]|:\d+$/.test(value) ? JSON.stringify(value) : value
 
 /**
  * File tokens as argument text, shared by buttons, forms and slash parsing.
@@ -43,7 +44,9 @@ export const quoteFileArg = (value: string): string =>
  * @category utilities
  */
 export const fileArgs = (...values: ReadonlyArray<string | undefined>): string =>
-  values.filter((value): value is string => value !== undefined).map(quoteFileArg).join(" ")
+  values.filter((value): value is string => value !== undefined)
+    .map((value, index) => index > 0 && value === "--ref" ? value : quoteFileArg(value))
+    .join(" ")
 
 /**
  * File tokens from argument text. Quotes preserve whitespace in file names; unquoted backslashes remain literal.
@@ -109,7 +112,7 @@ export interface FileReadInput {
 
 /**
  * The flow's argument grammar, `<path>[:<line>[:<col>]] [owner/repo] [--ref <revision>]`: the path is the first
- * token, always; the line anchor is stripped off it.
+ * token, always. A quoted first token is a literal path. Only unquoted paths carry anchors.
  * @since 1.0.0
  * @category parsers
  */
@@ -119,7 +122,8 @@ export const parseFileReadArgs = (
   const parsed = parseFileArgs(args)
   if ("error" in parsed) return parsed
   const tokens = [...parsed.tokens]
-  const refAt = tokens.indexOf("--ref")
+  const literal = /^\s*["']/.test(args ?? "")
+  const refAt = tokens.indexOf("--ref", literal ? 1 : 0)
   const ref = refAt === -1 ? undefined : tokens[refAt + 1]
   if (refAt !== -1) {
     if (refAt !== tokens.length - 2 || !ref) return { error: "file --ref needs a revision" }
@@ -128,7 +132,7 @@ export const parseFileReadArgs = (
   const [token, repo] = tokens
   if (token === undefined) return { error: "file needs a file path" }
   if (tokens.length > 2) return { error: "file takes a path and optionally an owner/repo" }
-  const anchor = /^(.*?):(\d+)(?::(\d+))?$/.exec(token)
+  const anchor = literal ? null : /^(.*?):(\d+)(?::(\d+))?$/.exec(token)
   const path = anchor === null ? token : anchor[1]!
   if (path === "") return { error: "file needs a file path" }
   const line = anchor === null ? undefined : Number(anchor[2])
@@ -203,7 +207,7 @@ export const fileReadCard = (
   createdAt: number
 ): { readonly card: FileReadCard; readonly value: string } => {
   const truncated = !read.binary && read.content.length > CARD_CONTENT_CAP
-  const content = read.binary ? "" : truncated ? read.content.slice(0, CARD_CONTENT_CAP) : read.content
+  const content = read.binary ? "" : textPrefix(read.content, CARD_CONTENT_CAP)
   const at = read.ref === undefined
     ? { address: `/${read.repo}/${read.path}`, ...(read.readAt === undefined ? {} : { readAt: read.readAt }) }
     : { address: `/${read.repo}/${read.path}`, ref: read.ref }

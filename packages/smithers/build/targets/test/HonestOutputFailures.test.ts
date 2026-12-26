@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import * as Generated from "../src/GeneratedFile.ts"
+import { PublicationFileSystem } from "../src/internal/PublicationFileSystem.ts"
 import * as Scaffold from "../src/NewPackage.ts"
 import * as ToolBuild from "../src/ToolBuild.ts"
 
@@ -158,29 +159,69 @@ it("does not report a successful digest when a host read rejects with undefined"
   expect(await Fs.readFile(join(root, "out/value"), "utf8")).toBe("original")
 })
 
-it.each(["parent-stat", "parent-mkdir", "destination-stat"] as const)(
-  "reports real permission failures while scaffolding: %s",
-  async (fault) => {
+// A Windows directory does not lose search or creation rights via chmod,
+// and root can bypass them on Unix. Exercise all three denials through the
+// host service everywhere, plus the kernel on unprivileged POSIX runners.
+const kernelDenials = process.platform !== "win32" && process.getuid?.() !== 0
+const denials = ["parent-stat", "parent-mkdir", "destination-stat"] as const
+for (const source of kernelDenials ? ["host", "kernel"] : ["host"]) {
+  it.each(denials)(`reports ${source} permission failures while scaffolding: %s`, async (fault) => {
     const parent = join(root, "restricted")
+    const denied = join(parent, fault === "destination-stat" ? "created" : "child")
     await Fs.mkdir(parent)
-    await Fs.chmod(parent, fault === "parent-mkdir" ? 0o500 : 0)
+    const deny = () => {
+      throw Object.assign(new Error(`EACCES: ${fault}`), { code: "EACCES" })
+    }
+    const host = {
+      ...Fs,
+      lstat: async (...args) => args[0] === denied && fault !== "parent-mkdir" ? deny() : Fs.lstat(...args),
+      mkdir: async (...args) => args[0] === denied && fault === "parent-mkdir" ? deny() : Fs.mkdir(...args)
+    } as typeof Fs
+    if (source === "kernel") await Fs.chmod(parent, fault === "parent-mkdir" ? 0o500 : 0)
     try {
-      const error = await Effect.runPromise(Effect.flip(Scaffold.scaffold({
-        workspaceRoot: root,
-        packageName: "created"
-      }, {
+      const task = Scaffold.scaffold({ workspaceRoot: root, packageName: "created" }, {
         directory: fault === "destination-stat" ? "restricted" : "restricted/child",
         version: "1.0.0",
         license: "MIT",
         fields: {}
-      })))
+      })
+      const error = await Effect.runPromise(Effect.flip(
+        source === "kernel" ? task : Effect.provideService(task, PublicationFileSystem, host)
+      ))
       expect(error.message).toMatch(/EACCES|permission denied/)
+      if (source === "host") expect(error.message).toContain(fault)
     } finally {
-      await Fs.chmod(parent, 0o700)
+      if (source === "kernel") await Fs.chmod(parent, 0o700)
     }
     expect(await Fs.readdir(parent)).toEqual([])
+  })
+}
+it("keeps the publication host for generated files and removes the incomplete package on failure", async () => {
+  const parent = join(root, "packages")
+  let cleaned = false
+  const host: typeof Fs = {
+    ...Fs,
+    open: async (...args) => {
+      if (String(args[0]).startsWith(join(parent, ".smthrs-scaffold-"))) throw new Error("host refused file")
+      return Fs.open(...args)
+    },
+    rm: async (...args) => {
+      if (String(args[0]).startsWith(join(parent, ".smthrs-scaffold-"))) cleaned = true
+      await Fs.rm(...args)
+    }
   }
-)
+  const task = Scaffold.scaffold({ workspaceRoot: root, packageName: "created" }, {
+    directory: "packages",
+    version: "1.0.0",
+    license: "MIT",
+    fields: {}
+  })
+  const error = await Effect.runPromise(Effect.flip(Effect.provideService(task, PublicationFileSystem, host)))
+  expect(error.message).toContain("host refused file")
+  expect(cleaned).toBe(true)
+  expect(await Fs.readdir(parent)).toEqual([])
+})
+
 it("does not overwrite a destination created while scaffold files are being written", async () => {
   await Fs.mkdir(join(root, "packages"))
   let raced = false

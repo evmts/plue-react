@@ -56,9 +56,8 @@ const allocatedInput = (
 
 const migratedDatabase = Layer.provideMerge(Migrations.layer, TestDatabase.layer)
 
-const stack = SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
-  Layer.provideMerge(migratedDatabase)
-)
+const journalLayer = SqlJournal.layer({ capacity: 8, overflow: "reject" })
+const stack = journalLayer.pipe(Layer.provideMerge(migratedDatabase))
 
 const withStack = <A, E>(
   body: Effect.Effect<A, E, Journal | DurableWriter | SqlClient.SqlClient | Scope.Scope>
@@ -131,6 +130,46 @@ describe("Journal.transact", () => {
       expect(exit._tag).toBe("Failure")
       expect(yield* rowsOf(sql, run)).toHaveLength(0)
     })))
+
+  for (const boundary of ["managed", "raw SQL"]) {
+    effect(
+      `refreshes the implicit producer sequence after a ${boundary} rollback and peer writes`,
+      () =>
+        withStack(Effect.gen(function*() {
+          const journal = yield* Journal
+          const sql = yield* SqlClient.SqlClient
+          const peer = Context.get(yield* Layer.build(Layer.fresh(journalLayer)), Journal)
+          const changes = yield* journal.changes
+          const run = runId("rollback-floor")
+          const event = (name: string) => allocatedInput(run, sourceId("shared"), name, {})
+          const body = Effect.gen(function*() {
+            const receipt = yield* journal.emitDurableUnfenced(event("tentative"))
+            expect(receipt).toMatchObject({ _tag: "Accepted", sourceSeq: 0 })
+            expect(yield* rowsOf(sql, run)).toHaveLength(1)
+            return yield* Effect.fail("rollback")
+          })
+          const failure = boundary === "managed"
+            ? yield* Effect.flip(journal.transact(body))
+            : yield* Effect.flip(sql.withTransaction(body))
+          expect(failure).toBe("rollback")
+          expect(yield* rowsOf(sql, run)).toEqual([])
+          expect(yield* PubSub.remaining(changes)).toBe(0)
+
+          // The aborted reservation advanced the local floor to 1. A peer
+          // takes both 0 and 1 before this journal admits another event.
+          yield* peer.emitDurableUnfenced(event("first"))
+          yield* peer.emitDurableUnfenced(event("second"))
+          expect(yield* journal.emitLossy(event("queued"))).toMatchObject({ _tag: "Accepted", sourceSeq: 2 })
+          yield* journal.flush
+          expect((yield* rowsOf(sql, run)).map((row) => [row.source_seq, row.event_type])).toEqual([
+            [0, "first"],
+            [1, "second"],
+            [2, "queued"]
+          ])
+          expect((yield* PubSub.takeUpTo(changes, 8)).map((entry) => entry.eventType)).toEqual(["queued"])
+        }))
+    )
+  }
 
   effect("leaves a rolled-back producer identity re-emittable", () =>
     withStack(Effect.gen(function*() {

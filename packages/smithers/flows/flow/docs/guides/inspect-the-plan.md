@@ -19,7 +19,7 @@ engine, database, or jj: planning reads declarations only. They import
 add both at the version of `@smthrs/flows` you have:
 
 ```bash
-npm install @smthrs/flow@1.0.0-rc.29 @smthrs/plan@1.0.0-rc.29
+npm install @smthrs/flow@1.0.0-rc.30 @smthrs/plan@1.0.0-rc.30
 ```
 
 `@smthrs/flows` re-exports the same modules, so `import { Graph } from "@smthrs/flows"`
@@ -205,17 +205,18 @@ topology exists to avoid.
 
 `Interpreter.InterpreterError` carries a stable `code`, the flow, and the node:
 
-| Code                              | What it means                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------ |
-| `incomplete_graph`                | The build reported topology it could not complete.                                   |
-| `uncanonical_payload`             | A recorded payload has no canonical JSON representation; `node` identifies it.       |
-| `duplicate_node_id`               | Two nodes answer to one dispatch address.                                            |
-| `unresolved_action`               | An action the body names has no implementation wired up.                             |
-| `implementation_version_mismatch` | A declaration and its registered implementation disagree on `implementationVersion`. |
-| `missing_implementation_version`  | A content-reusable sealed action declares no `implementationVersion`.                |
-| `unresolved_reference`            | A payload reads a node this graph does not hold.                                     |
-| `unsupported_call`                | A call whose declaration did not survive serialization.                              |
-| `missing_operation`               | A deferred function that did not survive serialization.                              |
+| Code                                  | What it means                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------ |
+| `incomplete_graph`                    | The build reported topology it could not complete.                                   |
+| `uncanonical_payload`                 | A recorded payload has no canonical JSON representation; `node` identifies it.       |
+| `duplicate_node_id`                   | Two nodes answer to one dispatch address.                                            |
+| `unresolved_action`                   | An action the body names has no implementation wired up.                             |
+| `implementation_version_mismatch`     | A declaration and its registered implementation disagree on `implementationVersion`. |
+| `implementation_declaration_mismatch` | The action and implementation disagree on a schema or execution tier.                |
+| `missing_implementation_version`      | A content-reusable sealed action declares no `implementationVersion`.                |
+| `unresolved_reference`                | A payload reads a node this graph does not hold.                                     |
+| `unsupported_call`                    | A missing declaration or a handoff under a continuation.                             |
+| `missing_operation`                   | A deferred function that did not survive serialization.                              |
 
 Missing mappers, branch predicates, and catch schema filters are refused before
 any action dispatch, including operations in untaken arms. `Node.catch` cannot

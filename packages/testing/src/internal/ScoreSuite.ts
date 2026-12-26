@@ -107,7 +107,7 @@ export const suite = <I>(options: SuiteOptions<I>): Effect.Effect<SuiteReport, S
   Effect.gen(function*() {
     const reports: Array<CaseReport> = []
     for (const suiteCase of options.cases) {
-      const exit = yield* Effect.exit(options.run(suiteCase))
+      const exit = yield* Effect.exit(Effect.suspend(() => options.run(suiteCase)))
       if (exit._tag === "Success") {
         reports.push({
           name: suiteCase.name,
@@ -142,12 +142,21 @@ export const suite = <I>(options: SuiteOptions<I>): Effect.Effect<SuiteReport, S
     const verdicts: Array<Verdict> = []
     if (gates.mean !== undefined) verdicts.push(yield* expectation.mean(gates.mean))
     if (gates.min !== undefined) verdicts.push(yield* expectation.min(gates.min))
-    const perCase = Object.fromEntries(
-      options.cases.flatMap((suiteCase) =>
-        suiteCase.minScore === undefined ? [] : [[suiteCase.name, suiteCase.minScore]]
-      )
-    )
-    if (Object.keys(perCase).length > 0) verdicts.push(yield* expectation.perCase(perCase))
+    // Names can repeat. Each minimum belongs to the report at the same position.
+    const perCase: Array<Verdict> = []
+    for (const [index, report] of reports.entries()) {
+      const { minScore } = options.cases[index]!
+      if (minScore !== undefined) {
+        perCase.push(yield* expectScores(report.samples).perCase({ [report.name]: minScore }))
+      }
+    }
+    if (perCase.length > 0) {
+      // As in the shared perCase gate, missing scores leave the gate undecided
+      // only when none of its cases could be measured.
+      const measured = perCase.filter((verdict) => verdict._tag !== "Inconclusive")
+      const missing = perCase.flatMap((verdict) => verdict._tag === "Inconclusive" ? verdict.reasons : [])
+      verdicts.push(combine(measured, missing))
+    }
     return { cases: reports, samples, verdict: graded(options.cases.length, samples, verdicts, environmentFaults) }
   })
 

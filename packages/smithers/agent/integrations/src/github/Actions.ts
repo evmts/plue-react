@@ -255,10 +255,16 @@ export const layerAddLabels: Layer.Layer<
       const client = yield* GitHubClient
       const repository = yield* requireRepositoryPath(payload.owner, payload.repo)
       const path = `/repos/${repository}/issues/${payload.issueNumber}/labels`
-      const page = yield* client.paginate(path, { maxPages: RECONCILE_PAGES })
+      const page = yield* client.paginate(path, { requireArray: true, maxPages: RECONCILE_PAGES })
+      if (page.truncated) return yield* Effect.fail(refused("add-labels", "GitHub's label listing was incomplete."))
       const current = (yield* decodeItems(Label, page.items, "add-labels")).map((label) => label.name)
       const present = new Set(current.map((name) => name.toLowerCase()))
-      const missing = [...new Set(payload.labels)].filter((name) => !present.has(name.toLowerCase()))
+      const missing = payload.labels.filter((name) => {
+        const key = name.toLowerCase()
+        if (present.has(key)) return false
+        present.add(key)
+        return true
+      })
       if (missing.length === 0) return { added: [], labels: current }
       const labels = yield* client.request("POST", path, { labels: missing }, { schema: Schema.Array(Label) })
       return { added: missing, labels: labels.map((label) => label.name) }
@@ -416,6 +422,7 @@ export const layerUpsertComment: Layer.Layer<
         Effect.gen(function*() {
           const body = `${marker}\n${payload.body}`
           const page = yield* client.paginate(`/repos/${repository}/issues/${payload.issueNumber}/comments`, {
+            requireArray: true,
             maxPages: RECONCILE_PAGES
           })
           // github.com's editor saves CRLF line ends, so a comment a person edited
@@ -685,18 +692,18 @@ const PullRequest = Schema.Struct({ html_url: Schema.String })
 
 const NodeId = Schema.Struct({ id: Schema.NonEmptyString })
 const LinkTargets = Schema.Struct({
-  data: Schema.Struct({
-    pullRepository: Schema.Struct({
-      pullRequest: Schema.Struct({
+  data: Schema.NullOr(Schema.Struct({
+    pullRepository: Schema.NullOr(Schema.Struct({
+      pullRequest: Schema.NullOr(Schema.Struct({
         id: Schema.NonEmptyString,
         closingIssuesReferences: Schema.Struct({
           nodes: Schema.Array(NodeId),
           pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean })
         })
-      })
-    }),
-    issueRepository: Schema.Struct({ issue: NodeId })
-  }),
+      }))
+    })),
+    issueRepository: Schema.NullOr(Schema.Struct({ issue: Schema.NullOr(NodeId) }))
+  })),
   errors: Schema.optionalKey(Schema.Array(Schema.Unknown))
 })
 const decodeLinked = Schema.decodeUnknownOption(Schema.Struct({
@@ -753,8 +760,11 @@ export const layerLinkPullRequest: Layer.Layer<
       if (targets.errors !== undefined && targets.errors.length > 0) {
         return yield* Effect.fail(refused("link-pr", "GitHub refused to read the closing references."))
       }
-      const targetPull = targets.data.pullRepository.pullRequest
-      const issueId = targets.data.issueRepository.issue.id
+      const targetPull = targets.data?.pullRepository?.pullRequest
+      const issueId = targets.data?.issueRepository?.issue?.id
+      if (targetPull == null || issueId === undefined) {
+        return yield* Effect.fail(refused("link-pr", "GitHub did not return the requested pull request and issue."))
+      }
       if (targetPull.closingIssuesReferences.nodes.some((issue) => issue.id === issueId)) {
         return { ...linked, updated: false }
       }

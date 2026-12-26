@@ -257,7 +257,7 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
                 console.error("fixture refused conversion")
                 process.exitCode = 1
               } else {
-                fs.writeFileSync(output, process.env.HEADER)
+                fs.writeFileSync(output, process.env.GIF ? Buffer.from(process.env.GIF, "base64") : process.env.HEADER)
               }
             `
             )
@@ -277,7 +277,8 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
               frameDurationMs: 200,
               maxFrames: 2,
               renderer,
-              env: { HEADER: "GIF89a0000" }
+              // A complete 1x1 GIF89a frame.
+              env: { GIF: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAkQBADs=" }
             })
 
             // Empty write fails

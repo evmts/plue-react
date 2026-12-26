@@ -82,7 +82,9 @@ can still read before admission: a cold run needs `MAX(seq) + 1`, and an
 omitted `sourceSeq` with an uncached producer floor also needs
 `MAX(source_seq) + 1` for `(runId, sourceId)`. Only warmed allocation floors
 make admission read-free; an explicit producer sequence avoids only the
-producer-floor read.
+producer-floor read. After a lossy batch settles, the next implicit producer
+allocation refreshes its floor. Concurrent writers on separate SQL clients
+must use distinct producers or coordinate explicit sequences.
 
 These reads use the caller's SQL transaction context when the client is shared.
 A caller holding the connection in another transaction without propagating

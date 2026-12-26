@@ -260,19 +260,27 @@ export const createOnBranch = (
       }
     }, { schema: GraphQLAnswer })
     const commit = answer.data?.createCommitOnBranch?.commit
-    if (answer.errors !== undefined && answer.errors.length > 0 || commit === undefined) {
-      const stale = (answer.errors ?? []).some(isStale)
+    const errors = answer.errors ?? []
+    if (commit && SHA.test(commit.oid) && errors.length === 0) return commit.oid
+    if (commit || errors.length === 0) {
       return yield* Effect.fail(
-        new IntegrationError(
-          "delivery-failed",
-          stale
-            ? "GitHub refused the commit: the branch moved since the expected head."
-            : "GitHub refused the commit.",
-          { status: stale ? 409 : 422, stale, graphql: true, retryable: false, outcomeUnknown: false }
-        )
+        new IntegrationError("delivery-failed", "GitHub did not confirm the commit.", {
+          graphql: true,
+          outcomeUnknown: true,
+          retryable: false
+        })
       )
     }
-    return commit.oid
+    const stale = errors.some(isStale)
+    return yield* Effect.fail(
+      new IntegrationError(
+        "delivery-failed",
+        stale
+          ? "GitHub refused the commit: the branch moved since the expected head."
+          : "GitHub refused the commit.",
+        { status: stale ? 409 : 422, stale, graphql: true, retryable: false, outcomeUnknown: false }
+      )
+    )
   }).pipe(Effect.withSpan("GitHub.Commits.createOnBranch", { attributes: spanAttributes(owner, repo) }))
 
 /**
@@ -286,7 +294,7 @@ export type MergedInto =
   | { readonly kind: "merged"; readonly sha: string }
   | { readonly kind: "upToDate" }
 
-const MergeIntoAnswer = Schema.NullOr(Schema.Struct({ sha: Schema.String }))
+const MergeIntoAnswer = Schema.NullOr(Schema.Struct({ sha: Schema.String.check(Schema.isPattern(SHA)) }))
 
 /**
  * Merges `head` (a branch or a commit SHA) into branch `base`, as the token's
@@ -316,7 +324,7 @@ export const mergeInto = (
       base,
       head,
       ...(input.commitMessage === undefined ? {} : { commit_message: input.commitMessage })
-    }, { schema: MergeIntoAnswer, retryUnsafeWrites: true })
+    }, { schema: MergeIntoAnswer, nullOnlyOn204: true, retryUnsafeWrites: true })
     return answer === null ? { kind: "upToDate" } as const : { kind: "merged", sha: answer.sha } as const
   }).pipe(Effect.withSpan("GitHub.Commits.mergeInto", { attributes: spanAttributes(owner, repo) }))
 

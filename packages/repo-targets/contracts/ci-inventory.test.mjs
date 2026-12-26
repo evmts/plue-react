@@ -344,7 +344,10 @@ test("confined suites declare the fixtures, manifests and documentation their ca
       "smithers/flows/sandbox:test", "docs/limits.md", "eslint.config.js", "//eslint.invariants.js",
       "//eslint.jsdoc.js", "test/fixtures/retained-job-child.mjs", "//packages/testing/src/ProcessTable.ts"
     ],
-    ["smithers/migrate:test", "package.json"],
+    [
+      "smithers/migrate:test", "package.json", "//packages/repo-targets/scripts/private-effect-adapters.mjs",
+      "//packages/repo-targets/contracts/check-single-effect-version.mjs", "//.smithers/flows/release/pack-release.mjs"
+    ],
     ["smithers/flows:test", "//packages/repo-targets/conformance/readWorkspaceInventory.ts"],
     ["smithers/flows/jj:test", "docs/quickstart.md", "//packages/testing/src/ProcessTable.ts"],
     [
@@ -585,6 +588,25 @@ test("planning loads workspace declarations in a child without cache or registry
 
   const batch = createPlanner({ inventoryRoot: directory })
   t.after(() => batch.close())
+  const full = await batch.plan("ci", ["//:check"], directory)
+  const compact = await batch.inventoryPlan("ci", ["//:check"], directory)
+  assert.deepEqual(compact.roots, full.roots)
+  assert.equal(full.targets.length, 1)
+  const originalTarget = full.targets[0]
+  assert.ok(originalTarget.keyMaterial && originalTarget.declaredInputs.some((input) => input.files.length))
+  assert.deepEqual(
+    compact.targets,
+    full.targets.map(({ label, target, kinds, attrs, keyPreview, cacheable, declaredInputs }) => ({
+      label,
+      target,
+      kinds,
+      attrs,
+      keyPreview,
+      cacheable,
+      declaredInputs: declaredInputs.map(({ declaration }) => ({ declaration }))
+    }))
+  )
+  assert.equal(await batch.verifyInventory(), true)
   const plan = () => batch.inventoryPlan("test", ["//:check"], directory)
   assert.deepEqual((await plan()).roots, ["//:check"])
   assert.equal(await batch.verifyInventory(), true)

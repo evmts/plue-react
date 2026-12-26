@@ -1,4 +1,4 @@
-import { describe, test } from "vitest"
+import { describe, expect, test } from "vitest"
 import {
   ERROR_REFERENCE_URL,
   getSmithersErrorDefinition,
@@ -12,15 +12,12 @@ import {
 const sampleCode = smithersErrorCodes[0]!
 const sampleDetails = { adapter: "github", status: 429, retryAfterMs: 1_500 }
 const sampleError = new SmithersError(sampleCode, "Rate limit exceeded", sampleDetails)
-const foreignShape = {
-  name: "SmithersError",
-  _tag: "SmithersError",
+const foreignShape = Object.assign(new Error(sampleError.message), {
   code: sampleCode,
-  summary: "Rate limit exceeded",
-  message: `Rate limit exceeded See ${ERROR_REFERENCE_URL}`,
+  summary: sampleError.summary,
   docsUrl: ERROR_REFERENCE_URL,
   details: sampleDetails
-}
+})
 const nonError = { code: "NOT_A_CODE", message: "nope" }
 const repeatedSuffixSummary = `Rate limit exceeded See ${ERROR_REFERENCE_URL} See ${ERROR_REFERENCE_URL}`
 
@@ -32,6 +29,11 @@ describe("@smthrs/errors", () => {
   })
 
   test("isSmithersError + hasSmithersErrorShape classification", async ({ bench }) => {
+    expect(isSmithersError(sampleError)).toBe(true)
+    expect(isSmithersError(foreignShape)).toBe(false)
+    expect(hasSmithersErrorShape(foreignShape)).toBe(true)
+    expect(hasSmithersErrorShape(nonError)).toBe(false)
+
     await bench("classify error shapes", () => {
       isSmithersError(sampleError)
       hasSmithersErrorShape(foreignShape)

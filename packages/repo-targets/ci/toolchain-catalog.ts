@@ -141,6 +141,7 @@ export const AUDITED_TARGET_PROFILES: Readonly<Record<string, PartialToolCapabil
   "//packages/repo-targets:bunCoverage": { bun: true },
   "//packages/repo-targets:test": {},
   "//packages/repo-targets:webBundleContract": {},
+  "//packages/smithers/agent/harness:test": { jj: true },
   "//packages/smithers/build/build-cli:observe": { zig: true },
   "//packages/smithers/build/build-cli:testObserve": { zig: true },
   "//packages/smithers/flows/jj-wasm:buildScript": {},

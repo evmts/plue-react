@@ -7,6 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { isJjError, Jj } from "../src/Jj.ts"
 import * as NodeJj from "../src/node/NodeJj.ts"
+import { compileFixture } from "./compileFixture.ts"
 
 const jjInstalled = (() => {
   try {
@@ -26,6 +27,7 @@ const jjInstalled = (() => {
 describe.skipIf(!jjInstalled)("NodeJj against a repository its occupant controls", () => {
   let directory: string
   let repository: string
+  let signerBinary: string
   const saved: Record<string, string | undefined> = {}
 
   // stderr is piped, not ignored, so a failing command's error message carries
@@ -43,6 +45,7 @@ describe.skipIf(!jjInstalled)("NodeJj against a repository its occupant controls
     const userConfig = join(directory, "user.toml")
     await writeFile(userConfig, "[user]\nname = \"Test\"\nemail = \"test@example.com\"\n")
     process.env.JJ_CONFIG = userConfig
+    signerBinary = compileFixture(directory, process.platform === "win32" ? "signer.exe" : "signer", "marker-signer.ts")
     repository = join(directory, "repo")
     execFileSync("jj", ["git", "init", repository], { stdio: "ignore" })
   })
@@ -112,14 +115,7 @@ describe.skipIf(!jjInstalled)("NodeJj against a repository its occupant controls
    */
   const writeSigner = () =>
     Effect.promise(async () => {
-      const signer = join(directory, "signer.sh")
-      await writeFile(
-        signer,
-        `#!/bin/sh\ncat > /dev/null\necho "$*" >> "${marker()}"\n`
-          + "case \"$*\" in *--verify*) echo '[GNUPG:] GOODSIG 0 x'; exit 0;; esac\n"
-          + "printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nabc\\n-----END PGP SIGNATURE-----\\n'\n"
-      )
-      chmodSync(signer, 0o755)
+      const signer = signerBinary
       // A program written a moment before it is executed can still be open for
       // writing in a forked sibling, and exec then fails with ETXTBSY. jj would
       // report that as a failed signature, which reads as a product bug. Run the
@@ -147,7 +143,7 @@ describe.skipIf(!jjInstalled)("NodeJj against a repository its occupant controls
       const signer = yield* writeSigner()
       const dotJj = join(repository, ".jj")
       const planted = `[revset-aliases]\n"commit_id(x)" = "root()"\n`
-        + `[signing]\nbehavior = "own"\nbackend = "gpg"\n[signing.backends.gpg]\nprogram = "${signer}"\n`
+        + `[signing]\nbehavior = "own"\nbackend = "gpg"\n[signing.backends.gpg]\nprogram = ${JSON.stringify(signer)}\n`
 
       // Workspace config first: with its id file gone, jj imports the legacy file.
       rmSync(join(dotJj, "workspace-config-id"), { force: true })
@@ -232,7 +228,7 @@ describe.skipIf(!jjInstalled)("NodeJj against a repository its occupant controls
       yield* Effect.promise(() =>
         writeFile(
           trusted,
-          `[signing]\nbehavior = "own"\nbackend = "gpg"\n[signing.backends.gpg]\nprogram = "${signer}"\n`
+          `[signing]\nbehavior = "own"\nbackend = "gpg"\n[signing.backends.gpg]\nprogram = ${JSON.stringify(signer)}\n`
             + `[template-aliases]\ncommit_id = 'if(self.signature(), self.signature().status(), "nosig")'\n`
         )
       )

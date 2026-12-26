@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/run-store",
   "type": "module",
-  "version": "1.0.0-rc.29",
+  "version": "1.0.0-rc.30",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -172,10 +172,10 @@
     "test:matrix": "node ../database/scripts/test-matrix.mjs"
   },
   "dependencies": {
-    "@smthrs/database": "1.0.0-rc.29",
-    "@smthrs/journal": "1.0.0-rc.29",
-    "@smthrs/observability": "1.0.0-rc.29",
-    "@smthrs/canonical": "1.0.0-rc.29"
+    "@smthrs/database": "1.0.0-rc.30",
+    "@smthrs/journal": "1.0.0-rc.30",
+    "@smthrs/observability": "1.0.0-rc.30",
+    "@smthrs/canonical": "1.0.0-rc.30"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",

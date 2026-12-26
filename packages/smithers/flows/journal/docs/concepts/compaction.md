@@ -41,10 +41,10 @@ use the run's latest checkpoint.
 `compacted_at_ms` on a checkpoint row is null until a compaction has truncated
 below it. The largest compacted `seq` for a run is that run's compaction floor.
 
-Every read whose cursor starts below the floor fails with `compacted`, carrying
-the floor in `checkpointSeq`. `entries` and `stream` behave identically here, so
-a poller and a follower cannot disagree about what history exists. A reader
-never receives a silently shortened history.
+A cursor below the floor fails with `compacted`, carrying the floor in
+`checkpointSeq`. Descending `entries` can still return a page when the retained
+suffix contains more matching entries than the requested limit. That extra
+row proves `hasMore`. An exact fit or a shorter page still fails.
 
 The read order is part of the guarantee. `entries` reads the page first and the
 floor second, because truncation and the floor advance commit together: any

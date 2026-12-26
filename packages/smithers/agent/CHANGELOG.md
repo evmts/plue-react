@@ -49,6 +49,10 @@
 
 ### Fixed
 
+- Closing a retained module retries a transiently missing event wait inside
+  the same bounded polling window. Native polling can clear the wait between
+  reading the run and acquiring the journal writer.
+
 - `runs retry --from` now identifies an interrupted action with no recorded
   settlement and warns when retrying earlier could repeat completed work.
   A completed sibling with the same action name is no longer selected silently.

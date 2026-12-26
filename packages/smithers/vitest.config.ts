@@ -7,6 +7,7 @@ import { configDefaults, defineConfig } from "vitest/config"
 import CliSequencer from "./test/support/cli-sequencer.ts"
 
 const startup = "test/BinFlowStart.test.ts"
+const guides = "test/QuickstartGuides.test.ts"
 
 export default defineConfig({
   // Tests start Node on source that reaches VibeLang packages; register: true loads .vibe in those processes.
@@ -22,8 +23,9 @@ export default defineConfig({
     // cases kill process groups and bind ports, which no unit suite sharing
     // this machine can survive beside them.
     exclude: [...configDefaults.exclude, "test/faults/**"],
-    // Measure the two ten-second process deadlines before the six workers
-    // launch competing CLIs. Both groups share one run and coverage gate.
+    // Measure the ten-second startup checks first. The guides launch several
+    // real CLIs and must finish cleanup within their own deadline. Run them
+    // before the six-worker fanout, in the same invocation and coverage gate.
     projects: [
       {
         extends: true,
@@ -31,10 +33,14 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: { name: "guides", include: [guides], sequence: { groupOrder: 2 } }
+      },
+      {
+        extends: true,
         test: {
           name: "cli",
-          include: ["test/**/*.test.{ts,vibe}", `!${startup}`],
-          sequence: { groupOrder: 2 }
+          include: ["test/**/*.test.{ts,vibe}", `!${startup}`, `!${guides}`],
+          sequence: { groupOrder: 3 }
         }
       }
     ],

@@ -121,6 +121,26 @@ describe("failure-code refresh CLI", () => {
     }
   })
 
+  test.each(["wait", "user"])("duplicate codes with fault %s leave both artifacts unchanged", (fault) => {
+    const files = fixture()
+    try {
+      expect(files.run("--from", files.plue).status).toBe(0)
+      const generated = readFileSync(files.generated, "utf8")
+      const first = files.document.codes[0]!
+      const codes = [first, { ...first, fault }]
+      const document = { ...files.document, faults: ["wait", "user"], codes, digest: digestOf(codes) }
+      expect(validationErrors(document)).toEqual(["codes[1].code is a duplicate identifier"])
+      writeFileSync(files.source, JSON.stringify(document))
+      const refused = files.run("--from", files.plue)
+      expect(refused.status).toBe(1)
+      expect(refused.stderr).toContain("duplicate identifier")
+      expect(readFileSync(files.generated, "utf8")).toBe(generated)
+      expect(readFileSync(files.vendored, "utf8")).toBe(files.text)
+    } finally {
+      rmSync(files.root, { recursive: true, force: true })
+    }
+  })
+
   test("refuses a row whose fields would render as code, even with a matching digest", () => {
     const files = fixture()
     try {
