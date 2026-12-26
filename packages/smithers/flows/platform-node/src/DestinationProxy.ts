@@ -6,7 +6,6 @@
 
 import { Effect } from "effect"
 import { randomBytes, timingSafeEqual } from "node:crypto"
-import Dns from "node:dns/promises"
 import * as Fs from "node:fs/promises"
 import * as Http from "node:http"
 import * as Net from "node:net"
@@ -60,6 +59,7 @@ const destination = async (
   const host = url.hostname.replace(/^\[|\]$/g, "")
   if (Net.isIP(host)) return { host, port: Number(port) }
   // Dial this exact answer. A second lookup could return a different address.
+  const { default: Dns } = await import("node:dns/promises")
   const answers = await Dns.lookup(host, { all: true })
   if (answers.length === 0 || !answers.every(({ address }) => publicAddress(address))) return undefined
   return { host: answers[0]!.address, port: Number(port) }

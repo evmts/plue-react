@@ -618,6 +618,55 @@ describe("staged packaged launcher fast path and fallbacks", processBudget, () =
   })
 })
 
+const moduleObserver = (loadedReceipt: string) =>
+  "data:text/javascript," + encodeURIComponent([
+    "import { registerHooks } from \"node:module\"",
+    "import { writeFileSync } from \"node:fs\"",
+    "const loaded = new Set()",
+    "registerHooks({ load(url, context, next) { loaded.add(url); return next(url, context) } })",
+    `process.on("exit", () => writeFileSync(${JSON.stringify(loadedReceipt)}, JSON.stringify([...loaded])))`
+  ].join("\n"))
+
+describe("offline source build", processBudget, () => {
+  it("plans a shell test without initializing DNS", () => {
+    const root = realpathSync(mkdtempSync(temporaryDirectoryPrefix))
+    try {
+      const modules = join(root, "node_modules", "@smthrs")
+      mkdirSync(modules, { recursive: true })
+      symlinkSync(join(packageRoot, "build", "targets"), join(modules, "targets"), "junction")
+      const catalog = "import { Smithers as S } from \"@smthrs/targets\"\n"
+      writeFileSync(
+        join(root, "WORKSPACE.ts"),
+        catalog +
+          "export const Workspace = S.Workspace(\"offline\", { repository: \"git+https://example.invalid/project.git\", cache: S.Cache({ directory: \".flows\" }) })\n"
+      )
+      writeFileSync(
+        join(root, "PACKAGE.ts"),
+        catalog + "export const Package = S.Package({ targets: { unit: S.Shell.Test({ shell: \"exit 0\" }) } })\n"
+      )
+      const receipt = join(root, "loaded.json")
+      const planned = spawnSync(process.execPath, [
+        "--import",
+        moduleObserver(receipt),
+        join(binDirectory, "smithers.mjs"),
+        "ci",
+        "//:unit",
+        "--plan",
+        "--format",
+        "json"
+      ], { cwd: root, encoding: "utf8", timeout: 180_000, env: { PATH: searchPath, HOME: root, TMPDIR: root } })
+      expect(planned.status, planned.stderr).toBe(0)
+      expect(JSON.parse(planned.stdout).roots).toEqual(["//:unit"])
+      const loaded = JSON.parse(readFileSync(receipt, "utf8")) as ReadonlyArray<string>
+      expect(loaded.some((url) => url.endsWith("/bin/smithers.mjs"))).toBe(true)
+      expect(loaded).not.toContain("node:dns/promises")
+      expect(loaded).not.toContain("node:dns")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
 const builtFastBundle = join(packageRoot, "dist", "bundle-build", "bin.js")
 const builtFullBundle = join(packageRoot, "dist", "bundle", "bin.js")
 const builtEsmEntry = join(packageRoot, "dist", "esm", "bin.js")
@@ -697,13 +746,7 @@ describe.skipIf(!hasRealBundles)("real precompiled build bundle packaged path", 
 
       // 1. Observe loaded modules on `ci //... --plan --format json`: only the fast bundle loads.
       const loadedReceipt = join(stage, "loaded.json")
-      const observer = "data:text/javascript," + encodeURIComponent([
-        "import { registerHooks } from \"node:module\"",
-        "import { writeFileSync } from \"node:fs\"",
-        "const loaded = new Set()",
-        "registerHooks({ load(url, context, next) { loaded.add(url); return next(url, context) } })",
-        `process.on("exit", () => writeFileSync(${JSON.stringify(loadedReceipt)}, JSON.stringify([...loaded])))`
-      ].join("\n"))
+      const observer = moduleObserver(loadedReceipt)
       const planned = spawnSync(
         process.execPath,
         ["--import", observer, shim, "ci", "//...", "--plan", "--format", "json"],
@@ -711,6 +754,8 @@ describe.skipIf(!hasRealBundles)("real precompiled build bundle packaged path", 
       )
       expect(planned.status, `${planned.stdout}\n${planned.stderr}`).toBe(0)
       const loaded = JSON.parse(readFileSync(loadedReceipt, "utf8")) as ReadonlyArray<string>
+      expect(loaded).not.toContain("node:dns/promises")
+      expect(loaded).not.toContain("node:dns")
       expect(loaded.some((url) => url.endsWith("/dist/bundle-build/bin.js"))).toBe(true)
       expect(loaded.some((url) => url.endsWith("/dist/bundle/bin.js"))).toBe(false)
       expect(loaded.some((url) => url.endsWith("/dist/esm/Cli.js") || url.endsWith("/src/Cli.ts"))).toBe(false)

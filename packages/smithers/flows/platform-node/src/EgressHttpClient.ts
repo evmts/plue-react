@@ -47,7 +47,6 @@ import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
-import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
 import { AgentFactory } from "./internal/EgressAgent.ts"
 
@@ -361,7 +360,11 @@ export const providerFetch = (
  */
 export const resolveHost = (hostname: string): Effect.Effect<ReadonlyArray<string>, unknown> =>
   Effect.map(
-    Effect.tryPromise(() => lookup(hostname, { all: true })),
+    Effect.tryPromise(async () => {
+      // Offline replay loads the client but never needs the system resolver.
+      const { lookup } = await import("node:dns/promises")
+      return lookup(hostname, { all: true })
+    }),
     (answers) => answers.map((answer) => answer.address)
   )
 

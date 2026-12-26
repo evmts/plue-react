@@ -51,7 +51,6 @@
 
 import * as Schema from "effect/Schema"
 import { randomBytes, timingSafeEqual } from "node:crypto"
-import * as NodeDns from "node:dns/promises"
 import * as NodeHttp from "node:http"
 import * as NodeHttps from "node:https"
 import * as NodeNet from "node:net"
@@ -638,7 +637,9 @@ const resolvePinnedEndpoint = async (
   }
   let answers: ReadonlyArray<{ readonly address: string; readonly family: number }>
   try {
-    answers = await NodeDns.lookup(host, { all: true })
+    // Loading the resolver can wait on macOS system services during offline planning.
+    const { lookup } = await import("node:dns/promises")
+    answers = await lookup(host, { all: true })
   } catch (cause) {
     return { _tag: "LookupError", error: cause as NodeJS.ErrnoException }
   }
