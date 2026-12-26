@@ -517,6 +517,40 @@ describe("a job of observed steps", () => {
       name === "tar" ? Effect.succeed(tar) : executionServicesLive.findOnPath(name, ...rest)
   })
 
+  tracedIt("restores matching files in one process and checks mismatches separately", async () => {
+    const { checkout, kept, ran, read, root, run, write } = await job()
+    expect(await run()).toEqual(all("ran"))
+    await ran()
+    const tar = Path.join(root, ".flows", "tar")
+    await write(tar, "#!/bin/sh\nexec tar \"$@\"\n", 0o755)
+    let calls = 0
+    const services: ExecutionServices = {
+      ...withTar(tar),
+      exec: (options, payload) => {
+        if (payload.argv.includes(tar)) calls++
+        return executionServicesLive.exec(options, payload)
+      }
+    }
+    const restore = async (text: string) => {
+      calls = 0
+      await checkout()
+      await write("tests/t.txt", text)
+      expect(await run(["test"], services)).toEqual({ install: "hit", build: "hit", lint: "hit", test: "ran" })
+      expect(await ran()).toEqual(["test"])
+      expect(read("deps/built.txt")).toBe("locked 1\nsource 1\n")
+    }
+    await restore("first change\n")
+    // The install includes a directory, the build only a file.
+    expect(calls).toBe(NodeFs.existsSync("/usr/bin/cmp") ? 3 : 4)
+    for (const archive of await kept()) {
+      const file = Path.join(root, ".flows", "kept", archive.replace(/\.tar$/, ".json"))
+      const data = JSON.parse(await Fs.readFile(file, "utf8"))
+      await write(file, JSON.stringify({ ...data, touched: ["different.txt"] }))
+    }
+    await restore("second change\n")
+    expect(calls).toBe(4)
+  })
+
   tracedIt("keeps nothing on a host with no tar, or one whose tar fails, and runs such a step again", async () => {
     const none = await job()
     expect(await none.run(["test"], withTar(undefined))).toEqual(all("ran"))

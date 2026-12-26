@@ -696,6 +696,26 @@ describe("an observed target on a machine", () => {
     }
   )
 
+  tracedIt("checks and unpacks an answered workspace file together on the job machine", async () => {
+    const { root, run, write } = await fixture(() => {
+      const copy = on("job", "cp a.txt artifact")
+      return { copy, test: on("job", "grep -q a artifact && grep -q b b.txt", [copy]) }
+    })
+    expect(await run(["test"])).toEqual({ copy: "ran", test: "ran" })
+    await write("b.txt", "b, changed\n")
+    let calls = 0
+    const services: ExecutionServices = {
+      ...executionServicesLive,
+      exec: (options, payload) => {
+        if (payload.argv.some((arg) => Path.basename(arg) === "tar")) calls++
+        return executionServicesLive.exec(options, payload)
+      }
+    }
+    expect(await run(["test"], services)).toEqual({ copy: "hit", test: "ran" })
+    expect(NodeFs.existsSync(Path.join(root, "artifact"))).toBe(false)
+    expect(calls).toBe(NodeFs.existsSync("/usr/bin/cmp") ? 1 : 2)
+  })
+
   tracedIt("finds what an answered step of its machine left, put back in the machine's tree", async () => {
     const { logs, made, root, run, write } = await fixture(() => {
       const install = on("job", "mkdir -p deps && cp a.txt deps/a")

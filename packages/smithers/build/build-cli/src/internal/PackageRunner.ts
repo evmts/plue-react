@@ -4263,33 +4263,66 @@ const executeWith = (
         const machine = machineOf(node)
         const found = machine === undefined ? (path: string): string => path : Machine.actual(machine)
         const stem = keptStem(observed, archive)
-        const listed = yield* spawnNode(node, root, [
-          "/bin/sh",
-          "-c",
-          "\"$1\" -tf \"$2.tar\" > \"$2.names\" && " +
-          "{ [ ! -e \"$2.machine.tar\" ] || \"$1\" -tf \"$2.machine.tar\" > \"$2.machine.names\"; }",
-          "sh",
-          tar,
-          stem
-        ])
-        const wrote = yield* joined(async () => {
+        const paths = yield* joined(async () => {
           try {
-            if (!listed.ok) return undefined
-            const paths = JSON.parse(await Fs.readFile(`${stem}.json`, "utf8")) as {
+            const data = JSON.parse(await Fs.readFile(`${stem}.json`, "utf8")) as {
               readonly made: ReadonlyArray<string>
               readonly touched: ReadonlyArray<string>
               readonly machine?: true
             }
-            const namesIn = async (file: string): Promise<ReadonlyArray<string>> =>
-              (await Fs.readFile(file, "utf8")).split("\n").filter((name) => name !== "").map((name) =>
-                name.replace(/\/$/, "")
-              )
-            const names = await namesIn(`${stem}.names`)
+            // A machine records even its workspace writes relative to its own directory. Compare them
+            // using the spelling in the archive, relative to the checkout. Home and temp stay absolute.
+            const files = data.machine !== true && gone.length === 0 && data.touched.length <= 128
+              ? data.touched.map((name) => keptPath(real, found(name)))
+              : []
+            return {
+              made: new Set(data.made.map((name) => found(fromKept(real, name)))),
+              touched: new Set(data.touched.map((name) => found(fromKept(real, name)))),
+              machine: data.machine === true,
+              expected: files.length > 0 &&
+                  files.every((name) => /^[a-zA-Z0-9_./-]+$/.test(name) && ObservedReads.keptName(name, []))
+                ? files.join("\n") + "\n"
+                : ""
+            }
+          } catch {
+            return undefined
+          }
+        })
+        if (paths === undefined) return false
+        // A small set of workspace files often has exactly the names the step touched. Check the actual
+        // listing byte for byte against those already checked names before extracting in the same supervised
+        // process. A directory suffix, an extra entry or no cmp leaves the listing for the usual checks.
+        const expected = paths.expected.length <= 4096 ? paths.expected : ""
+        const beforeList = BigInt(Date.now() + 1) * 1_000_000n
+        const listed = yield* spawnNode(node, root, [
+          "/bin/sh",
+          "-c",
+          "\"$1\" -tf \"$2.tar\" > \"$2.names\" && " +
+          "{ [ ! -e \"$2.machine.tar\" ] || \"$1\" -tf \"$2.machine.tar\" > \"$2.machine.names\"; } && " +
+          "if [ -n \"$4\" ] && [ -x /usr/bin/cmp ] && printf '%s' \"$4\" | /usr/bin/cmp -s - \"$2.names\"; then " +
+          "\"$1\" -C \"$3\" -xpPf \"$2.tar\" --delay-directory-restore && printf '\\000' >> \"$2.names\"; " +
+          "else printf '\\n' >> \"$2.names\"; fi",
+          "sh",
+          tar,
+          stem,
+          real,
+          expected
+        ])
+        const wrote = yield* joined(async () => {
+          try {
+            if (!listed.ok) return undefined
+            const namesIn = (text: string): ReadonlyArray<string> =>
+              text.split("\n").filter((name) => name !== "").map((name) => name.replace(/\/$/, ""))
+            const listing = await Fs.readFile(`${stem}.names`, "utf8")
+            // The shell appends a NUL on extraction and a blank line otherwise, so no listing alone can
+            // stand for a successful extraction. Reject any other NUL below just as in any other name.
+            const restored = expected !== "" && listing === expected + "\0"
+            const names = namesIn(restored ? expected : listing)
             // The files of the machine's home and temporary directory, named from the machine. They are there
             // when the run left any, and only a machine has them.
             const ofMachine = paths.machine !== true
               ? []
-              : (await namesIn(`${stem}.machine.names`)).map((name) => `${Machine.anchor}/${name}`)
+              : namesIn(await Fs.readFile(`${stem}.machine.names`, "utf8")).map((name) => `${Machine.anchor}/${name}`)
             if (ofMachine.length > 0 && machine === undefined) return undefined
             // Nothing is put back outside the workspace, the temporary directory and the machine's own two,
             // whatever an archive holds.
@@ -4311,8 +4344,9 @@ const executeWith = (
               else await Fs.unlink(path).catch(remove)
             }
             return {
-              made: new Set(paths.made.map((name) => found(fromKept(real, name)))),
-              touched: new Set(paths.touched.map((name) => found(fromKept(real, name)))),
+              made: paths.made,
+              touched: paths.touched,
+              restored,
               machine: ofMachine.length > 0,
               unpacked: [...names, ...ofMachine].map((name) => found(fromKept(real, name)))
             }
@@ -4324,19 +4358,21 @@ const executeWith = (
         })
         if (wrote === undefined) return false
         // Whatever is there now was written before this millisecond ends.
-        const began = BigInt(Date.now() + 1) * 1_000_000n
-        const unpacked = yield* spawnNode(node, root, [
-          "/bin/sh",
-          "-c",
-          "\"$1\" -C \"$3\" -xpPf \"$2.tar\" --delay-directory-restore && " +
-          "{ [ -z \"$4\" ] || \"$1\" -C \"$4\" -xpf \"$2.machine.tar\" --delay-directory-restore; }",
-          "sh",
-          tar,
-          stem,
-          real,
-          wrote.machine ? machine!.directory : ""
-        ])
-        if (!unpacked.ok) return false
+        const began = wrote.restored ? beforeList : BigInt(Date.now() + 1) * 1_000_000n
+        if (!wrote.restored) {
+          const unpacked = yield* spawnNode(node, root, [
+            "/bin/sh",
+            "-c",
+            "\"$1\" -C \"$3\" -xpPf \"$2.tar\" --delay-directory-restore && " +
+            "{ [ -z \"$4\" ] || \"$1\" -C \"$4\" -xpf \"$2.machine.tar\" --delay-directory-restore; }",
+            "sh",
+            tar,
+            stem,
+            real,
+            wrote.machine ? machine!.directory : ""
+          ])
+          if (!unpacked.ok) return false
+        }
         // The files are put back as if the step had just run: newer than the checkout and than what the steps
         // before it left, and in the order the step wrote them. An archive holds the times of the run it is from.
         const timed = yield* joined(async () => {
