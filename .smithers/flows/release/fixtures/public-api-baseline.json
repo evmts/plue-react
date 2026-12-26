@@ -1456,7 +1456,7 @@
         "internal/NodeVerification.d.ts": "e5c9bb6a24e5346e3832f57c9f3becf746b6e7bfcb1151a1c4989209254f4da0",
         "internal/ObservedManifest.d.ts": "804025525daf55c86a71c8df83ee8be3e33f1092c1fdc6caea93764f8bf5c7da",
         "internal/ObservedOverlay.d.ts": "befed01742f0f674f3a803bf97bfaa8ea5d2b51e06c6784d2df3bcc7dbe7532c",
-        "internal/ObservedReads.d.ts": "e193afdde9e62ebd2139e10d342a88abcb2e684ecb016e2a85a2e4688ec06144",
+        "internal/ObservedReads.d.ts": "679bee05cb64f674bbdfd8c510fafbd75421b1aa7a6cd2a056874564a1709d18",
         "internal/OutputCas.d.ts": "045ad571a577f89fa382e6ccf3df50403fde4b76748c26444acaaa165a432f31",
         "internal/PackageOptions.d.ts": "ba7d42d9c4fae02a22834ea65594d57aeb057f94f2da5b8c92f365898fcde641",
         "internal/PackagePlanner.d.ts": "d8535a3d0ff690c1173bf0805926a56d1cb7e18debee6f4eac245562112b2db4",

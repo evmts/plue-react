@@ -5,6 +5,12 @@ The [1.0 rewrite notes](https://smithers.sh/changelogs/1.0.0-rc.0) cover the mov
 
 ## Unreleased
 
+Observed builds now check the previous contents of a file opened for writing
+with `O_CREAT` when the command can keep existing bytes. A stale cache hit
+could hide a failing size check or skip an append. Smithers discards older
+observed records and rebuilds them on demand. An unmeasured file can require
+a second run before reuse. No workflow changes are needed.
+
 When you pass several target patterns to `smthrs ci`, each verb now checks
 each distinct pattern once. A target that only supports another verb no
 longer makes the planner start over. If no CI verb supports a named
