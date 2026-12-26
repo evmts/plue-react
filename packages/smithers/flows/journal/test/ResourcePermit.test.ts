@@ -15,7 +15,9 @@ const dead = () => Effect.succeed(false)
 const alive = () => Effect.succeed(true)
 const sql = SqlConsensus.layer.pipe(Layer.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer)))
 
-for (const [name, layer] of [["local", Consensus.layerLocal], ["SQL", sql]] as const) {
+const implementations = [["local", Consensus.layerLocal], ["SQL", sql]] as const
+
+for (const [name, layer] of implementations) {
   describe(`${name} resource permits`, () => {
     it.effect("releases on failure and interruption; cancelled waiters never run", () =>
       Effect.gen(function*() {
@@ -173,8 +175,14 @@ for (const [name, layer] of [["local", Consensus.layerLocal], ["SQL", sql]] as c
           "owner recovered"
         )
       }).pipe(Effect.provide(layer)))
+  })
+}
 
-    it.live("renews through long work and interrupts it when the resource fence is lost", () =>
+// Each live test builds its own layer. Overlap the real lease intervals while
+// keeping the TestClock cases above sequential.
+describe.concurrent("resource permit renewal", () => {
+  for (const [name, layer] of implementations) {
+    it.live(`${name} renews through long work and interrupts it when the resource fence is lost`, () =>
       Effect.gen(function*() {
         const service = yield* Consensus.Consensus
         const entered = yield* Deferred.make<void>()
@@ -201,8 +209,8 @@ for (const [name, layer] of [["local", Consensus.layerLocal], ["SQL", sql]] as c
         expect(Exit.isFailure(result)).toBe(true)
         expect(yield* service.withPermit("resource", other, alive, Effect.succeed("successor"))).toBe("successor")
       }).pipe(Effect.provide(layer)))
-  })
-}
+  }
+})
 
 for (const stalled of ["read", "claim", "activate"] as const) {
   it.effect(`never starts with an expired heartbeat after a slow ${stalled}`, () =>
