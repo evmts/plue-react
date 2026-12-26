@@ -27,6 +27,8 @@ it("retries a lost coordinator only before the replay has declared a stall", asy
   const watch = await Effect.runPromise(watchFor(1, tableFor()))
   const retry = Effect.succeed({ exitCode: 0, text: "completed" })
   expect(await Effect.runPromise(afterCoordinatorLoss(watch, retry))).toEqual({ exitCode: 0, text: "completed" })
+  expect(await Effect.runPromise(Effect.flip(afterCoordinatorLoss(watch, retry, true))))
+    .toMatchObject({ code: "command-failed", message: expect.stringContaining("interrupted after dispatch") })
   await Effect.runPromise(Ref.set(watch.stalled, true))
   const repeated = Effect.fail(new Error("a stalled target must not run again"))
   expect(await Effect.runPromise(afterCoordinatorLoss(watch, repeated))).toEqual({ exitCode: 124, text: "" })

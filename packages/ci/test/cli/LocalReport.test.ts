@@ -419,6 +419,7 @@ describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integratio
     // Also save a foreground replay report (complete + mismatch) and check invalid args refusal.
     const replay = {
       ...example,
+      replayElapsedMs: 45678,
       commits: example.commits.map((pair, i) => i === 1 ? { ...pair, commit: rev } : pair)
     }
     const replayBytes = JSON.stringify(replay)
@@ -438,6 +439,17 @@ describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integratio
     const replayMismatchId = saveReplay(replayBytes, replay, 1)!
     expect(replayOkId).toMatch(/^[a-f0-9]{32}$/)
     expect(replayMismatchId).toMatch(/^[a-f0-9]{32}$/)
+
+    // Simulate an old foreground receipt. Recover only from its verified report.
+    const old = join(nodeHost.store(realpathSync(root), env, false), replayMismatchId, "1", "done.json")
+    const receipt = JSON.parse(nodeHost.read(old))
+    delete receipt.elapsedMs
+    delete receipt.completedPairs
+    nodeHost.save(old, receipt)
+    for (const id of [replayOkId, replayMismatchId]) {
+      const status = await runSavedController(["status", id, "--json"], root, env)
+      expect(JSON.parse(status.out)).toMatchObject({ completedPairs: 2, elapsedMs: 45678 })
+    }
 
     // Tie-break sorting on identical finishedAt timestamps + optional branch/dirty absent
     const tieA = saveLocalRunReport(root, env, {
@@ -467,10 +479,9 @@ describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integratio
       expect.arrayContaining([unbornId!, passId, failId, replayOkId, replayMismatchId])
     )
 
-    expect(rows).toContainEqual(expect.objectContaining({ id: replayOkId, head: rev, commits: 2, state: "complete" }))
-    expect(rows).toContainEqual(
-      expect.objectContaining({ id: replayMismatchId, head: rev, commits: 2, state: "mismatch" })
-    )
+    const progress = { head: rev, commits: 2, completedPairs: 2, elapsedMs: 45678 }
+    expect(rows).toContainEqual(expect.objectContaining({ ...progress, id: replayOkId, state: "complete" }))
+    expect(rows).toContainEqual(expect.objectContaining({ ...progress, id: replayMismatchId, state: "mismatch" }))
 
     // Human list & report for both pass and fail local CI runs
     const listedHuman = await runSavedController(["report", "list"], root, env)

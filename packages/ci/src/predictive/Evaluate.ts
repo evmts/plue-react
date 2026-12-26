@@ -13,7 +13,13 @@
  */
 
 import { trainPredictiveModel } from "./Calibrate.ts"
-import { type CommitBucket, groupChronologically, ingestCompletedBefore, toPendingChange } from "./Chronology.ts"
+import {
+  type CommitBucket,
+  completionOrder,
+  groupChronologically,
+  ingestCompletedBefore,
+  toPendingChange
+} from "./Chronology.ts"
 import type {
   DatasetProvenance,
   EconomicsConfig,
@@ -255,7 +261,9 @@ export const evaluateChronological = (
   const holdoutBuckets = buckets.slice(splitIndex)
   const cutoff = holdoutBuckets[0]?.startedAt ?? Infinity
   // Purge entire in-flight runs. Their labels were unknown at prediction time.
-  const historyBuckets = buckets.slice(0, splitIndex).filter((bucket) => bucket.completedAt < cutoff)
+  const prefix = buckets.slice(0, splitIndex)
+  const historyBuckets = prefix.filter((bucket) => bucket.completedAt < cutoff)
+  const inFlight = prefix.filter((bucket) => bucket.completedAt >= cutoff)
   const historyObs = historyBuckets.flatMap((bucket) => bucket.items)
   const holdoutObs = holdoutBuckets.flatMap((bucket) => bucket.items)
 
@@ -264,12 +272,12 @@ export const evaluateChronological = (
   const trainMs = Math.max(0, performance.now() - trainStarted)
 
   const shadowIndex = HistoryIndex.fromSummary(model.history)
-  const shadowPending: Array<CommitBucket> = []
+  const shadowPending: Array<CommitBucket> = [...inFlight]
   const stageIndices = Object.fromEntries(
     STAGES.map((stage) => [stage, HistoryIndex.fromSummary(model.history)])
   ) as Record<Stage, HistoryIndex>
   const stagePending = Object.fromEntries(
-    STAGES.map((stage) => [stage, [] as Array<CommitBucket>])
+    STAGES.map((stage) => [stage, [...inFlight]])
   ) as Record<Stage, Array<CommitBucket>>
 
   const latencies: Array<number> = []
@@ -317,7 +325,7 @@ export const evaluateChronological = (
   const planner = options.planner ?? planChange
   // Labels for measuring transitions are independent of which jobs either
   // policy would select. Release each result only at its completion barrier.
-  const outcomes = [...buckets].sort((a, b) => a.completedAt - b.completedAt)
+  const outcomes = [...buckets].sort(completionOrder)
   const previousPass = new Map<string, boolean>()
   let released = 0
 
@@ -411,6 +419,7 @@ export const evaluateChronological = (
           acc.predFirstFail.push(predTiming.firstFailureMs!)
         } else {
           // Honest penalty: missed failing change requires subsequent full verification run.
+          acc.predictiveRunnerMs += normalTiming.runnerMs
           acc.predFirstFail.push(predTiming.wallMs + normalTiming.firstFailureMs!)
         }
 
@@ -566,9 +575,9 @@ export const evaluateChronological = (
   ) as Readonly<Record<Stage, StageEvaluation>>
 
   const { curve, facebook, weekly } = evaluateFrozenCurveAndBars(holdoutEstimates, model.frozenCutoffs)
-  const holdoutDays = holdoutBuckets.length >= 2
-    ? Math.max(0, (holdoutBuckets.at(-1)!.completedAt - holdoutBuckets[0]!.startedAt) / DAY_MS)
-    : 0
+  const holdoutDays = holdoutBuckets.length === 0
+    ? 0
+    : (holdoutBuckets.reduce((end, bucket) => Math.max(end, bucket.completedAt), cutoff) - cutoff) / DAY_MS
   const meanLatency = latencies.length === 0 ? 0 : latencies.reduce((a, b) => a + b, 0) / latencies.length
 
   return {

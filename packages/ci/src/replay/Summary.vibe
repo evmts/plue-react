@@ -1209,6 +1209,31 @@ export const choose = (
   return { selected, skipped: new Set(scores.map((score) => score.target).filter((t) => !selected.includes(t))) }
 }
 
+/** A retained root requires its entire dependency closure, regardless of scores.
+ * Only omitted roots are predictions. Unreachable prerequisites need no receipt.
+ * @category selection
+ * @since 1.0.0
+ */
+export const nativeSelection = (plan: Plan, normal: ReadonlyArray<TargetResult>, skipped: ReadonlySet<string>) => {
+  const named = new Set(plan.roots)
+  const available = normal.map((result) => result.label).filter((label) => named.has(label))
+  const roots = available.filter((label) => !skipped.has(label))
+  const needs = new Map(plan.targets.map((target) => [target.label, target.dependencies]))
+  const closure = (labels: Iterable<string>) => {
+    const seen = new Set(labels)
+    for (const label of seen) {
+      for (const dependency of needs.get(label) ?? []) seen.add(dependency)
+    }
+    return seen
+  }
+  const required = closure(roots)
+  const predicted = new Set(available.filter((label) => !required.has(label)))
+  const unnecessary = closure(predicted)
+  for (const label of required) unnecessary.delete(label)
+  for (const label of predicted) unnecessary.delete(label)
+  return { roots, predicted, unnecessary }
+}
+
 /**
  * The selection metrics over every replayed commit.
  *
@@ -1526,7 +1551,8 @@ export const fastRunOf = (
   causes: ReadonlyMap<string, string> = new Map(),
   cpuMs?: number | undefined,
   asked?: { readonly scores: ReadonlyArray<Score>; readonly model: ModelUse } | undefined,
-  skippedLabels?: ReadonlySet<string>
+  skippedLabels?: ReadonlySet<string>,
+  unnecessary?: ReadonlySet<string>
 ): {
   readonly part: Pick<ReplayCommit, "fast" | "skipped" | "model">
   readonly mismatches: ReadonlyArray<Mismatch>
@@ -1556,7 +1582,9 @@ export const fastRunOf = (
       fast: totalsOf(record, names, cpuMs),
       ...(asked === undefined ? {} : { skipped, model: asked.model })
     },
-    mismatches: mismatchesOf("fast", baseline, record, split, causes),
+    mismatches: mismatchesOf("fast", baseline, record, split, causes).filter((mismatch) =>
+      mismatch.baseline === "fail" || byLabel.has(mismatch.label) || !unnecessary?.has(mismatch.label)
+    ),
     flaky: flakyOf([record])
   }
 }

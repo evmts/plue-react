@@ -50,9 +50,11 @@ explains why at the end of the report.
 The patterns the repository's CI gives Smithers build: every argument that
 starts with `//` after `smthrs ci`, `smthrs test`, `smthrs lint` or
 `smthrs build`, in a step of a job that a push, a pull request or a merge group
-triggers. They run as one `smthrs ci` over all of them. `--shard`, `--known-red`
-and the other flags of the CI's command are left out: shards of one run are one
-run here.
+triggers. They run as one `smthrs ci` over all of them. Replay combines
+`--shard` commands only when all indices for the same verb, patterns, selection
+flags and shard count are present. It refuses incomplete sets and `--known-red`
+because dropping that list changes which failures count. Use `--targets` for
+an explicit selection judged without a known-red list.
 
 When the CI names no pattern, for example because a script wraps `smthrs`,
 every target is replayed: `//...`.

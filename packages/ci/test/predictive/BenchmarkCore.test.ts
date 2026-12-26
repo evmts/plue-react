@@ -126,6 +126,32 @@ describe("BenchmarkNormalize archived GH runs, exclusions, subsets and chronolog
       .toEqual(emptyExclusionAccounting(5))
   })
 
+  it("separates colliding job names and pairs only matching retries", () => {
+    const job = { name: "Unit Tests", jobId: 1, status: "completed", conclusion: "success", durationMs: 10 }
+    const failed = { ...job, name: "unit-tests", jobId: 2, conclusion: "failure", durationMs: 20 }
+    const run = {
+      repo: "owner/repo", workflowId: 1, runId: 9, commit: hex40("a"), runAttempt: 1,
+      createdAt: Date.UTC(2026, 10, 1), status: "completed", conclusion: "failure", jobs: [job, failed]
+    }
+    const { observations } = normalizeArchivedGhRuns([run])
+    expect(new Set(observations.map((obs) => obs.target)).size).toBe(2)
+    expect(observations.filter((obs) => obs.failed)).toHaveLength(1)
+    expect(observations.reduce((sum, obs) => sum + obs.durationMs, 0)).toBe(30)
+    const explicit = normalizeArchivedGhRuns([{
+      ...run,
+      jobs: run.jobs.map((entry) => ({ ...entry, target: "//:unit" }))
+    }])
+    expect(explicit.observations).toHaveLength(2)
+    expect(explicit.observations.filter((obs) => obs.failed)).toHaveLength(1)
+    const retried = normalizeArchivedGhRuns([run, {
+      ...run, runAttempt: 2, conclusion: "success", jobs: [{ ...failed, jobId: 3, conclusion: "success" }]
+    }])
+    expect(retried.observations.find((obs) => obs.flaky)?.attempts).toEqual([false, true])
+    const ambiguous = normalizeArchivedGhRuns([{ ...run, jobs: [job, { ...failed, name: job.name }] }])
+    expect(ambiguous.observations).toEqual([])
+    expect(ambiguous.accounting.excludedRuns[0]?.detail).toContain("Ambiguous")
+  })
+
   it("normalizes multi-attempt runs, detects flakes and accounts for every exclusion reason", () => {
     const baseAt = Date.UTC(2026, 10, 1, 12, 0, 0)
     const normalized = normalizeArchivedGhRuns(

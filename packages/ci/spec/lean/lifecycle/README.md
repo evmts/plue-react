@@ -27,6 +27,10 @@ Lean is available. A fixture comparison alone cannot establish a theorem.
 | Worker      | Only an accepted handshake can enqueue work. Cancellation preserves order and shutdown seals the queue. |                       7 |
 | Worktree    | Edits, ignored files, sessions, another HEAD or hidden index flags prevent cleanup.                     |                     432 |
 
+For Recovery, the owner input represents worker liveness. After a stale heartbeat and a stop request, the
+controller checks the SQLite lease. A released lease supplies a dead owner even if the PID has been reused.
+The receipt still wins if the worker finished while the controller checked the lease.
+
 Theorems quantify over the inputs specified in each module. The executable examples cover finite domains,
 including boundary values and reachable success and failure cases. They test the connection to TypeScript and
 VibeLang. They do not prove that all possible executions of the implementation match the models. In particular,

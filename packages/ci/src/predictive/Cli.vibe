@@ -10,7 +10,7 @@ import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
 import { type Environment, split } from "../cli/Restart.ts"
 import { platform } from "../live/Platform.ts"
 import { capture } from "../live/Progress.vibe"
-import { selected } from "../live/Selection.vibe"
+import { changedFilesFrom, diffArguments, selected } from "../live/Selection.vibe"
 import { gitArguments } from "../replay/Git.vibe"
 import { auditEvidence, evaluateColdStartCurve } from "./Audit.ts"
 import { compareBenchmarkReportFiles, convertGhRunsFile, runHistoricalCorpusBenchmark } from "./BenchmarkCli.ts"
@@ -110,17 +110,13 @@ effect function buildCurrentChange(
       throw new PredictCliError({ message: "Could not inspect git repository state." })
     }
   const commit = (try git("rev-parse", "--verify", "HEAD")).trim()
-  const statusRaw = try optionalGit(["status", "--porcelain=v1", "--no-renames", "-z", "-uall"], cwd, env)
+  const statusRaw = try optionalGit(["status", "--porcelain=v1", "--ignore-submodules=none", "--no-renames", "-z", "-uall"], cwd, env)
   const base = baseOpt !== undefined
     ? (try git("merge-base", commit, baseOpt)).trim()
     : !env.CI && !env.GITHUB_ACTIONS && statusRaw ? commit : undefined
-  const diffArgs = base !== undefined
-    ? ["diff", "--name-only", base, "--"]
-    : ["diff", "--name-only", "HEAD~1", "HEAD", "--"]
-  const rawDiff = try optionalGit(diffArgs, cwd, env)
+  const rawDiff = try optionalGit(diffArguments(base), cwd, env)
   const diffUnknown = rawDiff === undefined || statusRaw === undefined
-  const dirtyFiles = (statusRaw ?? "").split("\0").filter((line) => line.length > 3).map((line) => line.slice(3))
-  const files = [...new Set([...(rawDiff ?? "").split("\n").map((line) => line.trim()).filter(Boolean), ...dirtyFiles])]
+  const files = changedFilesFrom(statusRaw ?? "", rawDiff ?? "")
   const [exe, ...prefix] = smthrsCommand(undefined, nodeProgram(env.PATH, undefined, undefined, cwd))
   const listArgs = base !== undefined
     ? [...prefix, "affected", "ci", "//...", "--base", base, "--list", "--format", "json"]
@@ -237,12 +233,15 @@ effect function dispatch(opts: PredictCliOptions, directory: string, environment
           const verified = try optionalGit(["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], repoRoot, env)
           if (!verified) throw new PredictUsage({ message: "Unknown Git revision " + ref })
         }
-        const snapshot = extractSnapshotFromGit({
-          repoRoot,
-          commit: commitRef,
-          base: opts.base,
-          candidateLabels: opts.targets,
-          targetIndexPath
+        const snapshot = try Effect.try({
+          try: () => extractSnapshotFromGit({
+            repoRoot,
+            commit: commitRef,
+            base: opts.base,
+            candidateLabels: opts.targets,
+            targetIndexPath
+          }),
+          catch: () => new PredictCliError({ message: "Historical tree or comparison unavailable." })
         })
         const payload = {
           commit: snapshot.commit,

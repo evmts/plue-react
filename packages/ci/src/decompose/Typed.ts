@@ -62,6 +62,8 @@ export interface TypedDiagnostic {
 export interface ScriptWrapper {
   readonly manager: Manager
   readonly script: string
+  /** The invocation can be recognized even when appending arguments is unsafe. */
+  readonly forwardsArguments?: false
 }
 
 /**
@@ -201,6 +203,7 @@ const unwrapScript = (
   const initial = scriptRunOf(words)
   if (initial === undefined || !Object.hasOwn(scripts, initial.script)) return undefined
 
+  let forwardsArguments = true
   let currentName = initial.script
   let extra = initial.rest[0] === "--" ? initial.rest.slice(1) : initial.rest
   const seen = new Set<string>()
@@ -215,6 +218,8 @@ const unwrapScript = (
     const inner = commands(body)
     if (inner === undefined || inner.length !== 1) return undefined
     const innerCmd = inner[0]!
+    // A package manager appends arguments to the end of the original script.
+    if (innerCmd.end === undefined || /[^ \t]/.test(body.slice(innerCmd.end))) forwardsArguments = false
     if (
       innerCmd.background ||
       innerCmd.assignments.length > 0 ||
@@ -223,12 +228,21 @@ const unwrapScript = (
     const innerWords = [...innerCmd.words.map((word) => word.text), ...extra]
     const nested = scriptRunOf(innerWords)
     if (nested !== undefined && nested.manager === initial.manager && Object.hasOwn(scripts, nested.script)) {
+      // Each npm boundary consumes a separator. Other managers may
+      // forward the separator itself, ending Vitest option parsing.
+      if (nested.manager === "npm" ? nested.rest[0] !== "--" : nested.rest.includes("--")) {
+        forwardsArguments = false
+      }
       currentName = nested.script
       extra = nested.rest[0] === "--" ? nested.rest.slice(1) : nested.rest
       continue
     }
     return {
-      wrapper: { manager: initial.manager, script: initial.script },
+      wrapper: {
+        manager: initial.manager,
+        script: initial.script,
+        ...(forwardsArguments && !innerWords.includes("--") ? {} : { forwardsArguments: false as const })
+      },
       words: innerWords
     }
   }
@@ -442,7 +456,7 @@ export const splitOptInVitestStep = (
   step: Step,
   analysis: TypedStepAnalysis
 ): ReadonlyArray<Step> | undefined =>
-  analysis.recognized?.kind === "vitest"
+  analysis.recognized?.kind === "vitest" && analysis.wrapper?.forwardsArguments !== false
     ? splitVitestStep(step, analysis.recognized, analysis.wrapper?.manager)
     : undefined
 
@@ -538,6 +552,7 @@ export const splitDefaultVitestStep = (
 ): ReadonlyArray<Step> | undefined => {
   const target = analysis.recognized
   if (target?.kind !== "vitest" || context.relied || target.bail !== undefined) return undefined
+  if (analysis.wrapper?.forwardsArguments === false) return undefined
   if (target.shellFileSplitBlockers.some((item) => !shardWaived.has(item.code))) return undefined
   if (!declaresShardableVitest(target.cwd, context.readFile)) return undefined
   const setting = shardSetting(target.cwd, context.readFile)

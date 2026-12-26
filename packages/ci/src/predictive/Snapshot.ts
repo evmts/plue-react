@@ -352,36 +352,34 @@ export interface HistoricalSnapshotOutput {
  *
  * @category impact
  * @since 1.0.0
- * @throws {never}
+ * @throws {Error} When the revision, tree or comparison is unavailable.
  */
 export const extractSnapshotFromGit = (options: HistoricalSnapshotOptions): HistoricalSnapshotOutput => {
   const started = performance.now()
   const git = options.git ?? defaultGitRunner
   const caches = options.caches ?? createSnapshotCaches()
-  const resolvedCommit =
-    git(options.repoRoot, ["rev-parse", "--verify", "--end-of-options", `${options.commit}^{commit}`])
-      ?.trim() ?? options.commit
-  const resolvedBase = options.base !== undefined
-    ? git(options.repoRoot, ["rev-parse", "--verify", "--end-of-options", `${options.base}^{commit}`])?.trim()
-    : git(options.repoRoot, ["rev-parse", "--verify", "--end-of-options", `${resolvedCommit}^`])?.trim()
+  const resolvedCommit = git(options.repoRoot,
+    ["rev-parse", "--verify", "--end-of-options", options.commit + "^{commit}"])?.trim()
+  if (!resolvedCommit) throw new Error("Could not resolve historical commit.")
+  const parent = options.base === undefined ? resolvedCommit + "^" : options.base + "^{commit}"
+  const resolvedBase = git(options.repoRoot, ["rev-parse", "--verify", "--end-of-options", parent])?.trim()
+  if (!resolvedBase) {
+    const header = git(options.repoRoot, ["cat-file", "commit", resolvedCommit])?.split("\n\n", 1)[0]
+    if (options.base !== undefined || !header?.startsWith("tree ") || /^parent /m.test(header)) {
+      throw new Error("Could not resolve historical base.")
+    }
+  }
 
-  const treeRaw = git(options.repoRoot, ["ls-tree", "-r", "-z", resolvedCommit]) ?? ""
+  const treeRaw = git(options.repoRoot, ["ls-tree", "-r", "-z", resolvedCommit])
+  if (treeRaw === undefined) throw new Error("Could not list historical tree.")
   const treeBlobs = parseLsTreeZ(treeRaw)
   const allFiles = [...treeBlobs.keys()].sort(compareText)
-
-  const diffRaw = resolvedBase !== undefined
-    ? git(options.repoRoot, ["diff", "--numstat", "--no-renames", "-z", resolvedBase, resolvedCommit, "--"]) ?? ""
+  const diffRaw = resolvedBase
+    ? git(options.repoRoot, ["diff", "--numstat", "--no-renames", "-z", resolvedBase, resolvedCommit, "--"])
     : git(options.repoRoot, [
-      "diff-tree",
-      "--root",
-      "--numstat",
-      "--no-renames",
-      "-r",
-      "-z",
-      "--no-commit-id",
-      resolvedCommit
-    ]) ??
-      ""
+      "diff-tree", "--root", "--numstat", "--no-renames", "-r", "-z", "--no-commit-id", resolvedCommit
+    ])
+  if (diffRaw === undefined) throw new Error("Could not read historical diff.")
   const numstat = parseNumstatZ(diffRaw)
   const changedFiles = options.changedFiles !== undefined && options.changedFiles.length > 0
     ? [...new Set(options.changedFiles)].sort(compareText)
@@ -394,17 +392,20 @@ export const extractSnapshotFromGit = (options: HistoricalSnapshotOptions): Hist
   let graphCacheKey: string | undefined
 
   if (targetIndexDoc === undefined && options.targetIndexPath !== undefined) {
-    targetIndexDoc = parseJsonSafe(readFileSafe(options.targetIndexPath))
+    const indexText = readFileSafe(options.targetIndexPath)
+    targetIndexDoc = parseJsonSafe(indexText)
     if (targetIndexDoc !== undefined) {
       targetIndexSource = "file"
-      graphCacheKey = `file:${options.targetIndexPath}`
+      graphCacheKey = "file:" + contentFingerprint(indexText!)
     }
   }
   if (targetIndexDoc === undefined && treeBlobs.has(".smithers/target-index.json")) {
     const idxBlob = treeBlobs.get(".smithers/target-index.json")!
     graphCacheKey = `blob:${idxBlob}`
-    if (!caches.graphByKey.has(graphCacheKey)) {
-      targetIndexDoc = parseJsonSafe(git(options.repoRoot, ["cat-file", "blob", idxBlob]))
+    if (options.planDocument !== undefined || !caches.graphByKey.has(graphCacheKey)) {
+      const rawIndex = git(options.repoRoot, ["cat-file", "blob", idxBlob])
+      if (rawIndex === undefined) throw new Error("Could not read historical target index.")
+      targetIndexDoc = parseJsonSafe(rawIndex)
     }
     targetIndexSource = "git-commit"
   }
@@ -808,17 +809,23 @@ export const enrichObservationsFromGit = (
     }
     const candidateLabels = [...new Set(indices.map((idx) => observations[idx]!.target))]
     const recordedFiles = [...new Set(indices.flatMap((idx) => observations[idx]!.files))]
-    const snapshot = extractSnapshotFromGit({
-      repoRoot: options.repoRoot,
-      commit: verified,
-      base,
-      changedFiles: recordedFiles.length > 0 ? recordedFiles : undefined,
-      candidateLabels,
-      targetIndexPath: resolveCommitTargetIndexPath(verified, options),
-      maxFilesToParse: options.maxFilesToParse,
-      caches,
-      git
-    })
+    let snapshot: HistoricalSnapshotOutput
+    try {
+      snapshot = extractSnapshotFromGit({
+        repoRoot: options.repoRoot,
+        commit: verified,
+        base,
+        changedFiles: recordedFiles.length > 0 ? recordedFiles : undefined,
+        candidateLabels,
+        targetIndexPath: resolveCommitTargetIndexPath(verified, options),
+        maxFilesToParse: options.maxFilesToParse,
+        caches,
+        git
+      })
+    } catch {
+      unresolved.add(commit)
+      continue
+    }
     const byTarget = new Map(snapshot.result.candidates.map((candidate) => [candidate.target, candidate]))
     for (const idx of indices) {
       const obs = observations[idx]!

@@ -85,7 +85,8 @@ export const evaluateColdStartCurve = (
       .flatMap((b) => b.items)
     const model = trainPredictiveModel(prefixObs, config, trainOptions, provenance)
     const index = HistoryIndex.fromSummary(model.history)
-    const pending: Array<CommitBucket> = []
+    const pending: Array<CommitBucket> = buckets.slice(0, goal.changes)
+      .filter((bucket) => bucket.completedAt >= testBuckets[0]!.startedAt)
 
     let totalDur = 0
     let selectedDur = 0

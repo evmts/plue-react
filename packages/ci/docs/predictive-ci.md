@@ -160,11 +160,11 @@ the disabled configuration or run `smithers-ci predict disable` before the check
 
 - **Copy only between runs of one repository that you trust.** Whoever writes
   the store influences the order. It cannot skip a required check.
-- **Copy whole files, with no check running.** If a copy ends partway through a line,
-  the next recorded check makes the history unreadable. Live checks then rank
-  without the observations and give no warning. `smithers-ci predict status` reports the bad line.
-- **Parallel runners don't merge.** If two runners save the same store, the
-  last one wins and the other's results are lost.
+- **Copy whole files, with no check running.** The next append keeps a complete
+  final JSON object and discards a torn final line. Malformed interior lines
+  remain errors.
+- **Separate copies don't merge.** Local writers serialize updates to the same
+  file. Saving independent copies to the same destination can lose observations.
 
 ## Evaluate a recorded history
 

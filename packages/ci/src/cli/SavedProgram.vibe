@@ -25,6 +25,8 @@ schema Outcome {
   readonly code: number
   readonly at: number
   readonly checksum?: string
+  readonly completedPairs?: number
+  readonly elapsedMs?: number
 }
 
 const idPattern = /^[a-f0-9]{32}$/
@@ -84,7 +86,11 @@ effect function outcome(file: string) {
   const end = Schema.decodeUnknownEffect(Schema.fromJsonString(Outcome))(bytes) catch effect () => {
     throw refuse("Invalid saved outcome.")
   }
-  if (!Number.isInteger(end.code) || !Number.isFinite(end.at)) throw refuse("Invalid saved outcome.")
+  if (!Number.isInteger(end.code) || !Number.isFinite(end.at) ||
+    (end.completedPairs !== undefined && (!Number.isInteger(end.completedPairs) || end.completedPairs < 0)) ||
+    (end.elapsedMs !== undefined && (!Number.isFinite(end.elapsedMs) || end.elapsedMs < 0))) {
+    throw refuse("Invalid saved outcome.")
+  }
   return end
 }
 
@@ -189,6 +195,16 @@ effect function inspectLocal(dir: string, id: string) {
   }
 }
 
+effect function verifiedReplay(folder: string, receipt: Outcome) {
+  const path = try Path.Path
+  const bytes = try read(path.join(folder, "report.json"))
+  if ((try io((host) => host.digest(bytes))) !== receipt.checksum) throw refuse("Saved report changed.")
+  const flow = try tryPromise({ try: (try Machine).api, catch: unavailable })
+  const report = flow.decode(bytes)
+  if (report === undefined) throw refuse("Invalid saved report.")
+  return { bytes, flow, report }
+}
+
 effect function inspect(base: string, id: string) {
   const path = try Path.Path
   const dir = try io((host) => host.privateDir(path.join(base, id)))
@@ -210,23 +226,44 @@ effect function inspect(base: string, id: string) {
   const pulse = path.join(folder, "pulse")
   const now = try Clock.currentTimeMillis
   const last = (try exists(pulse)) ? try io((host) => host.modified(pulse)) : started
-  const end = (try exists(done)) ? try outcome(done) : undefined
-  const live = (try exists(owner)) ? try io((host) => host.live(Number(host.read(owner)))) : undefined
+  let end = (try exists(done)) ? try outcome(done) : undefined
+  let live = (try exists(owner)) ? try io((host) => host.live(Number(host.read(owner)))) : undefined
+  const requested = end === undefined && (try exists(path.join(folder, "stop")))
+  if (requested && live === true && now - last > 30000) {
+    // A PID can outlive the worker that published it. The worker holds
+    // this lease from before writing owner until after writing done.
+    const free = scoped(effect {
+      try lease(dir, true)
+      return true
+    }) catch () => false
+    if (free) {
+      live = false
+      if (try exists(done)) end = try outcome(done)
+    }
+  }
   const worker = workerState(live, now - started)
   const running = worker !== interrupted
-  const stopping = end === undefined && running && (try exists(path.join(folder, "stop")))
+  const stopping = end === undefined && running && requested
   const state = recoveredState(end?.state, worker, stopping, now - last)
   const log = path.join(folder, "progress")
   const lines = (try exists(log)) ? (try io((host) => host.read(log, true))).split("\n") : []
   const progress = lines.reverse().find((line) =>
     /^smithers-ci: (?:\d+s elapsed · [\w /.·-]+|\d+\/\d+ [0-9a-f]+ (?:normal|baseline|fast))$/.test(line)
   )
+  let completedPairs = end?.completedPairs ??
+    (try io((host) => host.list(folder))).filter((name) => /^pair-\d+\.json$/.test(name)).length
+  let elapsedMs = end?.elapsedMs
+  // Earlier foreground saves have a terminal report but no pair journal.
+  if (end !== undefined && canReport(state) && completedPairs === 0) {
+    const { report } = try verifiedReplay(folder, end)
+    completedPairs = report.commits.length
+    elapsedMs = report.replayElapsedMs
+  }
   return {
-    id, attempt, state,
-    completedPairs: (try io((host) => host.list(folder))).filter((name) => /^pair-\d+\.json$/.test(name)).length,
+    id, attempt, state, completedPairs,
     head: plan.head,
     commits: plan.commits,
-    elapsedMs: Math.max(0, Math.round((end?.at ?? (running ? now : last)) - started)),
+    elapsedMs: elapsedMs ?? Math.max(0, Math.round((end?.at ?? (running ? now : last)) - started)),
     code: end?.code ?? null,
     progress: progress ?? null,
     reason: lines.includes("Strict replay requires Linux namespaces. Run on a supported Linux host.")
@@ -241,7 +278,8 @@ effect function inspect(base: string, id: string) {
 
 type Status = Effect.Success<ReturnType<typeof inspect>>
 
-const lease = (dir: string) => acquireRelease(io((host) => host.acquire(dir)), (release) => sync(release))
+const lease = (dir: string, probe = false) =>
+  acquireRelease(io((host) => host.acquire(dir, probe)), (release) => sync(release))
 
 effect function output(file: string) {
   const host = try Machine
@@ -461,12 +499,8 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
       return end.code
     }
     if (!canReport(record.state)) throw refuse("No complete report. Run status " + id)
-    const bytes = try read(path.join(folder, "report.json"))
     const receipt = try outcome(path.join(folder, "done.json"))
-    if ((try io((host) => host.digest(bytes))) !== receipt.checksum) throw refuse("Saved report changed.")
-    const flow = try tryPromise({ try: (try Machine).api, catch: unavailable })
-    const report = flow.decode(bytes)
-    if (report === undefined) throw refuse("Invalid saved report.")
+    const { bytes, flow, report } = try verifiedReplay(folder, receipt)
     if (!json) try Console.log("Saved revision " + record.head.slice(0, 12) + " · attempt " + record.attempt + "\n")
     try Console.log(json ? bytes.trim() : flow.render(report))
     return receipt.code

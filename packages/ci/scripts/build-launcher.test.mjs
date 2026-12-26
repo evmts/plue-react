@@ -150,13 +150,23 @@ describe("scripts/build-native.mjs helpers", () => {
       [{ os: "darwin", arch: "arm64" }]
     )
     assert.deepEqual(
-      selectTargets({ single: true, platform: "linux", arch: "x64", musl: true }),
+      selectTargets({ single: true, platform: "linux", arch: "x64", musl: true, hasAvx2: true }),
       [{ os: "linux", arch: "x64", musl: true }]
     )
     assert.deepEqual(
       selectTargets({ targetSuffixes: ["linux-x64-baseline", "darwin-arm64"] }).map(suffix),
       ["linux-x64-baseline", "darwin-arm64"]
     )
+    for (const platform of ["linux", "darwin"]) {
+      for (const musl of platform === "linux" ? [true, false] : [false]) {
+        for (const supported of [true, false, undefined]) {
+          const options = { single: true, platform, arch: "x64", musl, hasAvx2: () => supported }
+          assert.deepEqual(selectTargets(options).map(suffix), [
+            platform + "-x64" + (supported ? "" : "-baseline") + (musl ? "-musl" : "")
+          ])
+        }
+      }
+    }
     assert.throws(() => selectTargets({ targetSuffixes: ["win32-x64"] }), /Unknown native target/)
     assert.throws(() => selectTargets({ single: true, platform: "win32", arch: "x64", musl: false }), /No native binary/)
 

@@ -1,5 +1,7 @@
-import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import * as Target from "@smthrs/targets/Target"
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { parse } from "yaml"
 import { bunFiles } from "../../src/live/BunSetup.ts"
@@ -62,6 +64,28 @@ describe("setup --bun", () => {
     expect(await setup(["--bun"], root, env)).toBe(0)
     expect(await setup(["--check", "--bun"], root, env)).toBe(0)
     expect(git(root, "diff")).toBe("")
+  })
+
+  it("keeps colliding documentation commands and their dependencies separate", async () => {
+    const root = project({
+      "package.json": JSON.stringify({ ...pkg, workspaces: ["documenter_web", "web", "documenter"] }),
+      "documenter_web/package.json": JSON.stringify({ name: "one", scripts: { doc: "first" } }),
+      "web/package.json": JSON.stringify({ name: "two", scripts: { "doc:documenter": "second" } }),
+      "documenter/package.json": JSON.stringify({ name: "three", scripts: { doc: "third" } })
+    })
+    expect(await setup(["--bun"], root, env)).toBe(0)
+    mkdirSync(join(root, "node_modules/@smthrs"), { recursive: true })
+    symlinkSync(fileURLToPath(new URL("../../node_modules/@smthrs/targets", import.meta.url)),
+      join(root, "node_modules/@smthrs/targets"))
+    const { Package: tasks } = await import(join(root, ".smithers/PACKAGE.ts"))
+    const first = Target.metadata(tasks.doc_documenter_web)
+    const second = Target.metadata(tasks.doc_documenter_web_2)
+    expect(first.attrs).toMatchObject({ args: ["run", "--cwd", "documenter_web", "doc"] })
+    expect(second.attrs).toMatchObject({ args: ["run", "--cwd", "web", "doc:documenter"] })
+    expect(first.dependencies).toContain(tasks.build_documenter_web)
+    expect(second.dependencies).toContain(tasks.doc_extractor_web)
+    expect(Target.metadata(tasks.doc_documenter).dependencies).toContain(tasks.doc_documenter_web_2)
+    expect(Target.metadata(tasks.doc_documenter_2).attrs).toMatchObject({ args: ["run", "--cwd", "documenter", "doc"] })
   })
 
   it("preserves owner workflows and unrelated scripts, including CRLF", async () => {
@@ -157,6 +181,8 @@ jobs:
         job.replace("pull_request", "pull_request_target"),
         job.replace("1.3.14", "latest"),
         job.replace("actions/checkout", "other/checkout"),
+        job.replace("checkout@v4", "checkout@v4\n        with:\n          path: source"),
+        job.replace("checkout@v4", "checkout@v4\n        with:\n          path: $PATH"),
         job.replace("1.3.14", "1.3.14\n          no-cache: true"),
         job.replace("oven-sh/setup-bun", "other/action"),
         job.replace("@v2", "@v2 # keep")

@@ -248,8 +248,9 @@ export const plannerDirectory = (place: Pick<Confined, "mac">, machines: string,
  * @category internals
  * @since 1.0.0
  */
-export effect function afterCoordinatorLoss<A, E, R>(watch: Watch, retry: A!E!R) {
+export effect function afterCoordinatorLoss<A, E, R>(watch: Watch, retry: A!E!R, dispatched = false) {
   if (try Ref.get(watch.stalled)) return { exitCode: 124, text: "" }
+  if (dispatched) throw failure("command-failed", "Coordinator interrupted after dispatch. Execution may be incomplete.")
   return try retry
 }
 
@@ -1177,8 +1178,9 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       if (selected.length === 0) return []
       try verifiedDeclaration(site, own)
       runs += 1
-      const file = path.join(records, `run-${runs}.json`)
-      const smthrsArgs = [
+      const warmFile = path.join(records, "run-" + runs + "-warm.json")
+      const coldFile = path.join(records, "run-" + runs + "-cold.json")
+      const smthrsArgs = (file: string) => [
         "ci",
         ...selected,
         ...pointed(site, own),
@@ -1191,7 +1193,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       ]
       // With a token to give, Smithers build is started by the program that reads it from a pipe.
       const starter = token === undefined ? undefined : options.smthrsWithToken
-      const [command, ...args] = plannerCommand(site.place, [site.copy, records, site.cache, plannerMachines], starter ?? options.smthrs, smthrsArgs)
+      const [command, ...args] = plannerCommand(site.place, [site.copy, records, site.cache, plannerMachines], starter ?? options.smthrs, smthrsArgs(coldFile))
       let watch = try watchFor(stall.minutes, stall.table)
       const given = try givenAt(commit, site.place, own, applied?.seen)
       const environment = {
@@ -1214,13 +1216,15 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
           disk.ended
         ]
       }
+      let dispatched = false
       const output = try ensuring(
         effect {
           if (coord !== undefined) {
             const ran = try.race [
               coord.worker.execute({
                 cwd: site.copy,
-                args: smthrsArgs,
+                args: smthrsArgs(warmFile),
+                onDispatch: () => { dispatched = true },
                 env: environment,
                 cacheToken: handed,
                 limit: printedLimitOf(selected.length),
@@ -1248,7 +1252,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
             return try afterCoordinatorLoss(watch, effect {
               watch = try watchFor(stall.minutes, stall.table)
               return try cold
-            })
+            }, dispatched)
           }
           return try cold
         },
@@ -1256,7 +1260,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       )
       const stalled = try Ref.get(watch.stalled)
       const parsedRecord = effect {
-        const text = try tryPromise(() => recordText(file))
+        const text = try tryPromise(() => recordText(dispatched ? warmFile : coldFile))
         const raw = try Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(text)
         const decoded = try Schema.decodeUnknownEffect(RunRecord)(raw)
         return { raw, record: decoded }

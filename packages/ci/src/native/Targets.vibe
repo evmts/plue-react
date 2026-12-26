@@ -5,6 +5,7 @@
  * @since 0.1.0
  */
 
+import { maximumParts } from "@smthrs/targets/Scheduler"
 import { ciJobs, type Inventory, type Job, type NotReplayed, withVariant } from "../contract/Inventory.vibe"
 
 /**
@@ -224,20 +225,43 @@ const unique = (values: ReadonlyArray<string>): ReadonlyArray<string> => [...new
 /** Selectors that the checkout's planner must expand using the original verb and flags. */
 export const plansFor = (inventory: Inventory): ReadonlyArray<ReadonlyArray<string>> | string => {
   const plans: Array<ReadonlyArray<string>> = []
+  const shards = new Map<string, { count: number; indices: Set<number> }>()
   let custom = false
   for (const job of ciJobs(inventory)) {
     for (const call of callsOf(job)) {
       if (!verbs.includes(call[0] as string)) return `cannot reproduce the target selection in ${job.id}: use --targets to name its targets`
       const args = [call[0] as string]
+      let shard: { index: number; count: number } | undefined
       for (let i = 1; i < call.length; i++) {
         const word = call[i] as string
         if (isPattern(word) || word === "--include-exclusive") args.push(word)
-        else if (word === "--ui" || word === "--jobs") i++
+        else if (word === "--shard" || word.startsWith("--shard=")) {
+          const value = word === "--shard" ? call[++i] : word.slice("--shard=".length)
+          const parts = /^(0|[1-9]\d{0,3})\/([1-9]\d{0,3})$/.exec(value ?? "")
+          if (!parts || shard || Number(parts[1]) >= Number(parts[2]) || Number(parts[2]) > maximumParts) {
+            return "cannot reproduce an invalid shard selection in " + job.id
+          }
+          shard = { index: Number(parts[1]), count: Number(parts[2]) }
+        } else if (word === "--known-red" || word.startsWith("--known-red=")) {
+          return "cannot reproduce --known-red verdicts in " + job.id + ": use --targets for an unadjusted replay"
+        } else if (word === "--ui" || word === "--jobs") i++
         else if (word !== "--verbose") return `cannot reproduce the target selection in ${job.id}: use --targets to name its targets`
+      }
+      if (shard !== undefined) {
+        const key = JSON.stringify([args, shard.count])
+        const group = shards.get(key)
+        if (group !== undefined) {
+          group.indices.add(shard.index)
+          continue
+        }
+        shards.set(key, { count: shard.count, indices: new Set([shard.index]) })
       }
       custom ||= args[0] !== "ci" || args.includes("--include-exclusive")
       plans.push(args)
     }
+  }
+  for (const group of shards.values()) {
+    if (group.indices.size !== group.count) return "cannot reproduce an incomplete shard set: use --targets to name its targets"
   }
   return custom ? plans : []
 }

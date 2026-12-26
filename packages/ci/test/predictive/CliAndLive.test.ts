@@ -320,6 +320,8 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
         const verLines = readFileSync(join(predDir, "verifications.jsonl"), "utf8").trim().split("\n")
         expect(verLines.length).toBeGreaterThanOrEqual(3)
         const firstVer = JSON.parse(verLines[0]!)
+        expect(firstVer.runId).toEqual(expect.any(String))
+        expect(firstVer.runId).toBe(JSON.parse(obsLines[0]!).runId)
         expect(firstVer.fullVerification).toBe(true)
         expect(firstVer.stage).toBe("local")
         expect(typeof firstVer.modelDigest).toBe("string")
@@ -462,6 +464,17 @@ describe("Predictive CI CLI and live full-check shadow/prioritization integratio
       expect(await Predictive.predict(["enrich", "--dir", storeDir], root, env)).toBe(2)
       const rawPath = join(outside, "raw.jsonl")
       const enrichedPath = join(outside, "enriched.jsonl")
+      const shallow = join(outside, "shallow")
+      git(root, "clone", "--quiet", "--no-local", "--depth=1", root, shallow)
+      expect(await Predictive.predict(["impact", "--json"], shallow, env)).toBe(4)
+      expect(await Predictive.predict(["impact", "--base", "HEAD", "--json"], shallow, env)).toBe(0)
+      const unresolved = { ...sampleObs(1, false), commit: c2 }
+      writeFileSync(rawPath, JSON.stringify(unresolved) + "\n")
+      const output = join(outside, "unresolved.jsonl")
+      const result = await spawn(bin, ["predict", "enrich", "--data", rawPath, "--out", output, "--json"], shallow, env)
+      expect(result.code, result.stderr).toBe(0)
+      expect(JSON.parse(result.stdout)).toMatchObject({ commitsEnriched: 0, commitsUnresolved: 1 })
+      expect(JSON.parse(readFileSync(output, "utf8"))).toEqual(unresolved)
       const obs: Array<Predictive.PredictiveObservation> = Array.from({ length: 16 }, (_, i) => ({
         ...sampleObs(i, i % 3 === 0),
         commit: i === 15 ? c2 : `hist-${i}`,

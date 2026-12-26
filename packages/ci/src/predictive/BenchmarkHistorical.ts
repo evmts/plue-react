@@ -27,7 +27,13 @@ import {
   wilsonInterval95
 } from "./BenchmarkStats.ts"
 import { trainPredictiveModel } from "./Calibrate.ts"
-import { type CommitBucket, groupChronologically, ingestCompletedBefore, toPendingChange } from "./Chronology.ts"
+import {
+  type CommitBucket,
+  completionOrder,
+  groupChronologically,
+  ingestCompletedBefore,
+  toPendingChange
+} from "./Chronology.ts"
 import type { PredictiveConfig, PredictiveObservation, Stage } from "./Contract.ts"
 import { HistoryIndex } from "./Features.ts"
 import { planChange } from "./Policy.ts"
@@ -155,7 +161,9 @@ export const evaluateHistoricalRepoBenchmark = (
 
   const holdoutBuckets = buckets.slice(splitIndex)
   const cutoff = holdoutBuckets[0]?.startedAt ?? Infinity
-  const historyBuckets = buckets.slice(0, splitIndex).filter((bucket) => bucket.completedAt < cutoff)
+  const prefix = buckets.slice(0, splitIndex)
+  const historyBuckets = prefix.filter((bucket) => bucket.completedAt < cutoff)
+  const inFlight = prefix.filter((bucket) => bucket.completedAt >= cutoff)
   const historyObs = historyBuckets.flatMap((bucket) => bucket.items)
 
   const trainStart = performance.now()
@@ -166,7 +174,7 @@ export const evaluateHistoricalRepoBenchmark = (
   // Live policy always runs every job. Keep this history independent of
   // hypothetical selection so skipped labels never disappear from this arm.
   const liveIndex = HistoryIndex.fromSummary(model.history)
-  const livePending: Array<CommitBucket> = []
+  const livePending: Array<CommitBucket> = [...inFlight]
   const bestPossibleFeedbackMs: Array<number> = []
   const observedFeedbackMs: Array<number> = []
   const allChecks = [...new Set([1, parallelRunners, 16])].sort((a, b) => a - b).map((workers) => ({
@@ -175,9 +183,9 @@ export const evaluateHistoricalRepoBenchmark = (
     priorityMs: [] as Array<number>
   }))
   const stageIndex = HistoryIndex.fromSummary(model.history)
-  const stagePending: Array<CommitBucket> = []
+  const stagePending: Array<CommitBucket> = [...inFlight]
 
-  const completionOrdered = [...buckets].sort((a, b) => a.completedAt - b.completedAt)
+  const completionOrdered = [...buckets].sort(completionOrder)
   const lastTargetState = new Map<string, "pass" | "fail" | "flaky">()
   let released = 0
 

@@ -1,6 +1,6 @@
 import { Effect, Fiber } from "effect"
 import { TestClock, TestConsole } from "effect/testing"
-import { chmodSync, existsSync, readdirSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, readdirSync, utimesSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import type { Environment } from "../../src/cli/Restart.ts"
@@ -84,6 +84,26 @@ describe("saved benchmark handoff", () => {
     expect((await run(["resume", id])).out).toContain("Rechecking all pairs")
     expect(queue[1]?.args).toEqual([id, "2", queue[0]!.args[2]])
     expect((await run(["resume", id])).err).toContain("Only stopped or interrupted")
+  })
+
+  it("recovers a stale stop after lease release even when the PID is live", async () => {
+    const { start, run, host, queue } = journal()
+    const { dir, id, folder, save } = await start()
+    save("owner", process.pid)
+    save("pulse", 1)
+    save("stop", true)
+    utimesSync(join(folder, "pulse"), 1, 1)
+    const release = host.acquire(dir)
+    try {
+      expect(JSON.parse((await run(["status", id, "--json"])).out).state).toBe("stopping")
+      expect((await run(["resume", id])).code).toBe(2)
+      expect(queue).toHaveLength(1)
+    } finally {
+      release()
+    }
+    expect(JSON.parse((await run(["status", id, "--json"])).out).state).toBe("interrupted")
+    expect((await run(["resume", id])).code).toBe(0)
+    expect(queue[1]?.args[1]).toBe("2")
   })
 
   it("isolates interrupted launches and unreadable neighbors, and reserves generation one on retry", async () => {

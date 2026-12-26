@@ -2,6 +2,7 @@
  * `--job`: the replay asked for some CI jobs only. The program hands the ids to the replay, and refuses, in words
  * and with the usage exit code, an id that names no job and what it cannot measure with `--job`.
  */
+import { rmSync } from "node:fs"
 import { afterAll, describe, expect, it } from "vitest"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import { inProcess } from "./inProcess.vibe"
@@ -76,6 +77,7 @@ describe("--job", () => {
     const own = keep(repository())
     commit(own, "workspace", { ".smithers/WORKSPACE.ts": "export default {}" })
     for (const flags of [[], ["replay"], ["replay", "--variant", "node=22", "--no-apply-check"]]) {
+      if (flags.length === 1) rmSync(own + "/.smithers/WORKSPACE.ts")
       const outcome = await runIn([...flags, "--job", "justfile:test"], own)
       expect(outcome.code).toBe(exitCodes.usage)
       expect(outcome.stderr).toContain(".smithers/WORKSPACE.ts defines a Smithers workspace")

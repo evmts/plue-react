@@ -157,6 +157,16 @@ describe("patternsIn", () => {
 })
 
 describe("chosenFor", () => {
+  it("combines only complete matching shard sets and refuses verdict adjustments", () => {
+    const plans = (...steps: string[]) => plansFor(inventory([job("ci", steps)]))
+    const first = "smthrs test //:a --shard 0/2"
+    expect(plans(first, "smthrs test //:a --shard=1/2")).toEqual([["test", "//:a"]])
+    expect(plans(first, first)).toContain("incomplete")
+    expect(plans(first, "smthrs test //:b --shard 1/2")).toContain("incomplete")
+    expect(plans("smthrs ci //... --shard 2/2")).toContain("invalid")
+    expect(plans("smthrs ci //... --known-red list.json")).toContain("--known-red")
+  })
+
   it("preserves selection verbs and flags, and recognizes a bare CI command", () => {
     const read = inventory([job("test", ["smthrs test //a/... --include-exclusive", "smthrs ci --ui plain"])])
     expect(plansFor(read)).toEqual([["test", "//a/...", "--include-exclusive"], ["ci"]])

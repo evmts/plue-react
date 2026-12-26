@@ -97,6 +97,10 @@ export const groupChronologically = (
   )
 }
 
+/** Shared order for stateful history and regression attribution. */
+export const completionOrder = (a: CommitBucket, b: CommitBucket): number =>
+  a.completedAt - b.completedAt || a.startedAt - b.startedAt || compareText(a.runKey, b.runKey)
+
 /**
  * Ingest into `index` only those earlier run buckets whose `completedAt` is
  * strictly before `startedAt`, leaving overlapping in-flight runs buffered.
@@ -110,17 +114,21 @@ export const ingestCompletedBefore = (
   pending: Array<CommitBucket>,
   startedAt: number
 ): void => {
+  const ready: Array<CommitBucket> = []
   let writeIdx = 0
   for (let i = 0; i < pending.length; i++) {
     const bucket = pending[i]!
     if (bucket.completedAt < startedAt) {
-      for (const obs of bucket.items) index.observe(obs)
+      ready.push(bucket)
     } else {
       pending[writeIdx] = bucket
       writeIdx += 1
     }
   }
   pending.length = writeIdx
+  for (const bucket of ready.sort(completionOrder)) {
+    for (const obs of bucket.items) index.observe({ ...obs, at: bucket.completedAt })
+  }
 }
 
 /**

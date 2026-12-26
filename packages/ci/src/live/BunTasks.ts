@@ -29,7 +29,20 @@ if (!packages.length || byName.size !== packages.length) throw new Error("Missin
 
 type Task = ReturnType<typeof S.Shell.Build>;
 const tasks: Record<string, Task> = {};
-const label = (dir: string, task: string) => task.replaceAll(":", "_") + "_" + dir.replaceAll("/", "_");
+const groups = ["build", "test", "lint", "dev", "doc", "doc:documenter"];
+const reserved = new Set(groups.map(name => name.replaceAll(":", "_")));
+const labels = new Map<string, string>();
+function label(dir: string, task: string): string {
+  const id = JSON.stringify([dir, task]);
+  const known = labels.get(id);
+  if (known !== undefined) return known;
+  const base = task.replaceAll(":", "_") + "_" + dir.replaceAll("/", "_");
+  let key = base;
+  for (let i = 2; reserved.has(key); i++) key = base + "_" + i;
+  reserved.add(key);
+  labels.set(id, key);
+  return key;
+}
 const group = (data: Task[]) => S.Shell.Build({ shell: ":", cache: false, sandbox: "none", data });
 const active = new Set<string>();
 const tools = [S.Host.bin("node"), S.Host.bin("bun")];
@@ -67,7 +80,7 @@ const settings = existsSync(join(import.meta.dirname, "build.json")) ? read(".sm
 const outputDirs: Record<string, string[]> = settings.outputs ?? {};
 const common = [S.file("//.smithers/PACKAGE.ts"), S.file("//.smithers/WORKSPACE.ts"),S.file("//bun.lock"), S.file("//package.json"), S.file("//.smithers/bun.lock"),
   ...(settings.inputs ?? []).map((path: string) => S.glob("//" + path))];
-for (const name of ["build", "test", "lint", "dev", "doc", "doc:documenter"]) {
+for (const name of groups) {
   const members = packages.map(pkg => target(pkg, name));
   tasks[name.replaceAll(":", "_")] = group(members);
 }

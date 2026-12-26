@@ -15,6 +15,7 @@
  *   bun scripts/build-native.mjs --target=darwin-arm64 --target=linux-x64
  *   bun scripts/build-native.mjs [--no-bytecode] [--no-smoke] [--outdir=DIR]
  */
+import { detectAvx2 } from "../bin/smithers-ci.mjs"
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -69,29 +70,6 @@ const hostIsMusl = () => {
   return existsSync("/etc/alpine-release")
 }
 
-const hostHasAvx2 = () => {
-  if (process.arch !== "x64") return false
-  if (process.platform === "linux") {
-    try {
-      return /\bavx2\b/i.test(readFileSync("/proc/cpuinfo", "utf8"))
-    } catch {
-      return false
-    }
-  }
-  if (process.platform === "darwin") {
-    try {
-      return execFileSync("/usr/sbin/sysctl", ["-n", "hw.optional.avx2_0"], {
-        encoding: "utf8",
-        timeout: 1000,
-        stdio: ["ignore", "pipe", "ignore"]
-      }).trim() === "1"
-    } catch {
-      return false
-    }
-  }
-  return false
-}
-
 /** Parses CLI flags for `build-native.mjs`. */
 export const parseCliOptions = (argv) => {
   const options = {
@@ -121,7 +99,8 @@ export const selectTargets = ({
   targetSuffixes = [],
   platform = process.platform,
   arch = process.arch,
-  musl = hostIsMusl()
+  musl = hostIsMusl(),
+  hasAvx2 = () => detectAvx2({ platform, arch })
 } = {}) => {
   if (targetSuffixes.length > 0) {
     const bySuffix = new Map(targets.map((target) => [suffix(target), target]))
@@ -134,8 +113,9 @@ export const selectTargets = ({
     })
   }
   if (single) {
+    const baseline = arch === "x64" && (typeof hasAvx2 === "function" ? hasAvx2() : hasAvx2) !== true
     const matched = targets.filter((target) =>
-      target.os === platform && target.arch === arch && !target.baseline && Boolean(target.musl) === Boolean(musl)
+      target.os === platform && target.arch === arch && Boolean(target.baseline) === baseline && Boolean(target.musl) === Boolean(musl)
     )
     if (matched.length === 0) {
       throw new Error(`No native binary target matches ${platform}-${arch}${musl ? "-musl" : ""}.`)
@@ -296,7 +276,8 @@ export const buildNativeBinaries = async (options = {}) => {
   }
   const { default: vibelang } = await import("vibelang-unplugin/bun")
   const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"))
-  const selected = selectTargets(options)
+  const avx2 = detectAvx2()
+  const selected = selectTargets({ ...options, hasAvx2: avx2 })
   const outdir = options.outdir ?? resolve(packageRoot, "out/native-binaries")
   const bytecode = options.bytecode ?? true
   const runSmoke = options.smoke ?? true
@@ -305,7 +286,6 @@ export const buildNativeBinaries = async (options = {}) => {
 
   const built = []
   const isMusl = hostIsMusl()
-  const avx2 = hostHasAvx2()
 
   for (const target of selected) {
     const tag = suffix(target)

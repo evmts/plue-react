@@ -189,16 +189,40 @@ describe("Predictive CI Snapshot edge cases: parsers, real Git fixtures, >1MB in
 
       // 3. Unresolved commit ref (without base and with valid base) exercises git fallback branches with real git
       const missingRef = "0000000000000000000000000000000000000000"
-      const badCommitNoBase = extractSnapshotFromGit({ repoRoot: repo, commit: missingRef })
-      expect(badCommitNoBase.commit).toBe(missingRef)
-      expect(badCommitNoBase.base).toBeUndefined()
-      expect(badCommitNoBase.targetIndexSource).toBe("none")
-      expect(badCommitNoBase.result.changedFiles).toEqual([])
+      const opts = { repoRoot: repo, commit: c2 }
+      for (const base of [undefined, c1]) {
+        expect(() => extractSnapshotFromGit({ ...opts, commit: missingRef, base })).toThrow(/commit/)
+      }
+      expect(extractSnapshotFromGit({ ...opts, base: c2 }).result.changedFiles).toEqual([])
+      for (const command of ["ls-tree", "diff"]) {
+        const unavailable = {
+          ...opts,
+          git: (cwd: string, args: ReadonlyArray<string>) => args[0] === command ? undefined : git(cwd, ...args)
+        }
+        expect(() => extractSnapshotFromGit(unavailable)).toThrow(/historical/)
+        const row = {
+          commit: c2, at: 1, target: "//:test", project: ".", attempts: [true], failed: false,
+          flaky: false, files: [], durationMs: 1, graphDistance: -1
+        }
+        const result = enrichObservationsFromGit([row], unavailable)
+        expect(result.observations).toEqual([row])
+        expect(result.commitsUnresolved).toBe(1)
+      }
 
-      const badCommitWithBase = extractSnapshotFromGit({ repoRoot: repo, commit: missingRef, base: c1 })
-      expect(badCommitWithBase.commit).toBe(missingRef)
-      expect(badCommitWithBase.base).toBe(c1)
-      expect(badCommitWithBase.result.changedFiles).toEqual([])
+      const planDocument = { targets: [{ label: "//:extra" }] }
+      const combined = extractSnapshotFromGit({ ...opts, planDocument }).result.candidates
+      for (const planFirst of [false, true]) {
+        const caches = createSnapshotCaches()
+        if (planFirst) extractSnapshotFromGit({ ...opts, caches, planDocument })
+        const plain = extractSnapshotFromGit({ ...opts, caches }).result.candidates
+        expect(combined.length).toBe(plain.length + 1)
+        expect(extractSnapshotFromGit({ ...opts, caches, planDocument }).result.candidates).toEqual(combined)
+      }
+      const external = { ...opts, caches: createSnapshotCaches(), targetIndexPath: validIndexPath }
+      expect(extractSnapshotFromGit(external).result.candidates.length).toBeGreaterThan(0)
+      writeFileSync(validIndexPath, JSON.stringify([{ label: "//:changed" }]))
+      expect(extractSnapshotFromGit(external).result.candidates.map((c) => c.target)).toEqual(["//:changed"])
+      writeFileSync(validIndexPath, JSON.stringify(baseIndex))
 
       // 4. Warm vs cold small budget via extractSnapshotFromGit caches
       const replayCaches = createSnapshotCaches()

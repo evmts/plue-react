@@ -317,6 +317,12 @@ describe("Predictive CI frozen-policy chronological simulation, curves, audit an
     })
     expect(faultyReport.stages.pr.criticalSkips).toBeGreaterThan(0)
     expect(faultyReport.stages.pr.missedFailedChanges).toBeGreaterThan(0)
+    const missed = faultyReport.stages.pr
+    const fallback = groupChronologically(dataset.slice(0, 160)).slice(12)
+      .filter((bucket) => bucket.items.some((row) => row.failed))
+      .flatMap((bucket) => bucket.items).reduce((sum, row) => sum + row.durationMs, 0)
+    expect(missed.predictiveRunnerMs).toBeCloseTo(missed.overheadMs + fallback)
+    expect(missed.netComputeSavedFraction).toBeCloseTo(1 - (missed.overheadMs + fallback) / missed.normalRunnerMs)
     expect(faultyReport.stages.pr.firstFailureSpeedup).toBeLessThan(1.01)
 
     // Render offline simulation report and live change plan text honestly
@@ -519,4 +525,34 @@ describe("Predictive CI frozen-policy chronological simulation, curves, audit an
     expect(emptyPaired.deltas.changeRecall).toBeUndefined()
     expect(renderPairedComparison(emptyPaired)).toContain("n/a")
   })
+})
+
+it("releases in-flight prefix outcomes only to later streaming decisions", () => {
+  const row = makeDataset(1)[0]!
+  const rows = [0, 1, 2, 4].map((at, i) => ({
+    ...row, commit: String(i), at, completedAt: i === 1 ? 3 : at,
+    target: i === 1 ? "//:late" : "//:ordinary"
+  }))
+  for (const historyMode of ["streaming", "frozen"] as const) {
+    const seen: Array<number> = []
+    evaluateChronological(rows, {
+      holdoutFraction: 0.5, historyMode,
+      planner: (change, model, opts) => {
+        if (opts.stage === "pr" && opts.mode === "shadow") seen.push(opts.index!.priorFailStreak("//:late"))
+        return planChange(change, model, opts)
+      }
+    })
+    expect(seen).toEqual(historyMode === "streaming" ? [0, 1] : [0, 0])
+  }
+})
+
+it("spans holdout through the latest completion, including one long run", () => {
+  const row = makeDataset(1)[0]!
+  const runs = [0, 1, 2, 3].map((day) => ({
+    ...row, commit: String(day), at: day * DAY_MS, completedAt: (day === 2 ? 7 : day + 1) * DAY_MS
+  }))
+  const days = (rows: typeof runs) => evaluateChronological(rows, { holdoutFraction: 0.5 }).holdoutDays
+  expect(days(runs)).toBe(5)
+  expect(days(runs.slice(1, 3))).toBe(5)
+  expect(days([])).toBe(0)
 })

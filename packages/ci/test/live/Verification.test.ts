@@ -7,9 +7,12 @@ import { check, checkWith } from "../../src/live/Check.vibe"
 import { attemptOutcomes, fingerprint, packPriorityEnv } from "../../src/live/Platform.ts"
 import * as processes from "../../src/live/Progress.vibe"
 import { gitArguments, noUpkeep } from "../../src/replay/Git.vibe"
-import { compilerCaches } from "../cli/repo.ts"
-import { makeOwnWith } from "../native/own.ts"
-import { commit, git, temporary } from "../native/repo.ts"
+import { feedback, reduceSummary } from "../../src/live/Feedback.vibe"
+import { groupChronologically, toPendingChange } from "../../src/predictive/Chronology.ts"
+import { defaultPredictiveConfig } from "../../src/predictive/Rules.ts"
+import { bin, compilerCaches, spawn } from "../cli/repo.ts"
+import { makeOwnWith, packageOf } from "../native/own.ts"
+import { commit, git, repository, temporary } from "../native/repo.ts"
 
 it("preserves retry order and falls back to the receipt when attempts are absent", () => {
   expect(attemptOutcomes([{ passed: false }, { passed: true }], true)).toEqual([false, true])
@@ -52,6 +55,72 @@ describe("live verification", () => {
     expect(await run(["--base", "missing"])).toBe(4)
   })
 
+  it("distinguishes an untouched graph from an empty graph in every affected mode", async () => {
+    const { root, home } = workspace()
+    for (const targets of [["a"], []]) {
+      commit(root, "declare targets", { "PACKAGE.ts": packageOf(targets) })
+      writeFileSync(join(root, "docs.sh"), "# unrelated\n")
+      for (const mode of [[], ["--predict"], ["--shadow"], ["--remote", "unused"]]) {
+        const summary = join(home, "summary.md")
+        writeFileSync(summary, "")
+        const result = await spawn(bin, ["check", "--base", "HEAD", "--json", ...mode], root, {
+          ...compilerCaches,
+          HOME: home,
+          PATH: process.env.PATH,
+          GITHUB_STEP_SUMMARY: summary
+        })
+        const ok = targets.length > 0
+        expect(result.code, result.stderr).toBe(ok ? 0 : 1)
+        const check = JSON.parse(result.stdout)
+        expect(check).toMatchObject({ ok, stale: false, results: [] })
+        const update = feedback(check.revision, { phase: "finished", receipt: reduceSummary(check) })
+        expect(update.conclusion).toBe(ok ? "neutral" : "failure")
+        expect(readFileSync(summary, "utf8")).toContain(update.markdown)
+      }
+      writeFileSync(join(root, "docs.sh"), "exit 0\n")
+    }
+  })
+
+  it("refuses a submodule with changing contents even when status is unchanged", async () => {
+    const { root, run } = workspace()
+    const source = repository({ input: "zero" })
+    onTestFinished(() => rmSync(source, { recursive: true, force: true }))
+    git(root, "-c", "protocol.file.allow=always", "submodule", "add", source, "dep")
+    git(root, "commit", "-m", "track dependency")
+    git(root, "config", "submodule.dep.ignore", "all")
+    const states = new Set<string>()
+    for (const text of ["one", "two"]) {
+      writeFileSync(join(root, "dep", "input"), text)
+      states.add(git(root, "status", "--porcelain=v1", "--ignore-submodules=none", "-z"))
+      expect(await run(["--shadow"])).toBe(4)
+    }
+    expect([...states]).toEqual([" M dep\0"])
+  })
+
+  it("preserves both rename paths and exact dirty filenames", async () => {
+    const { root, home, dir, run, rows } = workspace()
+    const from = "café.ts"
+    const to = "leading\tand\ntrailing "
+    commit(root, "add", { [from]: "first" })
+    git(root, "mv", from, to)
+    git(root, "commit", "-m", "rename")
+    writeFileSync(join(root, " dirty "), "new")
+    writeFileSync(join(root, "a.sh"), "true\n")
+    expect(await run(["--base", "HEAD^", "--shadow", "--no-cache"])).toBe(0)
+    expect(rows()[0].files.sort()).toEqual([from, to, " dirty ", "a.sh"].sort())
+    for (const file of [from, " dirty ", "dirty"]) {
+      writeFileSync(join(dir, "config.json"), JSON.stringify({
+        ...defaultPredictiveConfig,
+        mandatory: { ...defaultPredictiveConfig.mandatory, criticalFilePatterns: [file] }
+      }))
+      const score = await spawn(bin, ["predict", "score", "--base", "HEAD^", "--json"], root, {
+        ...compilerCaches, HOME: home, PATH: process.env.PATH
+      })
+      expect(score.code, score.stderr).toBe(0)
+      expect(JSON.parse(score.stdout).criticalFileEscalation).toBe(file !== "dirty")
+    }
+  })
+
   it("records one full run without PR history and respects the predictive kill switch", async () => {
     const { root, home, run, rows } = workspace()
     const env = {
@@ -61,8 +130,12 @@ describe("live verification", () => {
     }
     expect(await run(["--shadow", "--no-cache", "--json"], env)).toBe(0)
     expect(rows()).toHaveLength(3)
-    for (const row of rows()) expect(row.completedAt).toBeGreaterThan(row.at)
+    for (const row of rows()) {
+      expect(row.completedAt).toBeGreaterThan(row.at)
+      expect(row.diffUnknown).toBe(true)
+    }
     expect(new Set(rows().map((x) => x.runId)).size).toBe(1)
+    expect(toPendingChange(groupChronologically(rows())[0]!).diffUnknown).toBe(true)
     const monitor: typeof processes.monitor = (...args) => {
       expect(args[3].SMITHERS_CI_PRIORITY).toBeUndefined()
       return processes.monitor(...args)

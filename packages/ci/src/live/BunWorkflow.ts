@@ -28,7 +28,12 @@ export const wireBun = (text: string): string => {
     let checkout = false
     for (const step of job.steps) {
       if (!isRecord(step) || typeof step.uses !== "string") continue
-      if (step.uses.startsWith("actions/checkout@")) checkout = true
+      if (step.uses.startsWith("actions/checkout@")) {
+        const inputs = step.with
+        checkout = step.if === undefined && (inputs === undefined ||
+          (isRecord(inputs) && inputs.repository === undefined &&
+            (inputs.path === undefined || inputs.path === "." || inputs.path === "./")))
+      }
       if (step.uses !== local && !step.uses.startsWith("oven-sh/setup-bun@")) continue
       if (!checkout || job.permissions !== undefined || job.environment !== undefined) throw bad()
       candidates.push(step)

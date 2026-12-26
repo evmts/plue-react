@@ -240,7 +240,7 @@ export const trainPredictiveModel = (
     if (bucketFailed) totalFailingChanges += 1
     pending.push(bucket)
   }
-  for (const bucket of pending) for (const obs of bucket.items) index.observe(obs)
+  ingestCompletedBefore(index, pending, Infinity)
 
   const nBuckets = buckets.length
   const fitBucketCount = nBuckets >= 6 ? Math.max(2, Math.floor(nBuckets * 0.6)) : 0

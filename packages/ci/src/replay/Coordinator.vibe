@@ -65,6 +65,7 @@ export interface CoordinatorRunRequest {
   readonly strictGenerated?: boolean | undefined
   readonly heard?: ((chunk: string, stream: "stdout" | "stderr") => void!!) | undefined
   readonly watch?: Watch | undefined
+  readonly onDispatch?: (() => void) | undefined
   readonly stopLeaves?: boolean | undefined
   readonly count?: (() => () => void) | undefined
   readonly timeout?: Duration.Input | undefined
@@ -83,7 +84,7 @@ export interface Coordinator {
   readonly workerPid: number
   /** Whether the worker is still healthy and accepting requests. */
   readonly isAlive: () => boolean
-  /** Runs one sequential command; returns `undefined` if the worker failed and caller must fall back. */
+  /** Runs one sequential command; returns `undefined` on loss. After dispatch execution may already have started. */
   readonly execute: (request: CoordinatorRunRequest) => (CoordinatorRun | undefined)!!(FileSystem.FileSystem | ChildProcessSpawner)
   /** Gracefully stops the worker and closes its scope. */
   readonly close: void!!
@@ -298,6 +299,7 @@ export effect function openCoordinator(
         }
         active = { id, onChunk, done }
         const { env: cleanEnv, cacheUrl, cacheToken } = extractCacheCredentials(request.env, request.cacheToken)
+        if (request.onDispatch !== undefined) try sync(request.onDispatch)
         try Queue.offer(
           stdinQueue,
           encodeFrame({

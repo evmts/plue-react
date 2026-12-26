@@ -1,0 +1,14 @@
+/** Serialize local history writes across fibers and CLI processes.
+ * @since 1.0.0
+ */
+import { acquireHistoryLock } from "./HistoryLock.ts"
+
+// Do not block the event loop on SQLite while another fiber holds the lease.
+const writers = Semaphore.makeUnsafe(1)
+
+/** Hold the lease through the entire read/modify/write, including rename. */
+export const historyWrite = <A, E, R>(file: string, write: A!E!R) =>
+  writers.withPermits(1)(scoped(effect {
+    try acquireRelease(tryPromise(() => acquireHistoryLock(file)), (release) => sync(release))
+    return try write
+  }))

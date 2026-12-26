@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, it } from "vitest"
@@ -61,6 +61,11 @@ it("detects edits even when the Git status and byte length stay identical", asyn
     const status = " M " + name + "\0 D deleted\0?? new\0"
     writeFileSync(join(root, name), "one")
     writeFileSync(join(root, "new"), "a")
+    mkdirSync(join(root, "submodule"))
+    for (const content of ["one", "two"]) {
+      writeFileSync(join(root, "submodule", "input"), content)
+      await expect(fingerprint(root, " M submodule\0")).rejects.toThrow(/submodule/)
+    }
     const first = await fingerprint(root, status)
     expect(await fingerprint(root, status)).toBe(first)
     writeFileSync(join(root, name), "two")

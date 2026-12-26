@@ -247,8 +247,8 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
     expect(retryEvents.filter((e) => e.isColdSmithers)).toHaveLength(2)
   })
 
-  it("reuses live coordinator for --plan fallback after a stalled run and falls back to cold exec on mid-run worker crash", async () => {
-    // 1. Stalled normal run omits embedded plan, causing fast mode to call planOf through the still-live coordinator
+  it("reuses live coordinator for --plan fallback after a stalled run", async () => {
+    // Stalled normal run omits embedded plan, causing fast mode to call planOf through the still-live coordinator
     const stallRepo = track(makeSmallRepository([job("a", "sh a.sh"), job("b", "sleep 30")]))
     const stallEvents: Array<SpawnEvent> = []
     const stallHost = Layer.provideMerge(
@@ -270,9 +270,10 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
     expect(stallReport.commits[0]?.normal.counts.failed).toBeGreaterThanOrEqual(1)
     // Normal coordinator stayed alive after stopping stalled leaf and answered planOf without cold smthrs spawn
     expect(stallEvents.filter((e) => e.isColdSmithers)).toHaveLength(0)
+  })
 
-    // 2. Mid-run worker crash (execute returns undefined) falls back transparently to isolated cold exec
-    const crashRepo = track(makeSmallRepository([job("a", "sh a.sh")]))
+  it.each(["opened", "partial", "complete"])("does not retry a lost dispatch with a %s receipt", async (stage) => {
+    const crashRepo = track(makeSmallRepository([job("a", "sh a.sh"), job("b", "true")]))
     const crashingWorker = `
       let tag = null
       let buf = ""
@@ -289,7 +290,19 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
             tag = msg.tag
             process.stdout.write(JSON.stringify({ tag, type: "ready", pid: process.pid }) + "\\n")
           } else if (msg.type === "run") {
-            process.stdout.write(JSON.stringify({ tag, type: "error", id: msg.id, message: "simulated crash" }) + "\\n")
+            const file = msg.args[msg.args.indexOf("--results-file") + 1]
+            const fs = require("node:fs")
+            const stage = process.argv[1]
+            const results = msg.args.slice(1, msg.args.indexOf("--results-file"))
+              .filter(label => label.startsWith("//"))
+              .map(label => ({ label, status: "ran", key: "k", durationMs: 1 }))
+            fs.writeFileSync(file, "", { flag: "wx" })
+            if (stage === "partial") fs.appendFileSync(file, '{"results":[' + JSON.stringify(results[0]))
+            if (stage === "complete") fs.appendFileSync(file, JSON.stringify({
+              ok: true, counts: { hit: 0, ran: results.length, failed: 0, skipped: 0 }, results
+            }))
+            // No completion frame. Even a complete-looking record cannot
+            // establish the missing process exit code.
             process.exit(1)
           }
         }
@@ -307,7 +320,7 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
             const isColdSmithers = !isCoordinator && args.includes(realSmithersMjs)
             crashEvents.push({ command: proc.command, args, isCoordinator, isColdSmithers })
             if (isCoordinator) {
-              return real.spawn(ChildProcess.make(process.execPath, ["-e", crashingWorker], proc.options))
+              return real.spawn(ChildProcess.make(process.execPath, ["-e", crashingWorker, stage], proc.options))
             }
           }
           return real.spawn(proc)
@@ -323,14 +336,17 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
       }) as never,
       Layer.provideMerge(crashSpawner, services)
     )
-    const crashReport = await Effect.runPromise(
+    const crashFailure = await Effect.runPromise(Effect.flip(
       run({ root: crashRepo, commits: 1, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(
         Effect.provide(crashHost)
       ) as Effect.Effect<ReplayReport, Failure>
-    )
-    expect(crashReport.commits[0]?.normal.ok).toBe(true)
+    ))
+    expect(crashFailure).toMatchObject({
+      code: "command-failed",
+      message: expect.stringContaining("interrupted after dispatch")
+    })
     expect(crashEvents.filter((e) => e.isCoordinator)).toHaveLength(1)
-    expect(crashEvents.filter((e) => e.isColdSmithers)).toHaveLength(1)
+    expect(crashEvents.filter((e) => e.isColdSmithers)).toHaveLength(0)
   })
 
   it.skipIf(process.platform !== "linux")(

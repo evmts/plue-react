@@ -107,6 +107,51 @@ const shardCommands = (inventory: Inventory): ReadonlyArray<string> =>
   inventory.jobs.flatMap((each) => each.steps).filter((each) => each.from === "ci.yml:test:3").map((each) => each.command)
 
 it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("default Vitest shards", (it) => {
+  it.effect("shards only transparent script chains", () => effect {
+    for (const body of ["vitest run # unit", "vitest run;", "vitest run\n", "npm run unit", "npm run unit --"]) {
+      const root = try repository({
+        ...app,
+        "package.json": JSON.stringify({
+          name: "app",
+          scripts: { test: body, unit: "vitest run" },
+          devDependencies: { vitest: "^3.2.4" }
+        })
+      })
+      const split = try parts.decomposeStatic(root, job)
+      const commands = shardCommands(split)
+      if (body === "npm run unit --") {
+        // Exercise both npm boundaries. Record argv at the executable
+        // boundary without installing dependencies or running a test suite.
+        const fs = try FileSystem.FileSystem
+        const path = try Path.Path
+        const spawner = try ChildProcessSpawner
+        const bin = path.join(root, "node_modules", ".bin")
+        const probe = path.join(bin, "vitest")
+        try fs.makeDirectory(bin, { recursive: true })
+        try fs.writeFileString(probe, "#!/bin/sh\nprintf '%s\\n' \"$@\" > received\n")
+        try fs.chmod(probe, 0o755)
+        for (const [index, command] of commands.entries()) {
+          const args = ["--offline", "--silent", ...command.split(" ").slice(1)]
+          const code = try spawner.exitCode(ChildProcess.make("npm", args, { cwd: root }))
+          const received = try fs.readFileString(path.join(root, "received"))
+          try Effect.try(() => {
+            expect(Number(code)).toBe(0)
+            expect(received).toBe("run\n--shard=" + (index + 1) + "/4\n")
+          })
+        }
+      }
+      try Effect.try(() => {
+        if (body === "npm run unit --") {
+          expect(commands).toHaveLength(4)
+          expect(commands[0]).toBe("npm test -- --shard=1/4")
+        } else {
+          expect(commands).toEqual([])
+          expect(split.jobs[0]!.steps[2]!.command).toBe("npm test")
+        }
+      })
+    }
+  })
+
   it.effect("apply and the replay split a Vitest step into shards by default, and the generator runs them observed", () =>
     effect {
       const root = try repository(app)

@@ -8,6 +8,7 @@
  * @since 1.0.0
  */
 
+import { historyWrite } from "../cli/HistoryWrite.vibe"
 import * as Entry from "../select/Ledger.vibe"
 import {
   PredictiveConfig,
@@ -48,6 +49,7 @@ export service PredictiveStore {
 
 const VerificationSchema = Schema.Struct({
   commit: Schema.NonEmptyString,
+  runId: Schema.optionalKey(Schema.NonEmptyString),
   at: Schema.Finite,
   stage: Stage,
   modelDigest: Schema.NonEmptyString,
@@ -174,7 +176,32 @@ export const layerFile = (directory: string) =>
       try Effect.mapError(
         effect {
           try fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
-          try fs.writeFileString(file, payload, { flag: "a" })
+          try historyWrite(file, scoped(effect {
+            const handle = try fs.open(file, { flag: "a+", mode: 0o600 })
+            const { size } = try handle.stat
+            const last = new Uint8Array(1)
+            if (size > 0n) try handle.read(last, { position: size - 1n })
+            if (size > 0n && last[0] !== 10) {
+              const prior = try fs.readFileString(file)
+              const offset = prior.lastIndexOf("\n") + 1
+              const tail = prior.slice(offset)
+              const complete = (try Effect.result(decodeJson(tail)))._tag === "Success"
+              if (complete) {
+                // Do not move a well-formed but invalid record into the middle
+                // of a log that could still be recovered by its reader.
+                if (file === observationsFile) {
+                  decodeObservation(tail) catch effect () => { try decodeLegacyEntry(tail) }
+                } else {
+                  try decodeVerification(tail)
+                }
+              }
+              // Rewrite only on recovery. Never turn a torn suffix into a
+              // malformed interior line, or silently drop a complete object.
+              try writeAtomic(file, (complete ? prior + "\n" : prior.slice(0, offset)) + payload)
+            } else {
+              try handle.writeAll(new TextEncoder().encode(payload))
+            }
+          }))
         },
         storeError(`Could not append ${file}`)
       )

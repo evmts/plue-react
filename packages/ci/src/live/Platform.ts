@@ -21,6 +21,9 @@ export async function fingerprint(root: string, status: string): Promise<string>
     const path = join(root, entry.slice(3))
     const info = lstatSync(path, { throwIfNoEntry: false })
     hash.update("\0" + (info?.mode ?? "absent") + "\0")
+    // With -uall, a directory entry can represent a dirty gitlink. Its
+    // mode and porcelain status cannot identify edits inside the checkout.
+    if (info?.isDirectory()) throw new Error("Cannot verify a changed submodule or directory")
     if (info?.isSymbolicLink()) hash.update(readlinkSync(path, "buffer"))
     else if (info?.isFile()) {
       const file = createHash("sha256")

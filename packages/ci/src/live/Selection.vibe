@@ -6,6 +6,16 @@
 
 import { TargetStatus } from "@smthrs/targets/Execution"
 
+/** Read both sides of a rename without quoting or delimiter ambiguity. */
+export const diffArguments = (base: string | undefined) =>
+  ["diff", "--name-only", "--no-renames", "-z", ...(base === undefined ? ["HEAD~1", "HEAD"] : [base]), "--"]
+
+/** Paths from porcelain v1 and name-only, both with -z and renames disabled. */
+export const changedFilesFrom = (status: string, diff: string): Array<string> => {
+  const dirty = status.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3))
+  return [...new Set([...diff.split("\0").filter(Boolean), ...dirty])]
+}
+
 error InvalidTarget { message: string }
 
 const Targets = Schema.Struct({

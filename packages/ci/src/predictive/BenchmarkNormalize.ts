@@ -234,7 +234,16 @@ export const normalizeArchivedGhRuns = (
     excludedByReason[reason] += 1
   }
 
+  // Keep the usual labels unless normalization folds distinct job names
+  // together. Use the same disambiguation across runs and partial retries.
+  const namesByLabel = new Map<string, Set<string>>()
   for (const run of runs) {
+    for (const job of run.jobs) {
+      const { target } = targetLabelOfJob(job)
+      const names = namesByLabel.get(target) ?? new Set<string>()
+      names.add(job.name)
+      namesByLabel.set(target, names)
+    }
     assertAllowedRepoText(run.repo, "archived run")
     const list = byRunId.get(run.runId)
     if (list === undefined) byRunId.set(run.runId, [run])
@@ -296,6 +305,17 @@ export const normalizeArchivedGhRuns = (
       }
     }
 
+    // Identical matrix display names with no distinct target cannot be
+    // paired reliably across attempts. Account for the whole ambiguous run.
+    if (attempts.some((attempt) => {
+      const identities = attempt.jobs.map((job) => JSON.stringify([targetLabelOfJob(job).target, job.name]))
+      return new Set(identities).size !== identities.length
+    })) {
+      for (const attempt of attempts) excludedJobsByReason.other += attempt.jobs.length
+      recordRunExclusion(runId, commit, "other", "Ambiguous duplicate job identity within one attempt")
+      continue
+    }
+
     // Aggregate per-target outcomes across completed valid attempts for this runId.
     const targetBuckets = new Map<
       string,
@@ -333,12 +353,18 @@ export const normalizeArchivedGhRuns = (
         }
         retainedNames.add(job.name)
         const passed = job.conclusion!.trim().toLowerCase() === "success"
-        const { target, project } = targetLabelOfJob(job)
+        const { target: label, project } = targetLabelOfJob(job)
+        let target = label
+        if (namesByLabel.get(label)!.size > 1) {
+          const suffix = Array.from(job.name, (ch) => ch.codePointAt(0)!.toString(16)).join("-")
+          target = label + "~" + suffix
+          while (namesByLabel.has(target)) target += "~"
+        }
         const dur = jobDurationMs(job)
         const jobDone = parseTimestampMs(job.completedAt) ?? Math.max(attemptUpdated, submittedAt + dur)
         const matchesCritical = job.critical === true ||
-          criticalPatterns.some((pat) => matchesPattern(pat, target) || matchesPattern(pat, job.name)) ||
-          isMandatoryTarget({ target }, policy)
+          criticalPatterns.some((pat) => matchesPattern(pat, label) || matchesPattern(pat, job.name)) ||
+          isMandatoryTarget({ target: label }, policy)
 
         const existing = targetBuckets.get(target)
         if (existing === undefined) {

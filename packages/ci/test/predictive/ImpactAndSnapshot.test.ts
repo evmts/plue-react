@@ -97,6 +97,7 @@ describe("Predictive CI historical and live impact", () => {
       const live = extractLiveSnapshot(opts)
       expect(live.candidates[0]!.affectedTestPaths).toEqual(["tests/cart.test.ts"])
       git(repo, "clone", "--quiet", "--no-local", "--depth=1", repo, clone)
+      expect(() => extractSnapshotFromGit({ repoRoot: clone, commit: "HEAD" })).toThrow(/historical base/)
       expect(() => extractLiveSnapshot({ ...opts, repoRoot: clone })).toThrow("Could not read the workspace diff")
       // A missing unchanged blob leaves numstat intact and fails at the
       // source read, as can happen in a partial checkout.

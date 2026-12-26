@@ -26,6 +26,7 @@ import {
   maxReruns,
   mismatchesOf,
   modelOf,
+  nativeSelection,
   noCiBefore,
   noCommitBefore,
   nothingToReplay,
@@ -1309,6 +1310,40 @@ describe("fast mode's run of one commit", () => {
       { label: "//:c", skipReason: "predicted-safe", score: 0.01 }
     ])
     expect(run.part.model).toEqual(model)
+  })
+
+  it("keeps transitive and shared prerequisites of retained roots even if scored safe", () => {
+    const target = (label: string, dependencies: string[]) => ({
+      label,
+      dependencies,
+      target: "ToolBuild",
+      cacheable: true
+    })
+    const plan = planOfPrinted({
+      verb: "ci",
+      pattern: "//...",
+      roots: ["//:keep", "//:skip", "//:left"],
+      targets: [
+        target("//:keep", ["//:middle"]),
+        target("//:middle", ["//:shared"]),
+        target("//:skip", ["//:shared", "//:unique"]),
+        target("//:shared", []),
+        target("//:unique", []),
+        target("//:left", [])
+      ]
+    })
+    const results = plan.targets.filter((t) => t.label !== "//:left").map((t) => ran(t.label))
+    expect(nativeSelection(plan, results, new Set(["//:skip", "//:shared"]))).toEqual({
+      roots: ["//:keep"],
+      predicted: new Set(["//:skip"]),
+      unnecessary: new Set(["//:unique"])
+    })
+  })
+
+  it("keeps missing required prerequisites and unnecessary but failing targets red", () => {
+    const run = fastRunOf(normal, [], "c", 1, baseline, undefined, undefined, undefined, undefined,
+      undefined, new Set(), new Set(["//:b", "//:c"]))
+    expect(run.mismatches.map((entry) => entry.label)).toEqual(["//:a", "//:c"])
   })
 
   it("accounts for recorded dependencies, model skips, and a selected target missing from the record", () => {

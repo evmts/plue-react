@@ -136,7 +136,7 @@ const live = (pid: number) => {
 // The kernel releases this per-run write lock on process death. An old PID
 // or delayed worker cannot claim the next generation. The file is separate
 // from the journal so status and cancellation remain available throughout.
-const lease = (dir: string) => {
+const lease = (dir: string, probe: boolean) => {
   const path = join(dir, "lease.sqlite")
   // Exclusive creation is the existence check even if another worker just arrived.
   try {
@@ -150,7 +150,7 @@ const lease = (dir: string) => {
   }
   const db = new DatabaseSync(path)
   try {
-    db.exec("PRAGMA busy_timeout=250; BEGIN IMMEDIATE")
+    db.exec(probe ? "BEGIN IMMEDIATE" : "PRAGMA busy_timeout=250; BEGIN IMMEDIATE")
     return db
   } catch (error) {
     db.close()
@@ -202,8 +202,8 @@ export const nodeHost = {
     )
   ],
   refusal: (cause: unknown) => cause instanceof Refusal ? cause.message : undefined,
-  acquire: (dir: string) => {
-    const lock = lease(dir)
+  acquire: (dir: string, probe = false) => {
+    const lock = lease(dir, probe)
     return () => lock.close()
   },
   output: (path: string) => openSync(path, "wx", 0o600),
@@ -491,7 +491,7 @@ export function saveForegroundReplayReport(
   cwd: string,
   env: Environment,
   reportBytes: string,
-  report: { readonly commits: ReadonlyArray<{ readonly commit: string }> },
+  report: { readonly commits: ReadonlyArray<{ readonly commit: string }>; readonly replayElapsedMs?: number },
   code: number
 ): string | undefined {
   // Both replay engines report oldest first. Pin the last replayed commit,
@@ -527,6 +527,8 @@ export function saveForegroundReplayReport(
       state: code === 0 ? "complete" : "mismatch",
       code,
       at: Date.now(),
+      completedPairs: commits,
+      elapsedMs: report.replayElapsedMs,
       checksum: digest(reportBytes)
     })
     return id

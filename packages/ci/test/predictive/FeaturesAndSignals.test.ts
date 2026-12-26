@@ -541,6 +541,30 @@ describe("Predictive CI signals and causal history index", () => {
     expect(unreached[FI.directSourceToTestHit]).toBe(0)
   })
 
+  it("observes overlapping runs in completion order with or without intermediate decisions", () => {
+    const buckets = groupChronologically([
+      makeObs({
+        commit: "A",
+        target: "//:t",
+        at: 1,
+        completedAt: 10,
+        durationMs: 500,
+        failed: true,
+        attempts: [false]
+      }),
+      makeObs({ commit: "B", target: "//:t", at: 2, completedAt: 3, durationMs: 100, failed: false })
+    ])
+    const release = (...times: Array<number>) => {
+      const index = new HistoryIndex()
+      const pending = [...buckets]
+      for (const time of times) ingestCompletedBefore(index, pending, time)
+      expect(index.priorFailStreak("//:t")).toBe(1)
+      expect(index.expectedDurationMs("//:t")).toBe(200)
+      return index.toSummary()
+    }
+    expect(release(11)).toEqual(release(4, 11))
+  })
+
   it("prevents rerun timestamp pull-back, overlapping-run leakage and realized-duration leakage (P1-6)", () => {
     const t0 = 1_700_000_000_000
     // Commit A runs at t0, commit B runs at t0 + 1h, commit A reruns at t0 + 2h -> must stay 3 separate chronological buckets!

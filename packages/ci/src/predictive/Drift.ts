@@ -26,6 +26,7 @@ import { DAY_MS } from "./Signals.ts"
  */
 export interface VerificationRecord {
   readonly commit: string
+  readonly runId?: string | undefined
   readonly at: number
   readonly stage: Stage
   readonly modelDigest: string
@@ -115,16 +116,17 @@ export const evaluateDrift = (
     entry.at <= nowMs
   )
 
-  const byCommit = new Map<string, Array<VerificationRecord>>()
+  const byRun = new Map<string, Array<VerificationRecord>>()
   for (const entry of recent) {
-    const list = byCommit.get(entry.commit)
-    if (list === undefined) byCommit.set(entry.commit, [entry])
+    const key = JSON.stringify([entry.commit, entry.runId ?? entry.at])
+    const list = byRun.get(key)
+    if (list === undefined) byRun.set(key, [entry])
     else list.push(entry)
   }
 
   let observedFailedChanges = 0
   let missedFailedChanges = 0
-  for (const entries of byCommit.values()) {
+  for (const entries of byRun.values()) {
     const failures = entries.filter((entry) => entry.failed)
     if (failures.length === 0) continue
     observedFailedChanges += 1
@@ -144,7 +146,7 @@ export const evaluateDrift = (
       status: "stale",
       windowHours: config.driftWindowHours,
       evaluatedAt: nowMs,
-      observedChanges: byCommit.size,
+      observedChanges: byRun.size,
       observedFailedChanges,
       missedFailedChanges,
       ...(observedChangeRecall === undefined ? {} : { observedChangeRecall }),
@@ -162,7 +164,7 @@ export const evaluateDrift = (
       status: "drifted",
       windowHours: config.driftWindowHours,
       evaluatedAt: nowMs,
-      observedChanges: byCommit.size,
+      observedChanges: byRun.size,
       observedFailedChanges,
       missedFailedChanges,
       observedChangeRecall: observedChangeRecall!,
@@ -179,7 +181,7 @@ export const evaluateDrift = (
       status: "drifted",
       windowHours: config.driftWindowHours,
       evaluatedAt: nowMs,
-      observedChanges: byCommit.size,
+      observedChanges: byRun.size,
       observedFailedChanges,
       missedFailedChanges,
       ...(observedChangeRecall === undefined ? {} : { observedChangeRecall }),
@@ -212,7 +214,7 @@ export const evaluateDrift = (
     status,
     windowHours: config.driftWindowHours,
     evaluatedAt: nowMs,
-    observedChanges: byCommit.size,
+    observedChanges: byRun.size,
     observedFailedChanges,
     missedFailedChanges,
     ...(observedChangeRecall === undefined ? {} : { observedChangeRecall }),
@@ -221,6 +223,6 @@ export const evaluateDrift = (
     baselineBrierScore: model.baselineBrier,
     reason: status === "warning"
       ? `Moderate score shift observed (PSI ${psi.toFixed(3)}); monitor closely.`
-      : `Healthy over ${byCommit.size} changes in the last ${config.driftWindowHours}h.`
+      : `Healthy over ${byRun.size} changes in the last ${config.driftWindowHours}h.`
   }
 }

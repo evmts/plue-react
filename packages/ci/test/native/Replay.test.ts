@@ -428,6 +428,8 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
     const asked = request(root, { modes: ["fast"], targets: ["//:b"], settings: { scoreCutoff: 0.5, countCutoff: 0 } })
     const report = await onNode(own(asked, parts, "WORKSPACE.ts"))
     expect(report.commits[0]?.normal.counts).toEqual({ hit: 0, ran: 2, failed: 0, skipped: 0 })
+    expect(report.mismatches).toBe(0)
+    expect(report.selection).toMatchObject({ rows: 2, selected: 0, selectionRate: 0 })
     // Only b was judged safe. Its dependency a had no selected root that needed it.
     expect(report.commits[0]?.fast?.counts).toEqual({ hit: 0, ran: 0, failed: 0, skipped: 1 })
     expect(report.commits[0]?.skipped?.map((entry) => entry.label)).toEqual(["//:b"])
@@ -437,6 +439,27 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
     expect(commands).toHaveLength(2)
     expect(recording.plans()).toHaveLength(2)
     expect(commands.some((line) => line.includes(" ci //:a "))).toBe(false)
+  })
+
+  it("counts a prerequisite executed for a retained root even if scored safe", async () => {
+    const root = keep(makeOwnWith(smthrs))
+    const asked = request(root, { modes: ["fast"], targets: ["//:b"], settings: { scoreCutoff: 0.5, countCutoff: 0 } })
+    const parts = { ...partsFor("none"), score: scoreKeeping("//:b", "none") }
+    const report = await onNode(own(asked, parts, "WORKSPACE.ts"))
+    expect(report.selection).toMatchObject({ rows: 2, selected: 2, selectionRate: 1 })
+    expect(report.mismatches).toBe(0)
+  })
+
+  it("replays a complete pair of CI shards as one selection", async () => {
+    const workflow = ownFiles()[".github/workflows/ci.yml"]!.replace(
+      "ci '//:a' '//:b' '//:c' --ui plain",
+      "ci '//...' --shard 0/2\n      - run: node_modules/.bin/smthrs ci '//...' --shard 1/2"
+    )
+    expect(workflow).toContain("--shard 1/2")
+    const root = keep(makeOwnWith(smthrs, { ".github/workflows/ci.yml": workflow }))
+    const report = await onNode(own(request(root), partsFor("none"), "WORKSPACE.ts"))
+    expect(report.commits[0]?.normal.counts.ran).toBe(3)
+    expect(report.mismatches).toBe(0)
   })
 
   it("names the repository by its remote, and runs fast mode with the default settings", async () => {
@@ -498,6 +521,8 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
   })
 
   it.each([
+    { flag: "--shard 0/2", program: "true", reason: "incomplete shard set" },
+    { flag: "--known-red .github/red.json", program: "true", reason: "--known-red" },
     { flag: "--unknown-option", program: "true", reason: "cannot reproduce" },
     { flag: "--include-exclusive", program: "true", reason: "no target selection plan" },
     { flag: "--include-exclusive", program: "empty", reason: "selected no targets" },
@@ -782,6 +807,16 @@ describe("the replay part for any repository", { timeout: 120_000 }, () => {
       expect(await onNode(committedWorkspace(root))).toBeUndefined()
       expect((await onNode(run(generic)(request(root, { commits: 4 }), partsFor("none")))).repository).toBe("generic 4")
     }
+  })
+
+  it("refuses job selection even after an uncommitted workspace deletion", async () => {
+    const root = keep(makeOwnWith("true"))
+    rmSync(root + "/WORKSPACE.ts")
+    const selection = request(root, { only: ["ci.yml:test"] })
+    expect(await failureOf(onNode(run(neverGeneric)(selection, partsFor("none"))))).toMatchObject({
+      code: "unsupported",
+      message: "--job requires imported CI jobs. This commit has its own workspace."
+    })
   })
 
   it("refuses an imported matrix variant when the commit has its own workspace", async () => {

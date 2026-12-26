@@ -322,6 +322,30 @@ describe("PredictiveStore and Engine durable flows", () => {
         provide Predictive.Store.layerFile(sub) {
           const res = try (try Predictive.Store.PredictiveStore).readVerifications()
           try Effect.try(() => { expect(res).toHaveLength(1) })
+          const store = try Predictive.Store.PredictiveStore
+          for (const suffix of ["", '\n{"broken":']) {
+            const first = sampleObs(1, false)
+            const second = { ...sampleObs(2, true), diffUnknown: true }
+            const next = { ...res[0]!, runId: "another-run" }
+            try fs.writeFileString(path.join(sub, "observations.jsonl"), JSON.stringify(first) + suffix)
+            try fs.writeFileString(path.join(sub, "verifications.jsonl"), JSON.stringify(res[0]) + suffix)
+            try store.appendObservations([second])
+            try store.appendVerifications([next])
+            const observations = try store.readObservations()
+            const verifications = try store.readVerifications()
+            try Effect.try(() => {
+              expect(observations).toEqual([first, second])
+              expect(verifications).toEqual([res[0], next])
+            })
+          }
+          const file = path.join(sub, "observations.jsonl")
+          try fs.writeFileString(file, "{}")
+          const invalid = try Effect.result(store.appendObservations([sampleObs(2, true)]))
+          const untouched = try fs.readFileString(file)
+          try Effect.try(() => {
+            expect(invalid._tag).toBe("Failure")
+            expect(untouched).toBe("{}")
+          })
         }
         try fs.writeFileString(
           path.join(sub, "verifications.jsonl"),
