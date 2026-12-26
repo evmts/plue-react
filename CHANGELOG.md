@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-352 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+353 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -63,6 +63,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **cache:** preserve pending timings and probe slow metadata across known keys ([fbdd2d59ba](https://github.com/smithersai/smithers/commit/fbdd2d59ba71f082d8ee9d70e3af5362d9ae0c85))
 - **ci:** index the RPC catalog dependencies and text source ([473af0843d](https://github.com/smithersai/smithers/commit/473af0843d89e35bbc7162ffe8f4861d0434acf7))
 - **release:** regenerate CLI and API references before the site text bundle ([fa1b0943c7](https://github.com/smithersai/smithers/commit/fa1b0943c7d5443fbe97ff66ecf0e81c23a060ce))
 - **release:** link annotated tags to their commits in the changelog ([2d6e7ba580](https://github.com/smithersai/smithers/commit/2d6e7ba5808ba79780f4168f1b4d8a6e396c6b29))
