@@ -22,7 +22,7 @@
 import * as Evaluator from "@smthrs/model/Evaluator"
 import type * as Model from "@smthrs/model/Model"
 import type { ModelError } from "@smthrs/model/ModelError"
-import type * as ModelEvent from "@smthrs/model/ModelEvent"
+import * as ModelEvent from "@smthrs/model/ModelEvent"
 import { type Message, ModelRequest } from "@smthrs/model/ModelRequest"
 import * as OpenAIChatCompletions from "@smthrs/model/OpenAIChatCompletions"
 import { Cause, Effect, Exit, type Fiber, FiberSet, Schema, type Scope, Stream } from "effect"
@@ -159,6 +159,7 @@ const lift = (body: OpenAIChatCompletions.Body): ModelRequest => {
       ...(body.max_tokens === undefined ? {} : { maxTokens: body.max_tokens }),
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.top_p === undefined ? {} : { topP: body.top_p }),
+      ...(body.stop === undefined ? {} : { stopSequences: body.stop }),
       ...(body.reasoning_effort === undefined ? {} : { reasoningEffort: body.reasoning_effort })
     }
   })
@@ -185,53 +186,67 @@ const usageChunk = (usage: ModelEvent.Usage) => ({
 })
 
 /**
- * The SSE chunks that make the Chat Completions client emit `event` again.
+ * Stream text and tool arguments as Chat Completions deltas. A call with
+ * arguments only at its end needs one delta before the client closes it.
  *
- * Text and tool-call deltas become content and `tool_calls` deltas; a settle
- * becomes the `finish_reason` chunk, carrying the response id, the service
- * tier and any usage reported before it; usage after it becomes the trailing
- * choice-less usage chunk OpenAI sends. Opens and closes are implied by the
- * deltas and the finish, and the other events have no wire form.
+ * The client stops reading at a finish with usage or the first trailing
+ * usage chunk. Hold that chunk until all counters have arrived.
  */
-const encoder = () => {
-  const toolIndex = new Map<string, number>()
+const encoder = (write: (chunk: object) => void) => {
+  const tools = new Map<string, { readonly index: number; hasArguments: boolean }>()
   let usage: ModelEvent.Usage | undefined
-  let settled = false
+  let usageFrame: object | undefined
   const choice = (delta: object, finish: string | null = null) => ({
     choices: [{ index: 0, delta, finish_reason: finish }]
   })
-  return (event: ModelEvent.ModelEvent): ReadonlyArray<object> => {
+  const encode = (event: ModelEvent.ModelEvent): void => {
     switch (event.type) {
       case "text-delta":
-        return [choice({ content: event.text })]
-      case "tool-call-start":
-        toolIndex.set(event.id, toolIndex.size)
-        return [choice({
+        return write(choice({ content: event.text }))
+      case "tool-call-start": {
+        const index = tools.size
+        tools.set(event.id, { index, hasArguments: false })
+        return write(choice({
           tool_calls: [{
-            index: toolIndex.get(event.id),
+            index,
             id: event.id,
             type: "function",
             function: { name: event.name, arguments: "" }
           }]
-        })]
+        }))
+      }
       case "tool-call-delta":
-        return [choice({ tool_calls: [{ index: toolIndex.get(event.id), function: { arguments: event.arguments } }] })]
+      case "tool-call-end": {
+        const call = tools.get(event.id)
+        if (call === undefined || !event.arguments || (event.type === "tool-call-end" && call.hasArguments)) return
+        call.hasArguments = true
+        return write(choice({ tool_calls: [{ index: call.index, function: { arguments: event.arguments } }] }))
+      }
+      case "retry":
+        usage = undefined
+        usageFrame = undefined
+        return
       case "usage":
-        if (settled) return [{ choices: [], usage: usageChunk(event) }]
-        usage = event
-        return []
-      case "settle":
-        settled = true
-        return [{
+        usage = ModelEvent.Usage.merge(usage ?? {}, event)
+        return
+      case "settle": {
+        const finish = {
           ...(event.responseId === undefined ? {} : { id: event.responseId }),
           ...(event.servedTier === undefined ? {} : { service_tier: event.servedTier }),
-          ...choice({}, finishReasons[event.stopReason]),
-          ...(usage === undefined ? {} : { usage: usageChunk(usage) })
-        }]
-      default:
-        return []
+          ...choice({}, finishReasons[event.stopReason])
+        }
+        if (usage === undefined) {
+          write(finish)
+          usageFrame = { choices: [] }
+        } else usageFrame = finish
+        return
+      }
     }
   }
+  const flush = () => {
+    if (usageFrame !== undefined && usage !== undefined) write({ ...usageFrame, usage: usageChunk(usage) })
+  }
+  return { encode, flush }
 }
 
 const json = (response: ServerResponse, status: number, body: unknown): void => {
@@ -286,7 +301,6 @@ const chat = (options: Options, request: IncomingMessage, response: ServerRespon
       })
     }
     const lifted = lift(decoded.success)
-    const encode = encoder()
     const heartbeatMs = options.heartbeatMs ?? 15_000
     const write = (chunk: string) => {
       if (!response.headersSent) {
@@ -294,16 +308,17 @@ const chat = (options: Options, request: IncomingMessage, response: ServerRespon
       }
       response.write(chunk)
     }
+    const { encode, flush } = encoder((chunk) => write(`data: ${JSON.stringify(chunk)}\n\n`))
     // SSE comments keep a silent answer alive through a proxy's idle timeout.
     const heartbeat = setInterval(() => write(": held\n\n"), heartbeatMs)
     const exit = yield* Stream.runForEach(
       Stream.suspend(() => options.model.stream(lifted)),
-      (event) =>
-        Effect.sync(() => {
-          for (const chunk of encode(event)) write(`data: ${JSON.stringify(chunk)}\n\n`)
-        })
+      (event) => Effect.sync(() => encode(event))
     ).pipe(Effect.ensuring(Effect.sync(() => clearInterval(heartbeat))), Effect.exit)
-    if (Exit.isSuccess(exit)) return void response.end(write("data: [DONE]\n\n"))
+    if (Exit.isSuccess(exit)) {
+      flush()
+      return void response.end(write("data: [DONE]\n\n"))
+    }
     const failure = Cause.findErrorOption(exit.cause)
     if (failure._tag === "None") {
       const defect = Cause.squash(exit.cause)

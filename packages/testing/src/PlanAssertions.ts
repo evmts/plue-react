@@ -183,10 +183,9 @@ const diffLines = (expected: string, actual: string): string => {
 
 const edgePair = (edge: Edge): readonly [string, string] => "from" in edge ? [edge.from, edge.to] : edge
 
-const edgeName = ([from, to]: readonly [string, string]): string => `${from} -> ${to}`
+const edgeName = ([from, to]: readonly [string, string]): string => Plan.edge({ from, to })
 
-// The display name is ambiguous when an id contains " -> ", so set membership
-// uses the JSON pair: ["a -> b", "c"] and ["a", "b -> c"] stay distinct edges.
+// Keep set membership independent of the display format.
 const edgeKey = (pair: readonly [string, string]): string => JSON.stringify(pair)
 
 const matches = (id: string, pattern: string): boolean => {
@@ -242,7 +241,9 @@ export const expectPlan = (plan: PlanLike): PlanAssertions => {
     nodeCount: (expected) => assertValue("node_count_mismatch", "Plan node count", expected, plan.nodes.length),
     contains: (id) => nodeOrFail(plan, id).pipe(Effect.asVoid),
     edges: (pairs, options) => {
-      const expected = pairs.map(edgePair).sort((left, right) => compare(edgeName(left), edgeName(right)))
+      const expected = pairs.map(edgePair).sort(([fromA, toA], [fromB, toB]) =>
+        compare(fromA, fromB) || compare(toA, toB)
+      )
       const actual = Plan.make(plan).edges.map((edge) => [edge.from, edge.to] as const)
       const actualKeys = new Set(actual.map(edgeKey))
       const missing = expected.filter((pair) => !actualKeys.has(edgeKey(pair)))

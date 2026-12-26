@@ -502,6 +502,82 @@ describe("MemoryEngine live execution joins", () => {
       ).toEqual(["win-1", "win-2"])
     }))
 
+  for (const loss of ["aborted", "failed"] as const) {
+    const runToFrontier = Effect.gen(function*() {
+      const store = yield* MemoryEngine.makeStore()
+      const engine = yield* MemoryEngine.make(store)
+      const executionId = `testing/memory/race-${loss}-occurrence`
+      const loserStarted = yield* Latch.make()
+      const runs = { winner: 0, ordinary: 0, frontier: 0 }
+      const flow: FlowSpec = {
+        name: executionId,
+        steps: [{
+          key: "race",
+          kind: "race",
+          sealed: false,
+          branches: [{
+            key: "x",
+            kind: "step",
+            sealed: false,
+            run: () => Effect.andThen(loserStarted.open, loss === "failed" ? Effect.fail("lost") : Effect.never)
+          }, {
+            key: "y",
+            kind: "step",
+            sealed: false,
+            run: () =>
+              Effect.gen(function*() {
+                yield* loserStarted.await
+                yield* Effect.yieldNow
+                return `winner-${++runs.winner}`
+              })
+          }]
+        }, {
+          key: "x",
+          kind: "step",
+          sealed: false,
+          run: (input) => Effect.sync(() => ({ input, run: ++runs.ordinary }))
+        }, {
+          key: "frontier",
+          kind: "step",
+          sealed: false,
+          run: (input) => Effect.suspend(() => ++runs.frontier === 1 ? Effect.interrupt : Effect.succeed(input))
+        }]
+      }
+
+      expect(yield* engine.run({ flow, executionId, payload: null })).toEqual({ executionId, status: "suspended" })
+      const prefix = yield* engine.journal(executionId)
+      expect(prefix).toHaveLength(4)
+      expect(prefix).toContainEqual(expect.objectContaining({ stepKey: "y", outcome: "completed", value: "winner-1" }))
+      const occurrences = prefix.filter((entry) => entry.stepKey === "x")
+      expect(occurrences.map((entry) => entry.outcome)).toEqual([loss, "completed"])
+      expect(prefix.at(-1)).toMatchObject({ stepKey: "frontier", outcome: "suspended" })
+      return { engine: yield* MemoryEngine.make(store), executionId, prefix, runs }
+    })
+
+    it.scoped(`replays the ordinary step when a branch with the same unsealed key was ${loss}`, () =>
+      Effect.gen(function*() {
+        const { engine, executionId, prefix, runs } = yield* runToFrontier
+        const value = { input: "winner-1", run: 1 }
+        expect(yield* engine.resume(executionId)).toEqual({ executionId, status: "completed", value })
+        expect(runs).toEqual({ winner: 1, ordinary: 1, frontier: 2 })
+        expect(yield* engine.journal(executionId)).toEqual([
+          ...prefix,
+          { index: prefix.length, stepKey: "frontier", kind: "step", outcome: "completed", value }
+        ])
+      }))
+
+    it.scoped(`interrupts the frontier after reusing the unsealed key of a branch that was ${loss}`, () =>
+      Effect.gen(function*() {
+        const { engine, executionId, prefix } = yield* runToFrontier
+        yield* engine.interrupt(executionId)
+        expect(yield* engine.result(executionId)).toEqual({ executionId, status: "aborted" })
+        expect(yield* engine.journal(executionId)).toEqual([
+          ...prefix,
+          { index: prefix.length, stepKey: "frontier", kind: "step", outcome: "aborted" }
+        ])
+      }))
+  }
+
   it.scoped("replays a sealed branch key shared by two races", () =>
     Effect.gen(function*() {
       const store = yield* MemoryEngine.makeStore()
@@ -659,13 +735,19 @@ describe("MemoryEngine live execution joins", () => {
       const store = yield* MemoryEngine.makeStore()
       const engine = yield* MemoryEngine.make(store)
       const executionId = "testing/memory/suspended-frontier"
+      let attempts = 0
       const result = yield* engine.run({
         flow: {
           name: "testing/memory/suspended-frontier",
           steps: [
             { key: "sealed", sealed: true, kind: "step", run: () => Effect.succeed("sealed") },
             { key: "sealed", sealed: true, kind: "step", run: () => Effect.succeed("unused") },
-            { key: "occurrence", sealed: false, kind: "step", run: () => Effect.succeed("first") },
+            {
+              key: "occurrence",
+              sealed: false,
+              kind: "step",
+              run: () => Effect.suspend(() => ++attempts === 1 ? Effect.interrupt : Effect.succeed("first"))
+            },
             { key: "occurrence", sealed: false, kind: "step", run: () => Effect.succeed("second") },
             { key: "frontier", sealed: false, kind: "step", run: () => Effect.interrupt }
           ]
@@ -674,12 +756,17 @@ describe("MemoryEngine live execution joins", () => {
         executionId
       })
       expect(result.status).toBe("suspended")
+      expect((yield* engine.resume(executionId)).status).toBe("suspended")
 
       yield* engine.interrupt(executionId)
       expect(yield* engine.result(executionId)).toEqual({ executionId, status: "aborted" })
       const journal = yield* engine.journal(executionId)
       expect(journal.filter((entry) => entry.stepKey === "sealed" && entry.outcome === "completed")).toHaveLength(1)
-      expect(journal.filter((entry) => entry.stepKey === "occurrence" && entry.outcome === "completed")).toHaveLength(2)
+      expect(journal.filter((entry) => entry.stepKey === "occurrence")).toEqual([
+        expect.objectContaining({ outcome: "suspended" }),
+        expect.objectContaining({ outcome: "completed", value: "first" }),
+        expect.objectContaining({ outcome: "completed", value: "second" })
+      ])
       expect(journal.at(-1)).toMatchObject({ stepKey: "frontier", outcome: "aborted" })
     }))
 
@@ -790,7 +877,7 @@ describe("MemoryEngine live execution joins", () => {
       ]))
     }))
 
-  it.scoped("records a branch that self-interrupts before another branch wins", () =>
+  it.scoped("records each self-interruption when two races reuse the losing branch key", () =>
     Effect.gen(function*() {
       const store = yield* MemoryEngine.makeStore()
       const engine = yield* MemoryEngine.make(store)
@@ -798,8 +885,8 @@ describe("MemoryEngine live execution joins", () => {
       const result = yield* engine.run({
         flow: {
           name: "testing/memory/race-self-interrupt",
-          steps: [{
-            key: "race",
+          steps: Array.from({ length: 2 }, (_, index): StepSpec => ({
+            key: `race-${index}`,
             sealed: true,
             kind: "race",
             branches: [{
@@ -813,15 +900,15 @@ describe("MemoryEngine live execution joins", () => {
               kind: "step",
               run: () => Effect.andThen(Effect.yieldNow, Effect.succeed("winner"))
             }]
-          }]
+          }))
         },
         payload: undefined,
         executionId
       })
       expect(result).toEqual({ executionId, status: "completed", value: "winner" })
-      expect(yield* engine.journal(executionId)).toContainEqual(
-        expect.objectContaining({ stepKey: "self-interrupted", outcome: "aborted" })
-      )
+      const journal = yield* engine.journal(executionId)
+      expect(journal.filter((entry) => entry.stepKey === "self-interrupted").map((entry) => entry.outcome))
+        .toEqual(["aborted", "aborted"])
     }))
 
   it.scoped("finds a race itself as the frontier when no branch completed", () =>

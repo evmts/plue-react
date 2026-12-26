@@ -122,7 +122,7 @@ export const makeMemoryFs = (
     readFile: async (path) => {
       const entry = get(path)
       if (entry.type !== "file") throw enoent(path)
-      return entry.data.slice()
+      return new Uint8Array(entry.data)
     },
     writeFile: async (path, data, options) => {
       const flag = writeFlag.exec(options?.flag ?? "w")
@@ -136,11 +136,13 @@ export const makeMemoryFs = (
       const parent = entries.get(parentOf(key))
       if (parent === undefined) throw enoent(path)
       if (parent.type !== "directory") throw systemError("ENOTDIR", path)
-      let bytes = data.slice()
+      let bytes: Uint8Array
       if (flag[1] === "a" && existing !== undefined) {
         bytes = new Uint8Array(existing.data.length + data.length)
         bytes.set(existing.data)
         bytes.set(data, existing.data.length)
+      } else {
+        bytes = new Uint8Array(data)
       }
       entries.set(key, { type: "file", data: bytes })
     },

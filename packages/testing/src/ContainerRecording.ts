@@ -76,8 +76,8 @@ export const Operation = Schema.Literals([
 export type Operation = typeof Operation.Type
 
 /**
- * What a command answered: its output as text and its exit code, or the tag
- * of the error its exit failed with.
+ * A command's output and exit code. Each failed stream keeps the text
+ * emitted before its failure and the error's tag, independently of exit.
  *
  * @category models
  * @since 1.0.0
@@ -85,6 +85,8 @@ export type Operation = typeof Operation.Type
 export interface ExecAnswer {
   readonly stdout: string
   readonly stderr: string
+  readonly stdoutFailure?: string | undefined
+  readonly stderrFailure?: string | undefined
   readonly exitCode?: number | undefined
   readonly exitFailure?: string | undefined
 }
@@ -337,9 +339,13 @@ export const record = <C extends Container<any, any>>(
     Effect.suspend(() => {
       const index = slots.push(undefined) - 1
       const input = data(normalize("exec", execInput(argv, execOptions)))
-      const stdout: Array<Uint8Array> = []
-      const stderr: Array<Uint8Array> = []
-      const answer: { exitCode?: number; exitFailure?: string } = {}
+      const chunks: Record<"stdout" | "stderr", Array<Uint8Array>> = { stdout: [], stderr: [] }
+      const answer: { exitCode?: number; exitFailure?: string; stdoutFailure?: string; stderrFailure?: string } = {}
+      const capture = (process: Process<unknown, unknown>, name: "stdout" | "stderr") =>
+        process[name]?.pipe(
+          Stream.tap((chunk) => Effect.sync(() => chunks[name].push(chunk.slice()))),
+          Stream.tapError((error) => Effect.sync(() => (answer[`${name}Failure` as const] = tagOf(error))))
+        )
       return Effect.flatMap(
         Effect.tapError(
           live.exec(argv, execOptions),
@@ -351,18 +357,14 @@ export const record = <C extends Container<any, any>>(
               settle(index, {
                 operation: "exec",
                 input,
-                output: { stdout: text(stdout), stderr: text(stderr), ...answer } satisfies ExecAnswer
+                output: { stdout: text(chunks.stdout), stderr: text(chunks.stderr), ...answer } satisfies ExecAnswer
               })
             ),
             {
               // The live process's other members (kill, resize, pid) pass through unchanged.
               ...process,
-              stdout: process.stdout === undefined
-                ? undefined
-                : Stream.tap(process.stdout, (chunk) => Effect.sync(() => stdout.push(chunk.slice()))),
-              stderr: process.stderr === undefined
-                ? undefined
-                : Stream.tap(process.stderr, (chunk) => Effect.sync(() => stderr.push(chunk.slice()))),
+              stdout: capture(process, "stdout"),
+              stderr: capture(process, "stderr"),
               exitCode: process.exitCode.pipe(
                 Effect.tap((code) => Effect.sync(() => (answer.exitCode = code))),
                 Effect.tapError((error) => Effect.sync(() => (answer.exitFailure = tagOf(error))))
@@ -476,14 +478,20 @@ export const replay = <C extends Container<any, any>>(
           : Effect.fail(new ReplayedFailure(call.failure, operation))
     )
   const none = () => undefined
+  const replayOutput = (output: string, failure: string | undefined) => {
+    const bytes = Stream.make(encoder.encode(output))
+    if (failure === undefined) return bytes
+    const failed = Stream.fail(new ReplayedFailure(failure, "exec"))
+    return output === "" ? failed : Stream.concat(bytes, failed)
+  }
   const exec = (argv: Array<string>, execOptions: ExecOptions) =>
     Effect.flatMap(
       answered("exec", execInput(argv, execOptions), (output) => output as ExecAnswer),
       (answer) =>
         Effect.succeed({
           stdin: execOptions.stdin === "pipe" ? Sink.drain : undefined,
-          stdout: execOptions.stdout === "pipe" ? Stream.make(encoder.encode(answer.stdout)) : undefined,
-          stderr: execOptions.stderr === "pipe" ? Stream.make(encoder.encode(answer.stderr)) : undefined,
+          stdout: execOptions.stdout === "pipe" ? replayOutput(answer.stdout, answer.stdoutFailure) : undefined,
+          stderr: execOptions.stderr === "pipe" ? replayOutput(answer.stderr, answer.stderrFailure) : undefined,
           // A recorded command whose exit nobody read has no exit code to give.
           exitCode: answer.exitFailure !== undefined
             ? Effect.fail(new ReplayedFailure(answer.exitFailure, "exec"))

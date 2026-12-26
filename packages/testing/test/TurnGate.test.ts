@@ -23,6 +23,17 @@ const answer: ReadonlyArray<ModelEvent.ModelEvent> = [
 
 const live = Model.make({ stream: () => Stream.fromIterable(answer) })
 
+const countingModel = () => {
+  let calls = 0
+  const model = Model.make({
+    stream: (turn) => {
+      calls++
+      return live.stream(turn)
+    }
+  })
+  return { model, calls: () => calls }
+}
+
 /** The `[HOLD key]` marker a request's last user message carries. */
 const marker = (held: ModelRequest.ModelRequest): string | undefined => {
   const last = held.messages.at(-1)
@@ -30,16 +41,21 @@ const marker = (held: ModelRequest.ModelRequest): string | undefined => {
 }
 
 describe("TurnGate", () => {
-  it.effect("holds a turn until its key is released, and lists it while it waits", () =>
+  it.effect("lists a held turn and calls the stream factory exactly once after release", () =>
     Effect.gen(function*() {
       const gate = yield* TurnGate.make()
-      const model = TurnGate.model(live, { gate, key: marker })
-      const fiber = yield* Effect.forkChild(Stream.runCollect(model.stream(request("edit [HOLD t2]"))))
+      const inner = countingModel()
+      const model = TurnGate.model(inner.model, { gate, key: marker })
+      const stream = model.stream(request("edit [HOLD t2]"))
+      expect(inner.calls()).toBe(0)
+      const fiber = yield* Effect.forkChild(Stream.runCollect(stream))
       yield* Effect.yieldNow
       yield* Effect.repeat(gate.held(), { until: (keys) => keys.includes("t2") })
       expect(fiber.pollUnsafe()).toBeUndefined()
+      expect(inner.calls()).toBe(0)
       yield* gate.release("t2")
       const events = yield* Fiber.join(fiber)
+      expect(inner.calls()).toBe(1)
       expect(events).toEqual(answer)
       expect(yield* gate.held()).toEqual([])
     }))
@@ -81,13 +97,18 @@ describe("TurnGate", () => {
       yield* Fiber.join(other)
     }))
 
-  it.effect("an interrupted hold leaves the held list", () =>
+  it.effect("removes an interrupted turn without calling the stream factory even on later release", () =>
     Effect.gen(function*() {
       const gate = yield* TurnGate.make()
-      const fiber = yield* Effect.forkChild(gate.hold("gone"))
+      const inner = countingModel()
+      const model = TurnGate.model(inner.model, { gate, key: marker })
+      const fiber = yield* Effect.forkChild(Stream.runCollect(model.stream(request("[HOLD gone]"))))
       yield* Effect.repeat(gate.held(), { until: (keys) => keys.includes("gone") })
       yield* Fiber.interrupt(fiber)
       expect(yield* gate.held()).toEqual([])
+      expect(inner.calls()).toBe(0)
+      yield* gate.release("gone")
+      expect(inner.calls()).toBe(0)
     }))
 
   it("keeps the live model's provider name", () => {

@@ -15,7 +15,7 @@
 
 import * as Option from "effect/Option"
 import { ExecutionConflictError } from "../TestingError.ts"
-import { canonical } from "./Structural.ts"
+import { structuralKey } from "./Structural.ts"
 
 /**
  * What an existing execution was started with.
@@ -23,10 +23,21 @@ import { canonical } from "./Structural.ts"
  * @since 0.0.0
  * @category models
  */
-export interface ExecutionConflict {
+export interface ExecutionIdentity {
   readonly flowName: string
-  readonly payload: unknown
+  readonly payloadKey: string
 }
+
+/**
+ * Capture the claim before a caller or a step can mutate the payload.
+ *
+ * @since 0.0.0
+ * @category constructors
+ */
+export const executionIdentity = (flowName: string, payload: unknown): ExecutionIdentity => ({
+  flowName,
+  payloadKey: structuralKey(payload)
+})
 
 /** Keeps an error field bounded: a payload is arbitrary caller data. */
 const bounded = (value: string): string => value.length <= 200 ? value : `${value.slice(0, 197)}...`
@@ -40,8 +51,8 @@ const bounded = (value: string): string => value.length <= 200 ? value : `${valu
  */
 export const conflict = (
   executionId: string,
-  existing: ExecutionConflict,
-  submitted: ExecutionConflict
+  existing: ExecutionIdentity,
+  submitted: ExecutionIdentity
 ): Option.Option<ExecutionConflictError> => {
   if (existing.flowName !== submitted.flowName) {
     return Option.some(
@@ -53,8 +64,8 @@ export const conflict = (
       })
     )
   }
-  const expected = canonical(existing.payload)
-  const actual = canonical(submitted.payload)
+  const expected = existing.payloadKey
+  const actual = submitted.payloadKey
   return expected === actual ? Option.none() : Option.some(
     new ExecutionConflictError({
       executionId,

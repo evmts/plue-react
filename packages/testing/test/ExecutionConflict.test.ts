@@ -31,7 +31,7 @@ const engineSubjectLayer = FlowEngineLike.layerOver(FlowEngine.layerMemory)
 /** Runs one body against each reference engine, in that engine's own scope. */
 const onEachSubject = (
   name: string,
-  body: (engine: EngineSubject.EngineSubject) => Effect.Effect<void>
+  body: (engine: EngineSubject.EngineSubject) => Effect.Effect<void, unknown>
 ): void => {
   it.scoped(`MemoryEngine ${name}`, () =>
     Effect.gen(function*() {
@@ -50,7 +50,7 @@ describe("a duplicate execution id is a conflict, not a silent join", () => {
       const error = yield* engine.run({ flow: second, payload: { value: 1 }, executionId }).pipe(Effect.flip)
       expect(error._tag).toBe("ExecutionConflictError")
       expect((error as { readonly field: string }).field).toBe("flow")
-    }) as Effect.Effect<void>)
+    }))
 
   onEachSubject("refuses a different payload under an existing id", (engine) =>
     Effect.gen(function*() {
@@ -59,7 +59,46 @@ describe("a duplicate execution id is a conflict, not a silent join", () => {
       const error = yield* engine.run({ flow: first, payload: { value: 2 }, executionId }).pipe(Effect.flip)
       expect(error._tag).toBe("ExecutionConflictError")
       expect((error as { readonly field: string }).field).toBe("payload")
-    }) as Effect.Effect<void>)
+    }))
+
+  onEachSubject("keeps the original claim when the caller mutates the payload", (engine) =>
+    Effect.gen(function*() {
+      const executionId = "testing/conflict/mutated"
+      const idempotencyKey = `${executionId}/key`
+      const payload = { n: 1 }
+      let calls = 0
+      const flow: FlowSpec = {
+        name: executionId,
+        steps: [{ key: "count", sealed: false, kind: "step", run: () => Effect.sync(() => ++calls) }]
+      }
+      const original = yield* engine.run({ flow, payload, executionId, idempotencyKey })
+      payload.n = 2
+      const error = yield* engine.run({ flow, payload: { n: 2 }, executionId }).pipe(Effect.flip)
+      expect(error).toMatchObject({
+        _tag: "ExecutionConflictError",
+        executionId,
+        field: "payload",
+        expected: `{"n":1}`,
+        actual: `{"n":2}`
+      })
+      expect(yield* engine.run({ flow, payload: { n: 1 }, executionId })).toEqual(original)
+      expect(yield* engine.run({ flow, payload: { n: 1 }, idempotencyKey })).toEqual(original)
+      expect(calls).toBe(1)
+    }))
+
+  onEachSubject("compares payloads beyond the diagnostic depth limit by value", (engine) =>
+    Effect.gen(function*() {
+      const executionId = "testing/conflict/deep"
+      const run = (n: number) => {
+        let payload: unknown = { n }
+        for (let depth = 0; depth < 140; depth++) payload = { nested: payload }
+        return engine.run({ flow: first, payload, executionId })
+      }
+      const original = yield* run(1)
+      expect(original.status).toBe("completed")
+      expect(yield* run(1)).toEqual(original)
+      expect(yield* Effect.flip(run(2))).toMatchObject({ _tag: "ExecutionConflictError", field: "payload" })
+    }))
 
   onEachSubject("bounds conflicting payload renderings", (engine) =>
     Effect.gen(function*() {
@@ -74,7 +113,7 @@ describe("a duplicate execution id is a conflict, not a silent join", () => {
       expect((error as { readonly actual: string }).actual).toHaveLength(200)
       expect((error as { readonly expected: string }).expected).toMatch(/\.\.\.$/)
       expect((error as { readonly actual: string }).actual).toMatch(/\.\.\.$/)
-    }) as Effect.Effect<void>)
+    }))
 
   onEachSubject("joins an identical re-submission", (engine) =>
     Effect.gen(function*() {
@@ -82,7 +121,7 @@ describe("a duplicate execution id is a conflict, not a silent join", () => {
       const one = yield* engine.run({ flow: first, payload: { value: 1 }, executionId })
       const two = yield* engine.run({ flow: first, payload: { value: 1 }, executionId })
       expect(two).toEqual(one)
-    }) as Effect.Effect<void>)
+    }))
 
   it.scoped("FlowEngineLike skips an id a caller already claimed, as MemoryEngine does", () =>
     Effect.gen(function*() {

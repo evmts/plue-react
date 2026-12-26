@@ -21,13 +21,14 @@ import {
   type JournalEntryLike,
   type StepSpec
 } from "./EngineSubject.ts"
-import { conflict, type ExecutionConflict } from "./internal/Execution.ts"
+import { conflict, type ExecutionIdentity, executionIdentity } from "./internal/Execution.ts"
 import { type EngineOwnerToken, registerOwner } from "./internal/MemoryEngineOwner.ts"
 import { EngineUnavailableError, type ExecutionConflictError } from "./TestingError.ts"
 
 type ExecutionStatus = ExecutionResult["status"] | "running"
 
 interface StoredExecution {
+  readonly submitted: ExecutionIdentity
   readonly executionId: string
   readonly flow: FlowSpec
   readonly payload: unknown
@@ -159,9 +160,9 @@ const branchPath = (path: string, index: number): string => `${path}.${index}`
  * position path: `"2"` is the third step and `"2.1"` is that step's second
  * branch.
  *
- * A sealed key has content identity and always replays slot 0. An unsealed key
- * has occurrence identity, so it replays the entry at the ordinal its key
- * reaches in flow order. Branches claim from the same key ledger as steps,
+ * A sealed key has content identity and replays its first completion. An
+ * unsealed key has occurrence identity, so it replays the entry at the ordinal
+ * its key reaches in flow order. Branches claim from the same key ledger as steps,
  * which is what makes a later race that reuses a branch key run and journal
  * separately instead of replaying an earlier race's winner. A race journals
  * nothing under its own key unless it is itself a branch, so a top-level race
@@ -189,10 +190,15 @@ const recordedOutcome = (
   step: StepSpec,
   occurrence: number
 ): JournalEntryLike | undefined => {
-  const completed = journal.filter(
-    (entry) => entry.stepKey === step.key && entry.outcome === "completed"
-  )
-  return completed[step.sealed ? 0 : occurrence]
+  if (step.sealed) {
+    return journal.find((entry) => entry.stepKey === step.key && entry.outcome === "completed")
+  }
+  // A failed or aborted branch owns its slot even though it cannot win.
+  // Suspension leaves the same occurrence open for its eventual completion.
+  const recorded = journal.filter(
+    (entry) => entry.stepKey === step.key && entry.outcome !== "suspended"
+  )[occurrence]
+  return recorded?.outcome === "completed" ? recorded : undefined
 }
 
 const recordedWinner = (
@@ -392,6 +398,7 @@ const executeRace = (
               if (branch === winner) continue
               const hasOutcome = settled.journal.some(
                 (entry) =>
+                  entry.index >= execution.journal.length &&
                   entry.stepKey === branch.key &&
                   (
                     entry.outcome === "aborted" ||
@@ -560,15 +567,12 @@ const claimExecution = (
       }
       const executionId = joinedId ?? options.executionId ?? `memory-${nextExecutionId}`
       const existing = state.executions.get(executionId)
+      const submitted = executionIdentity(options.flow.name, options.payload)
       if (existing !== undefined) {
         // A re-submission that matches joins the existing execution; one that
         // disagrees about the flow or the payload is refused rather than
         // silently running the original.
-        const difference = conflict(
-          executionId,
-          { flowName: existing.flow.name, payload: existing.payload } satisfies ExecutionConflict,
-          { flowName: options.flow.name, payload: options.payload } satisfies ExecutionConflict
-        )
+        const difference = conflict(executionId, existing.submitted, submitted)
         return [
           Option.match(difference, {
             onNone: () => Effect.succeed(existing),
@@ -579,6 +583,7 @@ const claimExecution = (
       }
 
       const execution: StoredExecution = {
+        submitted,
         executionId,
         flow: options.flow,
         payload: options.payload,

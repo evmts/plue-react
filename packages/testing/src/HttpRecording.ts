@@ -337,7 +337,8 @@ const recordedRequest = (request: HttpClientRequest.HttpClientRequest, url: URL)
   return { method: request.method, url: url.toString(), ...(body === undefined ? {} : { body }) }
 }
 
-const keyOf = (request: RecordedRequest): string => JSON.stringify([request.method, request.url, request.body ?? null])
+// JSON omits an undefined object field but keeps an explicit null body.
+const keyOf = ({ method, url, body }: RecordedRequest): string => JSON.stringify({ method, url, body })
 
 const answer = (
   request: HttpClientRequest.HttpClientRequest,

@@ -339,6 +339,76 @@ describe("ContainerRecording", () => {
       ])
     }))
 
+  it.effect("replays each pipe's partial output before its caught failure, independently of exit", () =>
+    Effect.gen(function*() {
+      const outError = new BoxFailure({ message: "stdout interrupted" })
+      const errError = new NamedFailure("stderr interrupted")
+      const live: Box = {
+        ...liveBox().container,
+        exec: () =>
+          Effect.succeed({
+            stdin: undefined,
+            stdout: Stream.concat(Stream.make(encoder.encode("std"), encoder.encode("out")), Stream.fail(outError)),
+            stderr: Stream.concat(Stream.make(encoder.encode("stderr")), Stream.fail(errError)),
+            exitCode: Effect.succeed(0)
+          })
+      }
+      const read = (box: Box) =>
+        Effect.scoped(Effect.gen(function*() {
+          const process = yield* box.exec(["partial"], pipe)
+          const failures: Array<unknown> = []
+          for (const name of ["stdout", "stderr"] as const) {
+            const seen: Array<number> = []
+            const error = yield* process[name]!.pipe(
+              Stream.runForEach((chunk) => Effect.sync(() => seen.push(...chunk))),
+              Effect.flip
+            )
+            expect(seen).toEqual([...encoder.encode(name)])
+            failures.push(error)
+          }
+          expect(yield* process.exitCode).toBe(0)
+          return failures
+        }))
+
+      const recorder = ContainerRecording.record(live)
+      expect(yield* read(recorder.container)).toEqual([outError, errError])
+      const calls = recorder.calls()
+      expect(calls[0]!.output).toEqual({
+        stdout: "stdout",
+        stderr: "stderr",
+        stdoutFailure: "BoxFailure",
+        stderrFailure: "NamedFailure",
+        exitCode: 0
+      })
+      const text = yield* ContainerRecording.encode({ calls })
+      expect(text).not.toContain("interrupted")
+      const replayed = ContainerRecording.replay<Box>(ContainerRecording.decode(text))
+      const failures = yield* read(replayed.container)
+      for (const error of failures) expect(error).toBeInstanceOf(ContainerRecording.ReplayedFailure)
+      expect(failures).toMatchObject([
+        { _tag: "BoxFailure", operation: "exec" },
+        { _tag: "NamedFailure", operation: "exec" }
+      ])
+      expect(replayed.remaining()).toBe(0)
+    }))
+
+  it.effect("a pipe that failed before emitting replays no empty chunk and leaves the other pipe readable", () =>
+    Effect.gen(function*() {
+      const replayed = ContainerRecording.replay<Box>({
+        calls: [{
+          operation: "exec",
+          input: { argv: ["early"], options: pipe },
+          output: { stdout: "", stdoutFailure: "BoxFailure", stderr: "warning", exitCode: 1 }
+        }]
+      })
+      const process = yield* replayed.container.exec(["early"], pipe)
+      const error = yield* Effect.flip(Stream.runHead(process.stdout!))
+      expect(error).toBeInstanceOf(ContainerRecording.ReplayedFailure)
+      expect(error).toMatchObject({ _tag: "BoxFailure", operation: "exec" })
+      expect(yield* Stream.mkString(Stream.decodeText(process.stderr!))).toBe("warning")
+      expect(yield* process.exitCode).toBe(1)
+    }).pipe(Effect.scoped))
+
   it.effect("a recorded command whose exit nobody read has no exit code to replay", () =>
     Effect.gen(function*() {
       const recorder = ContainerRecording.record(liveBox().container)

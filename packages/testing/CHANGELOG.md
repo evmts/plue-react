@@ -34,6 +34,8 @@
 
 ### Fixed
 
+- Both reference engines compare retries against the original payload even
+  after caller mutation and accept equal deeply nested payloads.
 - Cyclic fixture snapshots keep their own record and array references without
   freezing the caller's values.
 - Structural assertions compare equal deeply nested values correctly and

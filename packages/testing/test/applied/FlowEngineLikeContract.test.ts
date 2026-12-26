@@ -21,6 +21,7 @@ import * as Fiber from "effect/Fiber"
 import * as Latch from "effect/Latch"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as TestClock from "effect/testing/TestClock"
 import * as EngineSubject from "../../src/EngineSubject.ts"
 import * as FlowEngineLike from "../../src/FlowEngineLike.ts"
 import { EngineUnavailableError } from "../../src/TestingError.ts"
@@ -43,6 +44,9 @@ const decorated = (
 
 const realSubject = FlowEngineLike.layerOver(FlowEngine.layerMemory)
 
+const bounded = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  TestClock.withLive(effect.pipe(Effect.timeout("3 seconds")))
+
 const waiting: EngineSubject.FlowSpec = {
   name: "testing/engine-like/contract/waiting",
   steps: [{
@@ -61,6 +65,19 @@ const settling: EngineSubject.FlowSpec = {
     kind: "step",
     run: () => Effect.succeed("done")
   }]
+}
+
+const parkOnce = (name: string, resumed: Effect.Effect<string>): EngineSubject.FlowSpec => {
+  let attempts = 0
+  return {
+    name,
+    steps: [{
+      key: "frontier",
+      sealed: false,
+      kind: "step",
+      run: () => ++attempts === 1 ? Effect.interrupt : resumed
+    }]
+  }
 }
 
 const unsafeCalls = { count: 0 }
@@ -128,11 +145,49 @@ const cancelled = (executionId: string) =>
     )
     yield* Effect.yieldNow
     yield* engine.interrupt(executionId)
-    yield* Fiber.await(running)
+    expect((yield* Fiber.join(running)).status).toBe("aborted")
     return yield* engine.result(executionId)
   })
 
 describe("FlowEngineLike honours the durable cancellation contract", () => {
+  it.scoped("preserves an observed abort when the runtime no longer has the execution", () =>
+    cancelled(missingPoll.executionId).pipe(
+      Effect.tap((result) => Effect.sync(() => expect(result.status).toBe("aborted"))),
+      Effect.provide(decorated(() => ({ poll: () => Effect.fail(missingPoll) }))),
+      bounded
+    ))
+
+  it.scoped("leaves a parked attempt joinable and cancellable after a refused interrupt", () => {
+    const executionId = "testing/engine-like/contract/retry-cancel"
+    const refusal = new FlowRuntime.CancelRequestFailed({
+      code: "cancel_request_failed",
+      executionId,
+      reason: "cancellation record unavailable"
+    })
+    let requests = 0
+    const subject = decorated((real) => ({
+      interrupt: (flow, id) => ++requests === 1 ? Effect.fail(refusal) : real.interrupt(flow, id)
+    }))
+    return Effect.gen(function*() {
+      const engine = yield* EngineSubject.EngineSubject
+      const flow: EngineSubject.FlowSpec = {
+        name: executionId,
+        steps: [{ key: "park", sealed: false, kind: "step", run: () => Effect.interrupt }]
+      }
+      const options = { flow, executionId, payload: undefined }
+      const parked = yield* engine.run(options)
+      expect(parked.status).toBe("suspended")
+      expect(yield* engine.interrupt(executionId).pipe(Effect.flip)).toBe(refusal)
+      expect(yield* engine.result(executionId)).toEqual(parked)
+      expect(yield* engine.run(options)).toEqual(parked)
+
+      yield* engine.interrupt(executionId)
+      expect(requests).toBe(2)
+      expect(yield* engine.run(options)).toEqual({ executionId, status: "aborted" })
+      expect(yield* engine.resume(executionId)).toEqual({ executionId, status: "aborted" })
+    }).pipe(Effect.provide(subject), bounded)
+  })
+
   it.scoped("cancels through interrupt and never touches interruptUnsafe", () =>
     Effect.gen(function*() {
       const result = yield* cancelled("testing/engine-like/contract/cancel")
@@ -148,6 +203,25 @@ describe("FlowEngineLike honours the durable cancellation contract", () => {
 })
 
 describe("FlowEngineLike bounds its publication confirmation", () => {
+  for (const fault of ["missing execution", "poll defect"] as const) {
+    it.scoped(`refuses to report a successful body after a ${fault}`, () => {
+      const subject = decorated(() => ({
+        poll: () => fault === "missing execution" ? Effect.fail(missingPoll) : Effect.die(new Error("poll failed"))
+      }))
+      return Effect.gen(function*() {
+        const engine = yield* EngineSubject.EngineSubject
+        const executionId = missingPoll.executionId
+        const options = { flow: settling, executionId, payload: undefined }
+        for (const read of [engine.run(options), engine.result(executionId), engine.resume(executionId)]) {
+          const error = yield* read.pipe(Effect.flip)
+          expect(error).toMatchObject({ code: "engine_unavailable" })
+          expect((error as EngineUnavailableError).message).toContain(`${executionId} failed while polling`)
+        }
+        expect(yield* engine.journal(executionId)).toHaveLength(1)
+      }).pipe(Effect.provide(subject))
+    })
+  }
+
   it.scoped("fails typed instead of spinning when the runtime never publishes a result", () =>
     Effect.gen(function*() {
       const engine = yield* EngineSubject.EngineSubject
@@ -181,21 +255,18 @@ describe("FlowEngineLike confirms cancellation of parked rounds", () => {
       return Effect.gen(function*() {
         const engine = yield* EngineSubject.EngineSubject
         const executionId = `testing/engine-like/contract/cancel-${publication}`
-        expect(
-          (yield* engine.run({
-            flow: {
-              name: executionId,
-              steps: [{ key: "park", sealed: false, kind: "step", run: () => Effect.interrupt }]
-            },
-            payload: undefined,
-            executionId
-          })).status
-        ).toBe("suspended")
+        const flow: EngineSubject.FlowSpec = {
+          name: executionId,
+          steps: [{ key: "park", sealed: false, kind: "step", run: () => Effect.interrupt }]
+        }
+        const options = { flow, payload: undefined, executionId }
+        expect((yield* engine.run(options)).status).toBe("suspended")
 
         if (publication === "missing") {
           const error = yield* engine.interrupt(executionId).pipe(Effect.flip)
           expect(error).toMatchObject({ code: "engine_unavailable" })
           expect((error as EngineUnavailableError).message).toContain("did not publish its cancellation result")
+          expect(yield* bounded(engine.run(options).pipe(Effect.flip))).toBe(error)
         } else {
           yield* engine.interrupt(executionId)
           expect(yield* engine.resume(executionId)).toEqual({ executionId, status: "aborted" })
@@ -203,6 +274,176 @@ describe("FlowEngineLike confirms cancellation of parked rounds", () => {
       }).pipe(Effect.provide(subject))
     })
   }
+})
+
+describe("FlowEngineLike keeps one settlement per attempt", () => {
+  it.scoped("isolates anonymous executions in two adapters sharing the same runtime", () =>
+    Effect.gen(function*() {
+      const first = yield* FlowEngineLike.make()
+      const second = yield* FlowEngineLike.make()
+      const options = { flow: settling, payload: "same", idempotencyKey: "same" }
+      const left = yield* first.run(options)
+      const right = yield* second.run(options)
+      expect(left).toMatchObject({ status: "completed", value: "done" })
+      expect(right).toMatchObject({ status: "completed", value: "done" })
+      expect(right.executionId).not.toBe(left.executionId)
+      expect(yield* first.run(options)).toEqual(left)
+      expect(yield* second.run(options)).toEqual(right)
+      expect(yield* first.journal(left.executionId)).toHaveLength(1)
+      expect(yield* second.journal(right.executionId)).toHaveLength(1)
+    }).pipe(
+      Effect.provide([FlowEngine.layerMemory, EffectDigest.layerWebCrypto, SecureRandom.layerWebCrypto]),
+      bounded
+    ))
+
+  it.scoped("joins a concurrent resume that won while checking publication", () =>
+    Effect.gen(function*() {
+      const entered = yield* Latch.make()
+      const release = yield* Latch.make()
+      let pause = false
+      let drives = 0
+      const subject = decorated((real) => ({
+        poll: (flow, id) => {
+          if (!pause) return real.poll(flow, id)
+          pause = false
+          return Effect.andThen(entered.open, Effect.andThen(release.await, real.poll(flow, id)))
+        },
+        resume: (flow, id) => {
+          drives++
+          return real.resume(flow, id)
+        }
+      }))
+      yield* Effect.gen(function*() {
+        const engine = yield* EngineSubject.EngineSubject
+        const executionId = "testing/engine-like/contract/concurrent-resume"
+        const flow = parkOnce(executionId, Effect.succeed("done"))
+        expect((yield* engine.run({ flow, executionId, payload: undefined })).status).toBe("suspended")
+        pause = true
+        const slow = yield* engine.resume(executionId).pipe(Effect.forkChild({ startImmediately: true }))
+        yield* entered.await
+        const winner = yield* engine.resume(executionId)
+        expect(winner).toEqual({ executionId, status: "completed", value: "done" })
+        yield* release.open
+        expect(yield* Fiber.join(slow)).toEqual(winner)
+        expect(drives).toBe(1)
+      }).pipe(Effect.provide(subject))
+    }).pipe(bounded))
+
+  for (const failure of ["defect", "interruption", "failed recovery poll", "defect after admission"] as const) {
+    it.scoped(`releases joiners and preserves retry after a resume ${failure}`, () =>
+      Effect.gen(function*() {
+        const entered = yield* Latch.make()
+        const release = yield* Latch.make()
+        const finish = yield* Latch.make()
+        const defect = new Error("resume failed")
+        let failPoll = false
+        let requests = 0
+        const subject = decorated((real) => ({
+          resume: (flow, id) =>
+            Effect.gen(function*() {
+              if (++requests > 1) return yield* real.resume(flow, id)
+              if (failure === "defect after admission") yield* real.resume(flow, id)
+              yield* entered.open
+              yield* release.await
+              failPoll = failure === "failed recovery poll"
+              return yield* Effect.die(defect)
+            }),
+          poll: (flow, id) => {
+            if (!failPoll) return real.poll(flow, id)
+            failPoll = false
+            return Effect.fail(missingPoll)
+          }
+        }))
+        yield* Effect.gen(function*() {
+          const engine = yield* EngineSubject.EngineSubject
+          const executionId = `testing/engine-like/contract/resume-${failure}`
+          const flow = parkOnce(executionId, Effect.as(finish.await, "done"))
+          const options = { flow, executionId, payload: undefined }
+          const parked = yield* engine.run(options)
+          expect(parked.status).toBe("suspended")
+          const first = yield* engine.resume(executionId).pipe(Effect.forkChild({ startImmediately: true }))
+          yield* entered.await
+          const joiner = yield* engine.run(options).pipe(Effect.forkChild({ startImmediately: true }))
+          if (failure === "interruption") yield* Fiber.interrupt(first)
+          else yield* release.open
+          const exit = yield* Fiber.await(first)
+          expect(Exit.isFailure(exit)).toBe(true)
+          if (Exit.isFailure(exit)) {
+            if (failure === "interruption") expect(Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+            else expect(Cause.squash(exit.cause)).toBe(defect)
+          }
+          yield* finish.open
+          const done = { executionId, status: "completed", value: "done" }
+          expect(yield* Fiber.join(joiner)).toEqual(failure === "defect after admission" ? done : parked)
+          expect(yield* engine.resume(executionId)).toEqual(done)
+          expect(yield* engine.run(options)).toEqual(done)
+          expect(requests).toBe(failure === "defect after admission" ? 1 : 2)
+        }).pipe(Effect.provide(subject))
+      }).pipe(bounded))
+  }
+
+  it.scoped("joins a live body through resume without losing its settlement", () =>
+    Effect.gen(function*() {
+      const engine = yield* EngineSubject.EngineSubject
+      const started = yield* Latch.make()
+      const release = yield* Latch.make()
+      const executionId = "testing/engine-like/contract/live-resume"
+      const flow: EngineSubject.FlowSpec = {
+        name: executionId,
+        steps: [{
+          key: "gated",
+          sealed: false,
+          kind: "step",
+          run: () => Effect.andThen(started.open, release.await).pipe(Effect.as("done"))
+        }]
+      }
+      const options = { flow, executionId, payload: undefined }
+      const first = yield* engine.run(options).pipe(Effect.forkChild({ startImmediately: true }))
+      yield* started.await
+      const resume = yield* engine.resume(executionId).pipe(Effect.forkChild({ startImmediately: true }))
+      const joiner = yield* engine.run(options).pipe(Effect.forkChild({ startImmediately: true }))
+      yield* release.open
+      for (const fiber of [first, resume, joiner]) {
+        expect(yield* Fiber.join(fiber)).toEqual({ executionId, status: "completed", value: "done" })
+      }
+      expect(yield* engine.journal(executionId)).toHaveLength(1)
+    }).pipe(Effect.provide(realSubject), bounded))
+
+  it.scoped("claims the id and idempotency key before registration yields", () =>
+    Effect.gen(function*() {
+      const entered = yield* Latch.make()
+      const release = yield* Latch.make()
+      let registrations = 0
+      const subject = decorated((real) => ({
+        register: (flow, execute, options) =>
+          Effect.suspend(() => {
+            const register = real.register(flow, execute, options)
+            return ++registrations === 1
+              ? Effect.andThen(entered.open, Effect.andThen(release.await, register))
+              : register
+          })
+      }))
+      yield* Effect.gen(function*() {
+        const engine = yield* EngineSubject.EngineSubject
+        const executionId = "testing/engine-like/contract/register"
+        const options = { flow: settling, executionId, idempotencyKey: "register-once", payload: undefined }
+        const first = yield* engine.run(options).pipe(Effect.forkChild({ startImmediately: true }))
+        yield* entered.await
+        const byId = yield* engine.run({ flow: settling, executionId, payload: undefined })
+          .pipe(Effect.forkChild({ startImmediately: true }))
+        const byKey = yield* engine.run({ ...options, executionId: "ignored" })
+          .pipe(Effect.forkChild({ startImmediately: true }))
+        expect(registrations).toBe(1)
+        expect(yield* engine.run({ ...options, payload: "different" }).pipe(Effect.flip))
+          .toMatchObject({ code: "execution_conflict", field: "payload" })
+        yield* release.open
+        for (const fiber of [first, byId, byKey]) {
+          expect(yield* Fiber.join(fiber)).toEqual({ executionId, status: "completed", value: "done" })
+        }
+        expect(yield* engine.journal(executionId)).toHaveLength(1)
+        expect(registrations).toBe(1)
+      }).pipe(Effect.provide(subject))
+    }).pipe(bounded))
 })
 
 describe("FlowEngineLike projects every runtime result", () => {

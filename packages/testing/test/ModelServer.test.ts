@@ -120,11 +120,103 @@ describe("ModelServer chat completions", () => {
       expect(canonicalRequestDigest(seen[0]!)).toBe(canonicalRequestDigest(conversation))
     }).pipe(Effect.scoped))
 
+  it.effect("preserves stop sequences in the request and its fixture key", () =>
+    Effect.gen(function*() {
+      const seen: Array<ModelRequest> = []
+      const server = yield* ModelServer.make({ model: scripted(textAnswer, seen) })
+      const stopSequences = ["END", "\n\n", "終わり"]
+      const request = ModelRequest.make({ ...conversation, params: { ...conversation.params, stopSequences } })
+      yield* Stream.runDrain((yield* client(server.url)).stream(request))
+      expect(seen[0]!.params.stopSequences).toEqual(stopSequences)
+      expect(canonicalRequestDigest(seen[0]!)).toBe(canonicalRequestDigest(request))
+    }).pipe(Effect.scoped))
+
   it.effect("streams tool calls and folded usage", () =>
     Effect.gen(function*() {
       const server = yield* ModelServer.make({ model: scripted(toolAnswer) })
       const events = yield* Stream.runCollect((yield* client(server.url)).stream(conversation))
       expect(withoutTiming(events)).toEqual(withoutTiming(toolAnswer))
+    }).pipe(Effect.scoped))
+
+  it.effect("sends final arguments only for calls without streamed arguments", () =>
+    Effect.gen(function*() {
+      const first = JSON.stringify({ path: "a.txt" })
+      const second = JSON.stringify({ path: "b.txt" })
+      const server = yield* ModelServer.make({
+        model: scripted([
+          { type: "tool-call-start", id: "a", name: "write" },
+          { type: "tool-call-start", id: "b", name: "write" },
+          { type: "tool-call-delta", id: "a", arguments: first },
+          { type: "tool-call-end", id: "b", arguments: second },
+          { type: "tool-call-end", id: "a", arguments: first },
+          { type: "settle", stopReason: "tool-calls" }
+        ])
+      })
+      const events = yield* Stream.runCollect((yield* client(server.url)).stream(conversation))
+      expect(withoutTiming(events)).toEqual([
+        { type: "tool-call-start", id: "a", name: "write" },
+        { type: "tool-call-start", id: "b", name: "write" },
+        { type: "tool-call-delta", id: "a", arguments: first },
+        { type: "tool-call-delta", id: "b", arguments: second },
+        { type: "tool-call-end", id: "a", arguments: first },
+        { type: "tool-call-end", id: "b", arguments: second },
+        { type: "settle", stopReason: "tool-calls" }
+      ])
+    }).pipe(Effect.scoped))
+
+  it.effect("ignores empty argument fragments and ends for unknown calls", () =>
+    Effect.gen(function*() {
+      const args = JSON.stringify({ path: "a.txt" })
+      const server = yield* ModelServer.make({
+        model: scripted([
+          { type: "tool-call-start", id: "a", name: "write" },
+          { type: "tool-call-delta", id: "a", arguments: "" },
+          { type: "tool-call-end", id: "unknown", arguments: "{}" },
+          { type: "tool-call-end", id: "a", arguments: args },
+          { type: "settle", stopReason: "tool-calls" }
+        ])
+      })
+      const events = yield* Stream.runCollect((yield* client(server.url)).stream(conversation))
+      expect(withoutTiming(events)).toEqual([
+        { type: "tool-call-start", id: "a", name: "write" },
+        { type: "tool-call-delta", id: "a", arguments: args },
+        { type: "tool-call-end", id: "a", arguments: args },
+        { type: "settle", stopReason: "tool-calls" }
+      ])
+    }).pipe(Effect.scoped))
+
+  it.effect("folds partial usage by field within the successful attempt", () =>
+    Effect.gen(function*() {
+      const server = yield* ModelServer.make({
+        model: scripted([
+          { type: "usage", totalTokens: 42 },
+          { type: "retry", attempt: 1, code: "transport", delayMillis: 0 },
+          { type: "usage", inputTokens: 10, cachedInputTokens: 4, outputTokens: 1, costUsd: 0.02 },
+          { type: "usage", inputTokens: undefined, outputTokens: 3, costUsd: 0 },
+          { type: "settle", stopReason: "stop" }
+        ])
+      })
+      const events = yield* Stream.runCollect((yield* client(server.url)).stream(conversation))
+      expect(withoutTiming(events)).toEqual([
+        { type: "usage", inputTokens: 10, cachedInputTokens: 4, outputTokens: 3, costUsd: 0 },
+        { type: "settle", stopReason: "stop" }
+      ])
+    }).pipe(Effect.scoped))
+
+  it.effect("keeps counters reported across settlement and in multiple trailing reports", () =>
+    Effect.gen(function*() {
+      const input = { type: "usage", inputTokens: 10 } as const
+      const output = { type: "usage", outputTokens: 3 } as const
+      const settle = { type: "settle", stopReason: "stop" } as const
+      const usage = { type: "usage", inputTokens: 10, outputTokens: 3 }
+      for (const [answer, expected] of [
+        [[input, settle, output], [usage, settle]],
+        [[settle, input, output], [settle, usage]]
+      ] as const) {
+        const server = yield* ModelServer.make({ model: scripted(answer) })
+        const events = yield* Stream.runCollect((yield* client(server.url)).stream(conversation))
+        expect(withoutTiming(events)).toEqual(expected)
+      }
     }).pipe(Effect.scoped))
 
   it.effect("answers each settle reason with the finish reason the client reads back", () =>

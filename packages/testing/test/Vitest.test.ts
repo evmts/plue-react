@@ -76,6 +76,19 @@ describe("Vitest", () => {
 
   test.skip("registers a skipped layered Effect body", Effect.die("must stay skipped"))
 
+  it("rejects an already aborted test without evaluating its body or waiting for it", async () => {
+    const signal = AbortSignal.abort()
+    let evaluated = false
+    const execution = runEffectTest(Layer.empty, Layer.empty, () => {
+      evaluated = true
+      return Effect.succeed("completed")
+    }, signal)
+
+    await expect(execution).rejects.toThrow()
+    expect(evaluated).toBe(false)
+    await expect(runEffectTest(Layer.empty, Layer.empty, Effect.never, signal)).rejects.toThrow()
+  })
+
   it("interrupts a layered body and runs its finalizer when the signal aborts", async () => {
     const controller = new AbortController()
     let markStarted: () => void = () => undefined

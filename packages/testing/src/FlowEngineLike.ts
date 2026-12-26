@@ -46,7 +46,7 @@ import {
   type JournalEntryLike,
   type StepSpec
 } from "./EngineSubject.ts"
-import { conflict, type ExecutionConflict } from "./internal/Execution.ts"
+import { conflict, type ExecutionIdentity, executionIdentity } from "./internal/Execution.ts"
 import type { EngineSubjectError } from "./TestingError.ts"
 import { EngineUnavailableError } from "./TestingError.ts"
 
@@ -70,10 +70,11 @@ type Subject = Flow.Flow<
 >
 
 interface ExecutionMeta {
+  /** The registered body captures this latch once for each attempt. */
   settlement: Deferred.Deferred<ExecutionResult, EngineSubjectError>
   readonly flow: Subject
   /** What the execution was started with, so a re-submission can be checked. */
-  readonly submitted: ExecutionConflict
+  readonly submitted: ExecutionIdentity
 }
 
 const unavailable = (message: string): EngineUnavailableError => new EngineUnavailableError({ message })
@@ -283,19 +284,17 @@ export const make = (): Effect.Effect<
     const executions = new Map<string, ExecutionMeta>()
     const idempotencyIndex = new Map<string, string>()
     const interrupted = new Set<string>()
-    // Skips ids a caller already claimed explicitly, so an anonymous run can
-    // never collide with `executionId: "engine-0"`. The memory reference
-    // engine has always done this; the two subjects must agree.
-    const freshExecutionId = (): string => {
-      while (executions.has(`engine-${nextExecutionId}`)) nextExecutionId += 1
-      return `engine-${nextExecutionId++}`
-    }
-    // One completion latch per execution *attempt*. `awaitResult` waits on it
-    // instead of spinning on `engine.poll`, so an execution that settles only
-    // after a delay (a timer, an external signal) costs one suspension rather
-    // than an unbounded busy-poll that never yields the CPU to the sleeping
-    // step.
+    // A runtime may outlive an adapter or host several at once. Namespace
+    // anonymous ids once so allocation stays synchronous with claiming the id.
+    const prefix = `engine-${yield* random.uuidV4()}-`
     let nextExecutionId = 0
+    const freshExecutionId = (): string => {
+      let id: string
+      do {
+        id = prefix + nextExecutionId++
+      } while (executions.has(id))
+      return id
+    }
 
     const journalFor = (executionId: string): Array<JournalEntryLike> => {
       let journal = journals.get(executionId)
@@ -306,47 +305,32 @@ export const make = (): Effect.Effect<
       return journal
     }
 
-    const register = (spec: FlowSpec): Effect.Effect<Subject> =>
-      Effect.provideService(
+    const register = (flow: Subject, spec: FlowSpec): Effect.Effect<void> =>
+      engine.register(flow, (payload, executionId) =>
         Effect.gen(function*() {
-          const flow: Subject = Flow.make(spec.name, {
-            payload: payloadSchema.fields,
-            success: Schema.Unknown,
-            error: Schema.Unknown,
-            // The registration below supplies this flow's behavior: the engine
-            // runs the registered execute and never interprets the plan-time
-            // body `Flow.make` requires, so the declaration carries the
-            // smallest honest body.
-            body: constant(Node.succeed(undefined))
-          })
-          yield* engine.register(flow, (payload, executionId) =>
-            Effect.suspend(() => {
-              const journal = journalFor(executionId)
-              return Effect.gen(function*() {
-                const pending = executions.get(executionId)!.settlement
-                const instance = yield* FlowRuntime.FlowInstance
-                return yield* Effect.onExit(
-                  Effect.gen(function*() {
-                    let input: unknown = payload.value
-                    for (const step of spec.steps) {
-                      if (step.kind === "step") {
-                        input = yield* stepActivity(journal, step, input)
-                      } else {
-                        const effect = raceStep(journal, step, input)
-                        input = yield* (step.branches.length === 0 ? instrument(journal, step, effect) : effect)
-                      }
-                    }
-                    return input
-                  }),
-                  (exit) => Deferred.succeed(pending, attemptToExecutionResult(executionId, instance, exit))
-                )
-              })
-            })).pipe(Scope.provide(scope))
-          return flow
-        }),
-        EffectDigest.Digest,
-        crypto
-      ).pipe(Effect.provideService(SecureRandom.SecureRandom, random))
+          const journal = journalFor(executionId)
+          const pending = executions.get(executionId)!.settlement
+          const instance = yield* FlowRuntime.FlowInstance
+          return yield* Effect.onExit(
+            Effect.gen(function*() {
+              let input: unknown = payload.value
+              for (const step of spec.steps) {
+                if (step.kind === "step") {
+                  input = yield* stepActivity(journal, step, input)
+                } else {
+                  const effect = raceStep(journal, step, input)
+                  input = yield* (step.branches.length === 0 ? instrument(journal, step, effect) : effect)
+                }
+              }
+              return input
+            }),
+            (exit) => Deferred.succeed(pending, attemptToExecutionResult(executionId, instance, exit))
+          )
+        })).pipe(
+          Scope.provide(scope),
+          Effect.provideService(EffectDigest.Digest, crypto),
+          Effect.provideService(SecureRandom.SecureRandom, random)
+        )
 
     const requireMeta = (executionId: string): Effect.Effect<ExecutionMeta, EngineUnavailableError> =>
       Effect.suspend(() => {
@@ -356,29 +340,27 @@ export const make = (): Effect.Effect<
           : Effect.succeed(meta)
       })
 
-    const awaitResult = (executionId: string): Effect.Effect<ExecutionResult, EngineSubjectError> =>
+    const awaitResult = (
+      executionId: string,
+      meta: ExecutionMeta,
+      deferred = meta.settlement
+    ): Effect.Effect<ExecutionResult, EngineSubjectError> =>
       Effect.gen(function*() {
-        const meta = yield* requireMeta(executionId)
-        const deferred = meta.settlement
-        // Completion signal. Nothing polls while the execution is still doing
-        // work, so a step that settles only after a delay costs this fiber one
-        // suspension instead of a hot `yieldNow` loop that starves the timer it
-        // is waiting on.
+        // Only poll during teardown. Waiting on the body itself must let
+        // timers and external signals run without a busy loop.
         const settled = yield* Deferred.await(deferred)
-        // The engine publishes the execution result a few scheduler steps after
-        // the flow body exits. Confirm publication before reporting, so
-        // `resume` observes a finished execution fiber rather than a live one,
-        // which the engine refuses to re-enter. This loop only spans fiber
-        // teardown -- the awaited work has already completed -- so it yields
-        // the scheduler rather than sleeping, and it is bounded: a runtime
-        // that never publishes fails typed here instead of spinning until the
-        // runner's wall-clock timeout reports a generic hang.
+        // The engine publishes a few scheduler passes after the body exits.
+        // It refuses to re-enter the attempt until that publication.
         const confirm = (attempt: number): Effect.Effect<ExecutionResult, EngineUnavailableError> =>
           Effect.gen(function*() {
             const polled = yield* Effect.exit(engine.poll(meta.flow, executionId))
-            // An interrupted execution leaves `poll` with nothing to decode;
-            // the attempt classification already recorded the abort.
-            if (Exit.isFailure(polled) || Option.isSome(polled.value)) return settled
+            if (Exit.isFailure(polled)) {
+              // A torn-down execution may leave no result to decode. A successful
+              // body alone cannot establish that the engine published its exit.
+              if (settled.status === "aborted") return settled
+              return yield* Effect.fail(unavailable(`Execution ${executionId} failed while polling: ${String(polled.cause)}`))
+            }
+            if (meta.settlement !== deferred || Option.isSome(polled.value)) return settled
             if (attempt >= publicationPasses) {
               return yield* Effect.fail(unavailable(
                 `Execution ${executionId} settled but the flow engine did not publish its result within ${publicationPasses} scheduler passes`
@@ -398,43 +380,46 @@ export const make = (): Effect.Effect<
           ? undefined
           : idempotencyIndex.get(options.idempotencyKey)
         const executionId = joinedId ?? options.executionId ?? freshExecutionId()
-        const known = executions.get(executionId)
+        let known = executions.get(executionId)
+        const submitted = executionIdentity(options.flow.name, options.payload)
         if (known !== undefined) {
           // A re-submission that matches joins the existing execution; one
           // that disagrees about the flow or the payload is refused rather
           // than silently running the original.
-          const difference = conflict(
-            executionId,
-            known.submitted,
-            { flowName: options.flow.name, payload: options.payload }
-          )
+          const difference = conflict(executionId, known.submitted, submitted)
           if (Option.isSome(difference)) return yield* Effect.fail(difference.value)
         }
         if (options.idempotencyKey !== undefined) {
           idempotencyIndex.set(options.idempotencyKey, executionId)
         }
         if (known === undefined) {
-          const flow = yield* register(options.flow)
+          // Claim the id and its latch together, before registration can yield
+          // to another submission of the same execution.
+          const flow: Subject = Flow.make(options.flow.name, {
+            payload: payloadSchema.fields,
+            success: Schema.Unknown,
+            error: Schema.Unknown,
+            // The registered execute supplies the behavior for this declaration.
+            body: constant(Node.succeed(undefined))
+          })
           const pending = Deferred.makeUnsafe<ExecutionResult, EngineSubjectError>()
-          executions.set(executionId, {
+          known = {
             settlement: pending,
             flow,
-            submitted: { flowName: options.flow.name, payload: options.payload }
-          })
+            submitted
+          }
+          executions.set(executionId, known)
           journalFor(executionId)
-          // Armed before submission so the body can never settle a latch that
-          // does not exist yet.
-          yield* engine.execute(flow, {
-            executionId,
-            // Omitted rather than set to `undefined`: see `payloadSchema`.
-            payload: options.payload === undefined ? {} : { value: options.payload },
-            discard: true
+          yield* Effect.gen(function*() {
+            yield* register(flow, options.flow)
+            yield* engine.execute(flow, {
+              executionId,
+              // Omitted rather than set to `undefined`: see `payloadSchema`.
+              payload: options.payload === undefined ? {} : { value: options.payload },
+              discard: true
+            })
           }).pipe(
-            // `FlowCycleDetected` is part of the engine's typed `execute`
-            // contract — a recoverable failure the caller matches on — so it
-            // passes through untouched. Every other submission failure is
-            // foreign to this seam and maps onto the subject's typed channel
-            // instead of widening the channel back to `unknown`.
+            // Retain the engine's typed cycle error for callers matching on it.
             Effect.mapError((cause) =>
               cause instanceof FlowRuntime.FlowCycleDetected
                 ? cause
@@ -456,7 +441,7 @@ export const make = (): Effect.Effect<
             )
           )
         }
-        return yield* awaitResult(executionId)
+        return yield* awaitResult(executionId, known)
       })
 
     const result = (executionId: string): Effect.Effect<ExecutionResult, EngineSubjectError> =>
@@ -466,7 +451,7 @@ export const make = (): Effect.Effect<
         // registered body. In that case only the runtime has its latest exit.
         const deferred = meta.settlement
         if (!interrupted.has(executionId) && Deferred.isDoneUnsafe(deferred)) {
-          return yield* Deferred.await(deferred)
+          return yield* awaitResult(executionId, meta, deferred)
         }
         const polled = yield* Effect.exit(engine.poll(meta.flow, executionId))
         if (Exit.isFailure(polled)) {
@@ -481,28 +466,11 @@ export const make = (): Effect.Effect<
           : { executionId, status: "suspended" as const }
       })
 
-    const interrupt = (executionId: string): Effect.Effect<void, EngineSubjectError> =>
+    const awaitCancellation = (executionId: string) =>
       Effect.gen(function*() {
-        const meta = executions.get(executionId)
-        if (meta === undefined) return
-        const deferred = meta.settlement
-        const wasSettled = Deferred.isDoneUnsafe(deferred)
-        if (wasSettled) meta.settlement = Deferred.makeUnsafe()
-        interrupted.add(executionId)
-        // `interrupt`, never `interruptUnsafe`: the durable engine refuses the
-        // unsafe path with `unsafe_interrupt_unsupported` by contract, and the
-        // safe path does deliver the interruption to the live body fiber.
-        yield* engine.interrupt(meta.flow, executionId)
-        if (!wasSettled) return
-        // A cancelled parked round can self-interrupt before the registered
-        // body installs its onExit. Publish that round's exit to the fresh
-        // latch so run joins and resume cannot reuse its earlier suspension.
         for (let attempt = 0;; attempt++) {
           const current = yield* result(executionId)
-          if (current.status !== "suspended") {
-            yield* Deferred.succeed(meta.settlement, current)
-            return
-          }
+          if (current.status !== "suspended") return current
           if (attempt >= publicationPasses) {
             return yield* Effect.fail(unavailable(
               `Execution ${executionId} did not publish its cancellation result within ${publicationPasses} scheduler passes`
@@ -512,16 +480,46 @@ export const make = (): Effect.Effect<
         }
       })
 
+    const interrupt = (executionId: string): Effect.Effect<void, EngineSubjectError> =>
+      Effect.gen(function*() {
+        const meta = executions.get(executionId)
+        if (meta === undefined) return
+        // A refused cancellation leaves the original attempt ready to join or retry.
+        yield* engine.interrupt(meta.flow, executionId)
+        interrupted.add(executionId)
+        if (!Deferred.isDoneUnsafe(meta.settlement)) return
+        // A cancelled parked round may never enter the registered body.
+        // Publish the runtime's exit, including a publication failure, to joiners.
+        const pending = Deferred.makeUnsafe<ExecutionResult, EngineSubjectError>()
+        meta.settlement = pending
+        yield* awaitCancellation(executionId).pipe(Effect.onExit((exit) => Deferred.done(pending, exit)))
+      })
+
     const resume = (executionId: string): Effect.Effect<ExecutionResult, EngineSubjectError> =>
       Effect.gen(function*() {
         const meta = yield* requireMeta(executionId)
-        // The engine only re-enters a *suspended* execution; resuming a
-        // settled one is a no-op that would never settle a fresh latch.
-        const current = yield* result(executionId)
+        // A live body also reads as "suspended" through result(). Join the
+        // latch it owns. Only a published suspension can start another round.
+        const previous = meta.settlement
+        if (!Deferred.isDoneUnsafe(previous)) return yield* awaitResult(executionId, meta, previous)
+        const current = yield* awaitResult(executionId, meta, previous)
         if (current.status !== "suspended") return current
-        meta.settlement = Deferred.makeUnsafe()
-        yield* engine.resume(meta.flow, executionId)
-        return yield* awaitResult(executionId)
+        const pending = Deferred.makeUnsafe<ExecutionResult, EngineSubjectError>()
+        yield* Effect.suspend(() => {
+          if (meta.settlement !== previous) return Effect.void
+          meta.settlement = pending
+          return engine.resume(meta.flow, executionId)
+        }).pipe(Effect.onError(() =>
+          Effect.gen(function*() {
+            // A failed request may already have started the next body. A live
+            // body owns the latch. Otherwise release joiners to retry the park.
+            const polled = yield* Effect.exit(engine.poll(meta.flow, executionId))
+            if (Exit.isFailure(polled)) return yield* Deferred.succeed(pending, current)
+            if (Option.isSome(polled.value)) {
+              yield* Deferred.succeed(pending, toExecutionResult(executionId, polled.value.value))
+            }
+          })))
+        return yield* awaitResult(executionId, meta)
       })
 
     const journal = (executionId: string): Effect.Effect<ReadonlyArray<JournalEntryLike>, EngineSubjectError> =>

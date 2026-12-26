@@ -205,6 +205,52 @@ describe("ScoreGate.suite", () => {
     expect(ScoreGate.ciGrade(report).exitCode).toBe(0)
   })
 
+  it("keeps an earlier minimum when a later case has the same name", async () => {
+    const report = await Effect.runPromise(
+      ScoreGate.suite({
+        cases: [
+          { name: "repeat", input: 0.8, minScore: 0.9 },
+          { name: "repeat", input: 0.6, minScore: 0.5 }
+        ],
+        run: ({ name, input }) => Effect.succeed([sampleFor(name, input)])
+      })
+    )
+    expect(report.verdict).toEqual({
+      _tag: "Failed",
+      reasons: ["case_below_threshold: case 'repeat', threshold 0.9, actual 0.8"],
+      inconclusive: []
+    })
+    expect(ScoreGate.ciGrade(report).exitCode).toBe(1)
+  })
+
+  it("checks each minimum against only that occurrence's samples", async () => {
+    const report = await Effect.runPromise(
+      ScoreGate.suite({
+        cases: [
+          { name: "repeat", input: 0.6, minScore: 0.5 },
+          { name: "repeat", input: 0.9, minScore: 0.9 }
+        ],
+        run: ({ name, input }) => Effect.succeed([sampleFor(name, input)])
+      })
+    )
+    expect(report.verdict).toEqual({ _tag: "Passed", inconclusive: [] })
+    expect(ScoreGate.ciGrade(report).exitCode).toBe(0)
+  })
+
+  it("rejects an invalid minimum even when a later case shares the name", async () => {
+    await expectFailure(
+      ScoreGate.suite({
+        cases: [
+          { name: "repeat", input: 0.8, minScore: 1.1 },
+          { name: "repeat", input: 0.6, minScore: 0.5 }
+        ],
+        run: ({ name, input }) => Effect.succeed([sampleFor(name, input)])
+      }),
+      "invalid_threshold",
+      1.1
+    )
+  })
+
   it("reports a gate miss as a failed verdict on a complete report", async () => {
     const report = await Effect.runPromise(
       ScoreGate.suite({
@@ -258,6 +304,62 @@ describe("ScoreGate.suite", () => {
     expect(grade.exitCode).toBe(1)
     expect(grade.summary).toContain("mean_below_threshold")
     expect(grade.summary).toContain("judge unavailable")
+  })
+
+  it("grades a synchronous runner throw with no measurements as inconclusive", async () => {
+    const report = await Effect.runPromise(
+      ScoreGate.suite({
+        cases: [{ name: "broken", input: null }],
+        run: () => {
+          throw new Error("fixture unavailable")
+        }
+      })
+    )
+    expect(report.verdict._tag).toBe("Inconclusive")
+    expect(ScoreGate.ciGrade(report)).toEqual({ exitCode: 5, summary: expect.stringContaining("fixture unavailable") })
+  })
+
+  it("keeps measured failures and runs later cases after a synchronous runner throw", async () => {
+    const report = await Effect.runPromise(
+      ScoreGate.suite({
+        cases: [
+          { name: "first", input: 0.4, minScore: 0.7 },
+          { name: "broken", input: 0 },
+          { name: "last", input: 0.9 }
+        ],
+        run: ({ name, input }) => {
+          if (name === "broken") throw new Error("fixture unavailable")
+          return Effect.succeed([sampleFor(name, input)])
+        }
+      })
+    )
+    const fault = expect.stringContaining("fixture unavailable")
+    expect(report.cases[1]).toEqual({
+      name: "broken",
+      verdict: { _tag: "Inconclusive", reasons: [fault] },
+      samples: []
+    })
+    expect(report.samples).toEqual([sampleFor("first", 0.4), sampleFor("last", 0.9)])
+    expect(report.verdict).toEqual({
+      _tag: "Failed",
+      reasons: ["case_below_threshold: case 'first', threshold 0.7, actual 0.4"],
+      inconclusive: [fault]
+    })
+    expect(ScoreGate.ciGrade(report).exitCode).toBe(1)
+  })
+
+  it("keeps a repeated case with no scores unresolved beside a measured pass", async () => {
+    const report = await Effect.runPromise(
+      ScoreGate.suite({
+        cases: [
+          { name: "repeat", input: "missing", minScore: 0.9 },
+          { name: "repeat", input: "measured", minScore: 0.5 }
+        ],
+        run: ({ name, input }) => Effect.succeed(input === "missing" ? [] : [sampleFor(name, 0.6)])
+      })
+    )
+    expect(report.verdict).toEqual({ _tag: "Passed", inconclusive: ["No score samples for case repeat"] })
+    expect(ScoreGate.ciGrade(report).exitCode).toBe(5)
   })
 
   // Validation used to live inside the individual gates, so a suite that

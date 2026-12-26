@@ -3,11 +3,11 @@ import { win32 } from "node:path"
 import { describe, expect, it } from "vitest"
 import * as ProcessTable from "../src/ProcessTable.ts"
 
-const result = (stdout: string, status = 0): SpawnSyncReturns<string> => ({
+const result = (stdout: string, status = 0, stderr = ""): SpawnSyncReturns<string> => ({
   pid: 1,
-  output: [null, stdout, ""],
+  output: [null, stdout, stderr],
   stdout,
-  stderr: "",
+  stderr,
   status,
   signal: null
 })
@@ -74,6 +74,12 @@ describe("ProcessTable.query", () => {
     // status may mean gone. Empty or truncated success cannot prove cleanup.
     expect(() => ProcessTable.query({ pid: 123, columns: ["pid"], platform: "linux" }, () => result("", 0)))
       .toThrow("ps failed (0)")
+  })
+
+  it("reports ps diagnostics even when the selected pid returns no rows and status 1", () => {
+    const query = { pid: 123, columns: ["stat"], platform: "linux" } as const
+    expect(() => ProcessTable.query(query, () => result("", 1, "ps: permission denied\n")))
+      .toThrow("ps failed (1): ps: permission denied")
   })
 
   it("propagates spawn errors without treating truncated output as process evidence", () => {
