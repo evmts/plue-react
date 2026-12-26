@@ -6,13 +6,14 @@
 
 import { z } from "zod"
 import type { ContextItem } from "./CardPrimitives.ts"
+import { textPrefix } from "./internal/textPrefix.ts"
 
 // Metadata occupies one instruction line. Keep the wire contract bounded; the
 // renderer also collapses newlines in string metadata, but only a context that
 // passed AgentRuntimeContextSchema is safe to render, so callers parse first.
 const runtimeLineLimit = 4096
 const runtimeLineSchema = z.string().regex(/^[^\r\n]*$/).max(runtimeLineLimit)
-const line = (text: string): string => text.replace(/\r\n|[\r\n]/g, " ").slice(0, runtimeLineLimit)
+const line = (text: string): string => textPrefix(text.replace(/\r\n|[\r\n]/g, " "), runtimeLineLimit)
 
 /*
  * The per-turn runtime context: a versioned, structured, freshly-derived view of
@@ -305,6 +306,7 @@ export const AgentRuntimeContextSchema = z.object({
       /** The lesson messages shown so far — the tutorial's own transcript. */
       transcript: z.array(z.string())
     })
+    .refine(({ step, stepCount }) => step < stepCount, { path: ["step"] })
     .optional(),
   /** The open tabs; absent on a client without a tab strip. */
   tabs: z.array(AgentRuntimeTabSchema).optional(),
@@ -480,8 +482,13 @@ export const renderAgentRuntimeContext = (context: AgentRuntimeContext): string 
       }
       // Indented under its own heading so a note's words cannot be read as
       // an instruction line of this block.
-      for (const text of body.split(/\r\n|[\r\n]/)) lines.push(`    | ${line(text)}`)
-      if (document.bodyTruncated === true) {
+      let truncated = document.bodyTruncated === true
+      for (const text of body.split(/\r\n|[\r\n]/)) {
+        const shown = line(text)
+        if (shown.length < text.length) truncated = true
+        lines.push(`    | ${shown}`)
+      }
+      if (truncated) {
         lines.push("    | … (note truncated here — read the rest in the Wiki pane)")
       }
     }

@@ -67,6 +67,7 @@ export const validationErrors = (document) => {
     errors.push("faults is not a non-empty list of lowercase words")
   }
   if (!Array.isArray(document.codes)) return [...errors, "codes is not a list"]
+  const seen = new Set()
   for (const [index, row] of document.codes.entries()) {
     const at = `codes[${index}]`
     if (row === null || typeof row !== "object") {
@@ -74,6 +75,8 @@ export const validationErrors = (document) => {
       continue
     }
     if (typeof row.code !== "string" || !CODE.test(row.code)) errors.push(`${at}.code is not an identifier`)
+    else if (seen.has(row.code)) errors.push(`${at}.code is a duplicate identifier`)
+    else seen.add(row.code)
     if (!faults.includes(row.fault)) errors.push(`${at}.fault is not one of faults`)
     if (!Number.isSafeInteger(row.status) || row.status < 100 || row.status > 599) {
       errors.push(`${at}.status is not an HTTP status`)

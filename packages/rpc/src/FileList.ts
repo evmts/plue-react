@@ -86,15 +86,24 @@ export const LISTING_VALUE_CAP = 400
  * @since 1.0.0
  * @category utilities
  */
-export const listingValue = (repo: string, path: string, entries: ReadonlyArray<FileListEntry>): string => {
-  if (entries.length === 0) return `${path || "/"} in ${repo} is empty.`
-  const shown = entries.slice(0, LISTING_VALUE_CAP).map((
-    entry
-  ) => (entry.kind === "dir" ? `${entry.name}/` : entry.name))
+export const listingValue = (
+  repo: string,
+  path: string,
+  entries: ReadonlyArray<FileListEntry>,
+  truncated = false
+): string => {
+  const label = `${path || "/"} in ${repo}`
+  if (entries.length === 0 && !truncated) return `${label} is empty.`
+  const shown = entries.slice(0, LISTING_VALUE_CAP).map((entry) => {
+    const name = /[\r\n\u2028\u2029]/.test(entry.name)
+      ? JSON.stringify(entry.name).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")
+      : entry.name
+    return entry.kind === "dir" ? `${name}/` : name
+  })
   const rest = entries.length - shown.length
-  return `${path || "/"} in ${repo}:\n${shown.join("\n")}${
-    rest > 0 ? `\n… and ${rest} more (the card lists them all)` : ""
-  }`
+  if (rest > 0) shown.push(`… and ${rest} more (the card lists them all)`)
+  if (truncated) shown.push("(The directory has more entries than one listing shows.)")
+  return `${label}:\n${shown.join("\n")}`
 }
 
 /**
@@ -126,7 +135,6 @@ export const fileListCard = (
 ): { readonly card: FileListCard; readonly value: string } => {
   const entries = sortEntries(list.entries)
   const label = list.path === "" ? "/" : list.path
-  const value = listingValue(list.repo, list.path, entries)
   return {
     card: {
       id: `files-${list.repo.replace(/%/g, "%25").replace(/-/g, "%2D")}-${
@@ -147,8 +155,6 @@ export const fileListCard = (
         ...(list.readAt === undefined ? {} : { readAt: list.readAt })
       }
     },
-    value: list.truncated === true
-      ? `${value}\n(The directory has more entries than one listing shows.)`
-      : value
+    value: listingValue(list.repo, list.path, entries, list.truncated)
   }
 }

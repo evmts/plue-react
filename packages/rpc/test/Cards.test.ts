@@ -427,6 +427,17 @@ describe("the file card", () => {
     expect(card.payload.intel).toEqual({ state: "missing", note: "npm i -g typescript-language-server typescript" })
   })
 
+  test("the total covers every diagnostic on a File card or a patch supplying both fields", () => {
+    const diagnostics = [diagnostic]
+    for (const diagnosticsTotal of [0, 1, 2]) {
+      const fields = { diagnostics, diagnosticsTotal }
+      expect(parses(fields)).toBe(diagnosticsTotal >= 1)
+      expect(CardPatchSchema.safeParse({ kind: "file", payload: fields }).success).toBe(diagnosticsTotal >= 1)
+    }
+    const patch = CardPatchSchema.parse({ kind: "file", payload: { diagnosticsTotal: 0 } })
+    expect(parses({ diagnostics, ...patch.payload })).toBe(false)
+  })
+
   test("a hover the server had nothing for is null, which is not the same as never asked", () => {
     const card = CardSchema.parse({ ...base, kind: "file", payload: { ...payload, hover: null } })
     if (card.kind !== "file") throw new Error("Expected a file card")

@@ -293,12 +293,22 @@ describe("@smthrs/rpc Deep2 Fuzz (AgentContext, Cards migrations, AgentTurnJourn
 
             const prevHead: AgentTurnJournal.AgentTurnJournalHead = {
               version: 1,
-              acceptance: "b".repeat(64),
+              acceptance: {
+                version: 1,
+                runId: "r1",
+                legId: "l1",
+                ownerHash: "1".repeat(64),
+                accessHash: "2".repeat(64),
+                requestHash: "3".repeat(64),
+                writerHash: "4".repeat(64),
+                acceptedAt: 0,
+                hash: "b".repeat(64)
+              },
               cursor: { version: 1, runId: "r1", legId: "l1", batch: 0, position: 0, hash: "a".repeat(64) },
               bytes: 100,
               terminal: c.batchMode === "terminal",
               hash: "a".repeat(64)
-            } as any
+            }
 
             const batch: AgentTurnJournal.AgentTurnBatch = {
               version: 1,
@@ -311,10 +321,10 @@ describe("@smthrs/rpc Deep2 Fuzz (AgentContext, Cards migrations, AgentTurnJourn
               frames: c.batchMode === "midDone"
                 ? [
                   { type: "done", runId: "r1" },
-                  { type: "delta", runId: "r1", text: "after" }
+                  { type: "delta", kind: "text", runId: "r1", text: "after" }
                 ]
-                : [{ type: "delta", runId: "r1", text: "hi" }]
-            } as any
+                : [{ type: "delta", kind: "text", runId: "r1", text: "hi" }]
+            }
 
             let rejected = false
             try {

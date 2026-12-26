@@ -6,6 +6,7 @@ import {
   AgentTurnBatchRejected,
   AgentTurnJournalCommandSchema,
   agentTurnJournalDigestInput,
+  AgentTurnJournalHeadSchema,
   AgentTurnJournalReplySchema,
   AgentTurnJournalRequestSchema,
   projectAgentTurnBatch
@@ -84,6 +85,15 @@ describe("projectAgentTurnBatch", () => {
   test("refuses a batch for another run or another leg", () => {
     expect(refused(head, { ...batch, runId: "run-2" })).toThrow(AgentTurnBatchRejected)
     expect(refused(head, { ...batch, legId: "leg-2" })).toThrow(AgentTurnBatchRejected)
+  })
+
+  test("refuses a cursor extending a different acceptance even when the batch matches it", () => {
+    expect(AgentTurnJournalHeadSchema.parse(head)).toEqual(head)
+    for (const changed of [{ runId: "run-2" }, { legId: "leg-2" }]) {
+      const acceptance = { ...head.acceptance, ...changed }
+      expect(AgentTurnJournalHeadSchema.safeParse({ ...head, acceptance }).success).toBe(false)
+      expect(refused({ ...head, acceptance }, batch)).toThrow(AgentTurnBatchRejected)
+    }
   })
 
   test("refuses a frame that names another run", () => {

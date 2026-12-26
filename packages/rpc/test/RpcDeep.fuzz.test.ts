@@ -47,7 +47,7 @@ describe("@smthrs/rpc ConfiguredModel, UiInstruction, GatewayWorkspace, DocsPage
             if (protocol !== "evaluation" && k !== "generation") return false
 
             const seats = ConfiguredModel.modelSeatsOf(host)
-            if (seats.length === 0) return false
+            if (seats.join(",") !== (host === "local" ? "" : "recommend")) return false
 
             const defCall = ConfiguredModel.modelCallDefault(kind)
             if (defCall.kind !== kind) return false

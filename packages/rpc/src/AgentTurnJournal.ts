@@ -83,6 +83,11 @@ export const AgentTurnAcceptanceSchema = z.object({
  */
 export type AgentTurnAcceptance = z.infer<typeof AgentTurnAcceptanceSchema>
 
+const sameTurn = ({ acceptance, cursor }: {
+  readonly acceptance: AgentTurnAcceptance
+  readonly cursor: AgentTurnCursor
+}): boolean => acceptance.runId === cursor.runId && acceptance.legId === cursor.legId
+
 /** The sole visibility commit for an accepted prefix of output batches.
  * @since 1.0.0
  * @category schemas
@@ -94,7 +99,7 @@ export const AgentTurnJournalHeadSchema = z.object({
   bytes: Position,
   terminal: z.boolean(),
   hash: Hash
-}).strict()
+}).strict().refine(sameTurn, { path: ["cursor"] })
 
 /** Operational head derived from acceptance plus the committed batch prefix.
  * @since 1.0.0
@@ -409,7 +414,7 @@ export const projectAgentTurnBatch = (
 ): Omit<AgentTurnJournalHead, "hash"> => {
   const cursor = previous.cursor
   if (
-    previous.terminal || batch.runId !== cursor.runId || batch.legId !== cursor.legId ||
+    previous.terminal || !sameTurn(previous) || batch.runId !== cursor.runId || batch.legId !== cursor.legId ||
     batch.batch !== cursor.batch + 1 || batch.from !== cursor.position + 1 || batch.previousHash !== cursor.hash ||
     batch.frames.some((frame) => frame.runId !== cursor.runId) ||
     batch.frames.slice(0, -1).some((frame) => frame.type === "done")

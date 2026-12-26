@@ -23,4 +23,7 @@ introduce another top-level instruction line.
 
 Wiki bodies, public repository descriptions, and onboarding transcript messages
 accept multiline text. The renderer splits CRLF, CR, and LF and prefixes every
-body line with `|`, limiting each line's content to 4096 code units.
+body line with `|`, limiting each line's content to 4096 code units without
+splitting a surrogate pair. A wiki note carries a truncation notice if either
+the client or the renderer cut its text. During onboarding, the zero-based
+`step` must be below `stepCount`. Omit onboarding once it finishes.

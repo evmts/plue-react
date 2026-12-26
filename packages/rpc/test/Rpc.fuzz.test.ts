@@ -272,7 +272,7 @@ describe("@smthrs/rpc comprehensive fuzz invariants", () => {
             }
 
             const seats = ConfiguredModel.modelSeatsOf(host)
-            if (seats.length === 0) return false
+            if (seats.join(",") !== (host === "local" ? "" : "recommend")) return false
             const kind = ConfiguredModel.modelKindOf(proto)
             const defCall = ConfiguredModel.modelCallDefault(kind)
             if (defCall.kind !== kind) return false
@@ -409,11 +409,13 @@ describe("@smthrs/rpc comprehensive fuzz invariants", () => {
         arb,
         ({ arg1, arg2, slug, wsId, workerStatus, workerAction, ms }) =>
           Effect.sync(() => {
-            const cleanArg1 = arg1.replace(/[\r\n\0"\\]/g, "a").trim() || "repo"
-            const formatted = FileRead.fileArgs(cleanArg1, arg2 || undefined)
+            const formatted = FileRead.fileArgs(arg1, arg2 || undefined)
             const parsed = FileRead.parseFileArgs(formatted)
-            if (typeof parsed !== "object" || parsed === null) return false
-            FileRead.parseFileReadArgs(formatted)
+            if ("error" in parsed || parsed.tokens[0] !== arg1) return false
+            const read = FileRead.parseFileReadArgs(formatted)
+            if ("error" in read || read.payload.path !== arg1 || read.payload.repo !== (arg2 || undefined)) {
+              return false
+            }
             const fCard = FileRead.fileReadCard(
               { repo: "owner/repo", path: "src/a.ts", content: "line1\nline2", binary: false },
               1000,

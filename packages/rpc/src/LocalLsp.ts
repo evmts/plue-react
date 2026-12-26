@@ -270,7 +270,7 @@ export const LspDefinitionResponseSchema = z.object({
   total: lspCount,
   omitted: lspCount,
   digest: lspDigest
-})
+}).refine(({ locations, omitted, total }) => locations.length + omitted <= total, { path: ["total"] })
 /**
  * The decoded value accepted by {@link LspDefinitionResponseSchema}.
  *
@@ -293,8 +293,8 @@ export const LspDiagnosticsResponseSchema = z.object({
   items: z.array(LspDiagnosticSchema).max(LSP_DIAGNOSTICS_CAP).nullable(),
   total: lspCount.nullable(),
   digest: lspDigest
-}).refine(({ items, total }) => (items === null) === (total === null), {
-  message: "Diagnostic items and total must both be null or both be present.",
+}).refine(({ items, total }) => items === null ? total === null : total !== null && items.length <= total, {
+  message: "Diagnostic items and total must both be null or the total must cover all returned items.",
   path: ["total"]
 })
 /**
@@ -317,7 +317,7 @@ export const LspDiagnosticsMessageSchema = z.object({
   items: z.array(LspDiagnosticSchema).max(LSP_DIAGNOSTICS_CAP),
   total: lspCount,
   digest: lspDigest
-})
+}).refine(({ items, total }) => items.length <= total, { path: ["total"] })
 /**
  * The decoded value accepted by {@link LspDiagnosticsMessageSchema}.
  *

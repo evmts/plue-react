@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { agentTurnJournalDigestInput } from "../src/AgentTurnJournal.ts"
 import { CardSchema } from "../src/Cards.ts"
 import {
   CARD_CONTENT_CAP,
@@ -77,6 +78,17 @@ describe("the file flow every host binds", () => {
     })
   })
 
+  test("serialized paths stay literal through option and anchor parsing", () => {
+    for (const path of ["--ref", "report:2026", "a:0:2", ":3", "a b:9", "it's \"here\":3", "a\\b:2"]) {
+      expect(parseFileReadArgs(fileArgs(path))).toEqual({ payload: { path } })
+      expect(parseFileReadArgs(fileArgs(path, "org/repo", "--ref", "release 1"))).toEqual({
+        payload: { path, repo: "org/repo", ref: "release 1" }
+      })
+    }
+    expect(parseFileReadArgs("  'report:2026' --ref v2")).toEqual({ payload: { path: "report:2026", ref: "v2" } })
+    expect(parseFileReadArgs("report:2026")).toEqual({ payload: { path: "report", line: 2026 } })
+  })
+
   test("the grammar reads a path, its line anchor, a repository and a revision", () => {
     expect(parseFileReadArgs("src/answer.ts:2:5 org/repo --ref abc")).toEqual({
       payload: { path: "src/answer.ts", line: 2, column: 5, ref: "abc", repo: "org/repo" }
@@ -134,6 +146,18 @@ describe("the file flow every host binds", () => {
       .toBe("big.ts in acme/app (truncated at the card cap; the rest stays in the repository):\nhead")
     expect(fileValue("acme/app", "logo.png", { content: "", truncated: false, binary: true }))
       .toBe("logo.png in acme/app is a binary file; its bytes are not shown.")
+  })
+
+  test.each([2, 1, 0])("the journal accepts a character starting %i units before the cap", (remaining) => {
+    const prefix = "a".repeat(CARD_CONTENT_CAP - remaining)
+    const content = `${prefix}🙂z`
+    const { card, value } = fileReadCard({ repo: "o/r", path: "x", content, binary: false }, 0, 1)
+    const expected = remaining === 2 ? `${prefix}🙂` : prefix
+    expect(card.payload.content).toBe(expected)
+    expect(card.payload.truncated).toBe(true)
+    expect(value.endsWith(`\n${expected}`)).toBe(true)
+    const frame = { type: "card", runId: "run-1", card: CardSchema.parse(card) }
+    expect(agentTurnJournalDigestInput("batch", { frames: [frame] })).toContain(JSON.stringify(expected))
   })
 
   test("a read's File card: addressed, cut at the cap, binary stated without an anchor", () => {

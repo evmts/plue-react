@@ -23,8 +23,35 @@ const sources = Smithers.glob("//packages/rpc/src/**/*.ts")
  */
 const failureCodes = [
   Smithers.glob("//packages/rpc/src/plue-failure-codes.json"),
-  Smithers.glob("//packages/rpc/scripts/*.mjs")
+  Smithers.file("scripts/refresh-failure-codes.mjs"),
+  Smithers.file("scripts/refresh-failure-codes.d.mts")
 ]
+
+const project = [Smithers.file("tsconfig.json"), Smithers.file("package.json")]
+const vitestInputs = [
+  ...project,
+  Smithers.file("tsconfig.test.json"),
+  Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),
+  Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
+  Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs")
+]
+
+// CatalogCuts reads these paths independently of the package dependency graph.
+const catalogCli = Smithers.Filegroup({
+  cwd: "packages/smithers",
+  srcs: [Smithers.file("src/Cli.ts"), Smithers.file("src/operator/Triggers.ts"), Smithers.file("scripts/build-tui.mjs")]
+})
+const catalogTui = Smithers.Filegroup({
+  cwd: "apps/tui",
+  srcs: [Smithers.file("package.json"), Smithers.file("docs/README.md")]
+})
+// Keep each glob's static prefix in an existing directory. The removed subtree
+// may be absent, but restoring a file under it must select the suite again.
+const removedApp = Smithers.Filegroup({ cwd: "apps", srcs: [Smithers.glob("@(app)/**")] })
+const removedTuiPages = Smithers.Filegroup({
+  cwd: "apps/site",
+  srcs: [Smithers.glob("src/content/docs/docs/@(tui)/**")]
+})
 
 /**
  * Checks the contract against its own tsconfig.
@@ -34,10 +61,11 @@ const failureCodes = [
  */
 const check = Smithers.Typecheck({
   // tsconfig.test.json extends tsconfig.json.
-  srcs: [sources, Smithers.glob("test/**/*.ts"), ...failureCodes, Smithers.file("tsconfig.json")],
+  srcs: [sources, Smithers.glob("test/**/*.ts"), ...failureCodes, ...project],
   tsconfig: Smithers.file("tsconfig.test.json"),
   buildMode: false,
   incremental: false,
+  cache: false,
   cwd
 })
 
@@ -52,17 +80,21 @@ const unitTests = Smithers.Vitest({
   sources: [
     sources,
     Smithers.glob("test/**/*.{ts,json,snap}"),
-    Smithers.file("package.json"),
+    Smithers.file("README.md"),
+    Smithers.file("src/catalog/cuts.json"),
+    Smithers.file("//.smithers/factory.json"),
+    Smithers.file("dprint.json"),
+    Smithers.glob("@(testdata)/live-doc/**"),
     ...failureCodes,
-    // The coverage gate's global setup, which vitest.config.ts names.
-    Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),
-    Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs")
+    ...vitestInputs
   ],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
+  // Directory absence and source-comment citations require the actual checkout.
+  cache: false,
   cwd
-})
+}).provide(catalogCli, catalogTui, removedApp, removedTuiPages)
 
 /**
  * Incremental performance benchmarks for wire-contract codecs and guards.
@@ -75,12 +107,11 @@ const bench = Smithers.VitestBench({
   sources: [
     Smithers.glob("src/**/*.{ts,vibe}"),
     Smithers.glob("test/**/*.{ts,vibe}"),
-    Smithers.file("tsconfig.json"),
-    Smithers.file("package.json")
+    ...vitestInputs
   ],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
-  cache: true,
+  cache: false,
   cwd
 })
 
@@ -257,6 +288,10 @@ export const Package = Smithers.Package({
     fmt,
     docs,
     docsFiles,
+    catalogCli,
+    catalogTui,
+    removedApp,
+    removedTuiPages,
     importRules,
     jevRules,
     reviewDocsAgainstCode,

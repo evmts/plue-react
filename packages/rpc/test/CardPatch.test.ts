@@ -16,6 +16,47 @@ const session = {
 }
 
 describe("agents shallow patches", () => {
+  const host = { native: false, agents: [] }
+  const cloud = { cloud: true, repo: "org/repo", sessions: [session] }
+  const decodeUpdate = (payload: unknown) => {
+    const frame = AgentTurnFrameSchema.parse({
+      runId: "run-1",
+      type: "card.update",
+      id: base.id,
+      patch: { kind: "agents", payload }
+    })
+    if (frame.type !== "card.update" || frame.patch.kind !== "agents") throw new Error("Expected an agents update")
+    return frame.patch
+  }
+
+  test.each([host, cloud])("unrelated metadata still strips from an inventory: %j", (payload) => {
+    const card = { ...base, kind: "agents", payload }
+    expect(CardSchema.parse({ ...card, payload: { ...payload, unknown: "discard" } })).toEqual(card)
+  })
+
+  test.each([null, "missing", undefined])("malformed inventories fail decoding: %j", (payload) => {
+    expect(CardSchema.safeParse({ ...base, kind: "agents", payload }).success).toBe(false)
+  })
+
+  test.each([[host, cloud], [cloud, host]])("changing inventory requires replacing the payload", (from, to) => {
+    const existing = { ...base, kind: "agents", payload: from }
+    expect(CardSchema.parse(existing)).toEqual(existing)
+    const patch = decodeUpdate(to)
+    const mixed = { ...existing, payload: { ...from, ...patch.payload } }
+    expect(CardSchema.safeParse(mixed).success).toBe(false)
+    expect(CardSchema.parse({ ...existing, payload: patch.payload }).payload).toEqual(to)
+  })
+
+  test.each([
+    { ...host, sessions: [{ ...session, messageCount: -1 }] },
+    { ...host, cloud: true },
+    { ...cloud, agents: [null] },
+    { ...cloud, selectedModel: "test" }
+  ])("refuses a mixed inventory even with one valid variant: %j", (payload) => {
+    expect(CardSchema.safeParse({ ...base, kind: "agents", payload }).success).toBe(false)
+    expect(CardPatchSchema.safeParse({ kind: "agents", payload }).success).toBe(false)
+  })
+
   test.each([
     {},
     { selectedAgent: "ui" },
@@ -72,7 +113,7 @@ describe("agents shallow patches", () => {
     { cloud: true, repo: "org/repo", sessions: [session] }
   ])("merges a partial update into a valid existing branch: %j", (payload) => {
     const update = "native" in payload ? { selectedAgent: "ui" } : { repo: "org/next" }
-    const patch = CardPatchSchema.parse({ kind: "agents", payload: update })
+    const patch = decodeUpdate(update)
     const row = { ...base, kind: "agents", payload: { ...payload, ...patch.payload } }
     expect(CardSchema.parse(row)).toEqual(row)
   })
