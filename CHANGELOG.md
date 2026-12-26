@@ -52,7 +52,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-450 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+451 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -79,6 +79,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** declare the CommonJS compiler inputs for Build CLI tests ([45a6c713c9](https://github.com/smithersai/smithers/commit/45a6c713c96b4f99fde66a5083442c41b8d0c947))
 - **ci:** defer DNS setup until a build needs hostname resolution ([40954dfea5](https://github.com/smithersai/smithers/commit/40954dfea555d00a92ae1115b465d26acc0d813d))
 - **ci:** supply the migration generator with its formatter config and plugins ([fd9ab69564](https://github.com/smithersai/smithers/commit/fd9ab6956466eb3fa32695d1355b3efbb98565b9))
 - **tui:** send a queued stop once after attaching its watch ([dd227bce77](https://github.com/smithersai/smithers/commit/dd227bce772a4bbda89ba012ba2119d7d1785903))
