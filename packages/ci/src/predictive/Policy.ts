@@ -341,6 +341,12 @@ export const planChange = (
       const later: Array<(typeof evaluated)[number]> = []
       let wave1UrgentCount = 0
 
+      // The first unused WSPT item is mandatory whenever any mandatory
+      // checks remain. A second cursor tracks the longest remaining guard.
+      // Stable sorting keeps the WSPT tie break for equal guard durations.
+      let byGuard: Array<number> | undefined
+      let longest = 0
+      let wsptIdx = 0
       for (let step = 0; step < evaluated.length; step++) {
         let bestWorker = 0
         for (let w = 1; w < parallelRunners; w++) {
@@ -348,55 +354,38 @@ export const planChange = (
         }
         const t = slots[bestWorker]!
 
-        // Mandatory checks always dispatch ahead of optional checks.
-        let chosenIdx = -1
-        for (let i = 0; i < evaluated.length; i++) {
-          if (used[i] === 0 && evaluated[i]!.mandatory) {
-            chosenIdx = i
-            break
-          }
-        }
-
-        if (chosenIdx === -1) {
-          let wsptIdx = -1
-          for (let i = 0; i < evaluated.length; i++) {
-            if (used[i] === 0) {
-              wsptIdx = i
-              break
-            }
-          }
-          const wsptItem = evaluated[wsptIdx]!
+        while (used[wsptIdx] === 1) wsptIdx++
+        const wsptItem = evaluated[wsptIdx]!
+        let chosenIdx = wsptIdx
+        if (!wsptItem.mandatory) {
           const inWave1 = t === 0 && wave1.length < parallelRunners
           const wsptElevated = wsptItem.dagDensity >= Math.max(1e-9, medDag * 1.5)
 
-          // Promote urgent stragglers whose guarded completion reaches the makespan bound.
+          // If this guard falls short, every other remaining guard does too.
           let urgentIdx = -1
-          let urgentGuard = -1
-          const canPromoteUrgent = !inWave1 || wave1UrgentCount < maxWave1Urgent
-          if (canPromoteUrgent) {
-            for (let i = 0; i < evaluated.length; i++) {
-              if (used[i] === 1) continue
-              const g = evaluated[i]!.guardDurationMs
-              if (t + g >= makespanBound && g > urgentGuard) {
-                urgentGuard = g
-                urgentIdx = i
-              }
+          if (t + maxGuard >= makespanBound && (!inWave1 || wave1UrgentCount < maxWave1Urgent)) {
+            if (byGuard === undefined) {
+              // Until a guard can reach the bound, dispatch is in WSPT
+              // order. The already dispatched prefix needs no sorting.
+              byGuard = []
+              for (let i = wsptIdx; i < evaluated.length; i++) byGuard.push(i)
+              byGuard.sort((a, b) => evaluated[b]!.guardDurationMs - evaluated[a]!.guardDurationMs)
             }
+            while (used[byGuard[longest]!] === 1) longest++
+            const idx = byGuard[longest]!
+            const g = evaluated[idx]!.guardDurationMs
+            if (t + g >= makespanBound && g > -1) urgentIdx = idx
           }
 
           // Do not let a low-risk urgent straggler displace a genuinely high-risk fast check.
-          if (
-            urgentIdx !== -1 &&
-            wsptElevated &&
-            wsptItem.dagDensity > evaluated[urgentIdx]!.dagDensity * 1.5 &&
-            wsptItem.guardDurationMs <= 0.25 * makespanBound
-          ) {
-            chosenIdx = wsptIdx
-          } else if (urgentIdx !== -1) {
-            chosenIdx = urgentIdx
-            if (inWave1) wave1UrgentCount += 1
-          } else {
-            chosenIdx = wsptIdx
+          if (urgentIdx !== -1) {
+            const protectFast = wsptElevated &&
+              wsptItem.dagDensity > evaluated[urgentIdx]!.dagDensity * 1.5 &&
+              wsptItem.guardDurationMs <= 0.25 * makespanBound
+            if (!protectFast) {
+              chosenIdx = urgentIdx
+              if (inWave1) wave1UrgentCount += 1
+            }
           }
         }
 

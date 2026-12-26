@@ -363,6 +363,35 @@ describe("Predictive CI engine overhaul (Lane A)", () => {
     expect(oofModel.receipt.trainingChanges).toBe(10)
   })
 
+  it("breaks urgent duration ties by risk order after mandatory dispatch", () => {
+    const job = (name: string, expectedDurationMs: number, mandatory = false) => ({
+      target: "//pkg:" + name,
+      project: "pkg",
+      graphDistance: -1,
+      expectedDurationMs,
+      mandatory
+    })
+    const candidates = [
+      job("zulu", 40_000),
+      job("quick", 4_000),
+      job("bravo", 4_000),
+      job("alpha", 40_000),
+      job("gate", 1_000, true)
+    ]
+    // Three runners admit one urgent promotion in the first wave. Alpha
+    // and zulu have the same guard, so the earlier risk-order entry wins.
+    for (const jobs of [candidates, [...candidates].reverse()]) {
+      const plan = planChange(
+        { commit: "ties", at: 1_700_000_000_000, files: [], candidates: jobs },
+        undefined,
+        { stage: "pr", mode: "prioritize", parallelRunners: 3 }
+      )
+      expect(plan.priorityOrder.slice(0, 3)).toEqual(["//pkg:gate", "//pkg:bravo", "//pkg:alpha"])
+      expect(new Set(plan.priorityOrder)).toEqual(new Set(jobs.map((item) => item.target)))
+      expect(plan.priorityOrder).toHaveLength(jobs.length)
+    }
+  })
+
   it("promotes urgent stragglers via SGRD without displacing Rank #1 fast-fail and handles multi-hop DAG + numeric shards", () => {
     // SGRD test: 1 dominant 1000s low-risk straggler + 5 fast checks on 2 workers
     const change: PendingChange = {
