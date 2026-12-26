@@ -526,7 +526,7 @@ ${traceBody}
   )
 
   it(
-    "Cache faulty IO/413 skipLimit/findMissing skipSlow, PackageTree untracked revertPath & faulty IO, AgentSession overlay.read & runAgentLint --fix, RspackRunner resolve/build/errors & InstalledTree .pnpm/warm-hit",
+    "Cache faulty IO/413 rejection/findMissing skipSlow, PackageTree untracked revertPath & faulty IO, AgentSession overlay.read & runAgentLint --fix, RspackRunner resolve/build/errors & InstalledTree .pnpm/warm-hit",
     async () => {
       const arb = Arbitrary.schema(
         Schema.Struct({
@@ -544,22 +544,16 @@ ${traceBody}
                 const ws = NodePath.join(base, "ws")
                 await Fs.mkdir(ws, { recursive: true })
 
-                // 1. Cache: 413 skipLimit + repeated findMissing timeouts -> skipSlow + faulty IO combinedFailure
-                let reqs = 0
+                // An HTTP 413 disables publication. Exercise slow probes with a fresh circuit.
+                let puts = 0
                 const srv = Http.createServer((req, res) => {
-                  reqs += 1
-                  const url = req.url ?? "/"
-                  if (url.includes("findMissing")) {
-                    const t = setTimeout(() => {
-                      if (!res.writableEnded) {
-                        res.writeHead(200)
-                        res.end("{}")
-                      }
-                    }, 400)
-                    req.on("close", () => clearTimeout(t))
+                  req.resume()
+                  if (req.method === "POST" && req.url === "/cas/findMissing") {
+                    // Leave the probe unanswered until the client cancels it.
                     return
                   }
                   if (req.method === "PUT") {
+                    puts += 1
                     res.writeHead(413)
                     res.end("too large")
                     return
@@ -570,43 +564,59 @@ ${traceBody}
                 await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve))
                 const port = (srv.address() as AddressInfo).port
                 const warns: Array<string> = []
+                const options = {
+                  workspaceRoot: ws,
+                  cacheDirectory: ".flows",
+                  endpoint: `http://127.0.0.1:${port}`,
+                  readToken: () => "tok",
+                  writeToken: () => "tok",
+                  warn: (w: string) => warns.push(w)
+                }
                 try {
-                  const store = await Cache.openCache({
-                    workspaceRoot: ws,
-                    cacheDirectory: ".flows",
-                    endpoint: `http://127.0.0.1:${port}`,
-                    readToken: () => "tok",
-                    writeToken: () => "tok",
-                    timeouts: { get: 40, put: 40 },
-                    warn: (w) => warns.push(w)
-                  })
+                  // Give the real metadata request its normal deadline even on a loaded runner.
+                  const metadata = await Cache.openCache(options)
                   try {
-                    const casDigest = createHash("sha256").update(`blob-${slug}`).digest("hex")
-                    await writeFile(ws, `.flows/cas/${casDigest.slice(0, 2)}/${casDigest}`, `blob-${slug}`)
-                    for (let i = 0; i < 4; i++) {
-                      await store.put(`k-${slug}-${i}`, {
-                        key: `k-${slug}-${i}`,
+                    const key = `metadata-${slug}`
+                    await metadata.put(key, {
+                      key,
+                      target: "Shell.Build",
+                      label: "//:b",
+                      exitOk: true,
+                      output: {},
+                      storedAt: new Date().toISOString()
+                    })
+                  } finally {
+                    await metadata.close()
+                  }
+                  expect(puts).toBe(1)
+                  expect(warns).toEqual(["smthrs: remote cache disabled after a failure: PUT returned HTTP 413"])
+
+                  const store = await Cache.openCache({ ...options, timeouts: { get: 40, put: 40 } })
+                  try {
+                    const digest = createHash("sha256").update(`blob-${slug}`).digest("hex")
+                    await writeFile(ws, `.flows/cas/${digest}`, `blob-${slug}`)
+                    for (let i = 0; i <= Cache.findMissingTimeoutLimit; i++) {
+                      const key = `k-${slug}-${i}`
+                      await store.put(key, {
+                        key,
                         target: "Shell.Build",
                         label: "//:b",
                         exitOk: true,
-                        output: {
-                          kind: "build-artifacts",
-                          manifests: [{
-                            outDirs: ["dist"],
-                            entries: [{ path: "x.txt", kind: "file", digest: casDigest, executable: false, size: 7 }]
-                          }],
-                          files: []
-                        },
+                        output: { kind: "build", manifests: [], files: [{ path: "dist/x.txt", digest }] },
                         storedAt: new Date().toISOString()
                       })
                     }
                   } finally {
                     await store.close()
                   }
+                  expect(warns.slice(1)).toEqual([
+                    "smthrs: remote cache findMissing timed out; skipped one publication",
+                    `smthrs: remote cache disabled after a failure: PUT request failed: remote cache findMissing timed out ${Cache.findMissingTimeoutLimit} publications in a row`
+                  ])
+                  expect(puts).toBe(1)
                 } finally {
                   await new Promise<void>((resolve) => srv.close(() => resolve()))
                 }
-                expect(reqs).toBeGreaterThanOrEqual(1)
 
                 // Faulty Cache IO triggering rename/unlink combinedFailure
                 const badIo = {
