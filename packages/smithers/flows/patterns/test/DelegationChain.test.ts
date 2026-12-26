@@ -27,14 +27,6 @@ import { execute, executeExit } from "./Execute.ts"
 import { callsTo, payloadOf } from "./Graphs.ts"
 
 /**
- * One stub member, named by its role.
- *
- * `Graph.build` records a call's payload and the callee's schema IDENTITY; it
- * decodes nothing, and no case here executes the declaration. So one opaque
- * payload stands for every role the chain calls, and what each member is
- * HANDED is asserted from `node.payload`.
- */
-/**
  * A scripted member: a real `@smthrs/flow` flow, type-erased.
  *
  * `Flow.Any` states a declaration's schemas and annotations but not `.call`,
@@ -44,9 +36,38 @@ import { callsTo, payloadOf } from "./Graphs.ts"
  */
 type Scripted = Flow.Any & { readonly call: (payload: never) => Node.Node<unknown, unknown, never> }
 
-const stub = (name: string): Scripted =>
+// Graph construction and execution must agree on each stage's input.
+// The plan and review stages serve more than one call site.
+const optional = Schema.optionalKey(Schema.Unknown)
+const work = { leaf: Schema.Unknown, tier: Schema.String, goal: Schema.Unknown, budget: optional }
+const stages = {
+  refine: { prompt: Schema.Unknown },
+  plan: { input: optional, output: optional, review: optional, round: optional },
+  derisk: { output: Schema.Unknown },
+  weak: work,
+  strong: work,
+  review: {
+    stage: Schema.String,
+    leaf: optional,
+    tier: optional,
+    output: optional,
+    goal: optional,
+    plan: optional,
+    leaves: optional
+  },
+  settle: {
+    prompt: Schema.Unknown,
+    goal: Schema.Unknown,
+    plan: Schema.Unknown,
+    leaves: Schema.Unknown,
+    review: Schema.Unknown,
+    deriskExhausted: Schema.Boolean
+  }
+}
+
+const stub = (name: keyof typeof stages): Scripted =>
   Flow.make(name, {
-    payload: { input: Schema.Unknown },
+    payload: stages[name],
     success: Schema.Unknown,
     error: Schema.Unknown,
     body: Node.capture({ name }, (payload: unknown) => Node.succeed(payload))
@@ -548,12 +569,10 @@ const answer = (role: string, payload: unknown): unknown => {
   }
 }
 
-const opaque = Schema.optionalKey(Schema.Unknown)
-
 /** One scripted chain stage, forwarding whatever payload it is handed. */
-const roleFlow = (role: string, fields: Schema.Struct.Fields): Scripted =>
+const roleFlow = (role: keyof typeof stages): Scripted =>
   Flow.make(`delegation/${role}`, {
-    payload: fields,
+    payload: stages[role],
     success: Schema.Unknown,
     error: Schema.Unknown,
     body: Node.capture({ role }, function(this: { readonly role: string }, payload: unknown) {
@@ -563,30 +582,12 @@ const roleFlow = (role: string, fields: Schema.Struct.Fields): Scripted =>
 
 const scriptedChain = (maxDepth = 1): DelegationChain.DelegationChainFlow =>
   DelegationChain.make({
-    refine: roleFlow("refine", { prompt: opaque }),
-    plan: roleFlow("plan", { input: opaque, output: opaque, review: opaque, round: opaque }),
-    derisk: roleFlow("derisk", { output: opaque }),
-    execute: {
-      weak: roleFlow("weak", { leaf: opaque, tier: opaque, goal: opaque, budget: opaque }),
-      strong: roleFlow("strong", { leaf: opaque, tier: opaque, goal: opaque, budget: opaque })
-    },
-    review: roleFlow("review", {
-      stage: opaque,
-      leaf: opaque,
-      tier: opaque,
-      output: opaque,
-      goal: opaque,
-      plan: opaque,
-      leaves: opaque
-    }),
-    settle: roleFlow("settle", {
-      prompt: opaque,
-      goal: opaque,
-      plan: opaque,
-      leaves: opaque,
-      review: opaque,
-      deriskExhausted: opaque
-    }),
+    refine: roleFlow("refine"),
+    plan: roleFlow("plan"),
+    derisk: roleFlow("derisk"),
+    execute: { weak: roleFlow("weak"), strong: roleFlow("strong") },
+    review: roleFlow("review"),
+    settle: roleFlow("settle"),
     tierOrder: ["weak", "strong"],
     maxDepth,
     maxDeriskRounds: 1
@@ -660,33 +661,18 @@ describe("DelegationChain declaration execution", () => {
       })
     )
     const weak = Flow.make("delegation/weak-retried", {
-      payload: { leaf: opaque, tier: opaque, goal: opaque, budget: opaque },
+      payload: work,
       success: Schema.Unknown,
       error: Schema.Unknown,
       body: ({ goal }: { readonly goal?: unknown }) => flaky.call({ goal })
     }) as unknown as Scripted
     const chain = DelegationChain.make({
-      refine: roleFlow("refine", { prompt: opaque }),
-      plan: roleFlow("plan", { input: opaque, output: opaque, review: opaque, round: opaque }),
-      derisk: roleFlow("derisk", { output: opaque }),
-      execute: { weak, strong: roleFlow("strong", { leaf: opaque, tier: opaque, goal: opaque, budget: opaque }) },
-      review: roleFlow("review", {
-        stage: opaque,
-        leaf: opaque,
-        tier: opaque,
-        output: opaque,
-        goal: opaque,
-        plan: opaque,
-        leaves: opaque
-      }),
-      settle: roleFlow("settle", {
-        prompt: opaque,
-        goal: opaque,
-        plan: opaque,
-        leaves: opaque,
-        review: opaque,
-        deriskExhausted: opaque
-      }),
+      refine: roleFlow("refine"),
+      plan: roleFlow("plan"),
+      derisk: roleFlow("derisk"),
+      execute: { weak, strong: roleFlow("strong") },
+      review: roleFlow("review"),
+      settle: roleFlow("settle"),
       tierOrder: ["weak", "strong"],
       maxDepth: 1,
       maxDeriskRounds: 1

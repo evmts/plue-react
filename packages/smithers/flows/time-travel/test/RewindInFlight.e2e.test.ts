@@ -63,16 +63,16 @@ const waitForHeartbeatAfter = (
 const waitUntilStale = (filename: string, runId: string) =>
   Effect.gen(function*() {
     const staleAfterMs = Duration.toMillis(heartbeatStaleAfter)
-    const deadline = Date.now() + staleAfterMs + 15_000
-    let observed = yield* readLiveRow(filename, runId)
-    while (
-      observed.heartbeat_at_ms !== null &&
-      Date.now() - observed.heartbeat_at_ms <= staleAfterMs &&
-      Date.now() < deadline
-    ) {
-      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50)))
-      observed = yield* readLiveRow(filename, runId)
-    }
+    // SIGKILL and ESRCH have already established that the owner is dead.
+    // Read its final heartbeat, wait through the real lease boundary and
+    // reopen SQLite to verify it. Rebuilding the layers every 50 ms while
+    // the clock advances cannot make the lease expire any sooner.
+    const final = yield* readLiveRow(filename, runId)
+    if (final.heartbeat_at_ms === null) throw new Error("dead owner has no heartbeat")
+    const remaining = final.heartbeat_at_ms + staleAfterMs + 1 - Date.now()
+    if (remaining > 0) yield* Effect.sleep(Duration.millis(remaining))
+    const observed = yield* readLiveRow(filename, runId)
+    expect(observed.heartbeat_at_ms).toBe(final.heartbeat_at_ms)
     if (observed.heartbeat_at_ms === null || Date.now() - observed.heartbeat_at_ms <= staleAfterMs) {
       throw new Error(`dead owner did not become stale: ${JSON.stringify(observed)}`)
     }

@@ -23,9 +23,12 @@ const reasons = new Map([
  * time separately and count rows including source groups, never a test pass rate.
  * Failures and confinement retries each include up to four longest examples
  * with host-approved names and zero-based shard indices for evidence links.
- * For a measured retry only, testFiles can identify the first failing file.
+ * testFiles can identify a failure in the final run or a measured discarded attempt.
  * The host supplies a map per package directory at this revision, keyed by
  * SHA-256 of the package-relative test path. Never echo a path from a receipt.
+ * For grouped Vitest units, testGroups lists approved parent labels. The
+ * suffix names a batch, not its failing file. Rank up to four distinct files
+ * by the time spent in their discarded group, separately from direct tests.
  * An optional strict budget counts executions taking at least budgetMs.
  * Successful and failed executions are separate. Queueing is outside this measure.
  * failedShards also keeps counts and four examples per failing shard so that
@@ -35,8 +38,9 @@ export function workspaceResults(
   expected: number,
   shards: ReadonlyArray<WorkspaceShard>,
   labels: ReadonlyMap<string, string> = new Map(),
-  { budgetMs, testFiles }: {
+  { budgetMs, testFiles, testGroups }: {
     readonly budgetMs?: number
+    readonly testGroups?: ReadonlySet<string>
     readonly testFiles?: ReadonlyMap<string, ReadonlyMap<string, string>>
   } = {}
 ) {
@@ -59,6 +63,37 @@ export function workspaceResults(
   const failedShards: Array<{ shard: number; count: number; examples: Array<Sample> }> = []
   const failedAttempts: Array<Sample> = []
   const discardedTests: Array<Sample & { file: string }> = []
+  type Group = { file: string; ms: number; shard: number }
+  const failedTests: Array<Group> = []
+  const discardedGroups: Array<Group> = []
+  const orderGroups = (a: Group, b: Group) =>
+    b.ms - a.ms || a.shard - b.shard || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)
+  const rankGroup = (groups: Array<Group>, entry: Group) => {
+    const existing = groups.findIndex((sample) => sample.file === entry.file)
+    if (existing >= 0) {
+      if (orderGroups(entry, groups[existing]!) >= 0) return
+      groups.splice(existing, 1)
+    }
+    groups.push(entry)
+    groups.sort(orderGroups)
+    if (groups.length > 4) groups.pop()
+  }
+  // A unit suffix identifies a batch. Only a digest resolved against the
+  // recorded package can identify which file actually failed.
+  const resolveTest = (label: string, key: unknown) => {
+    if (!testFiles || typeof key !== "string" || !/^[a-f0-9]{64}$/.test(key)) return
+    const separator = label.indexOf("#")
+    const parent = separator < 0 ? label : label.slice(0, separator)
+    if (separator >= 0 && (!testGroups?.has(parent) ||
+      !/^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(label.slice(separator + 1))
+    )) return
+    const pkg = /^\/\/([\w./-]*):[\w.-]+$/.exec(parent)?.[1]
+    if (pkg === undefined || pkg.includes("..") || pkg.startsWith("/")) return
+    const file = testFiles.get(pkg)?.get(key)
+    if (!file || file.length > 180 || file.includes("..") ||
+      !/^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(file)) return
+    return pkg ? pkg + "/" + file : file
+  }
   const compare = (a: Sample, b: Sample) =>
     b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
   // Bound the examples during ingestion. Totals still include every row.
@@ -128,6 +163,8 @@ export function workspaceResults(
         const failure = { name: displayName(row.label), ms: row.durationMs, shard: index }
         rank(failures, failure)
         rank(examples, failure)
+        const file = resolveTest(row.label, row.failedTestKey)
+        if (file) rankGroup(failedTests, { file, shard: index, ms: row.durationMs })
       }
       // Aggregate policy counts cannot identify which targets actually retried.
       if (status === "ran" && reason === "confinement") {
@@ -141,16 +178,10 @@ export function workspaceResults(
           failedMs += ms
           const sample = { name: displayName(row.label), ms, shard: index }
           rank(failedAttempts, sample)
-          const key = row.discardedTestKey
-          if (testFiles && typeof key === "string" && /^[a-f0-9]{64}$/.test(key)) {
-            const pkg = /^\/\/([\w./-]*):[\w.-]+$/.exec(row.label)?.[1]
-            const file = pkg === undefined ? undefined : testFiles.get(pkg)?.get(key)
-            if (
-              file && file.length <= 180 && !file.includes("..") &&
-              /^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(file)
-            ) {
-              rank(discardedTests, { ...sample, file: pkg ? pkg + "/" + file : file })
-            }
+          const file = resolveTest(row.label, row.discardedTestKey)
+          if (file) {
+            if (row.label.includes("#")) rankGroup(discardedGroups, { file, shard: index, ms })
+            else rank(discardedTests, { ...sample, file })
           }
         }
         confined++
@@ -296,7 +327,9 @@ export function workspaceResults(
     repeated,
     confinement,
     failedAttempts,
+    failedTests,
     discardedTests,
+    discardedGroups,
     failedShards: failedShards.sort((a, b) => a.shard - b.shard),
     failures
   }

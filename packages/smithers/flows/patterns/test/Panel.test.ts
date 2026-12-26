@@ -10,13 +10,10 @@ import * as Panel from "../src/Panel.vibe"
 import { PatternError } from "../src/PatternError.ts"
 import { callsTo, payloadOf } from "./Graphs.ts"
 
-// A panelist and the moderator are separate declarations, because a
-// `@smthrs/flow` flow states the payload it takes and the two take different
-// ones. Counting calls by tag is what the old `FlowCall` count meant.
-// A panelist with no declared role is still handed the bare input, exactly as
-// before, which is what the payload cases below assert.
+// The panel forwards its input directly to members without a role. A flow
+// needs a struct here, while a custom member can accept a bare string.
 const participant = Flow.make("panelist", {
-  payload: { input: Schema.Unknown, role: Schema.Unknown },
+  payload: { input: Schema.Unknown, role: Schema.optionalKey(Schema.String) },
   success: Schema.Unknown,
   body: ({ input }) => Node.succeed(input)
 })
@@ -67,9 +64,10 @@ describe("Panel", () => {
 
     expect(Flow.isFlow(panel)).toBe(true)
     expect(panel.body({ input: "topic" }).ast._tag).toBe("AndThen")
-    const graph = Graph.build(panel, { input: "topic" })
+    const graph = Graph.build(panel, { input: { input: "topic" } })
     const joined = Graph.nodes(graph).filter((node) => node.kind === "All")
     expect(callsTo(graph, "panelist")).toHaveLength(2)
+    expect(callsTo(graph, "panelist").map(payloadOf)).toEqual([{ input: "topic" }, { input: "topic" }])
     expect(callsTo(graph, "moderator")).toHaveLength(1)
     expect(joined).toHaveLength(1)
     // The moderator waits for the fan-out: its `opinions` is the join's result,
@@ -152,7 +150,7 @@ describe("Panel", () => {
 
   it("puts each declared role in that panelist's call payload", () => {
     const panel = Panel.make({
-      panelists: { critic: participant, builder: participant, quiet: participant },
+      panelists: { critic: participant, builder: participant, quiet: { call: (topic: string) => Node.succeed(topic) } },
       moderator,
       roles: { critic: "find the flaw", builder: "find the fix" }
     })
@@ -182,7 +180,7 @@ describe("Panel", () => {
       moderator,
       concurrency: 2
     })
-    const graph = Graph.build(panel, { input: "topic" })
+    const graph = Graph.build(panel, { input: { input: "topic" } })
 
     expect(Graph.nodes(graph).filter((node) => node.kind === "All")).toHaveLength(2)
     expect(callsTo(graph, "panelist")).toHaveLength(3)

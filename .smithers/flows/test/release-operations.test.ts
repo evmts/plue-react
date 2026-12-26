@@ -1,6 +1,6 @@
 import { Effect, Exit, Schema } from "effect"
 import assert from "node:assert/strict"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
@@ -124,6 +124,27 @@ test("interrupting the run stops the gate in flight and starts no later gate", a
   assert.equal(calls, 1, "an interrupted gate is not red, so no later gate starts")
 })
 
+// Both tests need real, nonempty locks. Pack a local dependency so that a
+// registry outage or a network-isolated build cannot change the result.
+const seedLocks = async (root: string, run: RunCommand, signal: AbortSignal) => {
+  const opts = { signal }
+  const dependency = join(root, "dependency")
+  await mkdir(dependency)
+  await writeFile(join(dependency, "package.json"), JSON.stringify({ name: "locks-dependency", version: "1.0.0" }))
+  await run("npm", ["pack", "./dependency", "--offline", "--ignore-scripts"], opts)
+  await writeFile(
+    join(root, "package.json"),
+    JSON.stringify({
+      name: "release-locks-fixture",
+      private: true,
+      dependencies: { "locks-dependency": "file:./locks-dependency-1.0.0.tgz" }
+    }) + "\n"
+  )
+  await writeFile(join(root, "pnpm-workspace.yaml"), "packages: []\n")
+  await run("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], opts)
+  await run("bun", ["install", "--lockfile-only", "--ignore-scripts"], opts)
+}
+
 test("release preparation keeps pnpm selectors npm-compatible and both frozen installs usable", {
   timeout: 120_000
 }, async (t) => {
@@ -131,17 +152,7 @@ test("release preparation keeps pnpm selectors npm-compatible and both frozen in
   t.after(() => rm(root, { recursive: true, force: true }))
   const run = commandRunner(root)
   const opts = { signal: t.signal }
-  await writeFile(
-    join(root, "package.json"),
-    JSON.stringify({
-      name: "release-locks-fixture",
-      private: true,
-      dependencies: { effect: "4.0.5" }
-    }) + "\n"
-  )
-  await writeFile(join(root, "pnpm-workspace.yaml"), "packages: []\n")
-  await run("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], opts)
-  await run("bun", ["install", "--lockfile-only", "--ignore-scripts"], opts)
+  await seedLocks(root, run, t.signal)
   const workspace = "packages: []\noverrides:\n  \"a@1>b\": \"2.0.0\"\n  \"@scope/a@1>@other/b\": \"3.0.0\"\n"
   await writeFile(join(root, "pnpm-workspace.yaml"), workspace)
 
@@ -156,7 +167,11 @@ test("release preparation keeps pnpm selectors npm-compatible and both frozen in
   assert.equal(await readFile(join(root, "pnpm-workspace.yaml"), "utf8"), workspace)
   const lock = await readFile(join(root, "pnpm-lock.yaml"), "utf8")
   await run("pnpm", ["install", "--frozen-lockfile", "--ignore-scripts"], opts)
+  const installed = join(root, "node_modules", "locks-dependency", "package.json")
+  assert.equal(JSON.parse(await readFile(installed, "utf8")).version, "1.0.0")
+  await rm(join(root, "node_modules"), { recursive: true })
   await run("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], opts)
+  assert.equal(JSON.parse(await readFile(installed, "utf8")).version, "1.0.0")
   assert.equal(await readFile(join(root, "pnpm-lock.yaml"), "utf8"), lock)
 })
 
@@ -166,18 +181,7 @@ test("release preparation restores the manifest and tracked lock when Bun remove
   const root = await mkdtemp(join(tmpdir(), "release-empty-lock-"))
   t.after(() => rm(root, { recursive: true, force: true }))
   const run = commandRunner(root)
-  const opts = { signal: t.signal }
-  await writeFile(
-    join(root, "package.json"),
-    JSON.stringify({
-      name: "release-locks-fixture",
-      private: true,
-      dependencies: { effect: "4.0.5" }
-    }) + "\n"
-  )
-  await writeFile(join(root, "pnpm-workspace.yaml"), "packages: []\n")
-  await run("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], opts)
-  await run("bun", ["install", "--lockfile-only", "--ignore-scripts"], opts)
+  await seedLocks(root, run, t.signal)
   const lock = await readFile(join(root, "bun.lock"), "utf8")
   const manifest = JSON.stringify({ name: "release-locks-fixture", private: true }) + "\n"
   await writeFile(join(root, "package.json"), manifest)

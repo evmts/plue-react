@@ -746,10 +746,17 @@ describe("executable revalidation across targets", () => {
     await write(root, "tool", "#!/bin/sh\necho first\n")
     const tool = Path.join(root, "tool")
     const memo = new Map<string, { readonly identity: string; readonly digest: string }>()
+    // The injected clock treats this tool as old. Give the original bytes a distinct
+    // mtime even when both writes fall in the same filesystem clock tick.
+    await Fs.utimes(tool, 1, 1)
     const first = await PackageRunner.currentExecutableDigest(memo, tool, settled)
+    expect(memo.size).toBe(1)
     const handle = await Fs.open(tool, "r+")
-    await handle.write("#!/bin/sh\necho other\n", 0)
-    await handle.close()
+    try {
+      await handle.write("#!/bin/sh\necho other\n", 0)
+    } finally {
+      await handle.close()
+    }
     const second = await PackageRunner.currentExecutableDigest(memo, tool, settled)
     expect(second).not.toBe(first)
     expect(second).toBe(await PackageTree.digestFileBytes(tool))
@@ -761,6 +768,13 @@ describe("executable revalidation across targets", () => {
     const tool = Path.join(root, "tool")
     const memo = new Map<string, { readonly identity: string; readonly digest: string }>()
     expect(await PackageRunner.currentExecutableDigest(memo, tool)).toBe(await PackageTree.digestFileBytes(tool))
+    expect(memo.size).toBe(0)
+    // With the real clock a same-tick rewrite must reread even when the size stays equal.
+    const first = await PackageTree.digestFileBytes(tool)
+    await Fs.writeFile(tool, "#!/bin/sh\necho other\n")
+    const second = await PackageRunner.currentExecutableDigest(memo, tool)
+    expect(second).not.toBe(first)
+    expect(second).toBe(await PackageTree.digestFileBytes(tool))
     expect(memo.size).toBe(0)
   })
 

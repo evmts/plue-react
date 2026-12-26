@@ -25,7 +25,7 @@ const check = Flow.make("reserved/check", {
 })
 
 const card = Flow.make("reserved/card", {
-  payload: { column: Schema.Unknown, item: Schema.Unknown, previous: Schema.Unknown },
+  payload: { column: Schema.Unknown, item: Schema.Unknown, previous: Schema.optionalKey(Schema.Unknown) },
   success: Schema.Unknown,
   error: Schema.Unknown,
   body: ({ column, item, previous }) =>
