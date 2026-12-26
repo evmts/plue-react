@@ -371,15 +371,23 @@ const parameters = (spec: Json, operation: Operation): Effect.Effect<ReadonlyArr
 
 const JSON_MEDIA = /^application\/(?:[\w.+-]+\+)?json(?:\s*;.*)?$/i
 
-const requestBody = (spec: Json, operation: Operation): Effect.Effect<"none" | "optional" | "required", OpenApiError> =>
+interface RequestBody {
+  readonly required: boolean
+  readonly media: string
+}
+
+const requestBody = (spec: Json, operation: Operation): Effect.Effect<RequestBody | undefined, OpenApiError> =>
   Effect.gen(function*() {
-    if (operation.node.requestBody === undefined) return "none"
+    if (operation.node.requestBody === undefined) return undefined
     const node = yield* resolveRef(spec, operation.node.requestBody, `${operation.operationId} requestBody`)
     const content = node.content
-    if (!isObject(content) || !Object.keys(content).some((media) => JSON_MEDIA.test(media))) {
+    const media = isObject(content)
+      ? Object.keys(content).find((type) => JSON_MEDIA.test(type) && !UNSAFE_HEADER_VALUE.test(type))
+      : undefined
+    if (media === undefined) {
       return yield* fail("invalid_spec", `${operation.operationId} requestBody has no JSON media type.`)
     }
-    return node.required === true ? "required" : "optional"
+    return { media, required: node.required === true }
   })
 
 const group = (members: ReadonlyArray<Parameter>, header: boolean): Schema.Top => {
@@ -393,7 +401,7 @@ const group = (members: ReadonlyArray<Parameter>, header: boolean): Schema.Top =
 
 const inputSchemaOf = (
   declared: ReadonlyArray<Parameter>,
-  body: "none" | "optional" | "required"
+  body: RequestBody | undefined
 ): Schema.Codec<OperationInput> => {
   const fields: Record<string, Schema.Top> = {}
   for (const location of ["path", "query", "header"] as const) {
@@ -404,7 +412,7 @@ const inputSchemaOf = (
       ? schema
       : Schema.optionalKey(schema)
   }
-  if (body !== "none") fields.body = body === "required" ? Schema.Json : Schema.optionalKey(Schema.Json)
+  if (body !== undefined) fields.body = body.required ? Schema.Json : Schema.optionalKey(Schema.Json)
   return Schema.Struct(fields) as unknown as Schema.Codec<OperationInput>
 }
 
@@ -561,7 +569,7 @@ interface Bound {
 const operationFlow = (
   operation: Operation,
   declared: ReadonlyArray<Parameter>,
-  body: "none" | "optional" | "required",
+  body: RequestBody | undefined,
   bound: Bound,
   namespace: string | undefined
 ): OperationFlow => {
@@ -606,7 +614,7 @@ const operationFlow = (
       if (UNSAFE_HEADER_VALUE.test(text)) return fail("invalid_input", `Header ${name} has an unsafe value.`)
       headers[name] = text
     }
-    if (input.body !== undefined) headers["content-type"] = "application/json"
+    if (input.body !== undefined && body !== undefined) headers["content-type"] = body.media
     // Static headers win, so a call cannot replace the host's credential.
     return Effect.succeed({ ...headers, ...bound.headers })
   }
@@ -626,16 +634,18 @@ const operationFlow = (
       const base = HttpClientRequest.make(method.toUpperCase() as "GET")(url, { headers })
       const request = input.body === undefined
         ? base
-        : HttpClientRequest.bodyText(base, JSON.stringify(input.body), "application/json")
+        : HttpClientRequest.bodyText(base, JSON.stringify(input.body), headers["content-type"])
       const http = forCredentials(yield* HttpClient.HttpClient)
       return yield* http.execute(request).pipe(
         Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
         Effect.flatMap((response) =>
           response.status >= 200 && response.status < 300
-            ? Effect.map(readBounded(response, bound.maxResponseBytes), (bytes): OperationOutput => ({
-              status: response.status,
-              body: parseBody(bytes, response.headers["content-type"])
-            }))
+            ? method === "head"
+              ? Effect.succeed<OperationOutput>({ status: response.status, body: null })
+              : Effect.map(readBounded(response, bound.maxResponseBytes), (bytes): OperationOutput => ({
+                status: response.status,
+                body: parseBody(bytes, response.headers["content-type"])
+              }))
             : Effect.fail(httpError(
               `${label} answered HTTP ${response.status}.`,
               response.status === 408 || response.status === 429 || (safe && response.status >= 500),

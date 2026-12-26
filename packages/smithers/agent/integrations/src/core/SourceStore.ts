@@ -27,7 +27,7 @@
  *   no container needs the connection-wide `*`.
  * - **One transaction per sync page.** `commit` applies a page of changes,
  *   runs the mark-and-sweep a fresh full listing needs, and advances the
- *   stream's cursor in `smithers_integration_cursors` together, so a crash
+ *   stream's cursor in `smithers_integration_streams` together, so a crash
  *   leaves either all of it or none of it.
  *
  * `validate` answers, for references a run kept, whether each is still the
@@ -43,7 +43,6 @@ import { affectedRows, DurableWriter } from "@smthrs/database/DurableWriter"
 import { Context, Effect, Layer, Option, Ref, Schema, Semaphore } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import type { Fragment } from "effect/sql/Statement"
-import * as CursorStore from "./CursorStore.ts"
 import { IntegrationError, isIntegrationError } from "./IntegrationError.ts"
 import * as SourceRecord from "./SourceRecord.ts"
 import type { Changes } from "./Sync.ts"
@@ -186,6 +185,8 @@ export interface ApplyReport {
  * @since 1.0.0
  */
 export interface Page {
+  /** Supply the checkpoint used to fetch this page to reject intervening commits. */
+  readonly expected?: Checkpoint
   readonly provider: string
   readonly connectionId: string
   readonly stream: string
@@ -205,6 +206,8 @@ export interface CommitReport extends ApplyReport {
   /** Whether a full listing is still in progress after this page. */
   readonly sweeping: boolean
 }
+
+type ReadCheckpoint = (connectionId: string, stream: string) => Effect.Effect<Checkpoint, IntegrationError>
 
 /**
  * The store service.
@@ -235,10 +238,27 @@ export interface SourceStore {
     connectionId: string,
     containerId?: string | undefined
   ) => Effect.Effect<boolean, IntegrationError>
+  /**
+   * Read the cursor and revision together. Implement this only when `commit`
+   * checks `expected` atomically. Without it, serialize syncs per stream.
+   */
+  readonly checkpoint?: ReadCheckpoint | undefined
   /** The committed cursor of one stream, or `null` before its first page. */
   readonly cursor: (connectionId: string, stream: string) => Effect.Effect<string | null, IntegrationError>
   /** Applies one page, sweeps a completed full listing, and advances the cursor, in one transaction. */
   readonly commit: (page: Page) => Effect.Effect<CommitReport, IntegrationError>
+}
+
+/**
+ * A store that rejects a mismatched `expected` cursor or revision before
+ * changing any records. Every successful page advances the revision by one,
+ * even when the cursor stays the same.
+ *
+ * @category services
+ * @since 1.0.0
+ */
+export interface CheckpointedSourceStore extends SourceStore {
+  readonly checkpoint: ReadCheckpoint
 }
 
 /**
@@ -252,9 +272,8 @@ export const SourceStore: Context.Service<SourceStore, SourceStore> = Context.Se
 )
 
 /**
- * The key a stream's cursor is stored under in the cursor table:
- * `connectionId:stream`. Connection ids carry no colon, so the key is
- * unambiguous.
+ * Legacy sync key used before stream positions were separated from polling.
+ * @deprecated Read positions using SourceStore.cursor instead.
  *
  * @category getters
  * @since 1.0.0
@@ -330,6 +349,7 @@ type Decision = "insert" | "replace" | "keep"
  * copy the way a provider's deletion at the same time does.
  */
 interface Current {
+  readonly observedAtMs: number
   readonly stored: Stored
   readonly swept: boolean
 }
@@ -348,7 +368,7 @@ const decide = (current: Current | undefined, candidate: SourceRecord.SourceReco
   if (current.swept) return "replace"
   if (stored.revoked !== revokedNow) return "replace"
   if (revokedNow) return "keep"
-  return candidate.retrievedAtMs > stored.record.retrievedAtMs && content(candidate) !== content(stored.record)
+  return candidate.retrievedAtMs > current.observedAtMs && content(candidate) !== content(stored.record)
     ? "replace"
     : "keep"
 }
@@ -356,7 +376,29 @@ const decide = (current: Current | undefined, candidate: SourceRecord.SourceReco
 const isRevokedIn = (markers: ReadonlySet<string>, record: SourceRecord.SourceRecord): boolean =>
   markers.has(WILDCARD) || SourceRecord.containers(record).some((container) => markers.has(container))
 
-interface StreamState {
+/**
+ * A single stream position read before a provider request.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Checkpoint {
+  readonly cursor: string | null
+  readonly revision: number
+}
+
+const emptyStream: StreamState = { generation: 0, sweeping: false, revision: 0, cursor: null }
+
+const checkpointOf = ({ cursor, revision }: StreamState): Checkpoint => ({ cursor, revision })
+
+const stalePage = () =>
+  new IntegrationError(
+    "delivery-failed",
+    "Another sync advanced this stream while the page was being read.",
+    { retryable: true }
+  )
+
+interface StreamState extends Checkpoint {
   readonly generation: number
   readonly sweeping: boolean
 }
@@ -366,6 +408,7 @@ interface Tables {
   readonly read: (connectionId: string, externalId: string) => Effect.Effect<Current | undefined, IntegrationError>
   /** Writes a copy the rules decided on; a written copy is never swept. */
   readonly write: (stored: Stored) => Effect.Effect<void, IntegrationError>
+  readonly observe: (record: SourceRecord.SourceRecord) => Effect.Effect<void, IntegrationError>
   readonly mark: (
     connectionId: string,
     externalId: string,
@@ -386,7 +429,6 @@ interface Tables {
     generation: number,
     nowMs: number
   ) => Effect.Effect<number, IntegrationError>
-  readonly setCursor: (key: string, cursor: string) => Effect.Effect<void, IntegrationError>
 }
 
 const emptyReport: ApplyReport = { inserted: 0, updated: 0, unchanged: 0, tombstoned: 0 }
@@ -411,6 +453,12 @@ const applyAll = (
       const decision = decide(current, candidate, revokedNow)
       if (decision !== "keep") {
         yield* tables.write({ record: candidate, revoked: revokedNow, stream: current?.stored.stream ?? null })
+      } else if (
+        current !== undefined && candidate.retrievedAtMs > current.observedAtMs &&
+        SourceRecord.compare(current.stored.record, candidate) === 0
+      ) {
+        // Preserve the reference timestamp while fencing out delayed observations.
+        yield* tables.observe(candidate)
       }
       if (mark !== undefined) yield* tables.mark(record.connectionId, record.externalId, mark.stream, mark.generation)
       report = {
@@ -475,20 +523,28 @@ const commitPage = (
 ): Effect.Effect<CommitReport, IntegrationError> =>
   Effect.gen(function*() {
     const previous = yield* tables.stream(page.connectionId, page.stream)
-    const state: StreamState = page.changes.reset
-      ? { generation: previous.generation + 1, sweeping: true }
-      : previous
-    const applied = yield* applyAll(tables, records, { stream: page.stream, generation: state.generation })
-    const sweep = state.sweeping && page.changes.done
-    const swept = sweep ? yield* tables.sweep(page.connectionId, page.stream, state.generation, nowMs) : 0
-    yield* tables.setStream(page.connectionId, page.stream, {
-      generation: state.generation,
-      sweeping: !sweep && state.sweeping
-    }, nowMs)
-    if (page.changes.cursor !== null) {
-      yield* tables.setCursor(cursorKey(page.connectionId, page.stream), page.changes.cursor)
+    if (
+      page.expected !== undefined &&
+      (previous.revision !== page.expected.revision || previous.cursor !== page.expected.cursor)
+    ) {
+      return yield* Effect.fail(stalePage())
     }
-    return { ...applied, swept, sweeping: !sweep && state.sweeping }
+    const generation = previous.generation + (page.changes.reset ? 1 : 0)
+    const listing = page.changes.reset || previous.sweeping
+    const sweeping = listing && !page.changes.done
+    // Claim the revision before touching any records. The SQL compare-and-set
+    // also guards competing writers in separate transactions.
+    yield* tables.setStream(page.connectionId, page.stream, {
+      generation,
+      sweeping,
+      revision: previous.revision + 1,
+      cursor: page.changes.cursor ?? previous.cursor
+    }, nowMs)
+    const applied = yield* applyAll(tables, records, { stream: page.stream, generation })
+    const swept = listing && page.changes.done
+      ? yield* tables.sweep(page.connectionId, page.stream, generation, nowMs)
+      : 0
+    return { ...applied, swept, sweeping }
   })
 
 const classify = (
@@ -535,17 +591,14 @@ const newestFirst = (left: SourceRecord.SourceRecord, right: SourceRecord.Source
 // Memory backend.
 // ---------------------------------------------------------------------------
 
-interface MemoryRow {
-  readonly stored: Stored
+interface MemoryRow extends Current {
   readonly seenGeneration: number
-  readonly swept: boolean
 }
 
 interface MemoryState {
   readonly records: Map<string, MemoryRow>
   readonly streams: Map<string, StreamState>
   readonly revocations: Map<string, Set<string>>
-  readonly cursors: Map<string, string>
 }
 
 const pair = (left: string, right: string): string => JSON.stringify([left, right])
@@ -553,20 +606,29 @@ const pair = (left: string, right: string): string => JSON.stringify([left, righ
 const cloneState = (state: MemoryState): MemoryState => ({
   records: new Map(state.records),
   streams: new Map(state.streams),
-  revocations: new Map(Array.from(state.revocations, ([id, markers]) => [id, new Set(markers)])),
-  cursors: new Map(state.cursors)
+  revocations: new Map(Array.from(state.revocations, ([id, markers]) => [id, new Set(markers)]))
 })
 
 const memoryTables = (draft: MemoryState): Tables => ({
   read: (connectionId, externalId) =>
     Effect.sync(() => {
       const row = draft.records.get(pair(connectionId, externalId))
-      return row === undefined ? undefined : { stored: row.stored, swept: row.swept }
+      return row
     }),
   write: (stored) =>
     Effect.sync(() => {
       const key = pair(stored.record.connectionId, stored.record.externalId)
-      draft.records.set(key, { stored, seenGeneration: draft.records.get(key)?.seenGeneration ?? 0, swept: false })
+      draft.records.set(key, {
+        stored,
+        observedAtMs: stored.record.retrievedAtMs,
+        seenGeneration: draft.records.get(key)?.seenGeneration ?? 0,
+        swept: false
+      })
+    }),
+  observe: (record) =>
+    Effect.sync(() => {
+      const key = pair(record.connectionId, record.externalId)
+      draft.records.set(key, { ...draft.records.get(key)!, observedAtMs: record.retrievedAtMs })
     }),
   mark: (connectionId, externalId, stream, generation) =>
     Effect.sync(() => {
@@ -575,8 +637,7 @@ const memoryTables = (draft: MemoryState): Tables => ({
       draft.records.set(key, { ...row, stored: { ...row.stored, stream }, seenGeneration: generation })
     }),
   markers: (connectionId) => Effect.sync(() => new Set(draft.revocations.get(connectionId) ?? [])),
-  stream: (connectionId, stream) =>
-    Effect.sync(() => draft.streams.get(pair(connectionId, stream)) ?? { generation: 0, sweeping: false }),
+  stream: (connectionId, stream) => Effect.sync(() => draft.streams.get(pair(connectionId, stream)) ?? emptyStream),
   setStream: (connectionId, stream, state) =>
     Effect.sync(() => void draft.streams.set(pair(connectionId, stream), state)),
   sweep: (connectionId, stream, generation, nowMs) =>
@@ -596,8 +657,7 @@ const memoryTables = (draft: MemoryState): Tables => ({
         swept += 1
       }
       return swept
-    }),
-  setCursor: (key, cursor) => Effect.sync(() => void draft.cursors.set(key, cursor))
+    })
 })
 
 /**
@@ -607,12 +667,11 @@ const memoryTables = (draft: MemoryState): Tables => ({
  * @category constructors
  * @since 1.0.0
  */
-export const makeMemory: Effect.Effect<SourceStore> = Effect.gen(function*() {
+export const makeMemory: Effect.Effect<CheckpointedSourceStore> = Effect.gen(function*() {
   const state = yield* Ref.make<MemoryState>({
     records: new Map(),
     streams: new Map(),
-    revocations: new Map(),
-    cursors: new Map()
+    revocations: new Map()
   })
   const lock = yield* Semaphore.make(1)
 
@@ -647,7 +706,7 @@ export const makeMemory: Effect.Effect<SourceStore> = Effect.gen(function*() {
       })
     )
 
-  return SourceStore.of({
+  return {
     apply: (records) =>
       Effect.flatMap(admitAll(records), (admitted) => transact((tables) => applyAll(tables, admitted))),
     get: (connectionId, externalId) =>
@@ -699,15 +758,20 @@ export const makeMemory: Effect.Effect<SourceStore> = Effect.gen(function*() {
         return markers !== undefined &&
           (markers.has(WILDCARD) || (containerId !== undefined && markers.has(containerId)))
       }),
+    checkpoint: (connectionId, stream) =>
+      Effect.map(
+        Ref.get(state),
+        (current) => checkpointOf(current.streams.get(pair(connectionId, stream)) ?? emptyStream)
+      ),
     cursor: (connectionId, stream) =>
-      Effect.map(Ref.get(state), (current) => current.cursors.get(cursorKey(connectionId, stream)) ?? null),
+      Effect.map(Ref.get(state), (current) => current.streams.get(pair(connectionId, stream))?.cursor ?? null),
     commit: (page) =>
       Effect.gen(function*() {
         const records = yield* admitPage(page)
         const nowMs = yield* now
         return yield* transact((tables) => commitPage(tables, page, records, nowMs))
       })
-  })
+  } satisfies CheckpointedSourceStore
 })
 
 /**
@@ -733,6 +797,7 @@ interface Row {
   readonly created_at_ms: number | null
   readonly updated_at_ms: number | null
   readonly version: string | null
+  readonly observed_at_ms: number | null
   readonly retrieved_at_ms: number
   readonly access_scope: SourceRecord.AccessScope
   readonly access_container_id: string | null
@@ -791,7 +856,7 @@ const fromRow = (row: Row): Effect.Effect<Stored, IntegrationError> =>
 
 /**
  * A store over the `smithers_integration_records` table and its companions,
- * sharing the database, and the cursor table, with `CursorStore.makeSql`.
+ * sharing the database with `CursorStore.makeSql`.
  *
  * Requires `Core.Migrations` to have run. Writes go through the durable
  * writer, so each `apply`, `commit` and revocation is one serialized
@@ -800,10 +865,13 @@ const fromRow = (row: Row): Effect.Effect<Stored, IntegrationError> =>
  * @category constructors
  * @since 1.0.0
  */
-export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | DurableWriter> = Effect.gen(function*() {
+export const makeSql: Effect.Effect<
+  CheckpointedSourceStore,
+  never,
+  SqlClient.SqlClient | DurableWriter
+> = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   const writer = yield* DurableWriter
-  const cursors = yield* CursorStore.makeSql
 
   const transact = <A>(operation: string, body: Effect.Effect<A, IntegrationError>) =>
     writer.write(body).pipe(Effect.mapError(storeError(operation)))
@@ -824,20 +892,24 @@ export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | Du
           const row = rows[0]
           return row === undefined
             ? Effect.succeed(undefined)
-            : Effect.map(fromRow(row), (stored) => ({ stored, swept: Number(row.swept) === 1 }))
+            : Effect.map(fromRow(row), (stored) => ({
+              stored,
+              observedAtMs: Number(row.observed_at_ms ?? row.retrieved_at_ms),
+              swept: Number(row.swept) === 1
+            }))
         })
       ),
     write: ({ record, revoked }) =>
       sql`INSERT INTO smithers_integration_records (
           connection_id, external_id, provider, kind, url, author_id, author_label, created_at_ms, updated_at_ms,
           version, retrieved_at_ms, access_scope, access_container_id, thread_container_id, thread_id, parent_id,
-          text, deleted, payload_json, revoked, swept
+          text, deleted, payload_json, revoked, swept, observed_at_ms
         ) VALUES (
           ${record.connectionId}, ${record.externalId}, ${record.provider}, ${record.kind}, ${record.url},
           ${record.author?.id ?? null}, ${record.author?.label ?? null}, ${record.createdAtMs}, ${record.updatedAtMs},
           ${record.version}, ${record.retrievedAtMs}, ${record.access.scope}, ${record.access.containerId},
           ${record.thread.containerId}, ${record.thread.threadId}, ${record.thread.parentId}, ${record.text},
-          ${record.deleted ? 1 : 0}, ${JSON.stringify(record.payload)}, ${revoked ? 1 : 0}, 0
+          ${record.deleted ? 1 : 0}, ${JSON.stringify(record.payload)}, ${revoked ? 1 : 0}, 0, ${record.retrievedAtMs}
         )
         ON CONFLICT (connection_id, external_id) DO UPDATE SET
           provider = excluded.provider, kind = excluded.kind, url = excluded.url, author_id = excluded.author_id,
@@ -847,9 +919,15 @@ export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | Du
           access_container_id = excluded.access_container_id, thread_container_id = excluded.thread_container_id,
           thread_id = excluded.thread_id, parent_id = excluded.parent_id, text = excluded.text,
           deleted = excluded.deleted, payload_json = excluded.payload_json, revoked = excluded.revoked,
-          swept = 0`.pipe(
+          swept = 0, observed_at_ms = excluded.observed_at_ms`.pipe(
         Effect.asVoid,
         failAs("write")
+      ),
+    observe: (record) =>
+      sql`UPDATE smithers_integration_records SET observed_at_ms = ${record.retrievedAtMs}
+        WHERE connection_id = ${record.connectionId} AND external_id = ${record.externalId}`.pipe(
+        Effect.asVoid,
+        failAs("observe")
       ),
     mark: (connectionId, externalId, stream, generation) =>
       sql`UPDATE smithers_integration_records SET stream = ${stream}, seen_generation = ${generation}
@@ -861,30 +939,42 @@ export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | Du
         failAs("revocation read")
       ),
     stream: (connectionId, stream) =>
-      sql<{ readonly generation: number; readonly sweeping: number }>`SELECT generation, sweeping
+      sql<Checkpoint & { readonly generation: number; readonly sweeping: number }>`
+        SELECT generation, sweeping, revision, cursor
         FROM smithers_integration_streams WHERE connection_id = ${connectionId} AND stream = ${stream}`.pipe(
         Effect.map((rows) =>
           rows[0] === undefined
-            ? { generation: 0, sweeping: false }
-            : { generation: Number(rows[0].generation), sweeping: Number(rows[0].sweeping) === 1 }
+            ? emptyStream
+            : {
+              cursor: rows[0].cursor,
+              revision: Number(rows[0].revision),
+              generation: Number(rows[0].generation),
+              sweeping: Number(rows[0].sweeping) === 1
+            }
         ),
         failAs("stream read")
       ),
     setStream: (connectionId, stream, state, nowMs) =>
-      sql`INSERT INTO smithers_integration_streams (connection_id, stream, generation, sweeping, updated_at_ms)
-        VALUES (${connectionId}, ${stream}, ${state.generation}, ${state.sweeping ? 1 : 0}, ${nowMs})
+      sql`INSERT INTO smithers_integration_streams (
+          connection_id, stream, generation, sweeping, updated_at_ms, revision, cursor
+        ) VALUES (
+          ${connectionId}, ${stream}, ${state.generation}, ${state.sweeping ? 1 : 0},
+          ${nowMs}, ${state.revision}, ${state.cursor}
+        )
         ON CONFLICT (connection_id, stream) DO UPDATE SET generation = excluded.generation,
-          sweeping = excluded.sweeping, updated_at_ms = excluded.updated_at_ms`.pipe(
-        Effect.asVoid,
-        failAs("stream write")
+          sweeping = excluded.sweeping, updated_at_ms = excluded.updated_at_ms,
+          revision = excluded.revision, cursor = excluded.cursor
+        WHERE smithers_integration_streams.revision = excluded.revision - 1`.raw.pipe(
+        Effect.flatMap(affectedRows),
+        failAs("stream write"),
+        Effect.flatMap((count) => count === 1 ? Effect.void : Effect.fail(stalePage()))
       ),
     sweep: (connectionId, stream, generation, nowMs) =>
       sql`UPDATE smithers_integration_records
         SET deleted = 1, url = NULL, author_id = NULL, author_label = NULL, text = '', payload_json = 'null',
           retrieved_at_ms = ${nowMs}, swept = 1
         WHERE connection_id = ${connectionId} AND stream = ${stream} AND deleted = 0
-          AND seen_generation < ${generation}`.raw.pipe(Effect.flatMap(affectedRows), failAs("sweep")),
-    setCursor: (key, cursor) => cursors.set(key, cursor)
+          AND seen_generation < ${generation}`.raw.pipe(Effect.flatMap(affectedRows), failAs("sweep"))
   }
 
   const revoke = (connectionId: string, containerId: string) =>
@@ -917,7 +1007,7 @@ export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | Du
     ])
   }
 
-  return SourceStore.of({
+  return {
     apply: (records) => Effect.flatMap(admitAll(records), (admitted) => transact("apply", applyAll(tables, admitted))),
     get: (connectionId, externalId) =>
       Effect.map(tables.read(connectionId, externalId), (current) => Option.fromNullishOr(current?.stored)),
@@ -987,14 +1077,15 @@ export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | Du
         Effect.map((rows) => rows.length > 0),
         failAs("revocation read")
       ),
-    cursor: (connectionId, stream) => cursors.get(cursorKey(connectionId, stream)),
+    checkpoint: (connectionId, stream) => Effect.map(tables.stream(connectionId, stream), checkpointOf),
+    cursor: (connectionId, stream) => Effect.map(tables.stream(connectionId, stream), (state) => state.cursor),
     commit: (page) =>
       Effect.gen(function*() {
         const records = yield* admitPage(page)
         const nowMs = yield* now
         return yield* transact("commit", commitPage(tables, page, records, nowMs))
       })
-  })
+  } satisfies CheckpointedSourceStore
 })
 
 /**

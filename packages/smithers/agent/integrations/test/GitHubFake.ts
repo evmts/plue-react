@@ -38,6 +38,8 @@ export interface FakeGitHub {
   readonly checkRuns: Array<FakeCheckRun>
   pullBody: string | null
   readonly linkedIssues: Set<string>
+  /** Create the comment, then return a receipt missing its URL. */
+  malformedComment?: boolean
   /** The next write applies, then answers 502. */
   lose: boolean
   /** The next write applies, then never answers; `held` resolves when it has. */
@@ -105,6 +107,7 @@ export const startGitHub = async (): Promise<FakeGitHub> => {
         performed_via_github_app: { id: 42 }
       }
       state.comments.push(comment)
+      if (state.malformedComment) return json(response, 201, { id: comment.id })
       return answer(request, response, 201, comment)
     }
     const edited = /^\/repos\/o\/r\/issues\/comments\/(\d+)$/.exec(path)

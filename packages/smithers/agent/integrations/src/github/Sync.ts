@@ -6,7 +6,8 @@
  * which returns issues and pull requests alike, and
  * `GET /repos/{owner}/{repo}/issues/comments?sort=updated&direction=asc`,
  * which returns the conversation comments on both. One `changes` call fetches
- * one page, so the sync driver commits each page with its cursor.
+ * one page plus a boundary check for numbered pages. The sync driver
+ * commits each page with its cursor.
  *
  * **Paging by change time.** A page-numbered walk of a list sorted by update
  * time skips an item whenever an earlier item is edited mid-walk and moves to
@@ -15,8 +16,10 @@
  * it, so the page boundary's second is read twice (the store drops the
  * duplicates) and an item edited during the walk is met again further on. Only
  * a full page whose items all fall inside that one second advances by page
- * number instead. The cursor is JSON the adapter writes and validates; a
- * corrupt one fails rather than restarting the listing.
+ * number instead. After reading a numbered page we verify the previous
+ * page's identities before advancing or finishing. A shifted boundary or
+ * a changed page size restarts that second at page one. The adapter
+ * validates the JSON cursor and refuses a corrupt one.
  *
  * **Pull requests** come back from the issues listing with a `pull_request`
  * member and are recorded with kind `pull-request`; issues are `issue`, and
@@ -89,13 +92,15 @@ export interface Options {
 
 const Position = Schema.Struct({
   since: Schema.NullOr(Schema.String),
-  page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+  page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  previous: Schema.optionalKey(Schema.Array(Schema.Number))
 })
 
 type Position = typeof Position.Type
 
 const Cursor = Schema.Struct({
-  v: Schema.Literal(1),
+  v: Schema.Literals([1, 2]),
+  perPage: Schema.optionalKey(Schema.Int),
   phase: Schema.Literals(["issues", "comments"]),
   full: Schema.Boolean,
   issues: Position,
@@ -106,7 +111,14 @@ type Cursor = typeof Cursor.Type
 
 const start: Position = { since: null, page: 1 }
 
-const initial = (full: boolean): Cursor => ({ v: 1, phase: "issues", full, issues: start, comments: start })
+const initial = (full: boolean, perPage: number): Cursor => ({
+  v: 2,
+  perPage,
+  phase: "issues",
+  full,
+  issues: start,
+  comments: start
+})
 
 const User = Schema.NullOr(Schema.Struct({ id: Schema.Number, login: Schema.String }))
 
@@ -240,9 +252,20 @@ export const make = (options: Options): SyncAdapter => {
 
   const changes = (stored: string | null): Effect.Effect<Changes, IntegrationError> =>
     Effect.gen(function*() {
-      const decoded = stored === null ? initial(options.fullListing === true) : yield* readCursor(stored)
+      const decoded = stored === null ? initial(options.fullListing === true, perPage) : yield* readCursor(stored)
       const reset = options.fullListing === true && (stored === null || !decoded.full)
-      const cursor = reset ? initial(true) : decoded
+      const resume = (position: Position): Position =>
+        decoded.v === 2 && decoded.perPage === perPage &&
+          (position.page === 1 || position.previous !== undefined)
+          ? position
+          : { since: position.since, page: 1 }
+      const cursor: Cursor = reset ? initial(true, perPage) : {
+        ...decoded,
+        v: 2,
+        perPage,
+        issues: resume(decoded.issues),
+        comments: resume(decoded.comments)
+      }
       const repository = yield* client.request("GET", `/repos/${path}`, undefined, { schema: Repository })
       const retrievedAtMs = yield* Effect.clockWith((clock) => clock.currentTimeMillis)
       const repositoryId = String(repository.id)
@@ -250,8 +273,25 @@ export const make = (options: Options): SyncAdapter => {
         ? { scope: "container", containerId: repositoryId }
         : { scope: "public", containerId: null }
       const position = cursor[cursor.phase]
-      const page = yield* client.paginate(listingPath(cursor.phase, position), { perPage, maxPages: 1 })
+      const list = (at: Position) =>
+        client.paginate(listingPath(cursor.phase, at), { perPage, maxPages: 1, requireArray: true })
+      const page = yield* list(position)
+      if (position.page > 1 && position.previous !== undefined) {
+        // Check after the read so a shift just before that read cannot
+        // authorize advancing the timestamp or completing the sweep.
+        const check = yield* list({ since: position.since, page: position.page - 1 })
+        const prior = yield* decodeItems(Schema.Struct({ id: Schema.Number }), check.items, "an invalid boundary")
+        const previous = position.previous
+        if (
+          !check.truncated || prior.length !== previous.length ||
+          prior.some(({ decoded }, i) => decoded.id !== previous[i])
+        ) {
+          const rewind = { ...cursor, [cursor.phase]: { since: position.since, page: 1 } }
+          return { records: [], cursor: JSON.stringify(rewind), reset, done: false }
+        }
+      }
       const records: Array<SourceRecord> = []
+      const ids: Array<number> = []
       let latestMs: number | null = null
       const base = (id: string, raw: unknown) => ({
         provider: PROVIDER,
@@ -267,6 +307,7 @@ export const make = (options: Options): SyncAdapter => {
         user === null ? null : { id: String(user.id), label: user.login }
       if (cursor.phase === "issues") {
         for (const { decoded: issue, raw } of yield* decodeItems(Issue, page.items, "an issue")) {
+          ids.push(issue.id)
           const createdAtMs = yield* time(issue.created_at, "created_at", issue.id)
           const updatedAtMs = yield* time(issue.updated_at, "updated_at", issue.id)
           latestMs = Math.max(latestMs ?? updatedAtMs, updatedAtMs)
@@ -285,6 +326,7 @@ export const make = (options: Options): SyncAdapter => {
         }
       } else {
         for (const { decoded: comment, raw } of yield* decodeItems(Comment, page.items, "an issue comment")) {
+          ids.push(comment.id)
           const createdAtMs = yield* time(comment.created_at, "created_at", comment.id)
           const updatedAtMs = yield* time(comment.updated_at, "updated_at", comment.id)
           latestMs = Math.max(latestMs ?? updatedAtMs, updatedAtMs)
@@ -308,7 +350,8 @@ export const make = (options: Options): SyncAdapter => {
         }
       }
       const more = page.truncated
-      const next = advance(position, latestMs, more)
+      const advanced = advance(position, latestMs, more)
+      const next = advanced.page > 1 ? { ...advanced, previous: ids } : advanced
       let following: Cursor
       let done = false
       if (more) following = cursor.phase === "issues" ? { ...cursor, issues: next } : { ...cursor, comments: next }

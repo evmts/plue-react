@@ -19,20 +19,22 @@ it.effect("refuses a same-named unrelated repository instead of writing a propos
   try Effect.try(() => { expect(fault.handled).toHaveLength(2); expect(fault.handled.every(request => request.method === "GET")).toBe(true) })
 })
 
-for (const scenario of ["incomplete", "changed-head"]) {
+for (const scenario of ["incomplete", "changed-head", "changed-base", "changed-base-sha"]) {
   it.effect(`refuses ${scenario} native document evidence without issuing a write`, () => effect {
     let reads = 0
-    const pull = (head: string) => ({ id: 1, node_id: "PR_fixture", number: 1, title: "Fixture review", body: "", state: "open", user: { id: 42, login: "person" }, head: { ref: "proposal", sha: head }, base: { ref: "main", sha: "base" }, changed_files: scenario === "incomplete" ? 2 : 1, created_at: "2026-11-08T00:00:00Z", updated_at: "2026-11-08T00:00:00Z", closed_at: null })
+    const pull = (head: string) => ({ id: 1, node_id: "PR_fixture", number: 1, title: "Fixture review", body: "", state: "open", user: { id: 42, login: "person" }, head: { ref: "proposal", sha: head }, base: { ref: scenario === "changed-base" && reads > 1 ? "other" : "main", sha: scenario === "changed-base-sha" && reads > 1 ? "moved" : "base" }, changed_files: scenario === "incomplete" ? 2 : 1, created_at: "2026-11-08T00:00:00Z", updated_at: "2026-11-08T00:00:00Z", closed_at: null })
     const fault = try Effect.try(() => faultingTransport(({ path }) => {
       if (path.endsWith("/files")) return { status: 200, body: [{ filename: "docs/design/vips/proposal.md", status: "added" }] }
       reads += 1
-      return { status: 200, body: pull(scenario === "changed-head" && reads > 1 ? "changed" : "observed") }
+      return { status: 200, headers: { etag: "current" }, body: pull(scenario === "changed-head" && reads > 1 ? "changed" : "observed") }
     }))
-    provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
+    const cached = try GitHub.ReadCache.make({ store: try GitHub.ReadCache.memoryStore(), upstream: fault.transport })
+    provide Layer.succeed(HttpClient.HttpClient, cached) {
       const result = try Effect.result(GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
       try Effect.try(() => {
         expect(result._tag).toBe("Failure")
         if (result._tag === "Failure") expect(result.failure.details?.incomplete).toBe(true)
+        expect(reads).toBe(scenario === "incomplete" ? 1 : 2)
       })
     }
     try Effect.try(() => expect(fault.handled.every(request => request.method === "GET")).toBe(true))
@@ -177,6 +179,32 @@ it.effect("refuses a review that gained a file, an author or a truncated listing
       if (author._tag === "Failure") expect(author.failure.details?.incomplete).toBe(true)
       if (truncated._tag === "Failure") expect(truncated.failure.details?.incomplete).toBe(true)
       if (anonymous._tag === "Success") expect(Option.isNone(anonymous.success)).toBe(true)
+    })
+  }
+})
+
+it.effect("isolates a failed review's stale notification from the surrounding reader", () => effect {
+  const fault = try Effect.try(() => faultingTransport(() => ({ status: 503, body: { message: "Unavailable" } })))
+  const bypassed: Array<boolean | undefined> = []
+  // An upstream that reports an old copy on failure must not change the caller's observation.
+  const upstream = HttpClient.make((request) => effect {
+    const reader = try GitHub.ReadCache.Stale
+    bypassed.push(reader.bypass)
+    try reader.mark(10)
+    return try fault.transport.execute(request)
+  })
+  const cached = try GitHub.ReadCache.make({ store: try GitHub.ReadCache.memoryStore(), upstream })
+  provide HttpClient.HttpClient = cached {
+    const observed = try GitHub.ReadCache.observeStale(effect {
+      const outer = try GitHub.ReadCache.Stale
+      try outer.mark(20)
+      return try Effect.result(GitHub.Proposals.documentReview("project", "language", 1)
+        |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.test")(%))
+    })
+    try Effect.try(() => {
+      expect(bypassed).toEqual([true])
+      expect(observed.stale).toBe(20)
+      expect(observed.value._tag === "Failure" && observed.value.failure.details?.status).toBe(503)
     })
   }
 })

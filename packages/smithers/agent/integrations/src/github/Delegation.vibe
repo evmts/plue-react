@@ -1,6 +1,7 @@
 // smithers.sh's side and the hosted site's side of a GitHub delegation (decision 0165). Tokens never leave this module.
 import * as Policy from "./DelegationPolicy.vibe"
 import type * as Auth from "./Auth.vibe"
+import { isBranch } from "./Refs.ts"
 import * as Once from "./Once.ts"
 import * as Issues from "./Issues.ts"
 import * as IssueChanges from "./IssueChanges.vibe"
@@ -162,9 +163,39 @@ export effect function serve(server: { readonly handle: (text: string) => unknow
     : HttpServerResponse.jsonUnsafe({ reason: result.failure.reason }, { status: statusFor(result.failure.reason), headers: NO_STORE })
 }
 
-const ReceiptSchema = Schema.Struct({ number: Schema.optional(Schema.Number), id: Schema.optional(Schema.Number), sha: Schema.optional(Schema.String), name: Schema.optional(Schema.String) })
+const PositiveId = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+const ReceiptSchema = Schema.Struct({
+  number: Schema.optional(PositiveId),
+  id: Schema.optional(PositiveId),
+  sha: Schema.optional(Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/))),
+  name: Schema.optional(Schema.String),
+})
 export type Receipt = typeof ReceiptSchema.Type
-const FindAnswer = Schema.Struct({ found: Schema.Boolean, receipt: Schema.optional(ReceiptSchema) })
+const FindAnswer = Schema.Union([
+  Schema.Struct({ found: Schema.Literal(false) }),
+  Schema.Struct({ found: Schema.Literal(true), receipt: ReceiptSchema }),
+])
+
+/** A broker success must carry the identifier the next action will use. */
+effect function checkedReceipt(operation: Policy.Operation, value: unknown, reason: Reason): Receipt!DelegationRefused {
+  const receipt = try Effect.mapError(Schema.decodeUnknownEffect(ReceiptSchema)(value), () => refused(reason))
+  switch (operation.kind) {
+    case "issue.create":
+    case "pull.create":
+      if (receipt.number === undefined) throw refused(reason)
+      break
+    case "comment.create":
+      if (receipt.id === undefined) throw refused(reason)
+      break
+    case "branch.create":
+      if (!isBranch(receipt.name) || receipt.sha === undefined) throw refused(reason)
+      break
+    case "commit.create":
+      if (receipt.sha === undefined) throw refused(reason)
+      break
+  }
+  return receipt
+}
 const Refusal = Schema.Struct({ reason: Schema.Literals(["connect", "install", "fork", "forbidden", "unavailable", "unknown", "key_conflict", "missing"]) })
 /** What a site's GitHub code sees: the broker's reason, on the failure type every GitHub call already uses. */
 export const reasonOf = (error: { readonly details?: Readonly<Record<string, unknown>> }): Reason | undefined => error.details?.["delegation"] as Reason | undefined
@@ -181,7 +212,7 @@ export effect function site(options: { readonly origin: string; readonly brokerO
     if (response === undefined) throw refused("unavailable")
     const answer = response.json catch () => undefined
     if (response.status === 200) {
-      if (answer === undefined) throw refused("unavailable")
+      if (answer === undefined) throw refused(mode === "perform" ? "unknown" : "unavailable")
       return answer
     }
     throw refused(Schema.decodeUnknownOption(Refusal)(answer)
@@ -193,12 +224,19 @@ export effect function site(options: { readonly origin: string; readonly brokerO
     keyed: (person: number, delegation: string, operation: Policy.Operation): Action.Keyed<Receipt, DelegationRefused, HttpClient.HttpClient> => Action.keyed({
       find: (key) => effect {
         const answer = try Effect.mapError(Schema.decodeUnknownEffect(FindAnswer)(try call("find", person, delegation, key, operation)), () => refused("unavailable"))
-        return answer.found && answer.receipt !== undefined ? Option.some<Receipt>(answer.receipt) : Option.none<Receipt>()
+        if (!answer.found) return Option.none<Receipt>()
+        return Option.some(try checkedReceipt(operation, answer.receipt, "unavailable"))
       },
-      perform: (key) => Effect.flatMap(call("perform", person, delegation, key, operation), (value) => Effect.mapError(Schema.decodeUnknownEffect(ReceiptSchema)(value), () => refused("unavailable"))),
+      perform: (key) => effect {
+        const value = try call("perform", person, delegation, key, operation)
+        return try checkedReceipt(operation, value, "unknown")
+      },
     }),
     /** An idempotent write with no key of its own. */
-    write: (person: number, delegation: string, key: string, operation: Policy.Operation) => Effect.asVoid(call("perform", person, delegation, key, operation)),
+    write: (person: number, delegation: string, key: string, operation: Policy.Operation) => effect {
+      const value = try call("perform", person, delegation, key, operation)
+      try checkedReceipt(operation, value, "unknown")
+    },
     revoke: (person: number, delegation: string) => Effect.asVoid(call("revoke", person, delegation, "", {})),
     /** GET-only: the person's reads run against their own rate limit. Every write goes through `keyed` or `write`. */
     client: (person: number, delegation: string, http: HttpClient.HttpClient): GitHubClient => {
@@ -463,7 +501,7 @@ export effect function make(options: {
     }
     const session = try token()
     if (claim.mode === "read") {
-      const { path, paginate } = try Effect.mapError(Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ path: Schema.String, paginate: Schema.optional(Schema.Struct({ perPage: Schema.optional(Schema.Number), maxPages: Schema.optional(Schema.Number), withNext: Schema.optional(Schema.Boolean) })) })))(envelope.payload), () => refused("forbidden"))
+      const { path, paginate } = try Effect.mapError(Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ path: Schema.String, paginate: Schema.optional(Schema.Struct({ perPage: Schema.optional(Schema.Number), maxPages: Schema.optional(Schema.Number), withNext: Schema.optional(Schema.Boolean), requireArray: Schema.optionalKey(Schema.Boolean) })) })))(envelope.payload), () => refused("forbidden"))
       const target = Policy.readTarget(site.grants, session.login, path)
       if (target === undefined) throw refused("forbidden")
       try provenRead(session, target)
@@ -482,7 +520,8 @@ export effect function make(options: {
     if (claim.mode === "find") {
       if (write === undefined) return { found: false }
       const found = try github(session, write.find(claim.key), target.onFork)
-      return Option.isNone(found) ? { found: false } : { found: true, receipt: receipt(found.value) }
+      if (Option.isNone(found)) return { found: false }
+      return { found: true, receipt: try checkedReceipt(operation, receipt(found.value), "unavailable") }
     }
     const answer = try options.journal("write/" + (try digestOf(`${site.origin}\n${claim.key}`)), effect {
       try admitWrite(site.origin)
@@ -494,9 +533,10 @@ export effect function make(options: {
       const found = try github(session, write.find(claim.key), target.onFork)
       const value = Option.isSome(found) ? found.value : try github(session, write.perform(claim.key), target.onFork)
       try spendWrite(site.origin)
-      return JSON.stringify(receipt(value))
+      return JSON.stringify(try checkedReceipt(operation, receipt(value), "unknown"))
     })
-    return try Effect.mapError(Effect.try(() => JSON.parse(answer) as unknown), () => refused("unavailable"))
+    const saved = try Effect.mapError(Effect.try(() => JSON.parse(answer) as unknown), () => refused("unavailable"))
+    return try checkedReceipt(operation, saved, "unknown")
   })
   /** The person's live delegations. An expired row is deleted here, and an unreadable one counts as none: neither keeps the token. */
   const liveRows = effect () => {

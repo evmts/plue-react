@@ -88,3 +88,27 @@ export const integrationRecordsSwept: Effect.Effect<void, unknown, SqlClient.Sql
   yield* sql`ALTER TABLE smithers_integration_records
     ADD COLUMN swept ${Dialect.integer(sql)} NOT NULL DEFAULT 0 CHECK (swept IN (0, 1))`
 })
+
+/**
+ * Keep the sync position and generation together, independent of polling offsets.
+ *
+ * @category migrations
+ * @since 1.0.0
+ */
+export const integrationCheckpoints: Effect.Effect<void, unknown, SqlClient.SqlClient> = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`ALTER TABLE smithers_integration_records ADD COLUMN observed_at_ms DOUBLE PRECISION`
+  yield* sql`UPDATE smithers_integration_records SET observed_at_ms = retrieved_at_ms`
+  yield* sql`ALTER TABLE smithers_integration_streams ADD COLUMN revision ${Dialect.integer(sql)} NOT NULL DEFAULT 0`
+  yield* sql`ALTER TABLE smithers_integration_streams ADD COLUMN cursor TEXT`
+  // Only a registered stream identifies a legacy sync key. Move those
+  // positions in this transaction so a new poller never reads a sync cursor.
+  yield* sql`UPDATE smithers_integration_streams SET cursor = (
+    SELECT c.cursor FROM smithers_integration_cursors c
+    WHERE c.source_id = smithers_integration_streams.connection_id || ':' || smithers_integration_streams.stream
+  )`
+  yield* sql`DELETE FROM smithers_integration_cursors WHERE EXISTS (
+    SELECT 1 FROM smithers_integration_streams s
+    WHERE smithers_integration_cursors.source_id = s.connection_id || ':' || s.stream
+  )`
+})

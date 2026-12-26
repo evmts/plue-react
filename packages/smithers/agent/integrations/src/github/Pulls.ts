@@ -342,7 +342,10 @@ export const listPulls = (
       search.set("head", head.includes(":") ? head : `${owner}:${head}`)
     }
     const path = `/repos/${repository}/pulls`
-    const page = yield* client.paginate(`${path}?${search.toString()}`, { maxPages: options?.maxPages })
+    const page = yield* client.paginate(`${path}?${search.toString()}`, {
+      requireArray: true,
+      maxPages: options?.maxPages
+    })
     const items = yield* decodeAll(PullRequest, page.items, path)
     return { items, truncated: page.truncated }
   }).pipe(Effect.withSpan("GitHub.Pulls.listPulls", { attributes: spanAttributes(owner, repo) }))
@@ -350,9 +353,9 @@ export const listPulls = (
 /**
  * The pull request from branch `head` of the repository itself, open or
  * closed, whose body carries `writeId`'s marker when one is given; the
- * earliest opened wins. `Option.none()` when there is none; a listing that
- * runs out of pages without a match fails `poll-failed` with
- * `incomplete: true`.
+ * earliest opened wins. A truncated update-ordered list cannot establish
+ * the earliest match and fails `poll-failed` with `incomplete: true`.
+ * A complete listing with no match returns `Option.none()`.
  *
  * @category getters
  * @since 1.0.0
@@ -365,9 +368,9 @@ export const findPullByHead = (
   Effect.gen(function*() {
     const writeId = options.writeId === undefined ? undefined : yield* requireWriteId(options.writeId)
     const listed = yield* listPulls(owner, repo, { state: "all", head: options.head, maxPages: RECONCILE_PAGES })
+    if (listed.truncated) return yield* Effect.fail(incomplete("findPullByHead"))
     const matches = listed.items.filter((pull) => writeId === undefined || writeIdOf(pull.body) === writeId)
     const earliest = [...matches].sort((a, b) => a.number - b.number)[0]
-    if (earliest === undefined && listed.truncated) return yield* Effect.fail(incomplete("findPullByHead"))
     return Option.fromUndefinedOr(earliest)
   }).pipe(Effect.withSpan("GitHub.Pulls.findPullByHead", { attributes: spanAttributes(owner, repo) }))
 
@@ -496,16 +499,25 @@ export const markReady = (
         "{ pullRequest { isDraft } } }",
       variables: { id: nodeId }
     }, { schema: ReadyAnswer, retryUnsafeWrites: true })
-    if ((answer.errors !== undefined && answer.errors.length > 0) || !answer.data?.markPullRequestReadyForReview) {
+    const ready = answer.data?.markPullRequestReadyForReview
+    if (ready?.pullRequest.isDraft === false && !answer.errors?.length) return
+    if (ready || !answer.errors?.length) {
       return yield* Effect.fail(
-        new IntegrationError("delivery-failed", "GitHub refused to mark the pull request ready.", {
-          status: 422,
+        new IntegrationError("delivery-failed", "GitHub did not confirm readiness.", {
           graphql: true,
-          retryable: false,
-          outcomeUnknown: false
+          outcomeUnknown: true,
+          retryable: true
         })
       )
     }
+    return yield* Effect.fail(
+      new IntegrationError("delivery-failed", "GitHub refused to mark the pull request ready.", {
+        status: 422,
+        graphql: true,
+        retryable: false,
+        outcomeUnknown: false
+      })
+    )
   }).pipe(Effect.withSpan("GitHub.Pulls.markReady", { attributes: spanAttributes(owner, repo) }))
 
 const UpdateBranchAnswer = Schema.Struct({
@@ -556,21 +568,28 @@ export const updateBranch = (
       }
     }, { schema: UpdateBranchAnswer })
     const pullRequest = answer.data?.updatePullRequestBranch?.pullRequest
-    if (
-      (answer.errors !== undefined && answer.errors.length > 0) || pullRequest === undefined || pullRequest === null
-    ) {
-      const type = answer.errors?.[0]?.type
+    if (pullRequest && SHA.test(pullRequest.headRefOid) && !answer.errors?.length) {
+      return { headSha: pullRequest.headRefOid }
+    }
+    if (pullRequest || !answer.errors?.length) {
       return yield* Effect.fail(
-        new IntegrationError("delivery-failed", "GitHub refused to update the pull request's branch.", {
-          status: 422,
+        new IntegrationError("delivery-failed", "GitHub did not confirm the branch update.", {
           graphql: true,
-          ...(type === undefined ? {} : { type: type.slice(0, 64) }),
-          retryable: false,
-          outcomeUnknown: false
+          outcomeUnknown: true,
+          retryable: false
         })
       )
     }
-    return { headSha: pullRequest.headRefOid }
+    const type = answer.errors?.[0]?.type
+    return yield* Effect.fail(
+      new IntegrationError("delivery-failed", "GitHub refused to update the pull request's branch.", {
+        status: 422,
+        graphql: true,
+        ...(type === undefined ? {} : { type: type.slice(0, 64) }),
+        retryable: false,
+        outcomeUnknown: false
+      })
+    )
   }).pipe(Effect.withSpan("GitHub.Pulls.updateBranch", { attributes: spanAttributes(owner, repo) }))
 
 /**
@@ -635,7 +654,7 @@ export const listCommits = (
     const repository = yield* requireRepositoryPath(owner, repo)
     const pull = yield* requireNumber(number)
     const path = `/repos/${repository}/pulls/${pull}/commits`
-    const page = yield* client.paginate(path, { maxPages: options?.maxPages ?? 3 })
+    const page = yield* client.paginate(path, { requireArray: true, maxPages: options?.maxPages ?? 3 })
     return { items: yield* decodeAll(PullCommit, page.items, path), truncated: page.truncated }
   }).pipe(Effect.withSpan("GitHub.Pulls.listCommits", { attributes: spanAttributes(owner, repo, number) }))
 
@@ -662,7 +681,7 @@ export const listReviews = (
     const repository = yield* requireRepositoryPath(owner, repo)
     const pull = yield* requireNumber(number)
     const path = `/repos/${repository}/pulls/${pull}/reviews`
-    const page = yield* client.paginate(path, { maxPages: options?.maxPages ?? 3 })
+    const page = yield* client.paginate(path, { requireArray: true, maxPages: options?.maxPages ?? 3 })
     return { items: yield* decodeAll(Review, page.items, path), truncated: page.truncated }
   }).pipe(Effect.withSpan("GitHub.Pulls.listReviews", { attributes: spanAttributes(owner, repo, number) }))
 

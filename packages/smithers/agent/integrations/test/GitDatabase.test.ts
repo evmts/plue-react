@@ -14,7 +14,7 @@ import type { IntegrationError } from "../src/core/IntegrationError.ts"
 import * as GitDatabase from "../src/github/GitDatabase.ts"
 import type { GitHubClient } from "../src/github/GitHubClient.ts"
 import { type Fixture, json, startFixture } from "./Fixture.ts"
-import { gitHubLayer } from "./Http.ts"
+import { faultingTransport, gitHubLayer, gitHubLayerOver } from "./Http.ts"
 
 type Raw = Record<string, any>
 
@@ -234,6 +234,21 @@ describe("GitDatabase objects", () => {
       "graphql object(",
       `GET /repos/o/r/git/commits/${oid}`
     ])
+  })
+
+  it("preserves a leading BOM and fails typed on corrupt blob data", async () => {
+    await startGitHub()
+    const repo = await repository()
+    const text = "\uFEFFhello"
+    const id = await run(repo.writeBlob(text))
+    for (const content of ["77u/\naGVsbG8=", "bad!", "/w=="]) {
+      github!.canned.push({ match: /GET .*blobs/, status: 200, body: { encoding: "base64", content, sha: id } })
+      if (content.startsWith("77u")) {
+        const read = await run(repo.readBlob(id))
+        expect(read).toBe(text)
+        expect(await run(repo.writeBlob(read))).toBe(id)
+      } else expect((await failure(repo.readBlob(id))).code).toBe("unavailable")
+    }
   })
 
   it("answers a submodule and a tree entry with their types, and a blob GitHub sends as text", async () => {
@@ -456,6 +471,55 @@ describe("GitDatabase refs", () => {
       )).code
     )
       .toBe("unavailable")
+  })
+
+  it("requires a complete ref lookup before accepting a deletion", async () => {
+    await startGitHub()
+    const repo = await repository()
+    const remove = () =>
+      repo.updateRefs({
+        operation: "delete",
+        updates: [{ ref: MYTHICAL, before: "a".repeat(40), after: null }]
+      })
+    for (
+      const body of [
+        { data: { repository: {} } },
+        { data: { repository: { r0: { target: null } } } },
+        { data: { repository: { r0: { target: { oid: "" } } } } },
+        { data: { repository: { r0: null } }, errors: [{ message: "resolver failed" }] }
+      ]
+    ) {
+      github!.canned.push(
+        { match: /updateRefs/, status: 502, body: {}, headers: { "retry-after": "90" } },
+        { match: /ref\(qualifiedName/, status: 200, body }
+      )
+      expect(await failure(remove())).toMatchObject({ code: "unavailable", retryAfterMillis: 90000 })
+    }
+    github!.canned.push({ match: /updateRefs/, status: 502, body: {} })
+    await run(remove())
+    const count = github!.fixture.requests.length
+    github!.canned.push({ match: /updateRefs/, status: 429, body: {}, headers: { "retry-after": "90" } })
+    expect(await failure(remove())).toMatchObject({ code: "unavailable", retryAfterMillis: 90000 })
+    expect(github!.fixture.requests).toHaveLength(count + 1)
+  })
+
+  it("keeps the longer wait when both a ref update and its readback fail", async () => {
+    for (const { write, read } of [{ write: 90, read: 5 }, { write: 5, read: 90 }, { write: 90, read: 90 }]) {
+      const fault = faultingTransport(({ index }) => {
+        if (index === 0) return { status: 200, body: { data: { repository: { id: "R_test" } } } }
+        if (index === 1) return { status: 502, headers: { "retry-after": String(write) } }
+        return { status: 429, headers: { "retry-after": String(read) } }
+      })
+      const client = gitHubLayerOver(fault.transport, { token: "fixture", apiBaseUrl: "https://api.github.test" })
+      const repo = await Effect.runPromise(GitDatabase.make("o", "r").pipe(Effect.provide(client)))
+      const error = await failure(repo.updateRefs({
+        operation: "delete",
+        updates: [{ ref: MYTHICAL, before: "a".repeat(40), after: null }]
+      }))
+      expect(error).toMatchObject({ code: "unavailable", retryAfterMillis: 90_000 })
+      expect(error.message).toContain(write > read ? "did not confirm the update" : "429")
+      expect(fault.handled.map(({ faulted }) => faulted)).toEqual([200, 502, 429])
+    }
   })
 
   it("fails unsupported when GitHub has no updateRefs mutation", async () => {

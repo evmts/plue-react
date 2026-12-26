@@ -86,6 +86,7 @@ export const BRANCH_KEY_LENGTH = 12
  *
  * @category constructors
  * @since 1.0.0
+ * @throws {never}
  */
 export const branchName = (prefix: string, label: string, key: string): string =>
   `${prefix}${label.length === 0 ? "" : `${label}-`}${key.slice(0, BRANCH_KEY_LENGTH)}`

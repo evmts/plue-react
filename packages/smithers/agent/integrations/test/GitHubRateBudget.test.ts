@@ -137,7 +137,7 @@ describe("finishing a request", () => {
       })
     }, limits)
     expect(pause).toBeUndefined()
-    expect(state.budgets["core"]).toEqual({ limit: 5000, remaining: 4999, resetAt: T0 + 3_600_000 })
+    expect(state.budgets["core"]).toMatchObject({ limit: 5000, remaining: 4999, resetAt: T0 + 3_600_000 })
   })
 
   it("follows GitHub's count within a window and in a new one, and ignores a late answer", () => {
@@ -145,17 +145,39 @@ describe("finishing a request", () => {
       headers({ "x-ratelimit-limit": "5000", "x-ratelimit-remaining": remaining, "x-ratelimit-reset": resetIn(reset) })
     const base: State = { ...emptyState, budgets: { core: { limit: 5000, remaining: 10, resetAt: T0 + 60_000 } } }
     const same = finish(base, T0, { resource: "core", limited: false, headers: at("12", 60_000) }, limits).state
-    expect(same.budgets["core"]?.remaining).toBe(12)
+    expect(same.budgets["core"]?.remaining).toBe(10)
     const lower = finish(base, T0, { resource: "core", limited: false, headers: at("3", 60_000) }, limits).state
     expect(lower.budgets["core"]?.remaining).toBe(3)
     const next = finish(base, T0, { resource: "core", limited: false, headers: at("4999", 120_000) }, limits).state
-    expect(next.budgets["core"]).toEqual({ limit: 5000, remaining: 4999, resetAt: T0 + 120_000 })
+    expect(next.budgets["core"]).toMatchObject({ limit: 5000, remaining: 4999, resetAt: T0 + 120_000 })
     const late = finish(base, T0, { resource: "core", limited: false, headers: at("0", 30_000) }, limits).state
     expect(late.budgets["core"]?.remaining).toBe(10)
     // Once the stored window has passed, any current answer replaces it.
     const expired =
       finish(base, T0 + 60_000, { resource: "core", limited: false, headers: at("7", 61_000) }, limits).state
     expect(expired.budgets["core"]?.remaining).toBe(7)
+  })
+
+  it("does not reopen a spent window when an earlier charged response arrives last", () => {
+    let state = emptyState
+    for (let i = 0; i < 2; i++) {
+      const result = begin(state, T0, "core")
+      if (!result.admitted) throw new Error("expected admission")
+      state = result.state
+    }
+    for (const remaining of ["0", "1"]) {
+      state = finish(state, T0, {
+        resource: "core",
+        limited: false,
+        headers: headers({
+          "x-ratelimit-limit": "2",
+          "x-ratelimit-remaining": remaining,
+          "x-ratelimit-reset": resetIn(60000)
+        })
+      }, limits).state
+    }
+    expect(begin(state, T0, "core").admitted).toBe(false)
+    expect(begin(state, T0 + 60000, "core").admitted).toBe(true)
   })
 
   it("never drains on requests GitHub did not charge: 304s that report the same count, and sends with no response", () => {
@@ -177,6 +199,37 @@ describe("finishing a request", () => {
     expect(finish(lost.state, T0, { resource: "core", limited: false }, limits).state.budgets["core"]?.remaining).toBe(
       4999
     )
+  })
+
+  it("refunds unanswered requests without spending another request's reservation", () => {
+    const lost = { resource: "core", limited: false }
+    // The legacy shape has a limit but no confirmed count.
+    const legacy: State = {
+      ...emptyState,
+      budgets: { core: { limit: 2, remaining: 0, resetAt: T0 + 60_000 } },
+      inFlight: { core: 2 }
+    }
+    const refunded = finish(legacy, T0, lost, limits).state
+    expect(refunded.inFlight).toEqual({ core: 1 })
+    expect(refunded.budgets["core"]?.remaining).toBe(1)
+
+    // GitHub confirmed only one unit while two other requests were still outstanding.
+    const confirmed = finish({ ...emptyState, inFlight: { core: 3 } }, T0, {
+      resource: "core",
+      limited: false,
+      headers: headers({
+        "x-ratelimit-limit": "2",
+        "x-ratelimit-remaining": "1",
+        "x-ratelimit-reset": resetIn(60_000)
+      })
+    }, limits).state
+    const first = finish(confirmed, T0, lost, limits).state
+    expect(first.inFlight).toEqual({ core: 1 })
+    expect(begin(first, T0, "core").admitted).toBe(false)
+    const last = finish(first, T0, lost, limits).state
+    expect(last.inFlight).toEqual({ core: 0 })
+    expect(last.budgets["core"]?.remaining).toBe(1)
+    expect(begin(last, T0, "core").admitted).toBe(true)
   })
 
   it("subtracts the requests still in flight from GitHub's count", () => {
@@ -311,6 +364,15 @@ describe("the earliest start", () => {
     expect(earliestStart(emptyState, T0, 1, "core", DEFAULT_LIMITS)).toBe(T0)
   })
 
+  it.each([[0, 601000], [1, 600000], [2, 600000], [3, 1000], [4, 1000]])(
+    "accounts for the final read with %i units left",
+    (remaining, delay) => {
+      const state = { ...emptyState, budgets: { core: { limit: 10, remaining, resetAt: T0 + 600000 } } }
+      expect(earliestStart(state, T0, 2, "core", DEFAULT_LIMITS)).toBe(T0 + delay)
+      expect(state.writes).toEqual([])
+    }
+  )
+
   it("covers every write booked ahead, the pause, and a spent budget, booking nothing", () => {
     const state = reserveWrites(emptyState, T0, 2, DEFAULT_LIMITS).state
     expect(earliestStart(state, T0, 3, "core", DEFAULT_LIMITS)).toBe(T0 + 4000)
@@ -319,5 +381,9 @@ describe("the earliest start", () => {
     const spent: State = { ...emptyState, budgets: { core: { limit: 1, remaining: 0, resetAt: T0 + 5000 } } }
     expect(earliestStart(spent, T0, 0, "core", DEFAULT_LIMITS)).toBe(T0 + 5000)
     expect(earliestStart(spent, T0, 0, "search", DEFAULT_LIMITS)).toBe(T0)
+    expect(earliestStart({ ...spent, pausedUntil: T0 + 9000 }, T0, 0, "core", DEFAULT_LIMITS)).toBe(T0 + 9000)
+    // A later slot already falls after the reset and keeps its original spacing.
+    const almost = { ...emptyState, budgets: { core: { limit: 10, remaining: 1, resetAt: T0 + 500 } } }
+    expect(earliestStart(almost, T0, 2, "core", DEFAULT_LIMITS)).toBe(T0 + 1000)
   })
 })

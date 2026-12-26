@@ -158,6 +158,9 @@ export const make = (options: {
     const limits = options.limits ?? DEFAULT_LIMITS
     const maxWaitMs = Duration.toMillis(options.maxWait ?? DEFAULT_MAX_WAIT)
     const state = yield* Ref.make(Budget.emptyState)
+    // Bookings include future starts. Only actual starts can enforce the
+    // windows once a queued permit has delayed a booking.
+    let actualWrites: ReadonlyArray<number> = []
     const permits = yield* Semaphore.make(limits.maxConcurrent)
     const counted = (reason: string) => Metric.update(Metric.withAttributes(waits, { reason }), 1)
 
@@ -202,15 +205,37 @@ export const make = (options: {
 
         const admitted = Effect.gen(function*() {
           if (Budget.isWrite(method)) yield* space(start)
-          return yield* Semaphore.withPermits(permits, 1)(waited)
+          const remaining = deadline - (yield* Clock.currentTimeMillis)
+          if (remaining < 0) return yield* rateLimited(deadline, "concurrency", method, path)
+          // Bound acquisition only. Once started, the exchange owns its own deadline.
+          return yield* Effect.uninterruptibleMask((restore) =>
+            Effect.gen(function*() {
+              yield* restore(
+                permits.take(1).pipe(Effect.timeoutOrElse({
+                  duration: Duration.millis(remaining),
+                  orElse: () => Effect.fail(rateLimited(deadline, "concurrency", method, path))
+                }))
+              )
+              return yield* restore(waited).pipe(Effect.ensuring(Effect.asVoid(permits.release(1))))
+            })
+          )
         })
 
         const waited = Effect.gen(function*() {
           for (;;) {
             const now = yield* Clock.currentTimeMillis
-            const admission = yield* Ref.modify(state, (current) => {
+            if (now > deadline) return yield* rateLimited(now, "concurrency", method, path)
+            const admission = yield* Ref.modify(state, (current): readonly [Budget.Admission, Budget.State] => {
               const decided = Budget.begin(current, now, resource)
-              return [decided, decided.admitted ? decided.state : current]
+              if (!decided.admitted) return [decided, current]
+              if (held === undefined) return [decided, decided.state]
+              const actual = Budget.reserveWrites({ ...current, writes: actualWrites }, now, 1, limits)
+              const until = actual.slots[0]!
+              if (until > now) return [{ admitted: false, reason: "spacing", until }, current]
+              actualWrites = actual.state.writes
+              const kept = Budget.releaseWrite(decided.state, held)
+              held = now
+              return [decided, { ...kept, writes: [...kept.writes, now].sort((a, b) => a - b) }]
             })
             if (admission.admitted) break
             if (admission.until > deadline) {
@@ -227,7 +252,7 @@ export const make = (options: {
               })
             )
             yield* Effect.sleep(Duration.millis(admission.until - now))
-            if (held !== undefined) yield* space(yield* Clock.currentTimeMillis)
+            if (held !== undefined && admission.reason !== "spacing") yield* space(yield* Clock.currentTimeMillis)
           }
           const begun = Effect.suspend(() => {
             started = true

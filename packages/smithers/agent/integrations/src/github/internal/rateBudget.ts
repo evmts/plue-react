@@ -111,7 +111,7 @@ export const resolveLimits = (
 }
 
 /**
- * One primary budget, as the latest response in its window reported it.
+ * One primary budget, accounting for confirmed usage and in-flight reservations.
  *
  * @since 1.0.0
  * @private
@@ -119,6 +119,10 @@ export const resolveLimits = (
 export interface Budget {
   readonly limit: number
   readonly remaining: number
+  /** Lowest confirmed remaining capacity in the window, before local reservations. */
+  readonly confirmed?: number
+  /** The original reset identifies a window even when waits are capped. */
+  readonly window?: number
   /** Epoch milliseconds when the window resets. */
   readonly resetAt: number
 }
@@ -222,7 +226,7 @@ export const releaseWrite = (state: State, at: number): State => {
  * @since 1.0.0
  * @private
  */
-export type WaitReason = "paused" | "budget"
+export type WaitReason = "paused" | "budget" | "spacing"
 
 /**
  * {@link begin}'s answer: started, or the instant to look again.
@@ -305,7 +309,7 @@ const numeric = (headers: HeaderLookup | undefined, name: string): number | unde
  * the budget, and on a limit response a pause for every caller. `pause` is
  * set when this outcome moved the pause later.
  *
- * The budget follows GitHub's latest count less the requests still in flight,
+ * The budget follows GitHub's lowest count in the window less in-flight reservations,
  * so a request GitHub did not charge (a `304`, or one that never arrived)
  * stops costing its modeled unit once it finishes.
  *
@@ -324,15 +328,27 @@ export const finish = (
   const remaining = numeric(headers, "x-ratelimit-remaining")
   const resetSeconds = numeric(headers, "x-ratelimit-reset")
   const resetAt = resetSeconds === undefined ? undefined : Math.min(resetSeconds * 1000, now + limits.maxPauseMs)
-  const inFlight = { ...state.inFlight, [outcome.resource]: Math.max((state.inFlight[outcome.resource] ?? 0) - 1, 0) }
+  const stillInFlight = Math.max((state.inFlight[outcome.resource] ?? 0) - 1, 0)
+  const inFlight = { ...state.inFlight, [outcome.resource]: stillInFlight }
   let budgets = state.budgets
   if (limit !== undefined && remaining !== undefined && resetAt !== undefined && resetAt > now) {
     const previous = currentBudget(state, now, resource)
     // A response from an earlier window arrives late; it says nothing about this one.
-    if (previous === undefined || previous.resetAt <= resetAt) {
+    const window = resetSeconds! * 1000
+    const oldWindow = previous?.window ?? previous?.resetAt
+    if (oldWindow === undefined || oldWindow <= window) {
+      const confirmed = oldWindow === window && previous !== undefined
+        ? Math.min(previous.confirmed ?? previous.remaining + (state.inFlight[resource] ?? 0), remaining)
+        : remaining
       budgets = {
         ...budgets,
-        [resource]: { limit, resetAt, remaining: Math.max(remaining - (inFlight[resource] ?? 0), 0) }
+        [resource]: {
+          limit,
+          resetAt,
+          window,
+          confirmed,
+          remaining: Math.max(confirmed - (inFlight[resource] ?? 0), 0)
+        }
       }
     }
   } else if (headers === undefined) {
@@ -341,7 +357,14 @@ export const finish = (
     if (previous !== undefined) {
       budgets = {
         ...budgets,
-        [outcome.resource]: { ...previous, remaining: Math.min(previous.remaining + 1, previous.limit) }
+        [outcome.resource]: {
+          ...previous,
+          remaining: Math.min(
+            previous.remaining + 1,
+            previous.limit,
+            Math.max(0, (previous.confirmed ?? previous.limit) - stillInFlight)
+          )
+        }
       }
     }
   }
@@ -385,7 +408,14 @@ export const earliestStart = (
   resource: string,
   limits: Limits
 ): number => {
-  const last = reserveWrites(state, now, writes, limits).slots.at(-1) ?? now
   const budget = currentBudget(state, now, resource)
-  return Math.max(last, state.pausedUntil, budget !== undefined && budget.remaining <= 0 ? budget.resetAt : now)
+  if (budget === undefined || budget.remaining >= writes + 1) {
+    return reserveWrites(state, now, writes, limits).slots.at(-1) ?? Math.max(now, state.pausedUntil)
+  }
+  const before = Math.min(writes, Math.floor(budget.remaining))
+  const first = reserveWrites(state, now, before, limits)
+  const resume = Math.max(first.slots.at(-1) ?? now, state.pausedUntil, budget.resetAt)
+  // The first start without a unit must wait. Space any remaining writes
+  // from there, then account for the trailing read.
+  return reserveWrites(first.state, resume, writes - before, limits).slots.at(-1) ?? resume
 }

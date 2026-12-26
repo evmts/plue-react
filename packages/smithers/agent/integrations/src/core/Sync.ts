@@ -14,8 +14,8 @@
  *
  * `runSync` is that driver. It reads the stream's committed cursor from the
  * `SourceStore`, asks the adapter for the next page, and hands the page to
- * `SourceStore.commit`, which applies the records, advances the cursor under
- * the key `connectionId:stream`, and, when a `reset` listing completes,
+ * `SourceStore.commit`, which applies the records, advances the stream's
+ * cursor and, when a `reset` listing completes,
  * tombstones every record of the stream the listing did not contain. It stops
  * when the adapter reports `done` or the page budget runs out; the next run
  * resumes from the committed cursor, including a full listing still in
@@ -27,7 +27,7 @@
 import { Effect } from "effect"
 import { IntegrationError } from "./IntegrationError.ts"
 import type { SourceRecord } from "./SourceRecord.ts"
-import { SourceStore } from "./SourceStore.ts"
+import { type Checkpoint, SourceStore } from "./SourceStore.ts"
 
 /**
  * One page of changes.
@@ -128,6 +128,10 @@ export interface RunOptions {
  * must belong to the adapter's connection and provider; a page carrying
  * anything else is refused before it is written.
  *
+ * Stores with `checkpoint` check each page against the position used to
+ * fetch it. With a cursor-only store, run one writer per connection and
+ * stream, including across processes.
+ *
  * @category constructors
  * @since 1.0.0
  */
@@ -155,7 +159,15 @@ export const runSync = (options: RunOptions): Effect.Effect<Report, IntegrationE
         )
       )
     }
-    let cursor = yield* store.cursor(adapter.connectionId, adapter.stream)
+    let cursor: string | null
+    let expected: Checkpoint | undefined
+    if (store.checkpoint === undefined) {
+      cursor = yield* store.cursor(scope.connectionId, scope.stream)
+    } else {
+      const position = yield* store.checkpoint(scope.connectionId, scope.stream)
+      cursor = position.cursor
+      expected = { cursor, revision: position.revision }
+    }
     let report: Report = {
       ...scope,
       pages: 0,
@@ -181,8 +193,10 @@ export const runSync = (options: RunOptions): Effect.Effect<Report, IntegrationE
           )
         )
       }
-      const committed = yield* store.commit({ ...scope, changes })
+      const page = { ...scope, changes }
+      const committed = yield* store.commit(expected === undefined ? page : { ...page, expected })
       if (changes.cursor !== null) cursor = changes.cursor
+      if (expected !== undefined) expected = { cursor, revision: expected.revision + 1 }
       report = {
         ...report,
         pages: report.pages + 1,

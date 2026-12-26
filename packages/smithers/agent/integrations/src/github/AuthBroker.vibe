@@ -254,7 +254,7 @@ export effect function make(options: {
     const stored = try (take ? options.store.take : options.store.peek)(key, digest, try Clock.currentTimeMillis)
     if (stored === undefined) throw refused()
     const parsed = try checked(decodeConsent(try open(key, stored)))
-    try fresh(parsed.expires, REQUEST_TTL)
+    if (!take) try fresh(Math.min(parsed.expires, parsed.claims.expires), REQUEST_TTL)
     return parsed
   }
   /**
@@ -308,6 +308,10 @@ export effect function make(options: {
     consent: (consent: string, answer: "connect" | "cancel", cookie: string | undefined) => observed("consent", effect {
       const parsed = try openConsent(consent, cookie, true)
       const tokens: Auth.Tokens = { accessToken: Redacted.make(parsed.access), refreshToken: parsed.refresh === null ? null : Redacted.make(parsed.refresh), expiresAt: parsed.tokenExpires }
+      // A taken consent is no longer available to the drain. Check even
+      // legacy records against the request deadline before installation.
+      try Effect.tapError(fresh(Math.min(parsed.expires, parsed.claims.expires), REQUEST_TTL),
+        () => discard(options.github, tokens.accessToken))
       if (answer === "cancel" || options.connections === undefined) {
         try discard(options.github, tokens.accessToken)
         return parsed.claims.origin + "/"
@@ -372,7 +376,8 @@ export effect function make(options: {
         if (person.id !== connect.person) throw refused()
         const consent = try options.keys.token
         const consentKey = "consent/" + (try hash(consent))
-        const consentExpires = (try Clock.currentTimeMillis) + REQUEST_TTL
+        const consentExpires = Math.min(pending.expires, pending.claims.expires)
+        try fresh(consentExpires, REQUEST_TTL)
         if (!(try options.store.insert(consentKey, try hash(consent), try seal(consentKey, { claims: pending.claims, expires: consentExpires, person: { id: person.id, login: person.login }, access: Redacted.value(tokens.accessToken), refresh: tokens.refreshToken === null ? null : Redacted.value(tokens.refreshToken), tokenExpires: tokens.expiresAt }), consentExpires))) throw refused()
         return options.origin + CONSENT + "?" + new URLSearchParams({ consent })
       }, () => discard(options.github, tokens.accessToken))
