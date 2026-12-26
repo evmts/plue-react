@@ -29,3 +29,13 @@ describe("errorName", () => {
     expect(errorName(new Wrapper({ cause: new RangeError("x") }))).toBe("Wrapper")
   })
 })
+
+describe("errorName's default unwrapping", () => {
+  test("names an UnknownError by its cause unless an explicit list leaves it out", () => {
+    const failure = { _tag: "UnknownError", cause: new TypeError("someone's words") }
+    expect(errorName(failure)).toBe("TypeError")
+    expect(errorName({ _tag: "UnknownError", cause: "someone's words" })).toBe("string")
+    expect(errorName({ _tag: "UnknownError" })).toBe("undefined")
+    expect(errorName(failure, ["Wrapper"])).toBe("UnknownError")
+  })
+})
