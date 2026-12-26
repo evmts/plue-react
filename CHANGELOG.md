@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-487 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+489 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -258,6 +258,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **journal:** reduce repeated scans of streamed output ([86a5acd28f](https://github.com/smithersai/smithers/commit/86a5acd28f9f60c64664bed75c0800853f3c6043))
+- **build:** decode small observed records without a stream pipeline ([a4eb010689](https://github.com/smithersai/smithers/commit/a4eb010689214b5495fa60898e3008bfd0cf45a4))
 - **ci:** stage the release CLI once for native warm-start replays ([8f95562e85](https://github.com/smithersai/smithers/commit/8f95562e853f262969c50e92fdd21fd088c90cde))
 - **build:** skip unused toolchain scans on complete machine cache hits ([0ec8cf79b9](https://github.com/smithersai/smithers/commit/0ec8cf79b92e677d05423f4ee14571ec58a4caa0))
 - **targets:** reduce worker round trips in confined directory walks ([018c982b70](https://github.com/smithersai/smithers/commit/018c982b70cf3cf3e740f8c121275b45b988f46e))
