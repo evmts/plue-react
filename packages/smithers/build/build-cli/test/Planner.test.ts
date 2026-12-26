@@ -340,6 +340,39 @@ describe("keyOf over shared frozen values", () => {
     expect(keyOf(material(value))).toBe(keyOf(material(copy)))
   })
 
+  it("keeps frozen file rows byte-identical to ordinary objects in either field order", () => {
+    const files = [
+      { digest: undefined, path: "src/missing" },
+      { path: "src/😀.ts", digest: "🔵:s4:path" },
+      { path: "", digest: "" },
+      { path: "x", digest: null },
+      { path: "y", digest: "a", extra: true }
+    ]
+    const expected = encodeKeyMaterial(material(files))
+    expect(encodeKeyMaterial(material(deepFreeze(files)))).toBe(expected)
+    expect(encodeKeyMaterial(material(files))).toBe(expected)
+  })
+
+  it("preserves refusals for frozen file rows without invoking accessors", () => {
+    let reads = 0
+    const accessor = Object.defineProperty({ path: "x" }, "digest", {
+      enumerable: true,
+      get: () => ++reads
+    })
+    const hidden = Object.defineProperty({ path: "x" }, "digest", { value: "a" })
+    const invalid = [
+      accessor,
+      hidden,
+      { path: "x", digest: "a", [Symbol()]: true },
+      { path: "\ud800", digest: "a" },
+      { path: "x", digest: "\udc00" }
+    ]
+    for (const value of invalid) {
+      expect(() => encodeKeyMaterial(material(Object.freeze(value)))).toThrow(KeyMaterialError)
+    }
+    expect(reads).toBe(0)
+  })
+
   it("re-encodes a value that is not frozen all the way down after it changes", () => {
     const inner = { path: "a.ts" }
     const outer = Object.freeze({ files: Object.freeze([inner]) })

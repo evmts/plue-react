@@ -15,6 +15,31 @@ afterEach(async () => {
 })
 
 describe("indexed input directory resolution", () => {
+  it("stats every sibling at its canonical path, including redirected and slash-ended inputs", async () => {
+    const directory = Path.join(root, "src")
+    await Fs.mkdir(directory)
+    for (const name of ["a", "b"]) await Fs.writeFile(Path.join(directory, name), name)
+    await Fs.symlink(directory, Path.join(root, "alias"))
+    const inspected: Array<string> = []
+    const io: SafeFs.Io = {
+      ...SafeFs.defaultIo,
+      lstat: (file) => {
+        inspected.push(file)
+        return SafeFs.defaultIo.lstat(file)
+      }
+    }
+    const paths = ["alias/a", "src/a/", "src/b"]
+    const warm = SafeFs.makeDigestIndex()
+    await Input.digestFiles(root, ["src/a", "src/b"], { digests: warm })
+    const digests = SafeFs.makeDigestIndex(warm.rows)
+    const rows = await Input.digestFiles(root, paths, { io, digests, concurrency: 1 })
+    expect(inspected).toEqual(["a", "a", "b"].map((name) => Path.join(directory, name)))
+    expect(rows).toEqual(paths.map((path, index) => ({
+      path,
+      digest: createHash("sha256").update(index === 2 ? "b" : "a").digest("hex")
+    })))
+  })
+
   it("records absent parents and paths through ordinary files as absent inputs", async () => {
     await Fs.writeFile(Path.join(root, "regular"), "content")
     const digests = SafeFs.makeDigestIndex()

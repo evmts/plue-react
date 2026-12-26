@@ -1845,17 +1845,23 @@ const canonicalDirectory = (digests: SafeFs.DigestIndex, directory: string, io: 
       throw cause
     }))
 
+/** The last canonical directory admitted under this batch's fixed root. */
+interface DigestBatch {
+  readonly root: string
+  admitted?: string
+}
+
 /** One row of {@link digestFiles}: a file's content, or a link input's target string. */
 const digestInput = (
-  root: string,
+  batch: DigestBatch,
   path: string,
   io: SafeFs.Io,
   signal: AbortSignal | undefined,
   digests: SafeFs.DigestIndex | undefined
 ): Promise<FileDigest> =>
   digests === undefined
-    ? checkedInput(root, path, io, signal, undefined)
-    : remembered(digests.inputs, `${root}\0${path}`, () => regularInput(root, path, io, signal, digests))
+    ? checkedInput(batch.root, path, io, signal, undefined)
+    : remembered(digests.inputs, `${batch.root}\0${path}`, () => regularInput(batch, path, io, signal, digests))
 
 /**
  * The common case first: a regular file in a directory inside the root, which
@@ -1865,16 +1871,23 @@ const digestInput = (
  * fails exactly as it does without an index.
  */
 const regularInput = async (
-  root: string,
+  batch: DigestBatch,
   path: string,
   io: SafeFs.Io,
   signal: AbortSignal | undefined,
   digests: SafeFs.DigestIndex
 ): Promise<FileDigest> => {
+  const { root } = batch
   const absolute = NodePath.join(root, path)
-  const directory = await canonicalDirectory(digests, NodePath.dirname(absolute), io)
-  if (directory !== undefined && SafeFs.inside(root, directory)) {
-    const candidate = NodePath.join(directory, NodePath.basename(absolute))
+  const parent = NodePath.dirname(absolute)
+  const directory = await canonicalDirectory(digests, parent, io)
+  if (directory !== undefined && (batch.admitted === directory || SafeFs.inside(root, directory))) {
+    batch.admitted = directory
+    // On POSIX join already normalized this absolute path. Rebuild it for
+    // redirected parents, trailing separators and Windows drive semantics.
+    const candidate = NodePath.sep === "/" && parent === directory && !absolute.endsWith("/")
+      ? absolute
+      : NodePath.join(directory, NodePath.basename(absolute))
     const stats = await io.lstat(candidate).catch(() => undefined)
     if (stats?.isFile() === true) {
       signal?.throwIfAborted()
@@ -1964,6 +1977,7 @@ export const digestFiles = async (
   }
   const io = options.io ?? SafeFs.defaultIo
   const root = await SafeFs.canonicalRoot(workspaceRoot, io)
+  const batch = { root }
   const ordered = [...paths].sort()
   const output = new Array<FileDigest>(ordered.length)
   let cursor = 0
@@ -1976,7 +1990,7 @@ export const digestFiles = async (
         if (index >= ordered.length) return
         cursor += 1
         const path = ordered[index]!
-        output[index] = await digestInput(root, path, io, options.signal, options.digests)
+        output[index] = await digestInput(batch, path, io, options.signal, options.digests)
       } catch (cause) {
         failure ??= cause
       }

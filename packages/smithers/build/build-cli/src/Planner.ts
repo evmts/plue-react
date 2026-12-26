@@ -208,6 +208,29 @@ const keep = (object: object, immutable: boolean, out: Array<string>, start: num
 }
 
 /**
+ * A wide glob contributes thousands of frozen file rows. Emit the two
+ * length-prefixed fields in key order without sorting, walking two leaves,
+ * or splicing a separate cache entry for each row. The enclosing array is
+ * still memoized. Any other shape takes the ordinary walk and diagnostics.
+ */
+const fileEncoding = (object: object, keys: ReadonlyArray<string>): string | undefined => {
+  if (keys.length !== 2 || !keys.includes("path") || !keys.includes("digest")) return undefined
+  const file = Object.getOwnPropertyDescriptor(object, "path")
+  const content = Object.getOwnPropertyDescriptor(object, "digest")
+  if (
+    file?.enumerable !== true || content?.enumerable !== true ||
+    !Object.hasOwn(file, "value") || !Object.hasOwn(content, "value")
+  ) return undefined
+  const path: unknown = file.value
+  const digest: unknown = content.value
+  if (typeof path !== "string" || !path.isWellFormed()) return undefined
+  if (digest !== undefined && (typeof digest !== "string" || !digest.isWellFormed())) return undefined
+  return digest === undefined
+    ? ["o2:s6:digestus4:paths", path.length, ":", path].join("")
+    : ["o2:s6:digests", digest.length, ":", digest, "s4:paths", path.length, ":", path].join("")
+}
+
+/**
  * Appends the type-tagged encoding of one value.
  *
  * Every form carries a distinct leading tag and every variable-length form
@@ -293,6 +316,10 @@ const encode = (value: unknown, out: Array<string>, seen: Set<object>, path: str
       throw new KeyMaterialError(path, "carries symbol-keyed own properties")
     }
     const keys = reflect(path, () => Object.getOwnPropertyNames(object))
+    if (immutable) {
+      const row = fileEncoding(object, keys)
+      if (row !== undefined) return out.push(row), true
+    }
     out.push(`o${keys.length}:`)
     for (const key of [...keys].sort(byCodeUnit)) {
       assertWellFormed(key, step(path, key))
