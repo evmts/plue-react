@@ -5,6 +5,14 @@ The [1.0 rewrite notes](https://smithers.sh/changelogs/1.0.0-rc.0) cover the mov
 
 ## Unreleased
 
+When a CI history lacks run IDs, a repeated target in a later dispatch now
+starts a new run. Call `Predictive.groupAndAuditChronology` to get the run
+buckets and their audit together. Existing `Predictive.auditChronology` calls still work.
+
+Go build planning reuses package lists within one measurement. Callers of
+`@smthrs/build-cli/GoExec` can omit `Context.lists` as before. If you supply
+a map, use a fresh one after any change to the source tree.
+
 When handling errors across module copies, `hasSmithersErrorShape` now checks
 and narrows to `SmithersErrorShape`. Use `isSmithersError` before calling
 class methods such as `toJSON()`.
