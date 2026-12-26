@@ -896,6 +896,43 @@ describe("a fresh checkout", () => {
 })
 
 describe("the host as a machine that is not made yet would find it", () => {
+  posixIt("projects only the root mode when copying a workspace without Git", async () => {
+    const root = await directory("plain")
+    await write(root, "src/a.txt", "a")
+    const kept = await Machine.prepare(root, { PATH: "", [Machine.holdingVariable]: await directory("modes") })
+    const start = { root, kept, held: undefined, cacheDirectory: ".flows" }
+    const other = ((await Fs.stat(kept)).mode & 0o777) === 0o700 ? 0o755 : 0o700
+    for (const name of [".", "src"]) await Fs.chmod(Path.join(root, name), other)
+    const view = Machine.unmade(start)
+    const machine = await Machine.make({ ...start, machine: Machine.named(kept, root, "job") })
+    for (const name of [".", "src"]) {
+      expect(view.io.lstat(Path.join(root, name)).mode).toBe((await Fs.stat(Path.join(machine.tree, name))).mode)
+    }
+  })
+
+  posixIt("checks directory modes against a fresh Git machine, even when its source has other modes", async () => {
+    const root = await checkout()
+    const kept = await Machine.prepare(root, { PATH: "", [Machine.holdingVariable]: await directory("modes") })
+    const start = { root, kept, held: await Machine.fresh(root, ".flows"), cacheDirectory: ".flows" }
+    const expected = (await Fs.stat(kept)).mode & 0o7777
+    const other = expected === 0o700 ? 0o755 : 0o700
+    for (const name of [".", "src"]) await Fs.chmod(Path.join(root, name), other)
+    const view = Machine.unmade(start)
+    const machine = await Machine.make({ ...start, machine: Machine.named(kept, root, "job") })
+    for (const name of [".", "src"]) {
+      const actual = (await Fs.stat(Path.join(machine.tree, name))).mode & 0o7777
+      expect(actual).toBe(expected)
+      const change = (mode: number) =>
+        ObservedReads.changed({ reads: [], lists: [], stats: [[name, mode, -1]] }, root, view.measured, view.io)
+      expect(change(actual)).toBeUndefined()
+      expect(change(other)).toBe(`${name} changed`)
+    }
+    for (const name of ["src/a.txt", ".git", ".flows"]) {
+      const path = Path.join(root, name)
+      expect(view.io.lstat(path).mode).toBe((await Fs.lstat(path)).mode)
+    }
+  })
+
   posixIt("has of the workspace only what a fresh checkout holds, the cache and the repository's store", async () => {
     const root = await checkout()
     const kept = await directory("kept")

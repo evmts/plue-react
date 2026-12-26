@@ -826,6 +826,12 @@ export const unmade = (
             isSymbolicLink: () => true
           })
         }
+        // make creates the checkout root with mkdir, as stageFresh does for Git directories.
+        // Their modes follow the same defaults as the newly prepared parent, even when the
+        // source has other permissions. A plain recursive copy preserves nested directory modes.
+        const created = "at" in found && stats.isDirectory() &&
+          (found.at === root || (under(path, root) && held?.directories.has(path.slice(root.length + 1))))
+        const mode = created ? io.lstat(kept).mode : stats.mode
         if ("names" in found || ("at" in found && under(path, root) && held !== undefined && stats.isDirectory())) {
           const entries = "names" in found
             ? found.names
@@ -843,9 +849,12 @@ export const unmade = (
               }
             }
           }
-          return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, { nlink: 2 + subdirs })
+          return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
+            mode,
+            nlink: 2 + subdirs
+          })
         }
-        return stats
+        return created ? Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, { mode }) : stats
       },
       readdir: (path) => {
         const found = find(path)

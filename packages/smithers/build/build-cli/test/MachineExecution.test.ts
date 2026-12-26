@@ -656,6 +656,19 @@ describe("what a step on a machine leaves, where no target of this build waits f
 })
 
 describe("an observed target on a machine", () => {
+  tracedIt("answers directory reads without copying a checkout whose source permissions differ", async () => {
+    const { logs, made, root, run } = await fixture(() => ({
+      reads: on("job", "stat . docs > /dev/null && grep -q a a.txt")
+    }))
+    expect(await run(["reads"])).toEqual({ reads: "ran" })
+    const changed = ((await Fs.stat(root)).mode & 0o777) === 0o700 ? 0o755 : 0o700
+    await Fs.chmod(root, changed)
+    await Fs.chmod(Path.join(root, "docs"), changed)
+    logs.length = 0
+    expect(await run(["reads"])).toEqual({ reads: "hit" })
+    expect(made()).toEqual([])
+  })
+
   tracedIt("is answered from the cache with no machine made, while what it read is unchanged", async () => {
     const { logs, made, run, write } = await fixture(() => ({
       reads: on("reads", "grep -q a a.txt && test ! -e ~/.seen && touch ~/.seen && : > \"$TMPDIR/scratch\"")

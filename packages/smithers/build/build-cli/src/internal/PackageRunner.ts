@@ -4641,6 +4641,10 @@ const executeWith = (
                 const overlay = await overlayFor(node)
                 return records.get(node.label)!.filter((record) =>
                   before.has(record.id!) &&
+                  // A mounted SFS snapshot can have different directory modes from the fallback
+                  // checkout. Check such observations on the actual machine once its backend is known.
+                  !(needsSfs && node.machine !== undefined &&
+                    record.stats?.some(([path, , links]) => links === -1 && !NodePath.isAbsolute(path))) &&
                   ObservedReads.changed(
                       record,
                       real,
