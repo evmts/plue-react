@@ -27,6 +27,10 @@ const sources = [
   Smithers.file("//apps/tui/bunfig.toml")
 ]
 
+// The compiler and both Bun suites follow workspace links into the same
+// source tree as typed lint. Share the file groups within a Smithers plan.
+const workspaceReads = Object.values(WorkspaceSources({ cwd }))
+
 // VibeLang compiles these runtime modules with their whole source project,
 // including erased type imports. Follow local dependencies without building libs.
 const workspaceMembers = workspacePackages()
@@ -48,17 +52,15 @@ while (pendingRuntimeNames.length > 0) {
     ...dependencyNames(member.manifest.peerDependencies)
   )
 }
-const runtimeSourceInputs = [...runtimeNames].sort().map((name) => {
+const runtimeProjectInputs = [...runtimeNames].sort().map((name) => {
   const member = membersByName.get(name)!
   const compilerConfigs = readdirSync(new URL("../../" + member.dir + "/", import.meta.url))
-    .filter((path) => /^tsconfig.*\.json$/.test(path))
+    .filter((path) => path !== "tsconfig.json" && /^tsconfig.*\.json$/.test(path))
   return Smithers.Filegroup({
     cwd: member.dir,
     srcs: [
-      Smithers.glob("src/**"),
       Smithers.glob("test/**"),
       Smithers.glob("examples/**"),
-      Smithers.file("package.json"),
       ...compilerConfigs.map((path) => Smithers.file(path))
     ]
   })
@@ -71,12 +73,12 @@ const runtimeSourceInputs = [...runtimeNames].sort().map((name) => {
  * @category build
  */
 const check = Smithers.Typecheck({
-  srcs: sources,
+  srcs: [...sources, Smithers.file("package.json"), Smithers.file("//tsconfig.base.json")],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
   cwd
-}).provide(cli.nativeSources)
+}).provide(cli.nativeSources, ...workspaceReads)
 
 // Bun starts a separate process and private TMPDIR per test file. Keep
 // compiler outputs in Smithers' per-workspace tool cache so each PTY can
@@ -106,13 +108,17 @@ const unitTests = Smithers.NodeTest({
     ...sources,
     Smithers.file("//package.json"),
     Smithers.file("//bun.lock"),
+    Smithers.file("//apps/tui/dprint.json"),
+    Smithers.file("//apps/tui/coverage-roster.json"),
+    Smithers.file("//tsconfig.base.json"),
+    Smithers.file("//apps/tui/tsconfig.json"),
     Smithers.file("//apps/tui/package.json"),
     Smithers.file("//packages/smithers/scripts/tui-native-helper.mjs"),
     Smithers.file("//packages/smithers/test/fixtures/module-layer/flows/fixture/flow.ts"),
     Smithers.file("//packages/smithers/agent/src/internal/memory/repo.ts")
   ],
   cwd
-}).provide(cli.nativeSources, review.reviewSources)
+}).provide(cli.nativeSources, review.reviewSources, ...workspaceReads)
 
 /**
  * The production terminal, command effects, cleanup, and packaged runtimes in
@@ -131,6 +137,7 @@ const e2eTests = Smithers.NodeTest({
   exclusive: true,
   srcs: [
     ...sources,
+    Smithers.file("//apps/tui/tsconfig.json"),
     // Both bundle builders and their local helper modules affect the shipped bytes.
     Smithers.file("//apps/tui/package.json"),
     Smithers.file("//packages/smithers/package.json"),
@@ -148,7 +155,7 @@ const e2eTests = Smithers.NodeTest({
     Smithers.file("//tsconfig.json")
   ],
   cwd
-}).provide(cli.nativeSources, ...runtimeSourceInputs)
+}).provide(cli.nativeSources, ...workspaceReads, ...runtimeProjectInputs)
 
 /**
  * Fails when an app source starts a host timer or hand-rolls a retry. UI
@@ -185,8 +192,6 @@ const importRules = ImportRules({
  * @since 1.0.0
  * @category lint
  */
-const lintReads = Object.values(WorkspaceSources({ cwd }))
-
 const lint = Smithers.EsLint({
   sources: [Smithers.glob("src/**/*.ts"), Smithers.glob("src/**/*.tsx")],
   configs: [Smithers.file("eslint.config.js"), Smithers.file("//eslint.invariants.js")],
@@ -200,7 +205,7 @@ const lint = Smithers.EsLint({
   maxWarnings: 0,
   fix: false,
   cwd
-}).provide(...lintReads)
+}).provide(...workspaceReads)
 
 /**
  * Checks formatting across the app, its suites, and its docs.

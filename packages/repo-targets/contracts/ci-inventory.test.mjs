@@ -385,6 +385,24 @@ for (const label of browserProbes.keys()) {
   })
 }
 
+test("TUI checks and both Bun suites track the workspace sources used by typed lint", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const terminal = (name) => Target.metadata(targets.get(`//apps/tui:${name}`))
+  const linked = terminal("lint").dependencies.filter((dep) => Target.metadata(dep).target === "Filegroup")
+  const roots = linked.map((dep) => Target.metadata(dep).attrs.cwd)
+  // Direct, transitive and test-only imports all affect the program.
+  for (const cwd of ["packages/smithers", "packages/smithers/ui", "packages/smithers/flows/crypto", "packages/fuzz"]) {
+    assert.ok(roots.includes(cwd), cwd)
+  }
+  for (const name of ["check", "unitTests", "e2eTests"]) {
+    const suite = terminal(name)
+    for (const dep of linked) {
+      assert.ok(suite.dependencies.includes(dep), `${name} must read ${Target.metadata(dep).attrs.cwd}`)
+    }
+  }
+})
+
 test("TUI unit tests declare their workspace fixtures and keep reuse conditional on confinement", async () => {
   const index = await packageIndex()
   const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
@@ -393,6 +411,8 @@ test("TUI unit tests declare their workspace fixtures and keep reuse conditional
   for (const path of [
     "//package.json",
     "//bun.lock",
+    "//apps/tui/dprint.json",
+    "//apps/tui/coverage-roster.json",
     "//apps/tui/package.json",
     "//packages/smithers/scripts/tui-native-helper.mjs",
     "//packages/smithers/test/fixtures/module-layer/flows/fixture/flow.ts",

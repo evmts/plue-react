@@ -60871,6 +60871,14 @@
       },
       {
         "kind": "file",
+        "path": "apps/tui/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "tsconfig.base.json"
+      },
+      {
+        "kind": "file",
         "path": "apps/tui/tsconfig.json"
       }
     ],
@@ -60916,6 +60924,10 @@
       {
         "kind": "file",
         "path": "apps/tui/bunfig.toml"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/tsconfig.json"
       },
       {
         "kind": "file",
@@ -61202,6 +61214,22 @@
       {
         "kind": "file",
         "path": "bun.lock"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/dprint.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/coverage-roster.json"
+      },
+      {
+        "kind": "file",
+        "path": "tsconfig.base.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/tsconfig.json"
       },
       {
         "kind": "file",
