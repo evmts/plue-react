@@ -3987,9 +3987,9 @@ const executeWith = (
       const measurePreimage = (raw: string): void => {
         const path = raw.startsWith("/") ? raw : NodePath.join(real, raw)
         const state = seen.measured(path)
-        // `-`: nothing is there now, so a run finds nothing there to change. A path the run names through a
-        // link elsewhere matches no key: it is held as the run left it, as it was before any was measured.
-        if (state !== "-") found.set(seen.place(path), state)
+        // Keep absence too: an open with O_CREAT followed by a lookup cannot by itself
+        // distinguish a new file from an existing input. Never infer absence from Git.
+        found.set(seen.place(path), state)
       }
       for (const stored of earlier) {
         for (const row of stored.reads) {

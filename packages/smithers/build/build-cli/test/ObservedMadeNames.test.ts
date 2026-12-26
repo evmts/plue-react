@@ -121,12 +121,15 @@ const recorders = (): ReadonlyArray<readonly [string, Recorder]> => {
 /** Runs the step in `root` under a recorder, and what it stored. */
 const recorded = (root: string, observer: Recorder): ObservedReads.Record => {
   const trace = Path.join(base, `trace-${count}`)
+  // As in a disposable machine, keep the pre-run evidence for the ambiguous nonexclusive open.
+  const out = Path.join(root, "out")
+  const found = new Map([[out, ObservedReads.measure(out)]])
   const startedMs = ObservedReads.markStart(Path.join(base, `mark-${count}`))
   const [program, ...rest] = ObservedReads.commandFor(observer, trace, step)
   const ran = spawnSync(program!, rest, { cwd: root, stdio: "ignore" })
   expect(ran.status).toBe(0)
   const lines = NodeFs.readFileSync(trace, "utf8").split("\n")
-  const stored = ObservedReads.record(ObservedReads.read(() => lines, root), { root, ignore: [], startedMs })
+  const stored = ObservedReads.record(ObservedReads.read(() => lines, root), { root, ignore: [], startedMs, found })
   if ("refusal" in stored) throw new Error(stored.refusal)
   return stored
 }
@@ -135,7 +138,7 @@ const linuxIt = it.skipIf(process.platform !== "linux" || recorders().length ===
 
 describe("a name the run made where its commit held nothing", () => {
   for (const way of Object.keys(ways)) {
-    linuxIt(`${way}: runs again at the commit that puts something there, and is reused over its own leftover`, () => {
+    linuxIt(`${way}: reuses a fresh checkout and runs again at the commit that puts something there`, () => {
       for (const kind of Object.keys(added)) {
         const { source, first, second } = repository(way, kind)
         // The known answer: the step passes at the first commit.
@@ -143,6 +146,14 @@ describe("a name the run made where its commit held nothing", () => {
         for (const [name, observer] of recorders()) {
           const root = checkout(source, first)
           const stored = recorded(root, observer)
+          if (way === "O_CREAT without O_EXCL") {
+            // Unlike an exclusive create, this open can read a pre-existing file. A matching
+            // leftover cannot stand in for the measured absence on a fresh checkout.
+            expect(ObservedReads.changed(stored, root)).toBe("out now exists")
+            expect(ObservedReads.changed(stored, checkout(source, first))).toBeUndefined()
+            expect(ObservedReads.changed(stored, checkout(source, second))).toBe("out now exists")
+            continue
+          }
           // What the run left at `out`, which git does not track, is its own.
           expect([way, kind, name, ObservedReads.changed(stored, root)]).toEqual([way, kind, name, undefined])
           const after = checkout(source, second)

@@ -2869,6 +2869,31 @@ describe("a path a record cannot hold as the run found it", () => {
     expect(changed(new Set())).toBeUndefined()
   })
 
+  it("requires absence again for a file inspected after a nonexclusive O_CREAT", async () => {
+    const { recorded, root } = await fixture()
+    const path = Path.join(root, "scratch")
+    const lines = [
+      open(root, "scratch", "O_WRONLY|O_CREAT, 0644"),
+      `100 newfstatat(3<${path}>, "", {st_mode=S_IFREG|0644, ...}, AT_EMPTY_PATH) = 0`
+    ]
+    await Fs.writeFile(path, "written")
+    const state = ObservedReads.measure(path)
+    const before = () => "-"
+    const stored = recorded(lines, { before })
+    expect(stored.reads).toEqual([["scratch", "-"]])
+    expect(ObservedReads.changed(stored, root)).toBe("scratch now exists")
+    expect(recorded(lines).reads).toEqual([["scratch", state, "?"]])
+    const found = new Map([[path, "f:input"]])
+    expect(recorded(lines, { before, found }).reads).toEqual([["scratch", state, "f:input"]])
+    const producers = [{ label: "//:generate", id: "generated", made: new Set([path]), touched: new Set([path]) }]
+    expect(recorded(lines, { before, producers }).given).toEqual([["scratch", state, 0, "?"]])
+    expect(recorded([open(root, "scratch"), ...lines], { before }).reads).toEqual([["scratch", state, "?"]])
+    await Fs.writeFile(path, "other input")
+    expect(ObservedReads.changed(stored, root)).toBe("scratch now exists")
+    await Fs.unlink(path)
+    expect(ObservedReads.changed(stored, root)).toBeUndefined()
+  })
+
   it("resolves ambiguous creation during a lookup only with proof of prior absence", async () => {
     const { recorded, root } = await fixture()
     const path = Path.join(root, "scratch")

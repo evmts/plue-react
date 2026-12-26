@@ -571,7 +571,7 @@ export interface Trace {
   readonly emptied: ReadonlyMap<string, number>
   /** Names made by calls that require absence, by their first successful call. */
   readonly exclusive?: ReadonlyMap<string, number> | undefined
-  /** Names first seen during or after an open that could have created them, then removed. */
+  /** Names first seen during or after an open that could have created them. */
   readonly possiblyCreated?: ReadonlySet<string> | undefined
   /** Targets that had to exist for a successful truncation without O_CREAT. */
   readonly required?: ReadonlyMap<string, number> | undefined
@@ -3128,7 +3128,7 @@ const readTrace = (
   const possiblyCreated = new Set<string>()
   for (const [path, start] of creating) {
     if (
-      removed.has(path) && (found.has(path) || unfollowed.has(path)) &&
+      (found.has(path) || unfollowed.has(path)) &&
       (ended.get(path) ?? Infinity) > start && (endedUnfollowed.get(path) ?? Infinity) > start
     ) possiblyCreated.add(path)
   }
@@ -5312,13 +5312,19 @@ export const observe = (
     // could read with rights the build does not have, a failure of the disk. The state would say only that, for
     // every content the file may hold.
     if (unread(state)) return { refusal: unreadable(inside(path), state) }
-    // A lookup can see a scratch file between open and unlink. Require proof from the
-    // pre-run tree and keep absence as a dependency. A producer can supersede that tree.
+    // O_CREAT can open an existing file. A later lookup (including fstat on the returned descriptor)
+    // saw the run's own file only if the pre-run tree proves absence and no producer supplied it.
     if (
-      state === absent && entry.first === "found" && entry.changed && trace.possiblyCreated?.has(path) &&
+      entry.first === "found" && entry.changed && trace.possiblyCreated?.has(path) &&
       under(path, options.root) && producerOf(path) === undefined &&
+      (state === absent
+        ? trace.removed.has(path)
+        : state.startsWith("f:") && !takenAway.has(path) && !movedNames.has(path) &&
+          !trace.transientLinks?.size && !entry.made && !entry.listed) &&
       (options.found?.get(path) ?? options.before?.(path)) === absent
     ) {
+      // The command can inspect or append to an existing file. Even bytes identical to the
+      // output would be a different input on the next run. Only absence can match.
       reads.push([inside(path), absent])
       continue
     }

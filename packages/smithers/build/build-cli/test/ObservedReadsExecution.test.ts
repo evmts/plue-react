@@ -530,6 +530,24 @@ describe("an observed test", () => {
     expect(await run()).toEqual({ check: "hit" })
   })
 
+  tracedIt("remembers an absent file between runs of a nonexclusive creator", async () => {
+    const { root, run, write } = await fixture({ check: "/usr/bin/python3 -I -B create.py" })
+    await write(
+      "create.py",
+      "import os, sys\nfd = os.open('out', os.O_WRONLY | os.O_CREAT)\n" +
+        "if os.fstat(fd).st_size: sys.exit(1)\nos.write(fd, b'content')\n"
+    )
+    // A first trace alone cannot prove the file was absent. The next build measures it before running.
+    expect(await run()).toEqual({ check: "ran" })
+    await Fs.unlink(Path.join(root, "out"))
+    expect(await run()).toEqual({ check: "ran" })
+    await Fs.unlink(Path.join(root, "out"))
+    expect(await run()).toEqual({ check: "hit" })
+    // Supplying even the exact bytes the run wrote must change the answer.
+    await write("out", "content")
+    expect(await run()).toEqual({ check: "failed" })
+  })
+
   tracedIt("is reused after a run that changed the mode and the time of a file it read", async () => {
     const marking = "/bin/chmod +x input.txt\n/usr/bin/touch input.txt\n/bin/cat input.txt > /dev/null"
     const { logs, run } = await fixture({ check: marking })
