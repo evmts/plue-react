@@ -664,10 +664,14 @@ export const fresh = async (
   const listed = await git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
   const files = new Set<string>()
   const directories = new Set<string>()
+  // ls-files emits root-relative paths in Git's slash-separated form. Normalize
+  // the common prefix once on POSIX, including the trailing separator.
+  const prefix = NodePath.join(root, "./")
   for (const name of listed.split("\0")) {
     if (name === "" || under(name, cacheDirectory)) continue
     // A tracked file the working tree no longer holds is in no copy of it.
-    const stats = NodeFs.lstatSync(NodePath.join(root, name), { throwIfNoEntry: false })
+    const path = process.platform === "win32" ? NodePath.join(root, name) : prefix + name
+    const stats = NodeFs.lstatSync(path, { throwIfNoEntry: false })
     if (stats === undefined) continue
     // A submodule is a directory git names as one entry: a fresh checkout holds it empty.
     if (stats.isDirectory()) directories.add(name)
@@ -801,6 +805,21 @@ export const unmade = (
   }
   const missing = (path: string): MachinePathMissing =>
     new MachinePathMissing({ message: `ENOENT: no such file or directory, lstat '${path}'`, code: "ENOENT" })
+  const possibleDirectories = (path: string): ReadonlyArray<string> => {
+    // In the Git workspace the projected children are a subset of the real ones.
+    // Skip regular files but still check visibility and lstat for directory candidates.
+    // An undecodable name might refer to a different entry after conversion to a string.
+    if (io === ObservedReads.defaultIo) {
+      try {
+        return NodeFs.readdirSync(path, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory() || entry.name.includes("\uFFFD"))
+          .map((entry) => entry.name)
+      } catch {
+        // An entry of unknown type can disappear while readdir looks it up.
+      }
+    }
+    return io.readdir(path)
+  }
   return {
     measured: (path) => {
       const found = find(path)
@@ -833,9 +852,7 @@ export const unmade = (
           (found.at === root || (under(path, root) && held?.directories.has(path.slice(root.length + 1))))
         const mode = created ? io.lstat(kept).mode : stats.mode
         if ("names" in found || ("at" in found && under(path, root) && held !== undefined && stats.isDirectory())) {
-          const entries = "names" in found
-            ? found.names
-            : io.readdir(found.at).filter((name) => find(`${path}/${name}`) !== undefined)
+          const entries = "names" in found ? found.names : possibleDirectories(found.at)
           let subdirs = 0
           for (const name of entries) {
             const child = find(`${path}/${name}`)

@@ -858,6 +858,16 @@ describe("a fresh checkout", () => {
     expect(sorted(held!.directories)).toEqual(["src"])
   })
 
+  posixIt("keeps Git path spelling with a trailing workspace separator", async () => {
+    const root = await checkout()
+    const name = "src/spaces and λ/line\nbreak"
+    await write(root, name, "new")
+    const held = await Machine.fresh(`${root}/`, ".flows")
+    expect(held!.files.has(name)).toBe(true)
+    expect(held!.directories.has("src/spaces and λ")).toBe(true)
+    expect(held!.files.has("link")).toBe(true)
+  })
+
   posixIt("honors both repository-local and configured exclude files", async () => {
     const root = await checkout()
     const excludes = Path.join(await directory("excludes"), "ignore")
@@ -896,6 +906,26 @@ describe("a fresh checkout", () => {
 })
 
 describe("the host as a machine that is not made yet would find it", () => {
+  posixIt("counts visible directories without following links or including ignored siblings", async () => {
+    const root = await checkout()
+    await write(root, "src/other/child", "a")
+    await Fs.symlink("other", Path.join(root, "src/alias"))
+    await write(root, "src/node_modules/ignored", "a")
+    const kept = await directory("kept")
+    const start = { root, kept, held: await Machine.fresh(root, ".flows"), cacheDirectory: ".flows" }
+    const direct = Machine.unmade(start).io
+    const custom = Machine.unmade(start, undefined, { ...ObservedReads.defaultIo }).io
+    const src = Path.join(root, "src")
+    expect(direct.lstat(root).nlink).toBe(5)
+    expect(direct.lstat(src).nlink).toBe(3)
+    expect(ObservedReads.dirLinks(src, ["other"], direct)).toBe(2)
+    expect(custom.lstat(src).nlink).toBe(direct.lstat(src).nlink)
+    await Fs.rename(Path.join(src, "other"), Path.join(src, "unlisted"))
+    await Fs.symlink("unlisted", Path.join(src, "other"))
+    expect(direct.lstat(src).nlink).toBe(2)
+    expect(custom.lstat(src).nlink).toBe(2)
+  })
+
   posixIt("projects only the root mode when copying a workspace without Git", async () => {
     const root = await directory("plain")
     await write(root, "src/a.txt", "a")
