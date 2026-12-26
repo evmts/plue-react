@@ -42,7 +42,7 @@ describe("Flow cancellation failures", () => {
     }))
 })
 
-for (const kind of ["flow", "action"] as const) {
+for (const kind of ["flow", "action", "attempt", "heartbeat"] as const) {
   for (const channel of ["failure", "defect"] as const) {
     it.effect(`${kind} cancellation retains a child's cleanup ${channel}`, () =>
       Effect.gen(function*() {
@@ -54,6 +54,8 @@ for (const kind of ["flow", "action"] as const) {
         )
         const execution = kind === "flow" ? Flow.intoResult(body) : Action.make({
           name: "Cancellation/encoded-cleanup",
+          ...(kind === "attempt" ? { attemptTimeoutMs: 60_000 } : {}),
+          ...(kind === "heartbeat" ? { heartbeatTimeoutMs: 60_000 } : {}),
           success: Schema.Void,
           error: Schema.String,
           execute: body

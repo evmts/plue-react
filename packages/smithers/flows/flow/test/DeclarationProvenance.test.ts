@@ -220,6 +220,17 @@ describe("declaration provenance parsing", () => {
     })
   })
 
+  it("retains the captured path after release, even when the same source was registered twice", () => {
+    const file = fileURLToPath(import.meta.url)
+    const entry = "/repo/flows/original.ts"
+    const first = Graph.evaluatedFrom(file, entry)
+    const release = Graph.evaluatedFrom(file, entry)
+    first()
+    const declared = Flow.make("provenance/released", { payload: {}, body: () => Node.succeed(undefined) })
+    release()
+    expect(Graph.nodes(Graph.build(declared, {})).at(-1)?.declaredAt?.path).toBe(entry)
+  })
+
   it("forgets an evaluated file once its load releases it, and keeps a bounded number", () => {
     const baseline = DeclarationSite.sourceCount()
     const scratch = "/repo/flows/review/.smithers-release.ts"

@@ -6,10 +6,11 @@
  * `@smthrs/engine-store`.
  */
 import { describe, expect, it } from "@effect/vitest"
+import { FlowEngine } from "@smthrs/engine"
 import { Deadline, Flow, FlowRuntime } from "@smthrs/flow"
-import { Cause, Duration, Effect, Exit, Fiber, Schema } from "effect"
+import { Cause, Deferred, Duration, Effect, Exit, Fiber, Option, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { effectOnTestClock as effect } from "./Harness.ts"
+import { effectOnTestClock as effect, isComplete, pollUntil } from "./Harness.ts"
 import { layerMemory, makeInstance } from "./MemoryFlowRuntime.ts"
 
 const Bounded = Flow.make("Deadline/bounded", {
@@ -62,6 +63,62 @@ describe("Flow.make deadline", () => {
 })
 
 describe("Deadline", () => {
+  for (const resumed of [false, true]) {
+    effect(`SuspendOnFailure cannot park an expired ${resumed ? "resumed" : "running"} execution`, () =>
+      Effect.gen(function*() {
+        const instance = makeInstance(Bounded.annotate(Flow.SuspendOnFailure, true), "terminal")
+        let finalized = 0
+        let stopped = 0
+        const body = Effect.never.pipe(Effect.onInterrupt(() => Effect.sync(() => { stopped++ })))
+        const program = Effect.gen(function*() {
+          yield* Flow.addFinalizer(() => Effect.sync(() => { finalized++ }))
+          return yield* Deadline.within({ startedAtMs: 0, deadlineMs: 10 }, Bounded._tag)(body)
+        })
+        if (resumed) yield* TestClock.adjust(10)
+        const fiber = yield* Effect.forkChild(program.pipe(
+          Flow.intoResult, Effect.provideService(FlowRuntime.FlowInstance, instance)
+        ))
+        if (!resumed) yield* TestClock.adjust(10)
+        const result = yield* Fiber.join(fiber)
+        expect(result._tag === "Complete" && squash(result.exit)).toBeInstanceOf(Flow.DeadlineExceeded)
+        expect(instance.suspended).toBe(false)
+        expect(finalized).toBe(1)
+        expect(stopped).toBe(resumed ? 0 : 1)
+      }))
+  }
+
+  effect("an annotated deadline stops a live child and closes the parent scope exactly once", () =>
+    Effect.gen(function*() {
+      const parent = Flow.make("Deadline/parent", {
+        payload: {},
+        success: Schema.String,
+        deadline: 100,
+        body: Bounded.body
+      }).annotate(Flow.SuspendOnFailure, true)
+      const entered = yield* Deferred.make<void>()
+      const runtime = yield* FlowRuntime.FlowRuntime
+      let finalized = 0
+      let stopped = 0
+      yield* runtime.register(Bounded, () =>
+        Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() => Effect.sync(() => { stopped++ }))
+        ))
+      yield* runtime.register(parent, () => Effect.gen(function*() {
+        yield* Flow.addFinalizer(() => Effect.sync(() => { finalized++ }))
+        return yield* Bounded.execute({}, { executionId: "attached" }).pipe(Effect.orDie)
+      }))
+      yield* parent.execute({}, { executionId: "deadline", discard: true })
+      yield* Deferred.await(entered)
+      yield* TestClock.adjust(100)
+      const result = Option.getOrThrow(yield* pollUntil(parent.poll("deadline"), isComplete, { turns: 100 }))
+      expect(result._tag === "Complete" && squash(result.exit)).toBeInstanceOf(Flow.DeadlineExceeded)
+      const child = Option.getOrThrow(yield* pollUntil(Bounded.poll("attached"), isComplete, { turns: 100 }))
+      expect(child._tag === "Complete" && Exit.isFailure(child.exit)).toBe(true)
+      expect(stopped).toBe(1)
+      expect(finalized).toBe(1)
+    }).pipe(Effect.scoped, Effect.provide(FlowEngine.layerMemory)))
+
   effect("enforces accepted starts outside the Date range", () =>
     Effect.gen(function*() {
       const deadline = yield* inExecution(Deadline.start({

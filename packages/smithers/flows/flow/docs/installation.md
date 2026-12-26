@@ -8,15 +8,14 @@ sidebar:
 ## Install the package
 
 ```bash
-npm install @smthrs/flow@next effect
+npm install @smthrs/flow@next effect@^4.1.1
 ```
 
 The `next` tag carries the 1.0 release candidates.
 
-`effect` is a peer dependency of this package, at exactly `4.1.1`. Add one
-`effect` at that version to your own dependencies: your declarations import
-`effect/Schema` and your implementations import `effect/Effect` directly, and two
-copies of `effect` in one program are two sets of service tags.
+The supported `effect` peer range is `^4.1.1`. The repository tests against
+`4.1.1`. Add one compatible release to your dependencies so declarations and
+implementations share the same runtime and service tags.
 
 The package requires Node.js 22.19.0 or later. It ships as both ESM and
 CommonJS with TypeScript declarations, and it pulls in
@@ -28,11 +27,11 @@ from, and the canonical JSON checks applied to values.
 ## Use the libraries
 
 Every `@smthrs` library installs from npm the same way. Name each package your
-code imports with the `next` tag, and add one `effect` in the `4.1.1` range
+code imports with the `next` tag, and add one `effect` in the `^4.1.1` range
 the libraries peer. The [Quickstart](./quickstart.md) program needs these:
 
 ```bash
-npm install @smthrs/flow@next @smthrs/engine@next @smthrs/plan@next @effect/platform-node effect
+npm install @smthrs/flow@next @smthrs/engine@next @smthrs/plan@next @effect/platform-node effect@^4.1.1
 ```
 
 `next` resolves every `@smthrs` package to the same release candidate. With

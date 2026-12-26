@@ -21,7 +21,7 @@ import { OnCancel } from "./Flow/OnCancel.ts"
 import { DriveDeadline } from "./FlowRuntime/DriveDeadline.ts"
 import { FlowInstance } from "./FlowRuntime/FlowInstance.ts"
 import { FlowRuntime } from "./FlowRuntime/FlowRuntime.ts"
-import { ExecutionMiddleware } from "./internal/ExecutionMiddleware.ts"
+import { ExecutionMiddleware, ExecutionOwner } from "./internal/ExecutionMiddleware.ts"
 import * as Interpreter from "./Interpreter.ts"
 import * as RetryPolicy from "./RetryPolicy.ts"
 import * as Sleep from "./Sleep.ts"
@@ -103,7 +103,8 @@ const waitMillis = (value: Duration.Input): number => {
  * and was collected there), `handed_off` (it was still running when the wait
  * ended, or was lost, and went to the job's execution), `failed_inline` (a
  * provider call failed, which is logged with the job, key and error tag, and
- * the work went to the job's execution), or `interrupted` (the step was). The step holds its run's drive while it
+ * the work went to the job's execution), `timed_out` (the job deadline
+ * expired), or `interrupted` (the step was). The step holds its run's drive while it
  * waits: on a host that bills by wall time, such as a Durable Object's alarm,
  * this is that time.
  *
@@ -170,7 +171,7 @@ export interface Operations<P, H, A, E, R> {
  * stops. `cancel` may therefore be asked twice for one key, and must be
  * idempotent.
  *
- * `flows` lists the job's declarations: the job itself, its two private
+ * `hostFlows` lists the job's declarations: the job itself, its two private
  * continuations and its stop. A host that resolves an execution's flow by
  * its tag, such as a Durable Object per execution, must list all four,
  * because `call` runs the job as its own child execution, a round hands off
@@ -235,6 +236,11 @@ export const make = <
     | { readonly key: string; readonly started: true; readonly handle: H["Type"] }
     | { readonly key: string; readonly started: false; readonly input: State["input"] }
   type Active = { executionId: string; current: Current | undefined }
+  // Admission transfers the original start into the journaled Initialize
+  // result. Only the matching first generation consumes this context.
+  const inlineOrigin = Context.Reference<{ readonly id: string; readonly startedAt: number } | undefined>(
+    `${tag}/ExternalJobInlineOrigin`, { defaultValue: () => undefined }
+  )
   const active = Context.Service<Active>(`${tag}/ExternalJobActive`)
   interface Lifecycle {
     readonly cancel: (handle: H["Type"], key: string) => Effect.Effect<void>
@@ -244,6 +250,7 @@ export const make = <
   // scoped registration owner. Anchor lifecycle bindings to that owner.
   const lifecycles = new WeakMap<object, Lifecycle>()
   const annotations = Context.make(ExecutionMiddleware, {
+    boundary: true,
     wrap: (payload, body) =>
       Effect.gen(function*() {
         const instance = yield* FlowInstance
@@ -449,28 +456,51 @@ export const make = <
       const remaining = job.startedAt + timeout - Math.floor(now)
       return remaining <= 0
         ? Effect.succeedNone :
-        Effect.raceFirst(Effect.asSome(effect), Effect.as(Effect.sleep(remaining), Option.none<B>()))
+        Effect.raceFirst(
+          Effect.flatMap(effect, (value) =>
+            Effect.map(Clock.currentTimeMillis, (ended) =>
+              ended < job.startedAt + timeout ? Option.some(value) : Option.none<B>())),
+          Effect.as(Effect.sleep(remaining), Option.none<B>())
+        )
     })
+  // A stop still has time to run after the work budget has elapsed.
+  // Keep the race participants interruptible even in rollback finalizers.
+  const cleanupMs = Math.max(1, Math.min(timeout, 30_000))
+  const cleanup = <X, R>(operation: "cancel" | "abandon", effect: Effect.Effect<void, X, R>) =>
+    Effect.flatMap(Action.CurrentAttempt, (attempt) =>
+      Effect.raceFirst(
+        Effect.interruptible(effect),
+        Effect.interruptible(Effect.sleep(cleanupMs).pipe(Effect.andThen(Effect.die(new Action.AttemptTimedOut({
+          actionName: `${tag}/${operation}`,
+          attempt,
+          bound: "attempt",
+          timeoutMs: cleanupMs,
+          message: `ExternalJob ${operation} exceeded ${cleanupMs}ms`
+        })))))
+      ))
+  const rollback = (operation: "cancel" | "abandon", key: string) => <X, R>(effect: Effect.Effect<void, X, R>) =>
+    effect.pipe(Effect.catchCause((cause) => {
+      // A rollback has no action to retry. Report refused and timed-out
+      // stops without logging provider data. Keep unexpected defects.
+      const unexpected = cause.reasons.filter((reason) => !Cause.isFailReason(reason))
+        .filter((reason) => !(Cause.isDieReason(reason) && reason.defect instanceof Action.AttemptTimedOut))
+      if (unexpected.length > 0) return Effect.failCause(Cause.fromReasons<never>(unexpected))
+      return Effect.logWarning("ExternalJob rollback could not stop its job").pipe(
+        Effect.annotateLogs({ job: tag, operation, key })
+      )
+    }))
   const toLayer = <R>(operations: Operations<typeof input.Type, H["Type"], A["Type"], E["Type"], R>) => {
     const abandon = (payload: typeof input.Type, key: string): Effect.Effect<void, E["Type"], R> =>
-      operations.abandon === undefined ? Effect.void : operations.abandon(payload, key)
-    // The rollback of an interrupted run has no step to retry a failed stop in: it runs once, and a failure is logged
-    // by its operation and key, never its cause, which can carry the provider's text.
-    const once = (operation: "cancel" | "abandon", key: string) => <X>(effect: Effect.Effect<void, X, R>) =>
-      effect.pipe(
-        Effect.catch(() =>
-          Effect.logWarning("ExternalJob rollback could not stop its job").pipe(
-            Effect.annotateLogs({ job: tag, operation, key })
-          )
-        )
-      )
+      operations.abandon === undefined ? Effect.void : cleanup("abandon", Effect.suspend(() => operations.abandon!(payload, key)))
+    const cancel = (handle: H["Type"], key: string) =>
+      cleanup("cancel", Effect.suspend(() => operations.cancel(handle, key)))
     const bindCancellation = Layer.effectDiscard(Effect.gen(function*() {
       const table = yield* Action.Implementations
       const context = yield* Effect.context<R>()
       const lifecycle: Lifecycle = {
         cancel: (handle, key) =>
-          operations.cancel(handle, key).pipe(once("cancel", key), Effect.provideContext(context)),
-        abandon: (payload, key) => abandon(payload, key).pipe(once("abandon", key), Effect.provideContext(context))
+          cancel(handle, key).pipe(rollback("cancel", key), Effect.provideContext(context)),
+        abandon: (payload, key) => abandon(payload, key).pipe(rollback("abandon", key), Effect.provideContext(context))
       }
       lifecycles.set(table.add, lifecycle)
       yield* Effect.addFinalizer(() =>
@@ -492,10 +522,11 @@ export const make = <
       Initialize.toLayer(({ input }) =>
         Effect.gen(function*() {
           const instance = yield* active
+          const origin = yield* inlineOrigin
           return {
             input,
             origin: instance.executionId,
-            startedAt: Math.floor(yield* Clock.currentTimeMillis),
+            startedAt: origin?.id === instance.executionId ? origin.startedAt : Math.floor(yield* Clock.currentTimeMillis),
             generation: 1,
             probe: 1
           }
@@ -552,7 +583,7 @@ export const make = <
           const execution = yield* active
           const collected = yield* untilDeadline(job, operations.collect(job.handle, key, exited))
           if (Option.isNone(collected)) {
-            yield* operations.cancel(job.handle, key)
+            yield* cancel(job.handle, key)
             execution.current = undefined
             return yield* new ExternalJobTimedOut({ key, message: `Job ${key} timed out while collecting` })
           }
@@ -564,7 +595,7 @@ export const make = <
       // is no rollback to clear.
       Cancel.toLayer((job) =>
         Effect.tap(
-          operations.cancel(job.handle, keyOf(job)),
+          cancel(job.handle, keyOf(job)),
           () =>
             Effect.map(Effect.serviceOption(active), (value) => {
               if (Option.isSome(value)) value.value.current = undefined
@@ -611,12 +642,13 @@ export const make = <
     operations: Operations<State["input"], H["Type"], A["Type"], E["Type"], R>,
     payload: State["input"],
     executionId: string,
+    startedAt: number,
     waitMs: number
   ) =>
     Effect.gen(function*() {
       const key = keyOf({ origin: executionId, generation: 1 })
-      const caller = yield* Effect.serviceOption(FlowInstance)
-      const until = Math.floor(yield* Clock.currentTimeMillis) + waitMs
+      const caller = (yield* ExecutionOwner) ?? Option.getOrUndefined(yield* Effect.serviceOption(FlowInstance))
+      const until = startedAt + waitMs
       let handle: Option.Option<H["Type"]> = Option.none()
       const report: { failed: boolean; operation: "start" | "status" | "collect" } = {
         failed: false,
@@ -627,8 +659,10 @@ export const make = <
         handle = Option.some(started)
         for (let probe = 1;; probe++) {
           const begunAt = Math.floor(yield* Clock.currentTimeMillis)
+          if (begunAt >= until) return Option.none<A["Type"]>()
           report.operation = "status"
-          const status = yield* operations.status(started, key, { waitMs: Math.max(0, until - begunAt) })
+          const status = yield* operations.status(started, key, { waitMs: until - begunAt })
+          if ((yield* Clock.currentTimeMillis) >= until) return Option.none<A["Type"]>()
           report.operation = "collect"
           if (status._tag === "Exited") return Option.some(yield* operations.collect(started, key, status))
           if (status._tag === "Lost") return Option.none<A["Type"]>()
@@ -639,12 +673,12 @@ export const make = <
           yield* Effect.sleep(Math.max(0, dueAt - now))
         }
       })
-      const stop = (): Effect.Effect<void, E["Type"], R> =>
-        Option.isSome(handle)
-          ? operations.cancel(handle.value, key)
-          : operations.abandon === undefined
-          ? Effect.void
-          : operations.abandon(payload, key)
+      const stop = () => {
+        const operation = Option.isSome(handle) ? "cancel" : "abandon"
+        return cleanup(operation, Effect.suspend(() =>
+          Option.isSome(handle) ? operations.cancel(handle.value, key) : operations.abandon?.(payload, key) ?? Effect.void
+        )).pipe(rollback(operation, key))
+      }
       const done = yield* attempt.pipe(
         // A provider failure is the job's to decide too, but a provider that refuses every inline attempt
         // must not look like healthy slow work: it is logged and recorded as `failed_inline`.
@@ -665,18 +699,12 @@ export const make = <
         // No provider call holds the step past the wait: a `start`, `status` or `collect` still going then is the
         // job's, which asks for the same key, and `start` creates or gets it.
         (bounded) => Effect.raceFirst(bounded, Effect.as(Effect.sleep(waitMs), Option.none<A["Type"]>())),
-        Effect.onInterrupt(() =>
-          Option.isSome(caller) && caller.value.interrupted
-            ? stop().pipe(
-              Effect.catch(() =>
-                Effect.logWarning("ExternalJob inline run could not stop its job").pipe(
-                  Effect.annotateLogs({ job: tag, operation: Option.isSome(handle) ? "cancel" : "abandon", key })
-                )
-              )
-            )
-            : Effect.void
-        )
+        Effect.onInterrupt(() => caller?.interrupted === true ? stop() : Effect.void)
       )
+      if ((yield* Clock.currentTimeMillis) >= startedAt + timeout) {
+        yield* stop()
+        return yield* new ExternalJobTimedOut({ key, message: `Job ${key} timed out during inline observation` })
+      }
       return { done, failed: report.failed }
     })
   /**
@@ -706,42 +734,58 @@ export const make = <
   ) => {
     const waitMs = Math.min(timeout, options.wait === undefined ? maximum : waitMillis(options.wait))
     return Effect.gen(function*() {
-      const executed = flow.execute(payload, { executionId: options.executionId })
-      // The job's actions are the caller's to register, as `toLayer` does: `run` is asked with its operations.
-      const execute = executed as Effect.Effect<
-        A["Type"],
-        Effect.Error<typeof executed>,
-        Exclude<Effect.Services<typeof executed>, Action.Requirement<string>>
-      >
+      const execute = (fields: State["input"]) => {
+        const executed = flow.execute(fields, { executionId: options.executionId })
+        // The caller registers the job's actions via toLayer.
+        return executed as Effect.Effect<
+          A["Type"],
+          Effect.Error<typeof executed>,
+          Exclude<Effect.Services<typeof executed>, Action.Requirement<string>>
+        >
+      }
       const handedOff = yield* (yield* FlowRuntime).poll(flow, options.executionId).pipe(
         Effect.as(true),
         Effect.catchTag("@smthrs/flow/FlowExecutionNotFound", () => Effect.succeed(false))
       )
-      if (handedOff) return yield* execute
+      if (handedOff) return yield* execute(payload)
       // A drive with a budget is waited on no later than its end: work still going then goes on as the job.
       const deadline = yield* DriveDeadline
       const left = deadline === undefined
         ? waitMs
         : Math.min(waitMs, deadline - Math.floor(yield* Clock.currentTimeMillis))
-      if (left <= 0) return yield* execute
-      const begunAt = yield* Clock.currentTimeMillis
-      const waited = (outcome: "collected" | "handed_off" | "failed_inline" | "interrupted") =>
+      if (left <= 0) return yield* execute(payload)
+      const validated = yield* input.makeEffect(payload).pipe(
+        Effect.mapError((issue) => new Schema.SchemaError(issue))
+      )
+      const begunAt = Math.floor(yield* Clock.currentTimeMillis)
+      const waited = (outcome: "collected" | "handed_off" | "failed_inline" | "timed_out" | "interrupted") =>
         Effect.flatMap(
           Clock.currentTimeMillis,
           (now) => Metric.update(Metric.withAttributes(stepWaits, { job: tag, outcome }), now - begunAt)
         )
-      const { done, failed } = yield* inline(options.operations, payload, options.executionId, left).pipe(
+      const { done, failed } = yield* inline(options.operations, validated, options.executionId, begunAt, left).pipe(
+        Effect.tapError(() => waited("timed_out")),
         Effect.onInterrupt(() => waited("interrupted"))
       )
       yield* waited(Option.isSome(done) ? "collected" : failed ? "failed_inline" : "handed_off")
-      return Option.isSome(done) ? done.value : yield* execute
+      if (Option.isSome(done)) {
+        yield* Effect.orDie(flow.successSchema.makeEffect(done.value))
+        return done.value
+      }
+      return yield* execute(validated).pipe(Effect.provideService(inlineOrigin, { id: options.executionId, startedAt: begunAt }))
     })
   }
-  const flows: ReadonlyArray<Flow.Any> = [flow, launch, observe, stop]
-  return Object.assign(flow, { call, run, toLayer, flows }) as {
-    readonly call: typeof call
+  const hostFlows: ReadonlyArray<Flow.Any> = [flow, launch, observe, stop]
+  return Object.assign(flow, { call, run, toLayer, hostFlows }) as {
     readonly run: typeof run
     readonly toLayer: typeof toLayer
-    readonly flows: ReadonlyArray<Flow.Any>
-  } & typeof flow
+    readonly hostFlows: ReadonlyArray<Flow.Any>
+  } & BoundaryFlow<typeof flow>
 }
+
+/** The annotated declaration still calls through a child boundary. */
+type BoundaryFlow<F extends { readonly child: unknown }> = {
+  readonly call: F["child"]
+  annotate<I, S>(key: Context.Key<I, S>, value: S): BoundaryFlow<F>
+  annotateMerge<I>(annotations: Context.Context<I>): BoundaryFlow<F>
+} & F

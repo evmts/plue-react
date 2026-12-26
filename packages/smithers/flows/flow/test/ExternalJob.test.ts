@@ -37,6 +37,7 @@ const harness = (
     readonly abandon?: boolean
     /** Whether the provider refuses every `cancel` and `abandon`. */
     readonly stopFails?: boolean
+    readonly holdStop?: boolean
     /** The durable record a restarted host reads. */
     readonly state?: MemoryState
   } = {}
@@ -72,6 +73,7 @@ const harness = (
     cancel: (_handle, key) =>
       Effect.suspend(() => {
         calls.push(`cancel:${key}`)
+        if (options.holdStop) return Effect.never
         return options.stopFails === true ? Effect.fail("cancel refused") : Effect.void
       }),
     ...(options.abandon === true
@@ -79,6 +81,7 @@ const harness = (
         abandon: (_payload: { readonly value: string }, key: string) =>
           Effect.suspend(() => {
             calls.push(`abandon:${key}`)
+            if (options.holdStop) return Effect.never
             return options.stopFails === true ? Effect.fail("abandon refused") : Effect.void
           })
       }
@@ -164,6 +167,10 @@ describe("ExternalJob", () => {
   it("calls as an ordinary child boundary so parent composition owns a separate job execution", () => {
     const child: Node.Node<string, typeof Job.errorSchema.Type> = Job.call({ value: "x" })
     expect(child.ast).toMatchObject({ _tag: "FlowCall", mode: "boundary" })
+    for (const job of [Job.annotate(Flow.CaptureDefects, true), Job.annotateMerge(Context.empty())]) {
+      const annotated: Node.Node<string, typeof Job.errorSchema.Type> = job.call({ value: "x" })
+      expect(annotated.ast).toMatchObject({ _tag: "FlowCall", mode: "boundary" })
+    }
     const parent = Flow.make("test/external-parent", {
       payload: {},
       success: Schema.String,
@@ -471,6 +478,37 @@ describe("ExternalJob", () => {
     })
   }
 
+  for (const operation of ["cancel", "abandon"] as const) {
+    effect(`a hung ${operation} cannot block settlement or authorize replacement`, () => {
+      const h = harness([{ _tag: "Lost" }], false, false, false, 0, {
+        ...(operation === "abandon" ? { hold: "start" as const } : {}),
+        abandon: true,
+        holdStop: true
+      })
+      return Effect.gen(function*() {
+        let flow = stored
+        if (operation === "cancel") {
+          const initial = yield* h.round(Job, { value: "x" }, "stuck")
+          if (initial._tag !== "Handoff") return yield* Effect.die("missing handoff")
+          flow = h.declarations.get(initial.flow)!
+          yield* flow.execute(initial.payload as never, { executionId: "hung", discard: true })
+        } else {
+          yield* flow.execute({ value: "x" }, { executionId: "hung", discard: true })
+        }
+        yield* turns
+        if (operation === "abandon") yield* flow.interrupt("hung")
+        for (let i = 0; i < 3; i++) {
+          yield* TestClock.adjust(1_000)
+          yield* turns
+        }
+        const result = Option.getOrThrow(yield* flow.poll("hung"))
+        expect(result._tag === "Complete" && Exit.isFailure(result.exit)).toBe(true)
+        expect(h.calls.some((call) => call.startsWith(operation + ":"))).toBe(true)
+        expect(h.calls.filter((call) => call.startsWith("start:"))).toHaveLength(1)
+      }).pipe(Effect.provide(h.layer))
+    })
+  }
+
   effect("real cancellation during a live probe invokes Cancel", () => {
     const h = harness([{ _tag: "Running" }], false, true)
     return Effect.gen(function*() {
@@ -522,7 +560,10 @@ describe("ExternalJob", () => {
   })
 
   it("lists its own declaration, its two continuations and its stop for a host that routes by tag", () => {
-    expect(Job.flows.map((flow) => flow._tag)).toEqual([
+    const tags = (flow: Flow.Any) => flow.flows?.map((name) => name.toUpperCase()) ?? []
+    expect(tags(Job)).toEqual([])
+    expect(tags(Job.annotate(Flow.CaptureDefects, true))).toEqual([])
+    expect(Job.hostFlows.map((flow) => flow._tag)).toEqual([
       "test/external-job",
       "test/external-job/launch",
       "test/external-job/observe",
@@ -531,15 +572,15 @@ describe("ExternalJob", () => {
   })
 
   it("declares its observation's durable cancellation: its stop, run as cancel:<key>", () => {
-    const observe = Job.flows[2]!
+    const observe = Job.hostFlows[2]!
     const declared = Context.getOption(observe.annotations, Flow.OnCancel)
     expect(Option.isSome(declared)).toBe(true)
     if (Option.isNone(declared)) return
-    expect(declared.value.flow).toBe(Job.flows[3])
+    expect(declared.value.flow).toBe(Job.hostFlows[3])
     expect(declared.value.executionId({ origin: "run-1", generation: 2 })).toBe("cancel:run-1#g2")
     // Only the observation parks with a live generation; the job itself and its launch declare none.
-    expect(Option.isNone(Context.getOption(Job.flows[0]!.annotations, Flow.OnCancel))).toBe(true)
-    expect(Option.isNone(Context.getOption(Job.flows[1]!.annotations, Flow.OnCancel))).toBe(true)
+    expect(Option.isNone(Context.getOption(Job.hostFlows[0]!.annotations, Flow.OnCancel))).toBe(true)
+    expect(Option.isNone(Context.getOption(Job.hostFlows[1]!.annotations, Flow.OnCancel))).toBe(true)
   })
 
   effect("timeout keeps the initial deadline across generations", () => {

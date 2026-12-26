@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "@effect/vitest"
 import { Action, Flow, Interpreter, SharedCache } from "@smthrs/flow"
+import * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -60,6 +61,39 @@ describe("SharedCache", () => {
         })
         expect(result.data).toBe("hello")
         expect(result.isStale).toBe(false)
+      })))
+
+    it.effect("a synchronous throw releases the cold slot", () =>
+      run(Effect.gen(function*() {
+        const key = "throw"
+        const error = new Error("constructing fetch")
+        const fail = (): Effect.Effect<string> => {
+          throw error
+        }
+        const exit = yield* Effect.exit(SharedCache.query({ key, fn: fail }))
+        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error)
+        expect((yield* SharedCache.query({ key, fn: () => Effect.succeed("retry") })).data).toBe("retry")
+      })))
+
+    it.effect("a cold defect reaches every waiting reader before a replacement can fetch", () =>
+      run(Effect.gen(function*() {
+        const gate = yield* Deferred.make<void>()
+        const error = new Error("fetch failed")
+        const key = "defect"
+        const first = yield* Effect.forkChild(SharedCache.query({
+          key,
+          fn: () => Effect.andThen(Deferred.await(gate), Effect.die(error))
+        }), { startImmediately: true })
+        const second = yield* Effect.forkChild(SharedCache.query({
+          key,
+          fn: () => Effect.die("duplicate fetch")
+        }), { startImmediately: true })
+        yield* Deferred.succeed(gate, undefined)
+        for (const fiber of [first, second]) {
+          const exit = yield* Fiber.await(fiber)
+          expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error)
+        }
+        expect((yield* SharedCache.query({ key, fn: () => Effect.succeed("retry") })).data).toBe("retry")
       })))
 
     it.effect("cold miss propagates fn error", () =>
@@ -329,6 +363,44 @@ describe("SharedCache", () => {
     }
 
     for (const all of [false, true]) {
+      for (const phase of ["read", "write"] as const) {
+        it.effect(`orders a delayed cold ${phase} against ${all ? "invalidateAll" : "invalidate"}`, () =>
+          Effect.gen(function*() {
+            const memory = SharedCache.makeMemoryPersistence()
+            const started = yield* Deferred.make<void>()
+            const release = yield* Deferred.make<void>()
+            const pause = Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(release))
+            const key = "delayed"
+            const open = SharedCache.makeStore.pipe(Effect.provideService(SharedCache.SharedCachePersistence, memory))
+            const seed = { key, staleTime: Infinity, fn: () => Effect.succeed("old") }
+            if (phase === "read") yield* (yield* open).query(seed)
+            const store = yield* SharedCache.makeStore.pipe(Effect.provideService(SharedCache.SharedCachePersistence, {
+              ...memory,
+              read: (k) => memory.read(k).pipe(Effect.tap(() => phase === "read" ? pause : Effect.void)),
+              write: (k, data) => Effect.andThen(data.data === "old" ? pause : Effect.void, memory.write(k, data))
+            }))
+            const first = yield* Effect.forkChild(store.query(phase === "read" ? {
+              ...seed, fn: () => Effect.succeed("new")
+            } : seed))
+            yield* Deferred.await(started)
+            const clear = all ? store.invalidateAll : store.invalidate(key)
+            const replace = Effect.andThen(clear, store.query({ ...seed, fn: () => Effect.succeed("new") }))
+            if (phase === "read") {
+              yield* clear
+              yield* Deferred.succeed(release, undefined)
+              expect((yield* Fiber.join(first)).data).toBe("new")
+            } else {
+              const replacement = yield* Effect.forkChild(replace, { startImmediately: true })
+              yield* Deferred.succeed(release, undefined)
+              yield* Fiber.join(first)
+              yield* Fiber.join(replacement)
+            }
+            for (const reader of [store, yield* open]) {
+              expect((yield* reader.query({ ...seed, fn: () => Effect.die("missing write") })).data).toBe("new")
+            }
+          }))
+      }
+
       it.effect(`interrupts background work and clears ${all ? "all keys" : "one key"} in persistence`, () =>
         Effect.gen(function*() {
           const store = yield* SharedCache.makeStore

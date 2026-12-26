@@ -3,6 +3,7 @@
 import { describe, expect } from "@effect/vitest"
 import { FlowEngine } from "@smthrs/engine"
 import { Action, DurableDeferred, DurableQueue, Flow, FlowRuntime, Interpreter } from "@smthrs/flow"
+import { Node } from "@smthrs/plan"
 import { Cause, Effect, Exit, Fiber, Layer, Logger, Metric, Option, Schedule, Schema, Tracer } from "effect"
 import type * as EffectDigest from "effect/crypto/Digest"
 import { PersistedQueue } from "effect/persistence"
@@ -53,6 +54,41 @@ describe("DurableQueue", () => {
         expect(result.value.exit.value).toBe(42)
       }
     }).pipe(Effect.provide(successLayer)))
+
+  effect("separate actions offering one business key run two workers", () => {
+    const Other = Action.make("DurableQueue/other", {
+      payload: Offer.payloadSchema, success: Schema.Number, error: Schema.String
+    })
+    const Both = Flow.make("DurableQueue/two", {
+      payload: {},
+      success: Schema.Struct({ first: Schema.Number, second: Schema.Number }),
+      error: Schema.String,
+      body: () => Node.all({
+        first: Offer.call({ id: "same", value: 1 }),
+        second: Other.call({ id: "same", value: 2 })
+      })
+    })
+    const handled: Array<number> = []
+    const layer = Layer.mergeAll(
+      Offer.toLayer((payload) => DurableQueue.process(Queue, payload)),
+      Other.toLayer((payload) => DurableQueue.process(Queue, payload)),
+      Interpreter.layer(Both),
+      DurableQueue.worker(Queue, ({ value }) => Effect.sync(() => {
+        handled.push(value)
+        return value
+      }))
+    ).pipe(
+      Layer.provideMerge(Action.layerImplementations),
+      Layer.provideMerge(FlowEngine.layerMemory),
+      Layer.provideMerge(PersistedQueueLayer)
+    )
+    return Effect.gen(function*() {
+      const id = yield* Both.execute({}, { executionId: "queue-two", discard: true })
+      const result = yield* pollUntil(Both.poll(id), isComplete, { turns: 100, advance: 10 })
+      expect(Option.getOrThrow(result)).toMatchObject({ _tag: "Complete", exit: Exit.succeed({ first: 1, second: 2 }) })
+      expect(handled.sort()).toEqual([1, 2])
+    }).pipe(Effect.provide(layer))
+  })
 
   effect("propagates queue worker failures", () => {
     const Offer = Action.make("DurableQueue/Failure/offer", {
@@ -547,9 +583,11 @@ describe("DurableQueue", () => {
     const waits: Array<FlowRuntime.FlowInstance["Service"]["waiting"]> = []
     return Effect.gen(function*() {
       const tokens: Array<string> = []
-      const offer = (instance: FlowRuntime.FlowInstance["Service"]) =>
+      const offer = (instance: FlowRuntime.FlowInstance["Service"], legacy = false) =>
         Effect.gen(function*() {
-          const result = yield* DurableQueue.process(Queue, { id: "same", value: 0 }).pipe(Flow.intoResult)
+          const result = yield* DurableQueue.process(Queue, { id: "same", value: 0 }, {
+            identityVersion: legacy ? "legacy" : "dispatch"
+          }).pipe(Flow.intoResult)
           expect(result._tag).toBe("Suspended")
           const token = offered[offered.length - 1]!.token
           waits.push(instance.waiting)
@@ -564,6 +602,13 @@ describe("DurableQueue", () => {
       expect(tokens[3]).toBe(tokens[0])
       expect(new Set(offered.slice(0, 3).map((item) => item.id)).size).toBe(3)
       expect(offered[3]!.id).toBe(offered[0]!.id)
+      for (const key of ["a", "b", "b", "a"]) {
+        yield* offer(makeInstance(Flow_, "identity")).pipe(Effect.provideService(Action.CurrentInvocationKey, key))
+      }
+      expect(new Set([tokens[0], tokens[4], tokens[5]]).size).toBe(3)
+      expect(tokens.slice(6)).toEqual([tokens[5], tokens[4]])
+      yield* offer(makeInstance(Flow_, "identity"), true).pipe(Effect.provideService(Action.CurrentInvocationKey, "a"))
+      expect(tokens[8]).toBe(tokens[0])
       expect(waits).toEqual(tokens.map((token) => ({ reason: "event", token })))
     }).pipe(
       Effect.provide(layerMemory),

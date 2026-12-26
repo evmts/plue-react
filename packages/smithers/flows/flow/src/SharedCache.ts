@@ -197,18 +197,52 @@ export const makeStore = Effect.gen(function*() {
   const persistence = yield* Effect.serviceOption(SharedCachePersistence)
   const entries = new Map<string, MemEntry>()
 
-  const persistEntry = (resolved: string, entry: MemEntry): Effect.Effect<void> => {
-    if (Option.isNone(persistence)) return Effect.void
-    // A cold fetch may still answer its caller after invalidation, but must
-    // never start a write over a replacement entry for the same key.
-    if (entries.get(resolved) !== entry) return Effect.void
-    return persistence.value.write(resolved, {
-      data: entry.data,
-      dataUpdatedAt: entry.dataUpdatedAt,
-      error: entry.error,
-      errorUpdatedAt: entry.errorUpdatedAt
-    })
+  // A read can complete after a removal even when memory held no entry.
+  // Track only outstanding reads so invalidated keys need no tombstones.
+  const reads = new Map<string, { readers: number }>()
+  const writes = new Map<string, Deferred.Deferred<void>>()
+  let clearing: Deferred.Deferred<void> | undefined
+  const pending = (key: string) => writes.get(key) ?? clearing
+
+  // Reserve the mutation synchronously with the memory change. A clear
+  // waits for every preceding key and becomes the predecessor of every
+  // following key. A refresh must remain interruptible during its write.
+  const mutate = (
+    key: string | undefined,
+    operation: () => Effect.Effect<void>,
+    interrupt: Effect.Effect<void> = Effect.void
+  ) => {
+    const done = Deferred.makeUnsafe<void>()
+    const previous = key === undefined ? [...writes.values(), clearing] : [pending(key)]
+    if (key === undefined) {
+      writes.clear()
+      clearing = done
+    } else writes.set(key, done)
+    // Callers mask interruption from reservation through release. Only
+    // the provider's write runs with the original interruptibility.
+    return Effect.gen(function*() {
+      yield* interrupt
+      for (const signal of previous) if (signal !== undefined) yield* Deferred.await(signal)
+      yield* Effect.suspend(operation)
+    }).pipe(Effect.ensuring(Effect.sync(() => {
+      if (key === undefined) {
+        if (clearing === done) clearing = undefined
+      } else if (writes.get(key) === done) writes.delete(key)
+      Deferred.doneUnsafe(done, Exit.void)
+    })))
   }
+
+  const persistEntry = (resolved: string, entry: MemEntry): Effect.Effect<void> =>
+    Effect.uninterruptibleMask((restore) => {
+      if (Option.isNone(persistence) || entries.get(resolved) !== entry) return Effect.void
+      return mutate(resolved, () =>
+        entries.get(resolved) !== entry ? Effect.void : restore(persistence.value.write(resolved, {
+          data: entry.data,
+          dataUpdatedAt: entry.dataUpdatedAt,
+          error: entry.error,
+          errorUpdatedAt: entry.errorUpdatedAt
+        })))
+    })
 
   const doRevalidate = <A, E, R>(
     resolved: string,
@@ -266,22 +300,34 @@ export const makeStore = Effect.gen(function*() {
 
       // Phase 2: check persistence if not in memory
       if (entry === undefined && Option.isSome(persistence)) {
-        const persisted = yield* persistence.value.read(resolved)
-        // Re-check memory after async read — a concurrent caller may have
-        // populated the slot while we were reading persistence.
+        yield* Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const generation = reads.get(resolved) ?? { readers: 0 }
+            generation.readers++
+            reads.set(resolved, generation)
+            return { generation, barrier: pending(resolved) }
+          }),
+          ({ generation, barrier }) => Effect.gen(function*() {
+            if (barrier !== undefined) yield* Deferred.await(barrier)
+            if (reads.get(resolved) !== generation || entries.has(resolved)) return
+            const persisted = yield* persistence.value.read(resolved)
+            if (reads.get(resolved) === generation && !entries.has(resolved) && persisted !== undefined) {
+              entries.set(resolved, {
+                populated: true,
+                data: persisted.data,
+                dataUpdatedAt: persisted.dataUpdatedAt,
+                error: persisted.error,
+                errorUpdatedAt: persisted.errorUpdatedAt,
+                inflight: undefined,
+                inflightFiber: undefined
+              })
+            }
+          }),
+          ({ generation }) => Effect.sync(() => {
+            if (--generation.readers === 0 && reads.get(resolved) === generation) reads.delete(resolved)
+          })
+        )
         entry = entries.get(resolved)
-        if (entry === undefined && persisted !== undefined) {
-          entry = {
-            populated: true,
-            data: persisted.data,
-            dataUpdatedAt: persisted.dataUpdatedAt,
-            error: persisted.error,
-            errorUpdatedAt: persisted.errorUpdatedAt,
-            inflight: undefined,
-            inflightFiber: undefined
-          }
-          entries.set(resolved, entry)
-        }
       }
 
       // Phase 3: if another concurrent caller created a cold placeholder,
@@ -306,29 +352,31 @@ export const makeStore = Effect.gen(function*() {
         // Expired (past gcTime) — fall through to cold miss
       }
 
-      // Phase 5: cold miss — re-check for concurrent placeholder
-      entry = entries.get(resolved)
-      if (entry !== undefined && entry.inflight !== undefined) {
-        yield* (Deferred.await(entry.inflight) as Effect.Effect<unknown, E>)
-        return toResult<A>(entry, staleTime, false)
-      }
-
-      // Phase 6: true cold miss — claim slot synchronously, then fetch
-      const signal = Deferred.makeUnsafe<unknown, unknown>()
-      const placeholder: MemEntry = {
-        populated: false,
-        data: undefined,
-        dataUpdatedAt: 0,
-        error: undefined,
-        errorUpdatedAt: undefined,
-        inflight: signal,
-        inflightFiber: undefined
-      }
-      entries.set(resolved, placeholder)
-
-      return yield* Effect.onInterrupt(
-        Effect.gen(function*() {
-          const exit = yield* Effect.exit(options.fn())
+      // Claim the slot and install the exit handler atomically. Fetch
+      // and persistence stay interruptible even for the first reader.
+      return yield* Effect.uninterruptibleMask((restore) => {
+        const current = entries.get(resolved)
+        if (current?.inflight !== undefined) {
+          return restore(Deferred.await(current.inflight) as Effect.Effect<unknown, E>).pipe(
+            Effect.map(() => toResult<A>(current, staleTime, false))
+          )
+        }
+        if (current !== undefined && current !== entry && current.populated) {
+          return Effect.succeed(toResult<A>(current, staleTime, false))
+        }
+        const signal = Deferred.makeUnsafe<unknown, unknown>()
+        const placeholder: MemEntry = {
+          populated: false,
+          data: undefined,
+          dataUpdatedAt: 0,
+          error: undefined,
+          errorUpdatedAt: undefined,
+          inflight: signal,
+          inflightFiber: undefined
+        }
+        entries.set(resolved, placeholder)
+        return Effect.gen(function*() {
+          const exit = yield* Effect.exit(restore(Effect.suspend(options.fn)))
           if (Exit.isFailure(exit)) {
             if (entries.get(resolved) === placeholder) entries.delete(resolved)
             Deferred.doneUnsafe(signal, exit as Exit.Exit<unknown, unknown>)
@@ -338,46 +386,33 @@ export const makeStore = Effect.gen(function*() {
           placeholder.data = exit.value
           placeholder.dataUpdatedAt = Date.now()
           placeholder.inflight = undefined
-          placeholder.inflightFiber = undefined
           Deferred.doneUnsafe(signal, Exit.succeed(exit.value))
-          yield* persistEntry(resolved, placeholder)
+          yield* restore(persistEntry(resolved, placeholder))
           return toResult<A>(placeholder, staleTime, false)
-        }),
-        () =>
-          Effect.sync(() => {
-            if (entries.get(resolved) === placeholder) entries.delete(resolved)
-            Deferred.doneUnsafe(signal, Exit.die("SharedCache: cold fetch interrupted"))
-          })
-      )
+        })
+      })
     })
   }
 
-  const invalidateImpl = (key: string, scope?: ScopeOption): Effect.Effect<void> =>
-    Effect.gen(function*() {
-      const resolved = resolveKey(scope ?? "shared", key)
-      const entry = entries.get(resolved)
-      if (entry !== undefined) {
-        entries.delete(resolved)
-        if (entry.inflightFiber !== undefined) {
-          yield* Fiber.interrupt(entry.inflightFiber)
-        }
-      }
-      if (Option.isSome(persistence)) {
-        yield* persistence.value.remove(resolved)
-      }
-    })
+  const invalidateKey = (resolved: string) => {
+    reads.delete(resolved)
+    const fiber = entries.get(resolved)?.inflightFiber
+    entries.delete(resolved)
+    return fiber === undefined ? Effect.void : Fiber.interrupt(fiber)
+  }
 
-  const invalidateAllImpl: Effect.Effect<void> = Effect.gen(function*() {
-    const fibers: Array<Fiber.Fiber<unknown>> = []
-    for (const [, entry] of entries) {
-      if (entry.inflightFiber !== undefined) fibers.push(entry.inflightFiber)
-    }
-    entries.clear()
-    for (const fiber of fibers) yield* Fiber.interrupt(fiber)
-    if (Option.isSome(persistence)) {
-      yield* persistence.value.removeAll()
-    }
-  })
+  const invalidateImpl = (key: string, scope?: ScopeOption): Effect.Effect<void> =>
+    Effect.uninterruptible(Effect.suspend(() => {
+      const resolved = resolveKey(scope ?? "shared", key)
+      const interrupt = invalidateKey(resolved)
+      return Option.isNone(persistence) ? interrupt : mutate(resolved, () => persistence.value.remove(resolved), interrupt)
+    }))
+
+  const invalidateAllImpl: Effect.Effect<void> = Effect.uninterruptible(Effect.suspend(() => {
+    const keys = new Set([...entries.keys(), ...reads.keys()])
+    const interrupt = Effect.all(Array.from(keys, invalidateKey), { discard: true, concurrency: "unbounded" })
+    return Option.isNone(persistence) ? interrupt : mutate(undefined, () => persistence.value.removeAll(), interrupt)
+  }))
 
   return SharedCacheStore.of({
     query: queryImpl,

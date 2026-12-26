@@ -1,11 +1,12 @@
 // Deep reviewed and polished by a human on 2026-08-10.
 
 import { describe, expect, it } from "@effect/vitest"
-import { Action, Flow, Interpreter } from "@smthrs/flow"
-import { Context, Effect, Layer, Schema, Tracer } from "effect"
+import { Action, DurableDeferred, Flow, FlowRuntime, Interpreter } from "@smthrs/flow"
+import { Node } from "@smthrs/plan"
+import { Cause, Context, Effect, Exit, Layer, Schema, Tracer } from "effect"
 import type * as EffectDigest from "effect/crypto/Digest"
 import { effect } from "./Harness.ts"
-import { layerWired } from "./MemoryFlowRuntime.ts"
+import { layerMemoryOver, layerWired, makeInstance, makeMemoryState } from "./MemoryFlowRuntime.ts"
 
 const Label = Context.Reference<string>("test/Label", { defaultValue: () => "none" })
 const Owner = Context.Reference<string>("test/Owner", { defaultValue: () => "none" })
@@ -106,6 +107,62 @@ describe("Action combinators", () => {
       expect(yield* flow.execute({ id: "a" })).toBe(7)
     }).pipe(Effect.provide(layer))
   })
+
+  for (const value of [42, "42"]) {
+    effect(`raceAll replays a ${typeof value} through its own codec after reopening`, () =>
+      Effect.gen(function*() {
+        const host = Flow.make("Race/codecs", { payload: {}, body: () => Node.succeed(undefined) })
+        const state = makeMemoryState()
+        const contest = Action.raceAll("codecs", [
+          Action.make({
+            name: "Race/number", success: Schema.NumberFromString,
+            execute: typeof value === "number" ? Effect.succeed(value) : Effect.never
+          }),
+          Action.make({
+            name: "Race/string", success: Schema.String,
+            execute: typeof value === "string" ? Effect.succeed(value) : Effect.never
+          })
+        ])
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const result = yield* contest.pipe(
+            Effect.provideService(FlowRuntime.FlowInstance, makeInstance(host, "codec-race")),
+            Effect.provide(layerMemoryOver(state))
+          )
+          expect(result).toBe(value)
+          expect(typeof result).toBe(typeof value)
+          expect(state.actions.size).toBe(attempt === 0 ? 1 : 0)
+          state.actions.clear()
+        }
+      }))
+  }
+
+  effect("raceAll replays the typed failure and reads untagged legacy results", () =>
+    Effect.gen(function*() {
+      const host = Flow.make("Race/errors", { payload: {}, body: () => Node.succeed(undefined) })
+      const state = makeMemoryState()
+      const actions = [
+        Action.make({ name: "Race/error-number", success: Schema.String, error: Schema.NumberFromString, execute: Effect.fail(42) }),
+        Action.make({ name: "Race/error-string", success: Schema.String, error: Schema.String, execute: Effect.fail("42") })
+      ] as const
+      const replay = () => Action.raceAll("errors", actions).pipe(
+        Effect.exit,
+        Effect.provideService(FlowRuntime.FlowInstance, makeInstance(host, "errors")),
+        Effect.provide(layerMemoryOver(state))
+      )
+      const first = yield* replay()
+      expect(Exit.isFailure(first)).toBe(true)
+      const errors = (exit: typeof first) => Exit.isFailure(exit) ? exit.cause.reasons.filter(Cause.isFailReason).map((r) => r.error) : []
+      expect(errors(yield* replay())).toEqual(errors(first))
+      const legacy = DurableDeferred.make("raceAll/Action/old", { success: Schema.String })
+      const answer = yield* Effect.gen(function*() {
+        yield* DurableDeferred.into(Effect.succeed("legacy"), legacy)
+        return yield* Action.raceAll("old", actions)
+      }).pipe(
+        Effect.provideService(FlowRuntime.FlowInstance, makeInstance(host, "old")),
+        Effect.provide(layerMemoryOver(state))
+      )
+      expect(answer).toBe("legacy")
+    }))
 
   effect("raceAll returns the first action result and persists it for replay", () => {
     let fastRuns = 0

@@ -223,6 +223,8 @@ export interface Action<
     Error["Type"],
     | Success["DecodingServices"]
     | Error["DecodingServices"]
+    | Success["EncodingServices"]
+    | Error["EncodingServices"]
     | R
     | EffectDigest.Digest
     | FlowRuntime

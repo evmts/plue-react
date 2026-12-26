@@ -98,9 +98,9 @@ const sourceKey = (path: string): string =>
  *
  * Keyed by the file that was evaluated, which a loader makes unique per load.
  */
-const sourcesKey = Symbol.for("@smthrs/flow/DeclaredAt/sources/v1")
-const globals = globalThis as typeof globalThis & { [sourcesKey]?: Map<string, string> }
-const sources = globals[sourcesKey] ??= new Map<string, string>()
+const sourcesKey = Symbol.for("@smthrs/flow/DeclaredAt/sources/v2")
+const globals = globalThis as typeof globalThis & { [sourcesKey]?: Map<string, { readonly path: string }> }
+const sources = globals[sourcesKey] ??= new Map<string, { readonly path: string }>()
 
 /**
  * States that a file this runtime is about to evaluate holds bytes read from
@@ -125,7 +125,7 @@ const sources = globals[sourcesKey] ??= new Map<string, string>()
  */
 export const evaluatedFrom = (evaluated: string, entry: string): () => void => {
   const key = sourceKey(normalize(evaluated))
-  const value = normalize(entry)
+  const value = { path: normalize(entry) }
   sources.delete(key)
   sources.set(key, value)
   while (sources.size > maximumSources) sources.delete(sources.keys().next().value!)
@@ -170,7 +170,7 @@ export const parseFrame = (frame: string): DeclaredAt | undefined => {
   // A frame naming a file a host evaluated measured bytes into reports the
   // entry those bytes were read from; every other frame reports itself.
   const path = normalize(position[1]!)
-  return { path: sources.get(sourceKey(path)) ?? path, line }
+  return { path: sources.get(sourceKey(path))?.path ?? path, line }
 }
 
 /**
@@ -260,7 +260,7 @@ export const resolve = (site: Site | undefined): DeclaredAt | undefined => {
  * Where the caller of the function calling this was written, as a
  * {@link Captured} stack.
  *
- * Only the stack is captured here. Formatting it, which needs the source
+ * With no evaluated-file mappings only the stack is captured. Formatting it, which needs the source
  * positions of every frame, waits until the site is read ({@link resolve},
  * {@link declaredAt}): a browser worker declares hundreds of flows while it
  * loads and reads few of their sites, and formatting each stack as it was
@@ -271,7 +271,12 @@ export const resolve = (site: Site | undefined): DeclaredAt | undefined => {
  */
 export const capture = (): Captured => {
   const token = Object.freeze({}) as unknown as Captured
-  pending.set(token, { stack: new Error(), site: undefined })
+  // Loader mappings may disappear before the first graph inspection.
+  // Preserve lazy formatting on the ordinary path with no active loader.
+  const stack = new Error()
+  pending.set(token, sources.size === 0
+    ? { stack, site: undefined }
+    : { stack: undefined, site: parseStack(stack.stack) })
   return token
 }
 

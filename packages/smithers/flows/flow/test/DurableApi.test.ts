@@ -382,6 +382,28 @@ describe("advertised requirements", () => {
       expect(state.encodes).toBe(1)
     }))
 
+  it.effect("inline dispatches require the encoder for both success and error journal writes", () =>
+    withCrypto(Effect.gen(function*() {
+      const success = Action.make({ name: "encode/success", success: encoded, execute: Effect.succeed("ok") })
+      const failure = Action.make({ name: "encode/failure", error: encoded, execute: Effect.fail("bad") })
+      const runtime = yield* FlowRuntime.FlowRuntime
+      const writeSuccess = runtime.actionExecute(success, 1)
+      const writeFailure = runtime.actionExecute(failure, 1)
+      type Direct = FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | EffectDigest.Digest | Encoder
+      type Dispatch = FlowRuntime.FlowInstance | EffectDigest.Digest | SecureRandom.SecureRandom | Encoder
+      expectTypeOf<Effect.Services<typeof success>>().toEqualTypeOf<Direct>()
+      expectTypeOf<Effect.Services<typeof failure>>().toEqualTypeOf<Direct>()
+      expectTypeOf<Effect.Services<typeof writeSuccess>>().toEqualTypeOf<Dispatch>()
+      expectTypeOf<Effect.Services<typeof writeFailure>>().toEqualTypeOf<Dispatch>()
+      const { state, service } = countingEncoder()
+      expect(yield* success.pipe(Effect.provideService(Encoder, service))).toBe("ok")
+      expect(yield* Effect.flip(failure.pipe(Effect.provideService(Encoder, service)))).toBe("bad")
+      expect(state.encodes).toBe(2)
+    }).pipe(
+      Effect.provideService(FlowRuntime.FlowInstance, makeInstance(host, "inline-encoder")),
+      Effect.provide(layerMemory)
+    )))
+
   it.effect("Action.raceAll advertises Crypto and the encoding services that persist the winner", () =>
     Effect.gen(function*() {
       const race = Action.raceAll("DurableApi/race", [

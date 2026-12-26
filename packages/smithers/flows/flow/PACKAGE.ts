@@ -84,6 +84,11 @@ const check = Smithers.Typecheck({
 // test comments, so a newly cited page must also be visible in the confined suite.
 const suiteData = [
   Smithers.file("PACKAGE.ts"),
+  Smithers.file("README.md"),
+  Smithers.file("package.json"),
+  Smithers.glob("spec/lean/flow/**/*.lean"),
+  Smithers.file("spec/lean/flow/lakefile.toml"),
+  Smithers.file("spec/lean/flow/lean-toolchain"),
   Smithers.glob("docs/**/*.md"),
   Smithers.glob("test/**/*.{ts,vibe}"),
   Smithers.file("test/corpus/smithers-health-discovery-registration.json"),

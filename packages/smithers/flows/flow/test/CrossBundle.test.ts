@@ -1,13 +1,15 @@
 /** The packaged TUI loads project flows from a second copy of these packages. */
 import { expect, it } from "@effect/vitest"
-import { Flow, Graph } from "@smthrs/flow"
+import { Action, Flow, FlowRuntime, Graph } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
-import { Schema } from "effect"
+import { Deferred, Effect, Fiber, Schema } from "effect"
 import { build } from "esbuild"
 import { mkdtempSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import * as DeclarationSite from "../src/internal/DeclarationSite.ts"
+import { withCrypto } from "./Crypto.ts"
+import { layerMemoryOver, makeInstance, makeMemoryState } from "./MemoryFlowRuntime.ts"
 
 it("shares live metadata across bundles while serialized ASTs remain inert", async () => {
   // Keep effect external, exactly as build-tui.mjs does. Inlining flow/plan
@@ -91,12 +93,38 @@ it("shares live metadata across bundles while serialized ASTs remain inert", asy
     expect(Graph.nodes(graph).map((node) => node.draft.material.inputs)).toEqual(
       copy.Graph.nodes(copy.Graph.build(parent, {})).map((node) => node.draft.material.inputs)
     )
-    copy.Graph.evaluatedFrom(outfile, "/project/flows/entry/flow.ts")
+    const journal = makeMemoryState()
+    await Effect.runPromise(withCrypto(Effect.gen(function*() {
+      const gate = yield* Deferred.make<void>()
+      const entered = yield* Deferred.make<void>()
+      const slow = yield* Effect.forkChild(Action.make({
+        name: "bundle/slow",
+        success: Schema.String,
+        execute: Effect.andThen(Deferred.succeed(entered, undefined), Effect.as(Deferred.await(gate), "recorded"))
+      }))
+      yield* Deferred.await(entered)
+      const parking = yield* Effect.forkChild(
+        copy.Flow.wrapActionResult(Effect.succeed(new copy.Flow.Suspended()), () => true),
+        { startImmediately: true }
+      )
+      for (let turn = 0; turn < 5; turn++) yield* Effect.yieldNow
+      const early = parking.pollUnsafe()
+      yield* Deferred.succeed(gate, undefined)
+      expect((yield* Fiber.join(parking))._tag).toBe("Suspended")
+      expect(journal.actions.size).toBe(1)
+      expect(yield* Fiber.join(slow)).toBe("recorded")
+      expect(early).toBeUndefined()
+    }).pipe(
+      Effect.provideService(FlowRuntime.FlowInstance, makeInstance(parent, "bundles")),
+      Effect.provide(layerMemoryOver(journal))
+    )))
+    const release = copy.Graph.evaluatedFrom(outfile, "/project/flows/entry/flow.ts")
     // Both copies see the loader's source mapping before module evaluation.
     expect(DeclarationSite.parseFrame(`at declaration (${outfile}:10:2)`)).toEqual({
       path: "/project/flows/entry/flow.ts",
       line: 10
     })
+    release()
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }

@@ -6,7 +6,7 @@ import type * as SecureRandom from "effect/crypto/SecureRandom"
  * dispatches inside it: every attempt sees an incremented `CurrentAttempt`,
  * and each dispatch position keeps the ordinal it was allocated on the
  * attempt that first reached it. A nested block shares the enclosing block's
- * pinned ordinals and folds its own cursor positions back on exit.
+ * lifetime while reserving its own positions before dispatch.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { Action, Flow, FlowRuntime, Interpreter } from "@smthrs/flow"
@@ -122,6 +122,66 @@ describe("Action.retry", () => {
       expect(executions).toBe(4)
       expect(outerRounds).toBe(2)
       expect(innerRounds).toBe(3)
+    }))
+
+  effect("overlapping blocks keep distinct pins for sequential dispatches of one action", () =>
+    Effect.gen(function*() {
+      const keys: Array<string> = []
+      const step = Action.make({
+        name: "Retry/shared",
+        success: Schema.Number,
+        execute: Effect.gen(function*() {
+          keys.push((yield* Action.CurrentInvocationKey)!)
+          return keys.length
+        })
+      })
+      const results: Array<ReadonlyArray<number>> = []
+      const body = Effect.gen(function*() {
+        const first = yield* Latch.make()
+        const second = yield* Latch.make()
+        const left = Effect.gen(function*() {
+          const value = yield* step
+          yield* first.open
+          yield* second.await
+          return value
+        }).pipe(Action.retry({ times: 1 }))
+        const right = Effect.gen(function*() {
+          yield* first.await
+          const value = yield* step
+          yield* second.open
+          return value
+        }).pipe(Action.retry({ times: 1 }))
+        results.push(yield* Effect.all([left, right], { concurrency: "unbounded" }))
+        if (results.length === 1) return yield* Effect.fail("repeat both")
+        return keys.length
+      }).pipe(Action.retry({ times: 1 }), Effect.orDie)
+      expect(yield* run(body, "shared")).toBe(2)
+      expect(results).toEqual([[1, 2], [1, 2]])
+      expect(new Set(keys).size).toBe(2)
+    }))
+
+  effect("unrelated nested scopes keep their pins when their dispatch order changes", () =>
+    Effect.gen(function*() {
+      let executions = 0
+      const step = (name: string) =>
+        Action.make({ name, success: Schema.Number, execute: Effect.sync(() => ++executions) }).pipe(
+          Action.retry({ times: 1 })
+        )
+      const left = step("Retry/first")
+      const right = step("Retry/second")
+      let first = true
+      const body = Effect.gen(function*() {
+        if (first) {
+          first = false
+          yield* left
+          yield* right
+          return yield* Effect.fail("retry")
+        }
+        expect(yield* right).toBe(2)
+        expect(yield* left).toBe(1)
+        return executions
+      }).pipe(Action.retry({ times: 1 }), Effect.orDie)
+      expect(yield* run(body, "reordered")).toBe(2)
     }))
 
   effect("concurrent sibling retry blocks cannot rewind each other's dispatch ordinal", () =>
