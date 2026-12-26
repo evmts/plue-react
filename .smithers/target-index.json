@@ -105093,6 +105093,50 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/Dockerfile"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/docker-bake.hcl"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/foundry.toml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/hello.txt"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/mise.toml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/src/Counter.sol"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/test/Counter.t.sol"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/yarn.lock"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/.github/PACKAGE.ts"
       },
       {
@@ -105169,6 +105213,222 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo-credentials/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo-credentials/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo-credentials/child/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo-credentials/child/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/broken/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/broken/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/child/.gitignore"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/child/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/child/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/multi-repo/child/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/steps-form/.github/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/steps-form/Cargo.toml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/steps-form/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/steps-form/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/steps-form/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/.gitignore"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/dep/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/dprint.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/eslint.config.js"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/pnpm-lock.yaml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/src/value.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/test/node.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/tsconfig.build.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/tsconfig.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/vitest.config.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/environments/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/examples/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/pnpm-lock.yaml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/pnpm-workspace.yaml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/site/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/smithers.d.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/src/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/src/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/vectors/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "pnpm-workspace.yaml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/bin/smithers.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/bin/launcher.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/bin/apart.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/bin/dangling-workspace-links.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/bin/bundle-origin.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/src/cli/Argv.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/src/internal/NodeVersion.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/src/internal/Failure.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/src/Version.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/build/build-cli/scripts/build-observe.mjs"
       },
       {
@@ -105195,10 +105455,6 @@
       {
         "kind": "file",
         "path": "packages/smithers/build/build-cli/spec/lean/remote_cache/lean-toolchain"
-      },
-      {
-        "kind": "file",
-        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/src/value.ts"
       },
       {
         "kind": "file",

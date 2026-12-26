@@ -126,20 +126,43 @@ test("Build CLI confined units can read nested packages, reference models and te
   const cwd = "packages/smithers/build/build-cli"
   const suite = index.targets().find(({ label }) => label === `//${cwd}:test`)
   assert.ok(suite)
+  const meta = Target.metadata(suite.target)
+  for (const tool of ["git", "jj", "cargo"]) {
+    assert.ok(meta.attrs.tools?.some(bin => bin.name === tool), `Build CLI tests start ${tool}`)
+  }
   const files = new Set()
-  for (const input of Target.metadata(suite.target).inputs) {
+  for (const input of meta.inputs) {
     if (input._tag === "File") files.add(Input.resolvePath(cwd, input.path))
     if (input._tag === "Glob" && input.pattern.startsWith("spec/lean/")) {
       for (const file of await Input.expandGlob(root, cwd, input)) files.add(file)
     }
   }
-  // This fixture contains packages of its own. The regular test glob stops at each boundary.
-  const workspace = await Input.expandGlob(root, cwd, "test/fixtures/force-spec/**/*", { packageScoped: false })
-  assert.ok(workspace.includes(`${cwd}/test/fixtures/force-spec/.smithers/WORKSPACE.ts`))
+  // Discover every frozen workspace independently of the suite's package boundaries.
+  const fixtureGlob = "test/fixtures/**/*"
+  const all = await Input.expandGlob(root, cwd, fixtureGlob, { packageScoped: false })
+  // Include workspace roots even when only their children have a PACKAGE.ts.
+  const roots = all.filter(path => /\/(?:PACKAGE|WORKSPACE)\.ts$/.test(path))
+    .map(path => path.slice(0, path.lastIndexOf("/") + 1))
+  const nested = all.filter(path => roots.some(dir => path.startsWith(dir)))
+  assert.ok(nested.includes(`${cwd}/test/fixtures/force-spec/.smithers/WORKSPACE.ts`))
+  assert.ok(nested.includes(`${cwd}/test/fixtures/target-body/package.json`))
+  assert.ok(nested.includes(`${cwd}/test/fixtures/viem-node-spec/src/PACKAGE.ts`))
+  assert.ok(nested.includes(`${cwd}/test/fixtures/viem-node-spec/WORKSPACE.ts`))
   const required = [
-    ...workspace,
+    ...nested,
     `${cwd}/scripts/build-observe.mjs`,
     `${cwd}/scripts/fetch-zig.mjs`,
+    "pnpm-workspace.yaml",
+    "packages/smithers/package.json",
+    "packages/smithers/bin/smithers.mjs",
+    "packages/smithers/bin/launcher.mjs",
+    "packages/smithers/bin/apart.mjs",
+    "packages/smithers/bin/dangling-workspace-links.mjs",
+    "packages/smithers/bin/bundle-origin.mjs",
+    "packages/smithers/src/cli/Argv.ts",
+    "packages/smithers/src/internal/NodeVersion.ts",
+    "packages/smithers/src/internal/Failure.ts",
+    "packages/smithers/src/Version.ts",
     "packages/testing/src/ProcessTable.ts",
     ...["check.mjs", "Main.lean", "OperationGroup.lean", "RemoteCircuit.lean", "lakefile.toml", "lean-toolchain"]
       .map((name) => `${cwd}/spec/lean/remote_cache/${name}`)
