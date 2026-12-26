@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { tmpdir } from "node:os"
+import { availableParallelism, tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import vibelang from "vibelang-vite"
@@ -33,7 +33,13 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: "guides", include: [guides], sequence: { groupOrder: 2 } }
+        test: {
+          name: "guides",
+          include: [guides],
+          sequence: { groupOrder: 2 },
+          // Each journey can run its CLI and a detached child together.
+          maxConcurrency: Math.max(1, Math.min(3, Math.floor(availableParallelism() / 2)))
+        }
       },
       {
         extends: true,

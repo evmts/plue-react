@@ -12,7 +12,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { createRequire } from "node:module"
-import { tmpdir } from "node:os"
+import { availableParallelism, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, it } from "vitest"
@@ -23,6 +23,7 @@ const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
 interface Discovery {
   readonly files: Array<string>
   readonly groups: Record<string, number>
+  readonly guideConcurrency?: number
   readonly maxWorkers: number
   readonly fileParallelism: boolean
   readonly coverageRequested?: boolean
@@ -41,6 +42,7 @@ try {
   const files = await new ctx.config.sequence.sequencer(ctx).sort(await ctx.globTestSpecifications(filter));
   console.log(JSON.stringify({ files: files.map((file) => file.moduleId),
     groups: Object.fromEntries(files.map((file) => [file.moduleId, file.project.config.sequence.groupOrder])),
+    guideConcurrency: files.find((file) => file.project.config.name === "guides")?.project.config.maxConcurrency,
     maxWorkers: ctx.config.maxWorkers, fileParallelism: ctx.config.fileParallelism,
     coverageRequested: options.coverage?.enabled, thresholds: ctx.config.coverage.thresholds }));
 } finally { await ctx.close(); }`,
@@ -72,6 +74,9 @@ it("schedules every default CLI file once in one bounded pool with the configure
   const guides = join(cwd, "test/QuickstartGuides.test.ts")
   expect(actual.groups[startup]).toBe(1)
   expect(actual.groups[guides]).toBe(2)
+  // Leave a core for each detached process, including on four-core CI.
+  const cores = availableParallelism()
+  expect(actual.guideConcurrency).toBe(cores < 4 ? 1 : cores < 6 ? 2 : 3)
   for (const file of actual.files) {
     if (file !== startup && file !== guides) expect(actual.groups[file]).toBe(3)
   }

@@ -6,7 +6,7 @@ import { createConnection, createServer, type Socket } from "node:net"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
-import { expect, it, onTestFailed, onTestFinished } from "vitest"
+import { it } from "vitest"
 import { withTemporaryDirectory } from "./helpers/TemporaryDirectory.ts"
 import { childEnvironment } from "./support/node-child.ts"
 
@@ -14,9 +14,12 @@ const run = promisify(execFile)
 const bin = fileURLToPath(new URL("../src/bin.ts", import.meta.url))
 const preload = fileURLToPath(new URL("./fixtures/init-native-host.ts", import.meta.url))
 
-it.each(["normal", "ssh", "socket"])(
+// Each startup mode owns its project, home, socket and cleanup. Keep the
+// assertions and stage receipts attached to the case that launched the CLI.
+it.concurrent.for(["normal", "ssh", "socket"])(
   "plans and launches the linked guide examples after init hello (startup: %s)",
-  async (startup) =>
+  { timeout: 120_000 },
+  async (startup, { expect, onTestFailed, onTestFinished }) =>
     withTemporaryDirectory("smithers-guide-cli-", async (root) => {
       const stages: Array<
         { operation: string; state: string; startedAtMs: number; elapsedMs?: number; code?: unknown; signal?: unknown }
@@ -99,61 +102,66 @@ it.each(["normal", "ssh", "socket"])(
         const command = /```bash\n([\s\S]*?)\n```/.exec(doc)![1]
         await writeFile(join(root, "guide-stdout"), "")
         const execute = (clean: boolean, helper = env.SMITHERS_WORKSPACE_JJ_EXPORT_BINARY) =>
-          stage(`guide:${name}:${clean ? "clean" : "startup"}`, () =>
-            new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-              const child = spawn("/bin/bash", [
-                ...(clean ? ["--norc", "--noprofile"] : []),
-                "-eu",
-                "-o",
-                "pipefail",
-                "-c",
-                [
-                  "set -o errtrace",
-                  `trap 'printf "Guide command failed at line %s: %s\\n" "$LINENO" "$BASH_COMMAND" >&2; cat "$GUIDE_STDOUT" >&2' ERR`,
-                  "smthrs() { XDG_CONFIG_HOME=\"$HOME/config\" XDG_DATA_HOME=\"$HOME/data\" OPENAI_API_KEY=fixture-never-sent SMITHERS_BACKEND=sqlite NODE_OPTIONS=\"--import=$GUIDE_PRELOAD\" \"$GUIDE_NODE\" --no-warnings --import \"$GUIDE_PRELOAD\" \"$GUIDE_BIN\" \"$@\" | tee \"$GUIDE_STDOUT\"; }",
-                  // The negative control exercises Bash startup. A no-op
-                  // keeps a startup warning from launching another real run.
-                  clean ? command : ":",
-                  clean && name === "script-the-cli" ? "printf \"%s\" \"$approval\"" : ""
-                ].join("\n")
-              ], {
-                cwd: root,
-                env: childEnvironment({
-                  ...(!clean ? env : {}),
-                  PATH: env.PATH,
-                  HOME: env.HOME,
-                  ...(clean ? { SHLVL: "1" } : {}),
-                  GUIDE_NODE: process.execPath,
-                  GUIDE_PRELOAD: preload,
-                  GUIDE_BIN: bin,
-                  SMITHERS_WORKSPACE_JJ_EXPORT_BINARY: helper,
-                  GUIDE_STDOUT: join(root, "guide-stdout")
-                }),
-                stdio: [clean ? "ignore" : socket ?? "pipe", "pipe", "pipe"],
-                timeout: 60_000
-              })
-              let stdout = ""
-              let stderr = ""
-              child.stdout!.on("data", (data) => {
-                stdout += data
-              })
-              child.stderr!.on("data", (data) => {
-                stderr += data
-              })
-              child.on("error", reject)
-              child.on("close", (code, signal) => {
-                if (code === 0) {
-                  resolve({ stdout, stderr })
-                } else {reject(
-                    Object.assign(
-                      new Error(
-                        `Guide ${name}: bash exited ${code}\nstdout:\n${stdout}\nstderr:\n${stderr}\nNative helper: install @smthrs/platform-node with its helper, or run cargo build --locked --release -p smithers-ffi --bin smithers-jj-export and set SMITHERS_WORKSPACE_JJ_EXPORT_BINARY to its absolute path.`
-                      ),
-                      { code, signal }
+          stage(
+            `guide:${name}:${clean ? "clean" : "startup"}`,
+            () =>
+              new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+                const child = spawn("/bin/bash", [
+                  ...(clean ? ["--norc", "--noprofile"] : []),
+                  "-eu",
+                  "-o",
+                  "pipefail",
+                  "-c",
+                  [
+                    "set -o errtrace",
+                    `trap 'printf "Guide command failed at line %s: %s\\n" "$LINENO" "$BASH_COMMAND" >&2; cat "$GUIDE_STDOUT" >&2' ERR`,
+                    "smthrs() { XDG_CONFIG_HOME=\"$HOME/config\" XDG_DATA_HOME=\"$HOME/data\" OPENAI_API_KEY=fixture-never-sent SMITHERS_BACKEND=sqlite NODE_OPTIONS=\"--import=$GUIDE_PRELOAD\" \"$GUIDE_NODE\" --no-warnings --import \"$GUIDE_PRELOAD\" \"$GUIDE_BIN\" \"$@\" | tee \"$GUIDE_STDOUT\"; }",
+                    // The negative control exercises Bash startup. A no-op
+                    // keeps a startup warning from launching another real run.
+                    clean ? command : ":",
+                    clean && name === "script-the-cli" ? "printf \"%s\" \"$approval\"" : ""
+                  ].join("\n")
+                ], {
+                  cwd: root,
+                  env: childEnvironment({
+                    ...(!clean ? env : {}),
+                    PATH: env.PATH,
+                    HOME: env.HOME,
+                    ...(clean ? { SHLVL: "1" } : {}),
+                    GUIDE_NODE: process.execPath,
+                    GUIDE_PRELOAD: preload,
+                    GUIDE_BIN: bin,
+                    SMITHERS_WORKSPACE_JJ_EXPORT_BINARY: helper,
+                    GUIDE_STDOUT: join(root, "guide-stdout")
+                  }),
+                  stdio: [clean ? "ignore" : socket ?? "pipe", "pipe", "pipe"],
+                  timeout: 60_000
+                })
+                let stdout = ""
+                let stderr = ""
+                child.stdout!.on("data", (data) => {
+                  stdout += data
+                })
+                child.stderr!.on("data", (data) => {
+                  stderr += data
+                })
+                child.on("error", reject)
+                child.on("close", (code, signal) => {
+                  if (code === 0) {
+                    resolve({ stdout, stderr })
+                  } else {
+                    reject(
+                      Object.assign(
+                        new Error(
+                          `Guide ${name}: bash exited ${code}\nstdout:\n${stdout}\nstderr:\n${stderr}\nNative helper: install @smthrs/platform-node with its helper, or run cargo build --locked --release -p smithers-ffi --bin smithers-jj-export and set SMITHERS_WORKSPACE_JJ_EXPORT_BINARY to its absolute path.`
+                        ),
+                        { code, signal }
+                      )
                     )
-                  )}
+                  }
+                })
               })
-            }))
+          )
         // The old spawn leaks a startup error; macOS bash may continue after it.
         if (startup !== "normal") {
           const old = await execute(false).catch((error: unknown) => ({ stderr: String(error) }))
@@ -161,9 +169,7 @@ it.each(["normal", "ssh", "socket"])(
           expect(old.stderr).toMatch(/bashrc:.*unbound variable/)
         }
         if (startup === "normal" && name === "script-the-cli") {
-          const failure = await execute(true, join(root, "missing-helper")).catch((error: unknown) =>
-            error
-          )
+          const failure = await execute(true, join(root, "missing-helper")).catch((error: unknown) => error)
           expect(failure).toBeInstanceOf(Error)
           const message = String(failure)
           for (
@@ -200,6 +206,5 @@ it.each(["normal", "ssh", "socket"])(
         if (server) await new Promise<void>((resolve) => server.close(() => resolve()))
         await cli("runs", "cancel-all")
       }
-    }),
-  120_000
+    })
 )
