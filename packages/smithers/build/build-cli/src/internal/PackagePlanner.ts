@@ -310,6 +310,8 @@ interface PlanContext {
   readonly executableIdentities: Map<string, Promise<unknown>>
   /** One plan's PATH lookups, by name and search path. */
   readonly pathLookups: Map<string, string | undefined>
+  /** Only the syntax is shared. Resolve each name in the environment of the target that runs it. */
+  readonly shellCommands: Map<string, ReadonlyArray<string>>
   /** One plan's host tools, by `PATH`. */
   readonly hostTools: Map<string, Promise<HostTools.HostTools>>
   readonly probes: Map<string, PackageTree.Probe>
@@ -704,10 +706,15 @@ interface ExecutableContext {
 }
 
 /** The variables a PATH lookup reads: `PATH` and `PATHEXT` in any case. */
-const searchPathOf = (environment: Readonly<Record<string, string | undefined>>): ReadonlyArray<[string, string]> =>
-  Object.entries(environment)
-    .filter((entry): entry is [string, string] => entry[1] !== undefined && /^path(?:ext)?$/i.test(entry[0]))
-    .sort(([a], [b]) => a.localeCompare(b))
+const searchPathOf = (environment: Readonly<Record<string, string | undefined>>): ReadonlyArray<[string, string]> => {
+  const entries: Array<[string, string]> = []
+  for (const name of Object.keys(environment)) {
+    if (!/^path(?:ext)?$/i.test(name)) continue
+    const value = environment[name]
+    if (value !== undefined) entries.push([name, value])
+  }
+  return entries.sort(([a], [b]) => a.localeCompare(b))
+}
 
 /**
  * `PackageTree.findOnPath`, answered once per plan for one name and search
@@ -3746,7 +3753,13 @@ const visit = async (
     }
   }
   const text = argv === undefined ? undefined : ShellWords.commandText(argv)
-  const named = text === undefined ? [] : ShellWords.commands(text)
+  let named: ReadonlyArray<string> = []
+  if (text !== undefined) {
+    const known = context.shellCommands.get(text)
+    named = known ?? ShellWords.commands(text)
+    if (known === undefined) context.shellCommands.set(text, named)
+  }
+  let executableContext: ExecutableContext | undefined
   for (const command of new Set([...executableCommands, ...named])) {
     // A producer's executable is hashed after its dependency settles.
     if (targetExecutablePaths.some((path) => command === `${workspaceRootToken}/${path}`)) continue
@@ -3761,9 +3774,11 @@ const visit = async (
     // is a function, a builtin, a `case` pattern or a here-document line. Were
     // it a program after all, the run exits 127, and a failed run is not kept.
     if (path === undefined && !executableCommands.includes(command)) continue
-    const identity = path === undefined || !Exec.isExecutableFile(path) ?
-      undefined :
-      await binaryIdentity({ ...context, environment: spawnEnvironment }, path).catch(() => undefined)
+    let identity: unknown
+    if (path !== undefined && Exec.isExecutableFile(path)) {
+      executableContext ??= { ...context, environment: spawnEnvironment }
+      identity = await binaryIdentity(executableContext, path).catch(() => undefined)
+    }
     if (identity === undefined) identityProblem ??= `cannot identify executable ${JSON.stringify(command)}`
     else executable.push(identity)
   }
@@ -4751,6 +4766,7 @@ const planContext = async (
     sdkDigests: new Map(),
     executableIdentities: new Map(),
     pathLookups: new Map(),
+    shellCommands: new Map(),
     hostTools: new Map(),
     probes: new Map(),
     hostProbes: HostProbes.make(),

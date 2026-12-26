@@ -219,6 +219,80 @@ describe("declared inputs that cannot be keyed", () => {
   })
 })
 
+describe("executable search paths", () => {
+  it("resolves identical shell programs again when the next target changes PATH", async () => {
+    const { options } = await fixture(
+      "test(\"left\"), other: test(\"right\")",
+      {},
+      "",
+      `const test = (path: string) => S.Shell.Test({
+  shell: "echo ok && example-helper",
+  env: { PATH: path + ":/usr/bin:/bin" },
+  sandbox: "none"
+})`
+    )
+    const paths: Array<string> = []
+    const services = {
+      ...planningServicesLive,
+      findOnPath: (name: string, env: Readonly<Record<string, string | undefined>>) => {
+        if (name === "example-helper") paths.push(env["PATH"] ?? "")
+        return planningServicesLive.findOnPath(name, env)
+      }
+    }
+    await Effect.runPromise(
+      planEffect({ ...options, patterns: ["//..."] }).pipe(Effect.provideService(PlanningServices, services))
+    )
+    expect(paths.sort()).toEqual(["left:/usr/bin:/bin", "right:/usr/bin:/bin"])
+  })
+
+  it("reads only search variables and follows changed PATH and PATHEXT spellings within a plan", async () => {
+    const root = await temporary()
+    await write(root, "script", "#!/usr/bin/env example\n")
+    for (const name of ["first", "second"]) {
+      await write(root, name, `#!/bin/sh\necho ${name}\n`)
+      await Fs.chmod(Path.join(root, name), 0o755)
+    }
+    const environment: Record<string, string | undefined> = { Path: "first", pAtHeXt: ".CMD", PATH: undefined }
+    let unrelated = 0
+    Object.defineProperty(environment, "OTHER", {
+      enumerable: true,
+      get: () => {
+        unrelated++
+        return "unused"
+      }
+    })
+    const seen: Array<string> = []
+    const services = {
+      ...planningServicesLive,
+      findOnPath: (name: string, env: Readonly<Record<string, string | undefined>>) => {
+        const selected = env["PATH"] ?? env["Path"]!
+        seen.push(`${name} ${selected} ${env["pAtHeXt"]}`)
+        return Path.join(root, selected)
+      }
+    }
+    const context = {
+      root,
+      services,
+      environment,
+      toolBytes: new Map(),
+      pathLookups: new Map(),
+      executableIdentities: new Map()
+    }
+    const read = () => binaryIdentity(context, Path.join(root, "script"))
+    const first = await read()
+    expect(await read()).toEqual(first)
+    environment["Path"] = "second"
+    const second = await read()
+    expect(second).not.toEqual(first)
+    environment["pAtHeXt"] = ".EXE"
+    expect(await read()).toEqual(second)
+    environment["PATH"] = "first"
+    expect(await read()).toEqual(first)
+    expect(seen).toEqual(["example first .CMD", "example second .CMD", "example second .EXE", "example first .EXE"])
+    expect(unrelated).toBe(0)
+  })
+})
+
 describe("binaryIdentity without per-plan caches", () => {
   it("identifies an env shebang script and the interpreter PATH selects", async () => {
     const root = await temporary()
