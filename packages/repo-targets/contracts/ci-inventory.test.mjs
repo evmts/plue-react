@@ -150,6 +150,16 @@ test("Build CLI confined units can read nested packages, reference models and te
   assert.ok(nested.includes(`${cwd}/test/fixtures/viem-node-spec/WORKSPACE.ts`))
   const required = [
     ...nested,
+    "packages/smithers/build/docs/concepts/labels.md",
+    "packages/smithers/build/docs/concepts/inputs.md",
+    "packages/smithers/build/docs/concepts/dependencies.md",
+    "packages/smithers/build/docs/reference/targets/standard-package.md",
+    "packages/smithers/build/docs/workspace/structure.md",
+    "eslint.jsdoc.js",
+    "eslint.invariants.js",
+    `${cwd}/eslint.config.js`,
+    `${cwd}/tsconfig.lint.json`,
+    `${cwd}/tsconfig.json`,
     `${cwd}/scripts/build-observe.mjs`,
     `${cwd}/scripts/fetch-zig.mjs`,
     "pnpm-workspace.yaml",

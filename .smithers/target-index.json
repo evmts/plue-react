@@ -105385,6 +105385,46 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/docs/concepts/labels.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/docs/concepts/inputs.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/docs/concepts/dependencies.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/docs/reference/targets/standard-package.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/docs/workspace/structure.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/eslint.config.js"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/tsconfig.lint.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/tsconfig.json"
+      },
+      {
+        "kind": "file",
+        "path": "eslint.jsdoc.js"
+      },
+      {
+        "kind": "file",
+        "path": "eslint.invariants.js"
+      },
+      {
+        "kind": "file",
         "path": "pnpm-workspace.yaml"
       },
       {

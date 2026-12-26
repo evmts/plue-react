@@ -210,6 +210,18 @@ const test = Smithers.Vitest({
     helpers,
     fixtures,
     ...nestedFixtures,
+    // GuidePackageExamples runs code from the parent build package’s documentation.
+    Smithers.file("//packages/smithers/build/docs/concepts/labels.md"),
+    Smithers.file("//packages/smithers/build/docs/concepts/inputs.md"),
+    Smithers.file("//packages/smithers/build/docs/concepts/dependencies.md"),
+    Smithers.file("//packages/smithers/build/docs/reference/targets/standard-package.md"),
+    Smithers.file("//packages/smithers/build/docs/workspace/structure.md"),
+    // LintProgram runs the real ESLint and TypeScript configuration.
+    Smithers.file("eslint.config.js"),
+    Smithers.file("tsconfig.lint.json"),
+    Smithers.file("tsconfig.json"),
+    rootJSDocConfig,
+    rootInvariantsConfig,
     // Lifecycle and remote CAS tests launch the build CLI from a source checkout.
     Smithers.file("//pnpm-workspace.yaml"),
     Smithers.file("//packages/smithers/package.json"),
