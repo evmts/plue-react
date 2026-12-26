@@ -244,6 +244,8 @@ export const makeFastAdaptiveLimiter = (
     throw new TypeError("limiter permits must be a positive integer")
   }
   let capacity = initial
+  let confirmed = initial
+  let latestTicket = 0
   let seenBusy = false
   let active = 0
   let streak = 0
@@ -257,8 +259,14 @@ export const makeFastAdaptiveLimiter = (
 
   const waiting: Array<Waiter> = []
 
+  // A restore can discover chunks after a later tree fills the queue. If
+  // it probes a new slot, a 429 puts it to sleep behind that whole tree.
+  // Keep its place until a confirmed slot opens. A single restore can
+  // still use the entire window, including the newly added slots.
+  const available = (ticket: number): boolean => active < capacity && (active < confirmed || ticket >= latestTicket)
+
   const wake = (): void => {
-    while (active < capacity && waiting.length > 0) {
+    while (waiting.length > 0 && available(waiting[0]!.priority)) {
       active += 1
       waiting.shift()!.start()
     }
@@ -270,13 +278,15 @@ export const makeFastAdaptiveLimiter = (
     signal?: AbortSignal
   ): Promise<A> => {
     if (signal?.aborted) throw signal.reason ?? new LookupCancelled({ reason: "aborted" })
-    if (active < capacity && waiting.length === 0) {
+    latestTicket = Math.max(latestTicket, priority)
+    if (waiting.length === 0 && available(priority)) {
       active += 1
     } else {
       await new Promise<void>((resolve, reject) => {
         const onAbort = (): void => {
           const index = waiting.indexOf(entry)
           if (index >= 0) waiting.splice(index, 1)
+          wake()
           reject(signal?.reason ?? new LookupCancelled({ reason: "aborted" }))
         }
         const entry: Waiter = {
@@ -319,9 +329,14 @@ export const makeFastAdaptiveLimiter = (
       if (startedInEpoch !== halvings) return
       halvings += 1
       capacity = Math.max(1, Math.ceil(capacity / 2))
+      confirmed = Math.min(confirmed, capacity)
     },
     admitted: (): void => {
       streak += 1
+      if (streak === capacity && confirmed < capacity) {
+        confirmed = capacity
+        wake()
+      }
       if (capacity >= maximum) return
       if (!seenBusy) {
         // Slow-start: grow quickly once one full wave at the current capacity

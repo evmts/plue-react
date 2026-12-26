@@ -317,6 +317,66 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
     expect(limiter.capacity()).toBe(5)
   })
 
+  it("keeps earlier restores out of speculative slots during growth and after a refusal", async () => {
+    const limit = makeFastAdaptiveLimiter(8, 2)
+    const grow = (count: number) => {
+      for (let i = 0; i < count; i++) limit.admitted()
+    }
+    for (const wave of [2, 16]) {
+      const held = gate()
+      const started: Array<number> = []
+      const transfer = (ticket: number) =>
+        limit(async () => {
+          started.push(ticket)
+          await held.opened
+        }, ticket)
+      const first = transfer(2)
+      const second = transfer(2)
+      const earlier = transfer(1)
+      grow(wave)
+      expect(limit.capacity()).toBeGreaterThan(2)
+      await Promise.resolve()
+      try {
+        expect(started).toEqual([2, 2])
+      } finally {
+        held.open()
+        await Promise.all([first, second, earlier])
+      }
+      expect(started).toEqual([2, 2, 1])
+      limit.busy()
+    }
+  })
+
+  it("releases speculative capacity to later work when a waiting restore cancels", async () => {
+    const limit = makeFastAdaptiveLimiter(4, 2)
+    const held = gate()
+    const controller = new AbortController()
+    const first = limit(() => held.opened, 2)
+    const second = limit(() => held.opened, 2)
+    limit.admitted()
+    limit.admitted()
+    let started = false
+    const earlier = limit(
+      async () => {
+        throw new Error("cancelled transfer started")
+      },
+      1,
+      controller.signal
+    )
+    const later = limit(async () => {
+      started = true
+    }, 3)
+    try {
+      expect(started).toBe(false)
+      controller.abort("cancelled")
+      await expect(earlier).rejects.toBe("cancelled")
+      expect(started).toBe(true)
+    } finally {
+      held.open()
+      await Promise.allSettled([first, second, earlier, later])
+    }
+  })
+
   it("returns a handed-off permit exactly once even when the publisher fails", async () => {
     const limit = makeFastAdaptiveLimiter(1)
     const flush = gate()
