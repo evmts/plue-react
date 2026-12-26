@@ -72,3 +72,16 @@ describe("Notification.humanSteer", () => {
     expect(Schema.decodeUnknownSync(Notification.Notification)(attributed)).toEqual(attributed)
   })
 })
+
+describe("Notification.Provenance", () => {
+  it("rejects a negative source turn", () => {
+    expect(() =>
+      Schema.decodeUnknownSync(Notification.Provenance)({
+        sourceRunId: "run",
+        sourceLineageId: "run/root",
+        sourceTurn: -1,
+        sourceActor: "person:ben"
+      })
+    ).toThrow()
+  })
+})

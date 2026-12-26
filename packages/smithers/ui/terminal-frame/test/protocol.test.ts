@@ -49,3 +49,11 @@ test("links retain balanced URL parentheses and strip surrounding punctuation", 
     expect(linksIn(text)).toEqual([{ start: text.indexOf("https:"), url }]);
   }
 });
+
+test("repeated links report their UTF-16 offsets", () => {
+  const url = "https://example.com";
+  expect(linksIn(`😀 ${url} 😀 ${url}`)).toEqual([
+    { start: 3, url },
+    { start: 3 + url.length + 4, url },
+  ]);
+});
