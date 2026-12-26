@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-417 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+418 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -62,6 +62,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **cache:** handle cancellation and observer failures when joining a restore ([b5edc75db2](https://github.com/smithersai/smithers/commit/b5edc75db2d7897c896ad49250111e9c69348730))
 - **cache:** protect earlier restores while probing transfer capacity ([c25f8ac499](https://github.com/smithersai/smithers/commit/c25f8ac4993fcd655b93f606793ad3dfc20d03bb))
 - **ci:** isolate close predictive reruns and reuse audited history ([a45929a5fd](https://github.com/smithersai/smithers/commit/a45929a5fdaa98bdf6507a1e6ef4d765ca62fb14))
 - **ci:** include linked UI modules in migration test inputs ([af30be849e](https://github.com/smithersai/smithers/commit/af30be849e6a6a5b9eac51f57d6360bc8f51595a))
