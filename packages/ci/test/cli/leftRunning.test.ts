@@ -55,7 +55,9 @@ print("server says:", v.strip()); q = socket.socket(socket.AF_UNIX); q.connect(s
 sys.exit(0 if v.startswith("ok") else 1)
 `
 
-const serve = `python3 -u -m http.server ${port} --bind 127.0.0.1 --directory site`
+// Both servers use only the standard library. Loading the host's sitecustomize
+// also probes a distribution-specific link to /etc outside the declared inputs.
+const serve = `python3 -S -u -m http.server ${port} --bind 127.0.0.1 --directory site`
 
 /**
  * `split` serves on a port, `daemon` on a socket. Wait for the server to bind before ending its step,
@@ -83,9 +85,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 tools/daemon.py serve "\${RUNNER_TEMP:-/tmp}/${port}.sock"
+          python3 -S tools/daemon.py serve "\${RUNNER_TEMP:-/tmp}/${port}.sock"
           sleep 1
-      - run: python3 tools/daemon.py ask "\${RUNNER_TEMP:-/tmp}/${port}.sock" "$PWD/data/daemon.txt"
+      - run: python3 -S tools/daemon.py ask "\${RUNNER_TEMP:-/tmp}/${port}.sock" "$PWD/data/daemon.txt"
   mac:
     runs-on: macos-latest
     steps:
@@ -121,7 +123,7 @@ const history = (source: string): void => {
 
 /** Only the servers of this fixture. Other replays on the same host can run the same Python script. */
 const servers = (): ReadonlyArray<string> =>
-  [`^${serve.replaceAll(".", "\\.")}$`, `^python3 tools/daemon\\.py serve .*/${port}\\.sock$`].flatMap((pattern) =>
+  [`^${serve.replaceAll(".", "\\.")}$`, `^python3 -S tools/daemon\\.py serve .*/${port}\\.sock$`].flatMap((pattern) =>
     spawnSync("pgrep", ["-u", String(process.getuid?.()), "-f", pattern], { encoding: "utf8" }).stdout
       .split("\n")
       .filter((pid) => pid !== "")

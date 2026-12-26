@@ -15,5 +15,14 @@ export const casesPerWorker = (cores: number): number => Math.max(1, Math.min(5,
 
 export default {
   ...cli,
-  test: { ...cli.test, maxConcurrency: casesPerWorker(availableParallelism()) }
+  test: {
+    ...cli.test,
+    // Static paths let Smithers trace every setup dependency for per-file reuse.
+    globalSetup: [
+      "../repo-targets/test-utils/coverage-teardown.mjs",
+      "../repo-targets/test-utils/test-process-environment.mjs",
+      "./test/cli/replayHome.ts"
+    ],
+    maxConcurrency: casesPerWorker(availableParallelism())
+  }
 }

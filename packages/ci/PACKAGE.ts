@@ -158,6 +158,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
       testData: [
         ...sharedPartData,
         "vitest.part-cli.config.ts",
+        Smithers.file("test/cli/replayHome.ts"),
         "test/cli/*.mjs",
         "test/cli/*.sh",
         "test/fixtures/*.json"
