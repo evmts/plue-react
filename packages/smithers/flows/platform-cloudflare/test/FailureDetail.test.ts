@@ -31,3 +31,20 @@ describe("alarm failure detail", () => {
       expect(outcome).toMatchObject({ _tag: "Retrying", detail: {} })
     }))
 })
+
+describe("alarm failure detail", () => {
+  it("redacts credentials from a connection error message", () => {
+    const cause = Cause.fail({
+      _tag: "SqlError",
+      cause: {
+        _tag: "ConnectionError",
+        message: "connect https://user:secret@example.test/db failed"
+      }
+    })
+
+    expect(FailureDetail.detail(cause, undefined)).toEqual({
+      "db.error": "ConnectionError",
+      "db.error.message": "connect https://<redacted>@example.test/db failed"
+    })
+  })
+})

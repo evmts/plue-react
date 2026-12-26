@@ -91,3 +91,13 @@ describe("debugger store and server hardening", () => {
     }
   })
 })
+
+it("preserves line endings and final newlines in script digests", () => {
+  const lf = Store.digestOf("// alpha\n")
+  const crlf = Store.digestOf("// alpha\r\n")
+  const unterminated = Store.digestOf("// alpha")
+
+  expect(lf).not.toBe(crlf)
+  expect(lf).not.toBe(unterminated)
+  expect(crlf).not.toBe(unterminated)
+})
