@@ -263,4 +263,18 @@ def run (digestOf : Text → Option Text) (events : List Event) (chain goal : Te
       | some scriptDigest =>
         .scripted fresh link scriptDigest (replayFrom digestOf link scriptDigest (settled chain link events) 0 calls)
 
+theorem replay_ignores_unrelated_catalog {old new : Text → Option Text}
+    (link : Nat) (digest : Text) (prior : Nat → Option Settled) :
+    ∀ (calls : List Call) (n : Nat), (∀ call ∈ calls, old call.name = new call.name) →
+      replayFrom old link digest prior n calls = replayFrom new link digest prior n calls
+  | [], _, _ => rfl
+  | call :: rest, n, same => by
+    have head : replayStep old link digest n call (prior n) =
+        replayStep new link digest n call (prior n) := by
+      unfold replayStep
+      rw [same call List.mem_cons_self]
+    have tail := replay_ignores_unrelated_catalog (old := old) (new := new) link digest prior
+      rest (n + 1) fun c h => same c (List.mem_cons_of_mem _ h)
+    simp only [replayFrom, head, tail]
+
 end ChainSpec

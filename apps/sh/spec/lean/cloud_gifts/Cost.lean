@@ -73,4 +73,15 @@ def vectors : List Nat :=
   ceilingInputs.map (fun p => ceiling p.1 p.2) ++
   limitInputs.map (fun p => limitFor p.1 p.2)
 
+theorem spendable_lt_next_limit (budget overhead : Nat) :
+    spendable budget < (limitFor budget overhead + 1) * unitCost overhead := by
+  calc
+    spendable budget = spendable budget % unitCost overhead +
+        unitCost overhead * limitFor budget overhead :=
+      (Nat.mod_add_div _ _).symm
+    _ < unitCost overhead + unitCost overhead * limitFor budget overhead :=
+      Nat.add_lt_add_right (Nat.mod_lt _ (unitCost_pos overhead)) _
+    _ = (limitFor budget overhead + 1) * unitCost overhead := by
+      rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm (limitFor budget overhead), Nat.add_comm]
+
 end Cost

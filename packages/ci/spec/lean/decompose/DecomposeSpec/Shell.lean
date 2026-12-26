@@ -545,4 +545,20 @@ def quote (word : Str) : Str :=
   if !word.isEmpty && word.all isSafe then word else '\'' :: (word.flatMap escapeQuote ++ ['\''])
 
 end Shell
+
+theorem read_single_first_close (text inside after : Str)
+    (read : Shell.readSingle text = some (inside, after)) : text = inside ++ '\'' :: after ∧ '\'' ∉ inside := by
+  induction text generalizing inside with
+  | nil => simp [Shell.readSingle] at read
+  | cons c rest ih =>
+    simp only [Shell.readSingle] at read
+    split at read
+    · next same => cases read; simp [same]
+    · next different =>
+      split at read
+      · cases read
+      · next inner tail found =>
+        cases read
+        exact ⟨congrArg (List.cons c) (ih _ found).1, fun h => (List.mem_cons.mp h).elim (fun same => different same.symm) (ih _ found).2⟩
+
 end DecomposeSpec

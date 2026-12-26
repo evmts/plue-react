@@ -238,4 +238,17 @@ def fold {σ : Type} (apply : σ → Entry → σ) (state : σ) (entries : List 
 def replayFrom {σ : Type} (apply : σ → Entry → σ) (state : σ) (seq : Nat) (entries : List Entry) : σ :=
   fold apply state (entries.filter (seq < ·.seq))
 
+theorem run_append (config : Config) (first second : List Op) (journal : Journal) :
+    run config (first ++ second) journal =
+      (let (outputs, next) := run config first journal
+       let (more, final) := run config second next
+       (outputs ++ more, final)) := by
+  induction first generalizing journal with
+  | nil => simp [run]
+  | cons op ops ih =>
+    simp only [List.cons_append, run]
+    cases step config op journal with
+    | mk outcome next =>
+      rw [ih]
+
 end JournalSpec
