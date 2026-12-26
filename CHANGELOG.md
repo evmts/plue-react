@@ -52,7 +52,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-467 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+469 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -79,6 +79,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** index replay inputs and synchronize fixture and terminal checks ([b1bd4ff0f8](https://github.com/smithersai/smithers/commit/b1bd4ff0f8d9fee90e735a668dd55f5d7adf7325))
 - **build-cli:** exercise Docker readiness through container cleanup ([7c55b2417e](https://github.com/smithersai/smithers/commit/7c55b2417e90b1a76d7aa18e913f6f6b674334e1))
 - **ci:** keep nested CLI replays runnable in confined Linux checks ([1f4defbb19](https://github.com/smithersai/smithers/commit/1f4defbb19f3723935e345df49022ef055587b2e))
 - **build-cli:** include fetch snapshots and CLI metadata in confined tests ([73f4db73d0](https://github.com/smithersai/smithers/commit/73f4db73d032a42f10a6a3ee62e018e76425e3e8))
@@ -241,6 +242,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** reuse question digests within each classifier scoring call ([4c37671742](https://github.com/smithersai/smithers/commit/4c3767174271d6bc27abc8b88e7d0b6ce3f9a0f9))
 - **build:** reuse nonexclusive file creation after proven absence ([6610c447e8](https://github.com/smithersai/smithers/commit/6610c447e8dc3c1e0adc740edea25144d63d2edd))
 - **build:** index tracked paths only when a record asks for them ([a77391e459](https://github.com/smithersai/smithers/commit/a77391e459b17fa930e6e88ea04fe25065a0f430))
 - **cli:** overlap isolated quickstart checks within the CPU budget ([7b28be177b](https://github.com/smithersai/smithers/commit/7b28be177bfbf74d973b8cfc24abc429cf5928a1))
