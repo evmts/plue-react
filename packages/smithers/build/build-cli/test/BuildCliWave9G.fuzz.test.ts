@@ -235,7 +235,11 @@ describe("BuildCliWave9G ObservedReads deep parser, bytesHoldValue, openat2, emp
         }],
         [`${root}/out-none.txt`, { kind: "file", data: Buffer.from("plain text without any match whatsoever") }],
         [`${root}/out-ascii.txt`, { kind: "file", data: Buffer.from("has ASCII_SECRET_VAL inside") }],
-        [`${root}/out-unreadable.txt`, { kind: "file", data: Buffer.from("secret"), readErrorCode: "EACCES" }],
+        [`${root}/out-unreadable.txt`, {
+          kind: "file",
+          data: Buffer.from("large enough to require a value scan"),
+          readErrorCode: "EACCES"
+        }],
         [`${root}/sub`, { kind: "dir", children: ["deep", "a.txt"] }],
         [`${root}/sub/deep`, { kind: "dir", children: [] }],
         [`${root}/sub/a.txt`, { kind: "file", data: Buffer.from("a") }],
@@ -289,23 +293,34 @@ describe("BuildCliWave9G ObservedReads deep parser, bytesHoldValue, openat2, emp
       })
       expect("refusal" in obsVar).toBe(false)
 
-      // Trace 2: unreadable survivor triggers L4925 fallback (adds all sought names)
-      const unregTrace = ObservedReads.read(
-        () => [`1 openat(AT_FDCWD, "out-unreadable.txt", O_WRONLY|O_CREAT, 0644) = 5</work/out-unreadable.txt>`],
-        root
-      )
-      const obsUnreg = ObservedReads.observe(unregTrace, {
-        root,
-        ignore: [],
-        startedMs: 0,
-        io,
-        variables: {
-          text: "",
-          values: { SECRET_X: "longer-than-min-val" },
-          ignored: () => new Set<string>()
-        }
+      // A nonexclusive create can retain earlier bytes. An unreadable input
+      // must refuse reuse. An exclusive create proves the file was new, so
+      // only the output scan needs to account for the unreadable contents.
+      const unreadableOutput = (flags: string) => {
+        const trace = ObservedReads.read(
+          () => [`1 openat(AT_FDCWD, "out-unreadable.txt", ${flags}, 0644) = 5</work/out-unreadable.txt>`],
+          root
+        )
+        return ObservedReads.observe(trace, {
+          root,
+          ignore: [],
+          startedMs: 0,
+          io,
+          variables: {
+            text: "",
+            values: { SECRET_X: "longer-than-min-val", SECRET_Y: "another-long-value" },
+            ignored: () => new Set<string>()
+          }
+        })
+      }
+      expect(unreadableOutput("O_WRONLY|O_CREAT")).toEqual({
+        refusal: "out-unreadable.txt cannot be read now (EACCES), so what the run read there cannot be known"
       })
-      expect("refusal" in obsUnreg).toBe(false)
+      const created = unreadableOutput("O_WRONLY|O_CREAT|O_EXCL")
+      expect("refusal" in created).toBe(false)
+      if ("record" in created) {
+        expect(created.record.variables?.map(([name]) => name)).toEqual(["SECRET_X", "SECRET_Y"])
+      }
 
       // Trace 3: emptyBefore (rmdir on empty-dir) + renamedOver made file + commit holding file
       const emptyTrace = ObservedReads.read(
