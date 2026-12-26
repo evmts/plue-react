@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-423 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+424 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -345,6 +345,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(release):** verify integration checkpoints in installed packages ([6ecc68ae43](https://github.com/smithersai/smithers/commit/6ecc68ae436a3356560589466e622f379d756b12))
 - **test(model):** verify live tool fragments, final usage and aborted turns over HTTP ([bb92a35ca7](https://github.com/smithersai/smithers/commit/bb92a35ca70831dc419c9dc7d071f7fbf9bb291c))
 - **test(ci):** distinguish sibling and dotted paths in host program lookup ([40b69305db](https://github.com/smithersai/smithers/commit/40b69305db993118cb888098b24d7a9fee15021e))
 - **test(cli):** verify the integration checkpoint migration across database restarts ([f06bdea08d](https://github.com/smithersai/smithers/commit/f06bdea08d8c3926660d77fd5d856692cf8a5dd4))
