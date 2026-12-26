@@ -2111,6 +2111,65 @@ test('discarded test names come only from the recorded package and measured retr
   assert.deepEqual(read().discardedTests, [])
 })
 
+test('grouped retries identify the failing file only from a verified package index', () => {
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const key = 'a'.repeat(64)
+  const parent = '//pkg:test'
+  const row = { label: parent + '#test/First.test.ts', durationMs: 100, status: 'ran', notStored: reason,
+    discardedTestKey: key, parts: { ms: { failedConfinement: 40 } } }
+  const part = shard(0, { results: [row], counts: { ran: 1, failed: 0, skipped: 0, hit: 0 },
+    notStored: [{ reason, count: 1 }] })
+  const files = new Map([[key, 'test/nested/Failed.test.ts']])
+  const testFiles = new Map([['pkg', files]])
+  const labels = new Map([[parent, 'Unit']])
+  const read = () => workspaceResults(2, [part], labels, { testFiles, testGroups: new Set([parent]) })
+  assert.deepEqual(read().discardedGroups, [{ file: 'pkg/test/nested/Failed.test.ts', ms: 40, shard: 0 }])
+  assert.deepEqual(read().discardedTests, [])
+  assert.doesNotMatch(JSON.stringify(read()), /First|aaaaaa/)
+  assert.deepEqual(workspaceResults(2, [part], labels, { testFiles }).discardedGroups, [])
+  const original = row.label
+  for (const label of ['//pkg:other#test/First.test.ts', '//other:test#test/First.test.ts',
+    parent + '#../First.test.ts', original + '#other', parent + '#', parent + '#/test/First.test.ts']) {
+    row.label = label
+    assert.deepEqual(read().discardedGroups, [])
+  }
+  row.label = original
+  for (const path of ['test/../outside.test.ts', '/test/Failed.test.ts', 'test/Bad\n.test.ts', 'notes.txt']) {
+    files.set(key, path)
+    assert.deepEqual(read().discardedGroups, [])
+  }
+  files.set(key, 'test/nested/Failed.test.ts')
+  row.discardedTestKey = 'b'.repeat(64)
+  assert.deepEqual(read().discardedGroups, [])
+  row.discardedTestKey = key
+  delete row.parts
+  assert.deepEqual(read().discardedGroups, [])
+})
+
+test('grouped retry samples are distinct, bounded and independent of shard order', () => {
+  const parent = '//pkg:unit'
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const files = new Map()
+  const part = (index, times) => {
+    const results = times.map((ms, i) => {
+      const key = String(i).padStart(64, '0')
+      files.set(key, 'test/' + i + '.test.ts')
+      return { label: parent + '#test/group' + i + '.test.ts', durationMs: 100, status: 'ran', notStored: reason,
+        discardedTestKey: key, parts: { ms: { failedConfinement: ms } } }
+    })
+    return shard(index, { results, counts: { ran: results.length, failed: 0, skipped: 0, hit: 0 },
+      notStored: [{ reason, count: results.length }] })
+  }
+  const reports = [part(0, [12, 20, 60, 80, 60, 60]), part(1, [90, 10, 60])]
+  const read = parts => workspaceResults(2, parts, new Map(), {
+    testGroups: new Set([parent]), testFiles: new Map([['pkg', files]])
+  })
+  const expected = [[0, 90, 1], [3, 80, 0], [2, 60, 0], [4, 60, 0]]
+    .map(([i, ms, shard]) => ({ file: 'pkg/test/' + i + '.test.ts', ms, shard }))
+  assert.deepEqual(read(reports).discardedGroups, expected)
+  assert.deepEqual(read(reports.toReversed()).discardedGroups, expected)
+})
+
 test('failing shards retain bounded names and exact counts even outside the global four', () => {
   const failed = (index, n) => ({
     index, report: {
