@@ -1,9 +1,12 @@
 import { Fuzz } from "@smthrs/fuzz"
+import { createBrowserWASQLitePersistence } from "@tanstack/browser-db-sqlite-persistence"
 import { Arbitrary, Effect, Exit, Schema } from "effect"
+import { rmSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import * as Collection from "../src/Collection.ts"
 import { decodeOutboxValue, encodeOutboxValue } from "../src/internal/outboxStored.ts"
 import * as Persistence from "../src/Persistence.ts"
+import { databaseFile, persistenceOn, sqlite } from "./fixtures.ts"
 
 const executions = Number(process.env.EFFECT_FUZZ_EXECUTIONS ?? (process.env.EFFECT_FUZZ ? "250" : "100"))
 const seed = Number(process.env.EFFECT_FUZZ_SEED ?? "20261130")
@@ -104,7 +107,7 @@ describe("@smthrs/effect-tanstack-db Wave 7 deep fuzz (outboxStored codec + Coll
     async () => {
       const arb = Arbitrary.schema(
         Schema.Struct({
-          mode: Schema.Literals(["localCrud", "persistedCrud", "persistedReload", "invalidRowRejected"]),
+          mode: Schema.Literals(["localCrud", "persistedCrud", "persistedReload", "refusal", "invalidRowRejected"]),
           id: Schema.Literals(["a", "b", "c"]),
           title: Schema.Literals(["one", "two", "three"]),
           count: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 20 }))
@@ -133,31 +136,61 @@ describe("@smthrs/effect-tanstack-db Wave 7 deep fuzz (outboxStored codec + Coll
                 yield* col.delete(id)
                 const gone = yield* col.get(id)
                 expect(gone._tag).toBe("None")
-              } else if (mode === "persistedCrud" || mode === "persistedReload") {
-                const col1 = yield* Collection.persisted({
-                  id: `persisted-${id}`,
-                  schema: Item,
-                  getKey: (item) => item.id,
-                  schemaVersion: 1
+              } else if (mode !== "invalidRowRejected") {
+                const path = databaseFile()
+                yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(path, { force: true })))
+                let refuse = false
+                const persistence = Persistence.layer({
+                  open: () => {
+                    const database = sqlite(path)
+                    return {
+                      ...database,
+                      execute: <T>(sql: string, params?: ReadonlyArray<unknown>) =>
+                        refuse ? Promise.reject(new Error("disk full")) : database.execute<T>(sql, params)
+                    }
+                  },
+                  make: (database) => createBrowserWASQLitePersistence({ database })
                 })
-                yield* col1.preload
-                const insTx = yield* col1.insert({ id, title, count })
-                yield* insTx.persisted
-                const got1 = yield* col1.get(id)
-                expect(got1._tag === "Some" ? got1.value.title : "").toBe(title)
-                if (mode === "persistedReload") {
-                  const updTx = yield* col1.update(id, (draft) => {
+                const open = () =>
+                  Collection.persisted({
+                    id: `persisted-${id}`,
+                    schema: Item,
+                    getKey: (item) => item.id,
+                    schemaVersion: 1
+                  })
+                yield* Effect.scoped(Effect.gen(function*() {
+                  const col = yield* open()
+                  yield* col.restored
+                  yield* (yield* col.insert({ id, title, count })).persisted
+                  expect(col.tanstack.get(id)?.title).toBe(title)
+                  if (mode === "persistedCrud") {
+                    yield* (yield* col.delete(id)).persisted
+                    expect(col.tanstack.has(id)).toBe(false)
+                    return
+                  }
+                  refuse = mode === "refusal"
+                  const update = yield* col.update(id, (draft) => {
                     draft.count = count + 5
                   })
-                  yield* updTx.persisted
-                  const got2 = yield* col1.get(id)
-                  expect(got2._tag === "Some" ? got2.value.count : -1).toBe(count + 5)
-                } else {
-                  const delTx = yield* col1.delete(id)
-                  yield* delTx.persisted
-                  const after = yield* col1.get(id)
-                  expect(after._tag).toBe("None")
-                }
+                  if (refuse) {
+                    expect((yield* Effect.flip(update.persisted))._tag).toBe("TransactionFailed")
+                    expect(col.tanstack.get(id)?.count).toBe(count)
+                    refuse = false
+                  } else {
+                    yield* update.persisted
+                    expect(col.tanstack.get(id)?.count).toBe(count + 5)
+                  }
+                })).pipe(Effect.provide(persistence))
+                yield* Effect.scoped(Effect.gen(function*() {
+                  const reloaded = yield* open()
+                  yield* reloaded.restored
+                  if (mode === "persistedCrud") expect(reloaded.tanstack.has(id)).toBe(false)
+                  else {expect(reloaded.tanstack.get(id)).toMatchObject({
+                      id,
+                      title,
+                      count: mode === "refusal" ? count : count + 5
+                    })}
+                })).pipe(Effect.provide(persistenceOn(path)))
               } else {
                 const col = yield* Collection.local({
                   id: `bad-${id}`,
@@ -168,7 +201,7 @@ describe("@smthrs/effect-tanstack-db Wave 7 deep fuzz (outboxStored codec + Coll
                 expect(Exit.isFailure(ex)).toBe(true)
               }
               return true
-            }).pipe(Effect.scoped, Effect.provide(Persistence.memory)),
+            }).pipe(Effect.scoped),
           { executions: Math.min(executions, 80), seed: seed + 1 }
         )
       )

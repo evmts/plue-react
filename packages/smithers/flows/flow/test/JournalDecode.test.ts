@@ -37,3 +37,12 @@ describe("safe persisted-step diagnostics", () => {
       })
   )
 })
+
+it.effect("counts refusals without an explicit boundary as outcome failures", () =>
+  Effect.gen(function*() {
+    const stepTag = "default-boundary-step"
+    const metric = Metric.withAttributes(JournalDecode.failures, { stepTag, boundary: "outcome" })
+    const before = (yield* Metric.value(metric)).count
+    yield* JournalDecode.report(stepTag)
+    expect((yield* Metric.value(metric)).count - before).toBe(1)
+  }))

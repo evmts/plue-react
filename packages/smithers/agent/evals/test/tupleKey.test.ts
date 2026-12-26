@@ -18,3 +18,9 @@ describe("tupleKey", () => {
     expect([tupleKey("b", "a"), tupleKey("a", "z")].sort()).toEqual([tupleKey("a", "z"), tupleKey("b", "a")])
   })
 })
+
+describe("tupleKey string identity", () => {
+  it("gives distinct keys to canonically equivalent strings", () => {
+    expect(tupleKey("case", "caf\u00e9")).not.toBe(tupleKey("case", "cafe\u0301"))
+  })
+})

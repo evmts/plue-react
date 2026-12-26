@@ -43,3 +43,9 @@ describe("Migrations", () => {
     }
   })
 })
+
+describe("Migrations.set", () => {
+  it("uses the reserved plan migration block", () => {
+    expect(Migrations.set).toMatchObject({ namespace: "plan", idOffset: 4000 })
+  })
+})

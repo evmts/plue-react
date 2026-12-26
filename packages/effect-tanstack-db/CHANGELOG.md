@@ -4,6 +4,17 @@
 
 ### Fixed
 
+- Outbox claims check durable parking and completion. Late retries retain
+  migrated payloads and newer schedules. Independent admissions can proceed
+  while another row is being retried.
+- The outbox can recover from a failed first queue read. Shutdown leaves
+  unsent writes queued and lets requests already sent settle.
+- Journal cursors advance after installation. A stopped stream interrupts
+  pending submits, and writer shutdown waits for cleanup and storage.
+- Device migrations preserve repeated archives and unrepresentable rows,
+  repair row versions, and reject overlapping store families. Schema locks
+  retain retired entries and guard against missing local history.
+
 - A parked write is handed to its feature only while it is still the
   principal's. The outbox chose the parked writes once at start, so a
   principal change while one feature's `parked` callback was pending handed

@@ -45,6 +45,8 @@ const drafts = yield * Collection.persisted(Drafts) // the declaration is the co
   counted instead of kept, and the store needs no migrations.
 - `first` is the version of the first schema listed, for a store whose earliest
   versions were never declared; a row stored at one of them is kept aside.
+- A family reserves every id under its `id:` prefix. Active and retired
+  declarations with overlapping names fail when the registry is created.
 - Give `Persistence.layer` the registry: a persisted collection it doesn't
   declare, at that version and kind, dies with `Undeclared` as it opens.
 
@@ -69,6 +71,11 @@ collection:
 A row set aside goes to the `device_kept` table with its collection, key,
 version, stored value and why: `decode`, `invalid`, `key`, `defect`,
 `unreadable`, `newer`, `unknown`, `retired`, or a migration's own reason.
+Every occurrence has its own identity, including repeated retirements of the
+same key and version. Preparation copies older archives into this format in
+one transaction. Migration checks that the encoded row still decodes with
+the declared key. An unsupported value or a throwing key function leaves the
+original bytes in the archive unless the collection declares `discard`.
 Each local collection's transaction first reads its version again, so running
 `apply` twice, or from two programs, does nothing more, and a crash leaves the
 collection as it was. In a browser, `@smthrs/platform-browser`'s leader runs it
@@ -95,10 +102,13 @@ Outbox.layer({
 
 - **Stamp.** `transact` stores each payload's version in the write's metadata.
   A write from before stamping takes the declared `unstamped` versions.
+- A terminal receipt only needs deletion. The outbox skips payload migration
+  and feature recovery for these receipts, even after a mutation is retired.
 - **Upgrade.** Before the library loads the stored writes, each one an older
   build made is brought to this build's payload versions and stored again.
   Rows are decoded from the outbox serializer's value encoding before schema
-  checks; upgraded writes retain dates, Temporal values and objects with their
+  checks, including current versions and the original rows of updates and
+  deletes. Upgraded writes retain dates, Temporal values and objects with their
   own `__type` field. Older value encodings are read using their original
   meaning and upgraded writes use encoding `3`.
   Upgrading twice writes the same bytes. A write the storage fails to upgrade
@@ -107,7 +117,9 @@ Outbox.layer({
   a newer or unknown version, or whose row won't decode or a migration refuses,
   moves to `parked:<id>`. The library never loads it. `parked` hands each one to
   its feature as the outbox starts; `Outbox.parked` lists them and `discard`
-  deletes one.
+  deletes one. A valid parked record suppresses replay even if the original
+  transaction could not be deleted. Discard and feature recovery serialize
+  under the transaction lock and remove any remaining transaction first.
 
 ## Fail a test on a schema change without a version
 
@@ -123,12 +135,15 @@ Schema document, with keys and required fields in order. `check` reports:
 | Problem                   | Means                                                                                                 |
 | ------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `changed_without_version` | The schema of a recorded version changed: add a version, and for a local store or payload a migration |
-| `history_changed`         | An older version's schema was edited                                                                  |
+| `history_changed`         | An older schema was edited or omitted from a local store that keeps rows                              |
 | `version_went_back`       | The store is at a lower version than one recorded                                                     |
 | `kind_changed`            | A store changed between local and synced                                                              |
 | `removed`                 | A recorded store or payload is no longer declared, nor retired                                        |
 | `mutation_removed`        | A recorded mutation name is gone, neither renamed nor retired                                         |
 | `unrecorded`              | A version the lock doesn't have yet                                                                   |
+
+Retirement must preserve the store's kind. Retired fingerprints remain in
+future locks even after the retirement declaration is removed.
 
 `lock` records new versions beside the old ones and never rewrites a
 fingerprint; with any problem other than `unrecorded`, it returns them as

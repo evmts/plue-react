@@ -74,3 +74,24 @@ describe("Auth", () => {
     }
   })
 })
+
+it("replaces existing credentials without mutating shared input headers", async () => {
+  const headers = Object.freeze({
+    accept: "application/json",
+    "x-api-key": "old-key",
+    Authorization: "Bearer old-token"
+  })
+  const apiHeaders = await Effect.runPromise(
+    Auth.apiKeyHeader("x-api-key", Redacted.make("new-key")).sign(headers)
+  )
+  const bearerHeaders = await Effect.runPromise(
+    Auth.bearer(Redacted.make("new-token")).sign(headers)
+  )
+  expect(apiHeaders).toEqual({ ...headers, "x-api-key": "new-key" })
+  expect(bearerHeaders).toEqual({ ...headers, Authorization: "Bearer new-token" })
+  expect(headers).toEqual({
+    accept: "application/json",
+    "x-api-key": "old-key",
+    Authorization: "Bearer old-token"
+  })
+})

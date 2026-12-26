@@ -43,3 +43,9 @@ describe("Placeholder", () => {
     expect(Placeholder.is(`smthrs-secret-${"1".repeat(63)}`)).toBe(false)
   })
 })
+
+test("find returns adjacent placeholders in order", () => {
+  const one = `smthrs-secret-${"1".repeat(64)}`
+  const two = `smthrs-secret-${"f".repeat(64)}`
+  expect(Placeholder.find(`${one}${two}`)).toEqual([one, two])
+})

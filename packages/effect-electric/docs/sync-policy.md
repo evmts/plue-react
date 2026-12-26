@@ -16,8 +16,10 @@ Electric or a proxy answers with a 5xx or 429, is a failure. The collection publ
 `status` when there was one), steps the policy with a `ShapeSource.RequestFailed`, waits
 the delay the policy returns, and sends the request again.
 
-A 4xx other than 429, or a response that can't be read or decoded, is not
-retried: Electric stops the shape (`Stopped`) until `reconnect`. A 2xx whose
+The adapter cancels a 5xx or 429 body immediately. A stalled body cannot delay
+the policy. Electric handles an expired shape handle's `409 must-refetch` by
+resetting the cursor and fetching the shape again automatically. Other 4xx
+responses apart from 429 stop the shape (`Stopped`) until `reconnect`. A 2xx whose
 body ends but isn't a whole batch (cut short, empty, or not Electric's, such as
 a gateway's HTML page) stops it too, with no status. The collection reads every
 2xx batch of the shape's log in full before Electric sees it, because Electric takes a response's

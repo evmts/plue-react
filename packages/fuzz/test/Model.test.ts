@@ -8,3 +8,12 @@ it.effect("an empty shrink cause propagates instead of inventing a value", () =>
     assert.strictEqual(result._tag, "Failure")
     if (result._tag === "Failure") assert.deepStrictEqual(result.cause, Cause.empty)
   }))
+
+it.effect("a mixed shrink cause propagates only the defect", () =>
+  Effect.gen(function*() {
+    const defect = Cause.die("shrink defect")
+    const cause = Cause.fromReasons([...Cause.fail("typed failure").reasons, ...defect.reasons])
+    const result = yield* Effect.exit(Model.onTypedFailure(() => Effect.succeed(1))(cause))
+    assert.strictEqual(result._tag, "Failure")
+    if (result._tag === "Failure") assert.deepStrictEqual(result.cause, defect)
+  }))

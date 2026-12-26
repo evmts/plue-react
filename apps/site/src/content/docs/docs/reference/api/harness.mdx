@@ -815,8 +815,8 @@ export interface EngineLike {
   frame identity, as JSON.
 - `record` journals one nondeterministic controller read, keyed on `(name,
   identity)` together. `RecordBoundary` is `{ name, identity, success,
-  execute }`, where `success` is a `DurableSchema`, a schema that decodes
-  without services, and `identity` is a `BoundaryIdentity` (`{ session?,
+  execute }`, where `success` is a `DurableSchema`, a schema that encodes
+  and decodes without services, and `identity` is a `BoundaryIdentity` (`{ session?,
   frame, boundary }`).
 - `observe` measures the workspace as it stands, as an `Observation` (`{
   digest, paths, complete }`). `complete: false` means the measurement covered

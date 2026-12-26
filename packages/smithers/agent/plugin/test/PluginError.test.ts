@@ -45,3 +45,22 @@ describe("PluginError wire identity", () => {
     ])
   })
 })
+
+describe("PluginError wire rejection", () => {
+  it("accepts a minimal payload but rejects an unknown code or a foreign tag", () => {
+    const decode = Schema.decodeUnknownSync(PluginError)
+    const minimal = {
+      _tag: "flows/plugin/PluginError",
+      code: "layer_failed",
+      message: "layer construction failed"
+    }
+
+    const decoded = decode(minimal)
+    expect(decoded).toBeInstanceOf(PluginError)
+    expect(decoded.code).toBe("layer_failed")
+    expect(decoded.message).toBe("layer construction failed")
+
+    expect(() => decode({ ...minimal, code: "layer_exploded" })).toThrow()
+    expect(() => decode({ ...minimal, _tag: "flows/plugin/OtherError" })).toThrow()
+  })
+})

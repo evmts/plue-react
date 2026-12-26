@@ -25,7 +25,7 @@ import { describe, expect, it } from "vitest"
 import { ElectricCollection, ShapeProxy, ShapeSource, SyncPolicy } from "../src/index.ts"
 import { rowsIn } from "../src/internal/Batch.ts"
 import { fenced, type SyncControls } from "../src/internal/fence.ts"
-import { eventually, storedRows } from "./fixtures.ts"
+import { eventually, storedRows } from "./local.ts"
 import { sqlite } from "./sqlite.ts"
 
 const executions = Number(process.env.EFFECT_FUZZ_EXECUTIONS ?? (process.env.EFFECT_FUZZ ? "800" : "200"))
@@ -53,6 +53,106 @@ const electricHeaders = (
     ? { "electric-cursor": "1" }
     : { "electric-schema": JSON.stringify({ id: { type: "text" }, text: { type: "text" }, n: { type: "int4" } }) }),
   ...extra
+})
+
+// A timeout is a counterexample, including when the expected rows are already visible.
+const installedWithin = (receipt: Effect.Effect<void>, timeout: Duration.Input = "1 second") =>
+  receipt.pipe(Effect.timeout(timeout), Effect.as(true), Effect.orElseSucceed(() => false))
+
+const schemaRecovered = (
+  col: ElectricCollection.ElectricCollection<Note>,
+  events: ReadonlyArray<ElectricCollection.SyncEvent>,
+  seenUrls: ReadonlyArray<string>,
+  initialRows: ReadonlyArray<Note>,
+  timeout: Duration.Input = "1 second"
+) =>
+  Effect.gen(function*() {
+    const eventStart = events.length
+    const requestStart = seenUrls.length
+    const expectedOffset = new URL(seenUrls[0]!).searchParams.get("offset")
+    yield* col.reconnect
+    const installed = yield* installedWithin(col.currentApplied, timeout)
+    if (!installed || seenUrls.length === requestStart) return false
+    const resumed = new URL(seenUrls[requestStart]!)
+    const after = events.slice(eventStart)
+    return expectedOffset === "-1" && resumed.searchParams.get("offset") === expectedOffset &&
+      after[0]?._tag === "Sent" && after.some((e) => e._tag === "Succeeded") &&
+      col.tanstack.size === initialRows.length && initialRows.every(({ id, text, n }) => {
+        const row = col.tanstack.get(id)
+        return row?.text === text && row.n === n
+      })
+  })
+
+const stoppedOnRow = (reply: (url: URL, attempt: number) => Response | undefined) =>
+  Effect.gen(function*() {
+    const seen: Array<string> = []
+    const events: Array<ElectricCollection.SyncEvent> = []
+    const col = yield* ElectricCollection.make<Note>({
+      id: crypto.randomUUID(),
+      schema: NoteSchema,
+      getKey: (note) => note.id,
+      shape: { url: "https://electric.test/v1/shape", params: { table: "notes" } }
+    }).pipe(Effect.provideService(ShapeSource.ShapeSource, {
+      request: (url) =>
+        Effect.suspend(() => {
+          seen.push(url)
+          const response = reply(new URL(url), seen.length)
+          return response === undefined ? Effect.never : Effect.succeed(response)
+        })
+    }))
+    yield* col.sync.pipe(
+      Stream.runForEach((event) => Effect.sync(() => events.push(event))),
+      Effect.forkScoped({ startImmediately: true })
+    )
+    col.tanstack.startSyncImmediate()
+    yield* eventually(() => events.some((event) => event._tag === "Stopped"))
+    expect(events.at(-1)).toMatchObject({ _tag: "Stopped", error: { cause: { _tag: "SchemaError" } } })
+    expect(col.tanstack.size).toBe(0)
+    return { col, events, seen }
+  })
+
+it("recovery properties reject a withheld response and a withheld installation receipt", async () => {
+  await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+    const row = { id: "a", text: "good", n: 1 }
+    const { col, events, seen } = yield* stoppedOnRow((_, attempt) => {
+      if (attempt !== 1) return undefined
+      // The final chunk carries this header as well as the control message. Without it
+      // Electric prefetches the next chunk before decoding the refused row.
+      return Response.json([
+        { key: "a", value: { ...row, text: 42, n: "not-a-number" }, headers: { operation: "insert" } },
+        { headers: { control: "up-to-date" } }
+      ], { headers: electricHeaders("recovery", "0_1", false, { "electric-up-to-date": "" }) })
+    })
+    expect(events.some((event) => event._tag === "Succeeded")).toBe(true)
+    expect(yield* schemaRecovered(col, events, seen, [row], "100 millis")).toBe(false)
+    expect(seen.map((input) => new URL(input).searchParams.get("offset"))).toEqual(["-1", "-1"])
+    const missing = yield* Effect.forkScoped(Effect.never)
+    expect(yield* installedWithin(Fiber.join(missing), "10 millis")).toBe(false)
+  })))
+})
+
+it("a prefetched chunk cannot advance the restart offset past a refused row", async () => {
+  await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+    const row = { id: "a", text: "recovered", n: 1 }
+    const insert = { key: "a", value: { ...row, n: "1" }, headers: { operation: "insert" } }
+    const { col, events, seen } = yield* stoppedOnRow((url, attempt) => {
+      if (url.searchParams.get("offset") !== "-1") return undefined
+      if (attempt === 1) {
+        // A non-final chunk starts a speculative fetch for 0_1 before the schema rejects this row.
+        return Response.json([
+          { ...insert, value: { ...insert.value, text: 42 } }
+        ], { headers: electricHeaders("chunks", "0_1", false) })
+      }
+      return Response.json([
+        insert,
+        { headers: { control: "up-to-date" } }
+      ], { headers: electricHeaders("chunks", "0_2", false, { "electric-up-to-date": "" }) })
+    })
+    const offsets = () => seen.map((input) => new URL(input).searchParams.get("offset"))
+    expect(offsets()).toEqual(["-1", "0_1"])
+    expect(yield* schemaRecovered(col, events, seen, [row])).toBe(true)
+    expect(offsets().slice(0, 3)).toEqual(["-1", "0_1", "-1"])
+  })))
 })
 
 describe("@smthrs/effect-electric comprehensive fuzz security & sync invariants", () => {
@@ -202,6 +302,7 @@ describe("@smthrs/effect-electric comprehensive fuzz security & sync invariants"
         ({ rows, validateMode, liveSse, bodyMode, emptyKeys }) =>
           Effect.gen(function*() {
             const payload: Array<unknown> = rows.map((r) => ({
+              key: String(r.id),
               headers: { operation: r.op },
               value: bodyMode === "missingKey"
                 ? { allowed: r.allowed, retry: r.retry }
@@ -258,7 +359,9 @@ describe("@smthrs/effect-electric comprehensive fuzz security & sync invariants"
             const needsReplay = rows.some((r) => r.op !== "delete" && !r.allowed && r.retry)
             if (needsReplay) return response.status === 503
             if (response.status !== 200 || response.body._tag !== "Uint8Array") return false
-            const out = JSON.parse(new TextDecoder().decode(response.body.body)) as Array<{
+            const text = new TextDecoder().decode(response.body.body)
+            if (rowsIn(text) === undefined) return false
+            const out = JSON.parse(text) as Array<{
               readonly headers: { readonly operation?: string; readonly control?: string }
               readonly value?: Record<string, unknown>
             }>
@@ -766,7 +869,7 @@ describe("@smthrs/effect-electric comprehensive fuzz security & sync invariants"
                         ]
                         return new Response(JSON.stringify(badBatch), {
                           status: 200,
-                          headers: electricHeaders(handle, "0_1", false)
+                          headers: electricHeaders(handle, "0_1", false, { "electric-up-to-date": "" })
                         })
                       }
                       if (mode === "networkFailExhausted") {
@@ -859,11 +962,7 @@ describe("@smthrs/effect-electric comprehensive fuzz security & sync invariants"
                   return false
                 }
                 if (mode === "badSchemaRow") {
-                  yield* col.reconnect
-                  yield* Effect.suspend(() =>
-                    events.some((e) => e._tag === "Succeeded") ? Effect.void : Effect.fail("wait")
-                  ).pipe(Effect.retry({ schedule: Schedule.spaced("5 millis"), times: 100 }), Effect.ignore)
-                  return events.some((e) => e._tag === "Succeeded")
+                  return yield* schemaRecovered(col, events, seenUrls, initialRows)
                 }
                 return true
               }
@@ -1008,13 +1107,9 @@ describe("@smthrs/effect-electric comprehensive fuzz security & sync invariants"
             )
           const holds = (col: Notes, expected: ReadonlyArray<string>) =>
             Effect.map(col.toArray, (rows) => JSON.stringify(rows.map((row) => row.text)) === JSON.stringify(expected))
-          // A persisted collection's rows leave it, and the device, as the evicting transaction arrives; one that
-          // never arrives (an `evict` that truncates nothing) ends the wait and fails the property.
+          // The eviction receipt itself must establish the empty snapshot, including on the device.
           const emptied = (col: Notes) =>
-            eventually(() => col.tanstack.size === 0 && storedRows(dbPath, colId) === 0).pipe(
-              Effect.andThen(holds(col, [])),
-              Effect.catchDefect(() => Effect.succeed(false))
-            )
+            Effect.map(holds(col, []), (empty) => empty && storedRows(dbPath, colId) === 0)
           return Effect.gen(function*() {
             // The first program syncs the row and certifies it applied. Unless the next program is to evict unread,
             // it evicts what it holds, with the source silent: the row must be gone, not merely about to return.
@@ -1022,7 +1117,7 @@ describe("@smthrs/effect-electric comprehensive fuzz security & sync invariants"
               Effect.gen(function*() {
                 const appliedFiber = yield* col.currentApplied.pipe(Effect.forkScoped({ startImmediately: true }))
                 yield* col.preload
-                yield* Fiber.join(appliedFiber).pipe(Effect.timeout("1 second"), Effect.ignore)
+                if (!(yield* installedWithin(Fiber.join(appliedFiber)))) return false
                 if (!(yield* holds(col, [rowText]))) return false
                 serving = false
                 if (evictBeforeLoad) {

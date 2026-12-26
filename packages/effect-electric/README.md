@@ -19,6 +19,8 @@ proposed npm name is `effect-electric`.
 
 ## Install
 
+For local development, run `node --version` and check for Node.js 26.15.1 or later.
+
 The package is private in this repository. Add it as a workspace dependency,
 with its peer dependencies at these exact versions. It depends on
 `@smthrs/effect-tanstack-db`, which comes with it.
@@ -29,15 +31,16 @@ with its peer dependencies at these exact versions. It depends on
     "@smthrs/effect-electric": "workspace:*",
     "@electric-sql/client": "1.5.28",
     "@tanstack/db": "0.15.1",
+    "@tanstack/db-sqlite-persistence-core": "0.4.11",
     "@tanstack/electric-db-collection": "0.6.2",
     "effect": "4.1.1"
   }
 }
 ```
 
-To use `persist`, add `@tanstack/db-sqlite-persistence-core` 0.4.11 and a
-host's persistence package, such as `@tanstack/browser-db-sqlite-persistence`
-0.2.36. The versions are exact because the package is tested against them. It
+The package root loads the SQLite persistence core even for an in-memory
+collection. To use `persist`, also add the host's persistence package, such as
+`@tanstack/browser-db-sqlite-persistence` 0.2.36. This library
 imports no Node built-in, so it runs in a browser, a Worker, Node and Bun.
 
 ## Quickstart
@@ -66,9 +69,15 @@ const program = Effect.scoped(Effect.gen(function*() {
 }))
 ```
 
-[`examples/collection.ts`](examples/collection.ts) adds an `onInsert` that
-writes the row and waits for its transaction, and runs with
-`node examples/collection.ts` against a Postgres and Electric.
+To try [the runnable example](examples/collection.ts), point `DATABASE_URL` at
+a test Postgres database with logical replication and `ELECTRIC_URL` at the
+Electric service connected to it. The database user needs permission to create
+a schema. From `packages/effect-electric`, run `node examples/collection.ts`.
+
+The example creates a scratch schema, inserts a todo and waits for Electric to
+deliver the transaction. Look for `synced: true` and a row titled `Write the docs`.
+The example drops the schema when its scope closes.
+
 [`examples/proxy.ts`](examples/proxy.ts) mounts the shape proxy.
 
 ## Testing

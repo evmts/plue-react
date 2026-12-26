@@ -16,10 +16,8 @@ const paths = [
   ".smithers/flows/factory",
   "apps/mvp/scripts/factory",
   "apps/mvp/plugins/factory/src/production",
-  "packages/ci/scripts/site/mark.svg",
   "packages/ci/scripts/site/fonts/Geist.woff2",
-  "packages/ci/scripts/site/fonts/GeistMono.woff2",
-  "apps/site/public/favicon.svg"
+  "packages/ci/scripts/site/fonts/GeistMono.woff2"
 ]
 for (const path of paths)
   cpSync(new URL("../../../../" + path, import.meta.url), join(install, path), { recursive: true })

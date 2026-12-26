@@ -221,6 +221,22 @@ describe("declarations", () => {
     ).toBe("p: no payload version 0 for unstamped writes")
   })
 
+  test("family namespaces cannot shadow active or retired stores", () => {
+    const family = (id: string) => Migrations.synced({ id, version: 1, schema: Note, family: true })
+    const parent = family("notes")
+    const retired = (id: string) => Migrations.retired({ id, kind: "synced", version: 1, family: true })
+    for (const child of [notesAt("notes:drafts", 1), family("notes:shared")]) {
+      for (const stores of [[parent, child], [child, parent]]) {
+        expect(() => Migrations.registry({ stores })).toThrow(Migrations.InvalidDeclaration)
+      }
+      expect(() => Migrations.registry({ stores: [child], retired: [retired("notes")] }))
+        .toThrow(Migrations.InvalidDeclaration)
+      expect(() => Migrations.registry({ stores: [parent], retired: [retired(child.id)] }))
+        .toThrow(Migrations.InvalidDeclaration)
+    }
+    expect(() => Migrations.registry({ stores: [parent, notesAt("notes2:drafts", 1)] })).not.toThrow()
+  })
+
   test("the epoch identifies the declarations, so dropping a retired store never repeats an earlier build's", () => {
     const old = Migrations.synced({ id: "old", version: 1, schema: Note })
     const retiredOld = Migrations.retired({ id: "old", kind: "synced", version: 1 })
@@ -632,15 +648,162 @@ describe("apply", () => {
     expect((await keptRows(path)).map(({ reason }) => reason)).toEqual(["unreadable"])
   })
 
-  test("migrates a collection whose row versions the persistence never recorded", async () => {
+  test("unrepresentable results and throwing keys keep originals beside a valid sibling", async () => {
     const path = databaseFile()
     const collection = id("notes")
-    await writeLocal(path, notesAt(collection, 1), [v1("a", 1)])
+    const Next = Schema.Struct({ ...NoteV1.fields, extra: Schema.Unknown })
+    const rows = ["map", "date", "key", "ok"].map((key) => v1(key, 1))
+    await writeLocal(path, notesAt(collection, 1), rows)
+    const store = Migrations.local({
+      id: collection,
+      versions: [NoteV1, Next],
+      migrations: [Migrations.step(NoteV1, Next, (row) => ({
+        ...row,
+        extra: row.id === "map" ? new Map([["a", 1]]) : row.id === "date" ? new Date(Number.NaN) : "ok"
+      }))],
+      getKey: (row) => {
+        if (row.id === "key") throw new Error("unavailable key")
+        return row.id
+      }
+    })
     const database = sqlite(path)
-    await database.execute("DELETE FROM collection_version WHERE collection_id = ?", [collection])
-    database.close()
-    expect((await applyOn(path, Migrations.registry({ stores: [notesAt(collection, 2)] }))).collections[0])
-      .toMatchObject({ outcome: "migrated", migrated: 1 })
+    try {
+      const [table] = await database.execute<{ table_name: string }>(
+        "SELECT table_name FROM collection_registry WHERE collection_id = ?",
+        [collection]
+      )
+      const originals = await database.execute(
+        `SELECT key, value FROM "${table!.table_name}" WHERE key != 's:ok' ORDER BY key`
+      )
+      const report = await applyOn(path, Migrations.registry({ stores: [store] }))
+      expect(report.collections[0]).toMatchObject({ migrated: 1, kept: 3 })
+      expect(await database.execute("SELECT key, value FROM device_kept ORDER BY key")).toEqual(originals)
+    } finally {
+      database.close()
+    }
+    expect(await readLocal(path, store)).toEqual([{ ...v1("ok", 1), extra: "ok" }])
+  })
+
+  test("keeps originals when storage drops a required field or changes a key on round trip", async () => {
+    const path = databaseFile()
+    const collection = id("notes")
+    await writeLocal(path, notesAt(collection, 1), [v1("field", 1), v1("key", 2), v1("ok", 3)])
+    // Undefined object fields disappear and JSON normalizes negative zero.
+    const Next = Schema.Struct({ ...NoteV1.fields, label: Schema.UndefinedOr(Schema.String) })
+    const store = Migrations.local({
+      id: collection,
+      versions: [NoteV1, Next],
+      migrations: [Migrations.step(NoteV1, Next, (row) => ({
+        ...row,
+        n: row.id === "key" ? -0 : row.n,
+        label: row.id === "field" ? undefined : row.text
+      }))],
+      getKey: (row) => Object.is(row.n, 0) ? "zero" : row.id
+    })
+    const report = await applyOn(path, Migrations.registry({ stores: [store] }))
+    expect(report.collections[0]).toMatchObject({ migrated: 1, kept: 2, dropped: 0 })
+    expect((await keptRows(path)).map(({ key, reason }) => [key, reason])).toEqual([
+      ["s:field", "invalid"],
+      ["s:key", "key"]
+    ])
+    expect(await readLocal(path, store)).toEqual([{ ...v1("ok", 3), label: "ok" }])
+  })
+
+  test("another connection can finish the archive upgrade before the migration takes its lock", async () => {
+    const path = databaseFile()
+    const collection = id("notes")
+    const store = notesAt(collection, 1)
+    const registry = Migrations.registry({ stores: [store] })
+    await writeLocal(path, store, [v1("a", 1)])
+    const database = sqlite(path)
+    try {
+      await database.execute(`CREATE TABLE device_kept (collection_id TEXT, key TEXT, version INTEGER,
+        value TEXT, reason TEXT, kept_at INTEGER, PRIMARY KEY (collection_id, key, version))`)
+      await database.execute("INSERT INTO device_kept VALUES (?, 's:a', 1, '{}', 'old', 1)", [collection])
+      const sql = Migrations.promiseSql(database)
+      let raced = false
+      const report = await Effect.runPromise(Migrations.apply(registry, {
+        execute: (statement, params) =>
+          Effect.gen(function*() {
+            if (!raced && statement === "BEGIN IMMEDIATE") {
+              raced = true
+              yield* Effect.promise(() => applyOn(path, registry))
+            }
+            return yield* sql.execute(statement, params)
+          })
+      }))
+      expect(raced).toBe(true)
+      expect(report.collections[0]?.outcome).toBe("current")
+      expect(await database.execute("SELECT occurrence, key, reason FROM device_kept")).toEqual([
+        { occurrence: 1, key: "s:a", reason: "old" }
+      ])
+    } finally {
+      database.close()
+    }
+  })
+
+  test.each(["retired", "rollback"])("%s preserves repeated archives and upgrades a legacy archive", async (mode) => {
+    const path = databaseFile()
+    const collection = id("drafts")
+    const original = notesAt(collection, 2)
+    const archive = mode === "retired"
+      ? Migrations.registry({
+        stores: [],
+        retired: [Migrations.retired({ id: collection, kind: "local", version: 2 })]
+      })
+      : Migrations.registry({ stores: [notesAt(collection, 1)] })
+    const database = sqlite(path)
+    try {
+      await database.execute(`CREATE TABLE device_kept (collection_id TEXT, key TEXT, version INTEGER,
+        value TEXT, reason TEXT, kept_at INTEGER, PRIMARY KEY (collection_id, key, version))`)
+      await database.execute("INSERT INTO device_kept VALUES (?, 's:a', 2, ?, 'newer', 1)", [
+        collection,
+        JSON.stringify({ text: "legacy" })
+      ])
+      for (const text of ["one", "two"]) {
+        await applyOn(path, Migrations.registry({ stores: [original] }))
+        await writeLocal(path, original, [{ ...v1("a", 1, text), tags: [] }])
+        expect((await applyOn(path, archive)).collections[0]!.kept).toBe(1)
+        expect((await applyOn(path, archive)).collections[0]!.kept).toBe(0)
+      }
+      const saved = await database.execute<{ value: string }>("SELECT value FROM device_kept ORDER BY rowid")
+      expect(saved.map(({ value }) => JSON.parse(value).text)).toEqual(["legacy", "one", "two"])
+    } finally {
+      database.close()
+    }
+  })
+
+  test.each(["absent", "behind"])("repairs %s row version metadata and subsequent writes advance it", async (state) => {
+    const path = databaseFile()
+    const collection = id("notes")
+    const next = notesAt(collection, 2)
+    await writeLocal(path, notesAt(collection, 1), [v1("a", 1), v1("b", 2)])
+    const database = sqlite(path)
+    try {
+      const [table] = await database.execute<{ table_name: string }>(
+        "SELECT table_name FROM collection_registry WHERE collection_id = ?",
+        [collection]
+      )
+      const name = `"${table!.table_name}"`
+      await database.execute(`UPDATE ${name} SET row_version = CASE key WHEN 's:a' THEN 9 ELSE 14 END`)
+      if (state === "absent") {
+        await database.execute("DELETE FROM collection_version WHERE collection_id = ?", [collection])
+      }
+      const latest = async () =>
+        (await database.execute<{ latest_row_version: number }>(
+          "SELECT latest_row_version FROM collection_version WHERE collection_id = ?",
+          [collection]
+        ))[0]?.latest_row_version
+      expect((await applyOn(path, Migrations.registry({ stores: [next] }))).collections[0])
+        .toMatchObject({ outcome: "migrated", migrated: 2 })
+      expect(await latest()).toBe(15)
+      expect(await database.execute(`SELECT DISTINCT row_version FROM ${name}`)).toEqual([{ row_version: 15 }])
+      expect(await readLocal(path, next)).toHaveLength(2)
+      await writeLocal(path, next, [{ ...v1("c", 3), tags: [] }])
+      expect(await latest()).toBeGreaterThan(15)
+    } finally {
+      database.close()
+    }
   })
 
   test("migrates an empty collection by recording its version alone", async () => {

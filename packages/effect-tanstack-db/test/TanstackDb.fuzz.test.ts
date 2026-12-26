@@ -675,27 +675,24 @@ describe("@smthrs/effect-tanstack-db comprehensive fuzz invariants", () => {
             }
 
             // Internal codecs: stored, outboxStored, schemaFingerprintDocument, errorName
-            const richVal = {
+            const fields = {
               str: "hi",
               num: 42,
-              big: BigInt(123456),
               date: new Date(1700000000000),
-              bytes: new Uint8Array([1, 2, 3]),
-              map: new Map([["k", 1]]),
-              set: new Set(["x", "y"]),
-              nested: [1, { a: true, b: null, undef: undefined }]
+              nested: [1, { a: true, b: null }]
             }
-            const roundStored = decodeStored(encodeStored(richVal))
-            if (typeof roundStored !== "object" || roundStored === null) return false
+            const richVal = { ...fields, big: 123456n, optional: undefined }
+            expect(decodeStored(encodeStored(richVal))).toStrictEqual({ ...fields, big: 123456n })
             if (encodeKey(42) !== "n:42" || encodeKey("abc") !== "s:abc") return false
             if (quote("a\"b") !== "\"a\"\"b\"") return false
-
-            const outboxEncoded = encodeOutboxValue(richVal)
-            const outboxDecoded3 = decodeOutboxValue(outboxEncoded, 3)
-            const outboxDecoded2 = decodeOutboxValue(outboxEncoded, 2)
-            const outboxDecodedU = decodeOutboxValue(richVal, undefined)
-            if (outboxDecoded3 === undefined || outboxDecoded2 === undefined || outboxDecodedU === undefined) {
-              return false
+            const wire = JSON.parse(JSON.stringify(encodeOutboxValue({ ...fields, optional: undefined })))
+            for (const encoding of [3, 2, undefined] as const) {
+              expect(decodeOutboxValue(wire, encoding)).toStrictEqual(fields)
+            }
+            expect(() => JSON.stringify(encodeOutboxValue(richVal))).toThrow()
+            for (const data of [new Map([["k", 1]]), new Set(["x", "y"]), new Uint8Array([1, 2, 3])]) {
+              expect(() => encodeStored({ data })).toThrow()
+              expect(() => encodeOutboxValue({ data })).toThrow()
             }
 
             const complexSchema = Schema.Struct({

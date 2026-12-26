@@ -55,6 +55,8 @@ const program = async (options: {
   readonly collection: string
   readonly metrics: Map<string, unknown>
   readonly answer?: Answer
+  readonly cleanup?: () => void | Promise<void>
+  readonly closed?: () => void
   readonly late?: { readonly ms: number }
   readonly lock?: boolean
 }) => {
@@ -65,7 +67,16 @@ const program = async (options: {
   const sessions: Array<Session> = []
   const answer = options.answer ?? "cleanup"
   const layer = Persistence.layer({
-    open: () => sqlite(options.path),
+    open: () => {
+      const database = sqlite(options.path)
+      return {
+        ...database,
+        close: () => {
+          database.close()
+          options.closed?.()
+        }
+      }
+    },
     make: (database, coordinator) =>
       createBrowserWASQLitePersistence({ database, ...(coordinator ? { coordinator } : {}) }),
     coordinator: () =>
@@ -78,7 +89,10 @@ const program = async (options: {
   const sync = (params: Params) => {
     const session: Session = { params, stopped: false }
     sessions.push(session)
-    const cleanup = () => void (session.stopped = true)
+    const cleanup = () => {
+      session.stopped = true
+      return options.cleanup?.()
+    }
     if (answer === "throws") throw new Error("the source broke")
     return answer === "cleanup" ? cleanup : answer === "object" ? { cleanup } : undefined
   }
@@ -248,6 +262,97 @@ describe("one writer per persisted synced collection", () => {
     const third = await program(on)
     await until(() => writes(third.now()))
     expect(second.sessions).toHaveLength(1)
+  })
+
+  test.each(["throw", "reject"])("a cleanup that will %s is reported and releases the writer", async (mode) => {
+    const on = device()
+    const first = await program({
+      ...on,
+      cleanup: () => {
+        if (mode === "throw") throw new Error("cleanup failed")
+        return Promise.reject(new Error("cleanup failed"))
+      }
+    })
+    await until(() => writes(first.now()))
+    const second = await program(on)
+    await until(() => watches(second.now()))
+    await first.close()
+    expect(first.logs.some(({ message }) => (message as Array<unknown>)[0] === "persisted sync failed")).toBe(true)
+    await until(() => writes(second.now()))
+  })
+
+  test("shutdown joins asynchronous cleanup before closing persistence or promoting another writer", async () => {
+    const on = device()
+    let release!: () => void
+    let closed = false
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const first = await program({
+      ...on,
+      cleanup: () => gate,
+      closed: () => {
+        closed = true
+      }
+    })
+    await until(() => writes(first.now()))
+    const second = await program(on)
+    await until(() => watches(second.now()))
+    const closing = first.close()
+    try {
+      await until(() => first.now().stopped)
+      expect(watches(second.now())).toBe(true)
+      expect(closed).toBe(false)
+    } finally {
+      release()
+      await closing
+    }
+    expect(closed).toBe(true)
+    await until(() => writes(second.now()))
+  })
+
+  test("restarting the same collection joins the previous source cleanup before taking another turn", async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const first = await program({ ...device(), cleanup: () => gate })
+    await until(() => writes(first.now()))
+    const collection = first.notes.tanstack
+    const stopped = collection.cleanup()
+    try {
+      await until(() => first.now().stopped)
+      expect(() => collection.startSyncImmediate()).toThrow(/during cleanup/)
+      expect(first.sessions).toHaveLength(1)
+    } finally {
+      release()
+      await stopped
+    }
+    collection.startSyncImmediate()
+    await until(() => first.sessions.length === 2)
+    expect(first.sessions.map(writes)).toEqual([true, true])
+    await commit(first.now(), [note("resumed", 1)])
+    expect(ids(first.notes)).toEqual(["resumed"])
+  })
+
+  test("promotion awaits the watching session's asynchronous cleanup", async () => {
+    const on = device()
+    const first = await program(on)
+    await until(() => writes(first.now()))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const second = await program({ ...on, cleanup: () => gate })
+    try {
+      await until(() => watches(second.now()))
+      await first.close()
+      await until(() => second.sessions[0]!.stopped)
+      expect(second.sessions).toHaveLength(1)
+    } finally {
+      release()
+    }
+    await until(() => writes(second.now()))
   })
 
   test("a writer that stops lets the lock go only once the database has stored what it committed", async () => {

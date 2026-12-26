@@ -64,6 +64,25 @@ export const defaultPolicy: Schedule.Schedule<Duration.Duration> = backoff({ ini
  */
 export const MAX_RETRY_AFTER_MS = 60_000
 
+// Normalize the two obsolete HTTP-date formats to IMF-fixdate. Round-tripping also rejects
+// calendar overflows, incorrect weekdays and JavaScript-only formats accepted by Date.parse.
+const httpDate = (value: string, nowMs: number) => {
+  const obsolete = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-(\w{3})-(\d\d) (.{8}) GMT$/
+    .exec(value)
+  const asctime = /^(\w{3}) (\w{3}) ([ \d]\d) (\d\d:\d\d:\d\d) (\d{4})$/.exec(value)
+  let canonical = value
+  if (obsolete) {
+    const limit = new Date(nowMs).getUTCFullYear() + 50
+    const year = limit - ((limit - Number(obsolete[4])) % 100)
+    canonical = `${value.slice(0, 3)}, ${obsolete[2]} ${obsolete[3]} ${year} ${obsolete[5]} GMT`
+  } else if (asctime) {
+    canonical = `${asctime[1]}, ${asctime[3]!.replace(" ", "0")} ${asctime[2]} ${asctime[5]} ${asctime[4]} GMT`
+  }
+  if (!/^\w{3}, \d\d \w{3} \d{4} \d\d:\d\d:\d\d GMT$/.test(canonical)) return undefined
+  const date = new Date(canonical)
+  return date.toUTCString() === canonical ? Math.max(0, date.getTime() - nowMs) : undefined
+}
+
 /**
  * A `retry-after` header's delay in milliseconds at `nowMs`, from its delay seconds or its HTTP date (RFC 9110
  * §10.2.3), at most `MAX_RETRY_AFTER_MS`; a date already past is 0. Undefined when the header is absent or malformed.
@@ -74,11 +93,7 @@ export const MAX_RETRY_AFTER_MS = 60_000
 export const retryAfterMs = (header: string | null | undefined, nowMs: number): number | undefined => {
   const value = header?.trim()
   if (value === undefined || value === "") return undefined
-  const ms = /^\d+$/.test(value)
-    ? Number(value) * 1_000
-    : /[a-z]/i.test(value) && !Number.isNaN(Date.parse(value))
-    ? Math.max(0, Date.parse(value) - nowMs)
-    : undefined
+  const ms = /^\d+$/.test(value) ? Number(value) * 1_000 : httpDate(value, nowMs)
   return ms === undefined ? undefined : Math.min(ms, MAX_RETRY_AFTER_MS)
 }
 

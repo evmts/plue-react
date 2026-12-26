@@ -50,24 +50,44 @@ const eventMessage = Schema.is(Schema.Struct({
 const isRecord = Schema.is(record)
 
 /**
+ * The same envelope check for the guarded proxy and the receiving client.
+ *
+ * @private
+ * @since 0.2.0
+ */
+export const isMessage = (message: unknown): message is Record<string, unknown> => {
+  if (!isRecord(message) || !isRecord(message.headers)) return false
+  if ("key" in message || "operation" in message.headers) return changeMessage(message)
+  return "control" in message.headers ? controlMessage(message) : eventMessage(message)
+}
+
+// A progressive snapshot has its own transaction boundaries and carries changes in data, not a log cursor.
+const isSnapshot = Schema.is(Schema.Struct({
+  metadata: Schema.Struct({
+    xmin: unsignedInteger,
+    xmax: unsignedInteger,
+    xip_list: Schema.Array(unsignedInteger),
+    snapshot_mark: Schema.optionalKey(Schema.Union([Schema.Natural, unsignedInteger]))
+  }),
+  data: Schema.Array(record)
+}))
+
+/**
  * Count changes in a whole batch; refuse any invalid message or incomplete JSON.
  *
  * @private
  * @since 0.1.0
  */
-export const rowsIn = (body: string): number | undefined => {
+export const rowsIn = (body: string | ArrayBuffer, subset = false): number | undefined => {
   try {
-    const batch: unknown = JSON.parse(body)
+    const text = typeof body === "string" ? body : new TextDecoder("utf-8", { fatal: true }).decode(body)
+    const batch: unknown = JSON.parse(text)
+    if (subset) return isSnapshot(batch) && batch.data.every(changeMessage) ? batch.data.length : undefined
     if (!Array.isArray(batch)) return undefined
     let rows = 0
     for (const message of batch) {
-      if (!isRecord(message) || !isRecord(message.headers)) return undefined
-      if ("key" in message || "operation" in message.headers) {
-        if (!changeMessage(message)) return undefined
-        rows++
-      } else if ("control" in message.headers) {
-        if (!controlMessage(message)) return undefined
-      } else if (!eventMessage(message)) return undefined
+      if (!isMessage(message)) return undefined
+      if ("key" in message) rows++
     }
     return rows
   } catch {

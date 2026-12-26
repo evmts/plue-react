@@ -112,8 +112,8 @@ export interface BoundaryIdentity {
 }
 
 /**
- * A schema that encodes and decodes without services. A durable store must
- * record and reconstruct the value without the caller’s services.
+ * A durable store must be able to encode a value when recording it and
+ * decode it during replay without asking for services.
  *
  * @category models
  * @since 0.1.0

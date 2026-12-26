@@ -18,6 +18,8 @@ proposed npm name is `effect-tanstack-db`.
 
 ## Install
 
+For local development, run `node --version` and check for Node.js 26.15.1 or later.
+
 The package is private in this repository. Add it as a workspace dependency,
 with its peer dependencies at these exact versions:
 
@@ -64,8 +66,11 @@ console.log(await Effect.runPromise(program)) // []
 ```
 
 When the scope closes, the collection and the live query are cleaned up.
-[`examples/quickstart.ts`](examples/quickstart.ts) is a fuller version that runs
-with `node examples/quickstart.ts`.
+For a fuller example, run `node examples/quickstart.ts` from
+`packages/effect-tanstack-db`. [The script](examples/quickstart.ts) starts
+with two open todos. After it completes one, both `after` and `streamed` contain
+only `Ship it`. The final `MutationRefused:insert` is expected. It shows that the
+collection rejected a duplicate key.
 
 ## Learn more
 

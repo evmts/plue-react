@@ -90,3 +90,15 @@ describe("ViewCsp.frameDocument", () => {
     expect(ViewCsp.sandbox).toBe("allow-scripts")
   })
 })
+
+describe("ViewCsp.frameDocument newlines", () => {
+  it("writes CRLF and lone CR as LF and pins the hash of the text the parser produces", () => {
+    const runtime = "a()\r\nb()\rc()\n\r\nd('</script\r>')"
+    const written = "a()\nb()\nc()\n\nd('<\\/script\n>')"
+    const html = ViewCsp.frameDocument({ runtime, styles: "", nonce: "n", theme: "light" })
+    const open = "<script>"
+    expect(html.slice(html.indexOf(open) + open.length, html.lastIndexOf("</script>"))).toBe(written)
+    expect(html).toContain(ViewCsp.policy(expectedHash(written)))
+    expect(html).not.toContain(expectedHash(runtime))
+  })
+})

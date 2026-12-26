@@ -49,3 +49,13 @@ test("only an unanswered reader is truncated at the final permitted byte", async
     expect(result).toEqual({ truncated: more, invalid: false })
   }
 })
+
+test("a cap inside a later chunk keeps the prefix and stops pulling", async () => {
+  const stream = Stream.make(new Uint8Array([1, 2]), new Uint8Array([3, 4])).pipe(
+    Stream.concat(Stream.fail("extra pull"))
+  )
+  expect(await Effect.runPromise(readAtMost(stream, 3))).toEqual({
+    bytes: new Uint8Array([1, 2, 3]),
+    truncated: true
+  })
+})

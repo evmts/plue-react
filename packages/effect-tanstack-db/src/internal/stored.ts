@@ -30,8 +30,16 @@ const encodeValue = (value: unknown): unknown => {
     if (value === Number.NEGATIVE_INFINITY) return tagged("-infinity", "-Infinity")
     return value
   }
-  if (Array.isArray(value)) return value.map(encodeValue)
+  if (typeof value === "symbol" || typeof value === "function") throw new Error("unsupported stored value")
+  if (Array.isArray(value)) {
+    return Array.from(value, (entry) => {
+      if (entry === undefined) throw new Error("unsupported array entry")
+      return encodeValue(entry)
+    })
+  }
   if (typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype !== null && prototype !== Object.prototype) throw new Error("unsupported stored object")
     const record = value as Record<string, unknown>
     const encoded: Record<string, unknown> = {}
     for (const [key, entry] of Object.entries(record)) {

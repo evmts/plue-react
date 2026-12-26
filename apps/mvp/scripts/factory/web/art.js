@@ -108,12 +108,12 @@ const card = (x, y, angle, scale) => `
   </g>`
 const tower = (x, y, scale) => `
   <g transform="translate(${x} ${y}) scale(${scale})">
-    <path fill="#b19aee" d="M-23 0C-17 30-20 59-38 101H38C22 65 17 30 23 0Z"/>
-    <path fill="#d7ccff" stroke="none" d="M-22 2Q-18 52-35 99H2Q14 55 8 3Z"/>
-    <path fill="#f2eaff" stroke="none" d="M-15 4Q-11 50-26 96H-19Q-6 51-9 4Z"/>
-    <path fill="#8773c2" stroke="none" d="M21 7Q18 50 35 99H22Q14 53 17 7Z"/>
+    <path fill="#c5b0e4" d="M-23 0C-17 30-20 59-38 101H38C22 65 17 30 23 0Z"/>
+    <path fill="#f4d7d3" stroke="none" d="M-22 2Q-18 52-35 99H2Q14 55 8 3Z"/>
+    <path fill="#fff0cb" stroke="none" d="M-15 4Q-11 50-26 96H-19Q-6 51-9 4Z"/>
+    <path fill="#8a79b8" stroke="none" d="M21 7Q18 50 35 99H22Q14 53 17 7Z"/>
     <path d="M-20 26q20 5 40 0M-24 62q24 6 48 0" fill="none" stroke="#74609c" stroke-width="1"/>
-    <path fill="#9582cb" d="M-25 0q25 5 50 0v6q-25 6-50 0Z"/>
+    <path fill="#a79bdf" d="M-25 0q25 5 50 0v6q-25 6-50 0Z"/>
     <ellipse rx="25" ry="3" fill="#504774"/>
   </g>`
 const bush = (x, y, scale) => `
@@ -123,50 +123,124 @@ const bush = (x, y, scale) => `
     <path d="M19 23q0-5 6-4m13 0q3-5 7-1" fill="none" stroke-width="1.2"/>
   </g>`
 
+// From distant hills to the foreground, paint a single continuous landscape.
+// The sign uses the same drawing as the application icon.
+const stack = (x, y, scale) => `
+  <g transform="translate(${x} ${y}) scale(${scale})">
+    <path fill="#ff7051" d="M-7 0H7L11 108H-11Z"/>
+    ${rep(3, (i) => `<path fill="#fff5da" d="M${-7.5 - i} ${13 + 28 * i}h${15 + i * 2}l.5 13h-${16 + i * 2}Z"/>`)}
+    <path stroke="none" opacity=".26" fill="#39225e" d="M2 0h4l4 107H5Z"/>
+    <path fill="#ffce57" d="M-10-2h20v6h-20Z"/>
+  </g>`
+const pine = (x, y, scale) => `
+  <g transform="translate(${x} ${y}) scale(${scale})" stroke-width="1.45">
+    <path fill="var(--leaves)" d="M0 0q-6 16-13 23l6-2-10 17 7-2-12 20 42-2-11-17 7 2L6 21l6 2Z"/>
+    <path fill="var(--evergreen)" stroke="none" d="M0 4l10 17-6-2 10 18-8-3 12 19-34 1 14-6L0 33l5 3-5-13 4 2Z"/>
+    <path d="M0 39v25m-5-21 5 4 6-5"/>
+  </g>`
+const pole = (x, y, scale) => `
+  <g transform="translate(${x} ${y}) rotate(4) scale(${scale})">
+    <path fill="#905768" d="M-1-6h3l1 84h-6Z"/>
+    <path d="M-14 0h28m-26 8H9m-19-12v4M9-4v4m-9 16L11 1M0 16-10 1" stroke-width="2.2"/>
+  </g>`
+
+function sky() {
+  return `<g stroke="none">
+    <g fill="#fff6b5" class="sun">
+      <circle cx="438" cy="72" r="64" opacity=".15"/>
+      <circle cx="438" cy="72" r="49" opacity=".24"/>
+      <circle cx="438" cy="72" r="34"/>
+      ${rep(13, (i) => `<path transform="rotate(${i * 15 - 90} 438 72)" d="M436 29h4l-1-16-2 1Z"/>`)}
+    </g>
+    <g fill="#fffacc" class="stars">
+      <path d="M449 39a32 32 0 1 0 19 45 30 30 0 0 1-19-45Z"/>
+      ${[
+        [91, 50],
+        [215, 88],
+        [309, 37],
+        [392, 59],
+        [377, 19],
+        [489, 35],
+        [159, 21],
+        [237, 58],
+        [100, 113],
+        [130, 80]
+      ]
+        .map(
+          ([x, y], i) =>
+            `<path transform="translate(${x} ${y}) scale(${i % 2 ? 0.5 : 1})" d="M0-7Q1 0 6 0Q1 1 0 7Q-1 1-6 0Q-1 0 0-7Z"/>`
+        )
+        .join("")}
+    </g>
+    <path fill="var(--cloud-shade)" d="M21 78q4-14 30-15q3-19 25-16q12-24 44-9q22-11 32 12q25-3 28 12q37-3 41 12q-48 10-200 4ZM362 98q9-13 28-11q13-21 32-13q8-14 24-8q9-29 34-20q9-22 47-19v70Z"/>
+    <path fill="var(--cloud)" d="M21 74q2-12 27-15q8-21 27-15q21-29 46-10q23-9 30 12q27-2 28 15q24-4 41 12q-29-1-45-4q-13 2-23-7q-19 6-31-7q-8 12-26 7q-9 16-74 12ZM359 95q9-11 28-11q15-20 35-13q8-13 22-9q12-31 38-20q13-25 43-19v43q-21 18-41 3q-9 17-27 11q-25 17-98 15Z"/>
+    <path fill="var(--cloud)" d="M178 97q5-5 25-5t30 5ZM101 24q15-5 22-2q9-12 21 0q17-1 23 2Z"/>
+    <path fill="var(--ridge)" d="M-20 179q85-30 126-61l11 2 31-17 46 21q80-52 136 1l53-24 20 2 57-21 16 5 39-14v150H-20Z"/>
+    <path fill="var(--hill)" d="M-20 152q94-53 202-4q92-16 204-1q55-38 133-44v124H-20Z"/>
+    <path fill="var(--field)" d="M-22 187q120-77 243-25q160 41 309-42v112H-22Z"/>
+    <path fill="var(--hill)" d="M-22 170c145-52 172 16 303-4v60H-22Z"/>
+    <path fill="var(--pond)" d="M-10 178q96 13 246-1l88 8-96 44H-10Z"/>
+    <path d="M70 191h48m17-4h-25m48 10h37m-71 8h40m-10-14h16" stroke="var(--cloud)" stroke-width="2"/>
+  </g>
+  <path class="birds" d="M155 89q6-3 10 3q3-7 9-7m2-9q4-2 7 2q0-5 5-5m-55 19q4-2 7 2q0-5 5-5" stroke-width="1.6"/>`
+}
+
+function workshop() {
+  return `<g class="plant">
+    <path fill="#86729f" d="M272 157v-39l27-21 21 19 24-27 31 24 28-18 24 22v60H272Z"/>
+    <path fill="#ef8559" d="M185 187v-52l35-25v20l40-27v19l41-28 53 27v70Z"/>
+    <path fill="#ffce50" d="M185 187v-52l35-25v20l40-27v19l41-28v94Z"/>
+    <path fill="#f79843" d="M185 169h116v16H185Z"/>
+    <path fill="#ffe28b" d="M185 129l36-23v7l-36 24Zm36-5 40-26v7l-40 26Zm40-7 40-27v7l-40 27Z"/>
+    <path fill="#976488" d="m301 90 40 7 31 26-30 7-41-33Z"/>
+    <path fill="var(--glass)" d="M193 144h99v15h-99Z"/>
+    <path d="M195 155l10-9m29 10 11-10m26 10 10-10" stroke="#fff" opacity=".7" stroke-width="3"/>
+    ${rep(7, (i) => `<path d="M${205 + i * 13} 145v13"/>`)}
+    <path d="M186 165h113m-102-37h6m45-10h5m22 16h7" stroke="#995444" stroke-width="1.4"/>
+    <path fill="#8781bb" d="M368 104h12q17 0 17 17v29h-9v-26q0-10-8-10h-12Z"/>
+    <path fill="#ff9c5b" d="M359 119l64 6 26 17v45h-86Z"/>
+    <path fill="#ff805e" d="M393 141h58v47h-58Z"/>
+    <path fill="var(--glass)" d="M398 150h46v16h-46Z"/>
+    <path d="M408 151v15m12-15v15m12-15v15"/>
+    <path fill="#fff2bb" d="M393 136h61v6h-61Z"/>
+    <path fill="#b76564" d="M296 127l63-12 34 21v53H296Z"/>
+    <path fill="#ffad60" d="M296 127l63-12v74h-63Z"/>
+    <path fill="var(--glass)" d="M305 135l46-8v15l-46 7Z"/>
+    <path d="M316 134v13m12-15v13m12-17v15"/>
+    <path fill="#54456b" d="M309 187v-28l38-5v34Z"/>
+    <path stroke="#ffc866" d="m314 165 28-3m-28 8 28-3m-28 8 28-3"/>
+    <path fill="#ffe59b" d="M289 122l71-13 37 22v8l-38-21-70 13Z"/>
+    <path d="M320 115V89l33 20V83l-33 30" stroke-width="3"/>
+    <g transform="translate(337 76)">
+      <circle fill="#d37552" cx="3" cy="3" r="33"/>
+      <circle fill="#fff6d8" r="33"/>
+      <circle stroke="#ea9963" r="29" stroke-width="1.5"/>
+      <image href="/icon.svg" x="-24" y="-24" width="48" height="48"/>
+    </g>
+  </g>`
+}
+
 export function skyline() {
-  return `<svg class="skyline" viewBox="0 0 400 170" fill="none" aria-hidden="true" stroke="#292547" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round">
-    <g stroke="none">
-      <circle fill="#fff2a0" cx="341" cy="42" r="23"/>
-      <g class="stars" fill="#fffadd">
-        <path fill="var(--sky)" d="M344 17a23 23 0 0 0 20 33l9-23Z"/>
-        <path d="M112 25l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM309 12l1 4 4 1-4 1-1 4-1-4-4-1 4-1ZM167 67l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
-      </g>
-      <g fill="var(--cloud)">
-        <path d="M28 57q-12-6 6-10q1-13 16-10q13-20 27-2q11-2 14 9q27 0 21 10q-32 5-84 3Z"/>
-        <path d="M276 78q-1-10 22-9q0-13 16-10q10-19 28-8q7-8 18-2q14-23 33-6q7-7 20 1v33Z"/>
-        <path d="M177 43q-9-10 6-15q-1-9 14-8q3-11 13-8q5-11 19-6q11-6 20 1q15-5 19 4q17 2 6 9q-6 5-18 1q-3 7-18 7q-2 9-16 6q0 9-12 9l-4 11h-20Z"/>
-      </g>
-      <path fill="var(--ridge)" d="M0 158Q42 115 87 123Q149 82 217 110Q257 89 313 104Q358 68 415 80V175H0Z"/>
-      <path fill="var(--hill)" d="M-8 169Q80 110 178 134Q215 97 305 120Q373 96 410 115V180H-8Z"/>
+  return `<svg class="skyline" viewBox="0 0 510 222" fill="none" aria-hidden="true" stroke="#2b2546" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round">
+    ${sky()}
+    ${pine(150, 129, 0.68)}${pine(167, 118, 0.91)}${pine(456, 107, 1.18)}${pine(481, 91, 1.6)}
+    <path d="M-15 128q78 47 146 0q47 32 100 15M-5 137q66 47 136-3q42 31 101 17M423 130q18 14 71-4l33 4" stroke-width="1.4"/>
+    ${pole(131, 127, 0.83)}${pole(493, 122, 1)}
+    <g class="puffs" stroke="none" fill="var(--cloud)">
+      <path d="M222 59q-16-4-4-16q-5-17 14-15q5-15 20-11q13-21 37-10q16-10 26 0q21 1 21 10q-5 11-25 7q-6 9-21 6q-2 9-19 5q-8 11-21 10q-1 16-28 14Z"/>
+      <path d="M266 73q-5-10 3-11q2-12 14-8q6-14 18-6q9-9 22-3q-1 9-14 9q-3 7-17 6q-1 14-26 13Z"/>
+      <path d="M401 51q-5-8 3-11q3-8 8-6q7-11 15-5q7 1 5 5q-5 6-12 5q-2 4-6 3q-1 10-13 9Z"/>
     </g>
-    <path class="birds" d="M116 65q5-3 9 3q2-6 8-6m7-7q4-2 7 2q0-5 5-5" stroke-width="1.5"/>
-    <g stroke-width="1.3"><path d="M14 93q42 46 91 5q33 25 62 14m-159-11q41 50 97 3q32 29 68 16M332 100q36 21 85-8m-85 14q36 26 90-6"/>
-    <path d="M105 93l5 73M96 99l18-2M98 105l16-2M365 91l-4 75M354 96l20 1M354 102l21 1" stroke-width="2.4"/></g>
-    ${tower(190, 48, 0.98)}${tower(246, 63, 0.81)}
-    <path fill="#ffd535" d="M231 145v-32q0-7 6-7h34V83h8v26q0 5-5 5h-35v31Z"/>
-    <path fill="#ff826d" d="M271 104V35h13v69Z"/>
-    <path fill="#fff9cf" d="M271 49h13v10h-13ZM271 71h13v10h-13ZM269 35h17v6h-17Z"/>
-    <path fill="var(--cloud)" stroke="none" d="M273 32q-8-8 3-12q3-8 14-5q10-9 20 0q10 7-2 10q-5 5-15 2q-1 6-12 5Z"/>
-    <path fill="#ff9582" d="M139 166v-52l34-18v18l33-18v18l34-18v70Z"/>
-    <path fill="#c36267" d="M240 96l32 15v54h-32Z"/>
-    <path d="M136 115l37-19m-3 19l36-19m-3 19l37-19" stroke-width="3"/>
-    <path d="M145 138h89m-89 5h89" stroke="#f4bb83" stroke-width="2.4"/>
-    ${rep(6, (i) => `<path fill="var(--glass)" d="M${147 + 15 * i} 119h9v13h-9Z"/>`)}
-    <path fill="#fccc50" d="M242 167v-48h100v48Z"/>
-    <path fill="#dd8551" d="M342 119l20 7v41h-20Z"/>
-    <path fill="#fff5bb" d="M239 115h105v7H239Z"/>
-    <path fill="var(--glass)" d="M254 131h75v14h-75Z"/>
-    <path d="M269 132v13m15-13v13m15-13v13m15-13v13"/>
-    <path d="M300 119V93m29 26V93M300 94l29 20m-29 0l29-20" stroke-width="2.4"/>
-    <g transform="translate(314 81) rotate(-10)">
-      <ellipse fill="#ffd737" rx="25" ry="25"/>
-      <path fill="#ffef96" stroke="none" d="M-21 0a21 21 0 0 1 36-14Q-11-21-21 5Z"/>
-      <path d="M-13-1 0-8 13-1 0 6ZM-13 5l13 7 13-7m-26 6 13 7 13-7" transform="translate(0 -4)" stroke-width="2.6"/>
-    </g>
-    <path d="M175 86C137 92 110 69 93 83S78 95 67 98" stroke-width="1.4" stroke-dasharray="4 5"/>
-    ${card(67, 77, -19, 0.69)}${card(124, 70, 18, 0.84)}${card(150, 42, -17, 0.43)}
-    ${bush(38, 161, 1)}${bush(88, 141, 1.3)}${bush(155, 155, 0.9)}${bush(324, 140, 1.3)}${bush(287, 155, 0.9)}
-    <path fill="var(--leaves)" d="M117 178q21-18 70-11q30-22 63-11q21-8 55 10l40 12Z"/>
+    ${tower(226, 56, 0.89)}${tower(271, 73, 0.73)}
+    ${stack(378, 36, 0.88)}${stack(405, 55, 0.8)}
+    <path stroke="none" fill="var(--cloud)" d="M373 31q-5-9 4-12q4-8 12-5q10-11 18-3q9 10-10 11q-3 5-10 5q-2 5-14 4Z"/>
+    ${workshop()}
+    <path fill="var(--field)" d="M56 222q36-35 187-43l104 2q113-19 177 2v50H56Z"/>
+    <path fill="var(--road)" d="M310 182c-42 7-90 10-52 24q39 12-52 20h107q49-16 3-23q-71-11 26-21Z" stroke-width="1.6"/>
+    <path d="M323 184q-98 14-44 21t-12 23" stroke="#e6a269" stroke-width="2" stroke-dasharray="11 9" opacity=".7"/>
+    ${bush(66, 200, 0.9)}${bush(119, 181, 1.35)}${bush(177, 166, 1.12)}${bush(149, 201, 1)}${bush(430, 159, 1.8)}${bush(390, 178, 1.22)}${bush(357, 197, 1.4)}${bush(468, 190, 1.3)}
+    <path fill="none" d="M88 145C99 100 147 137 184 110Q219 79 196 52" stroke-dasharray="4 6" stroke-width="1.4"/>
+    <g class="tickets">${card(87, 117, -25, 0.86)}${card(148, 101, 19, 0.79)}${card(182, 53, -19, 0.58)}</g>
   </svg>`
 }
 

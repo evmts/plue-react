@@ -7,6 +7,7 @@ import { SqlClient } from "effect/sql"
 import { inspect } from "node:util"
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest"
 import { ShapeProxy } from "../src/index.ts"
+import { rowsIn } from "../src/internal/Batch.ts"
 
 // The proxy as a host mounts it, behind `HttpEffect.toWebHandler`, calling the compose Electric (`ELECTRIC_URL`,
 // default http://localhost:30001) through a fetch that records each upstream URL and can inject a fault. A full shape
@@ -179,7 +180,14 @@ const harness = (
     Effect.provideService(Tracer.Tracer, tracer),
     Effect.provideService(Metric.MetricRegistry, registry)
   )
-  const handler = HttpEffect.toWebHandler(program)
+  const serve = HttpEffect.toWebHandler(program)
+  const handler = async (request: Request) => {
+    const response = await serve(request)
+    if (options.rowAccess && response.status === 200) {
+      expect(rowsIn(await response.clone().arrayBuffer())).toBeDefined()
+    }
+    return response
+  }
   return {
     upstream,
     upstreamHeaders,
@@ -296,7 +304,26 @@ describe("refusals: no Electric needed", () => {
       ["a primitive message", "[1]", ["id"]],
       ["a null value", "[{\"value\":null}]", ["id"]],
       ["a primitive value", "[{\"value\":1}]", ["id"]],
-      ["a missing key", "[{\"value\":{\"text\":\"SENTINEL\"}}]", ["id"]]
+      ["a missing key", "[{\"value\":{\"text\":\"SENTINEL\"}}]", ["id"]],
+      ["no change key", JSON.stringify([{ headers: { operation: "delete" }, value: { id: "a" } }]), ["id"]],
+      [
+        "a delete with only old_value",
+        JSON.stringify([{
+          key: "k5",
+          headers: { operation: "delete" },
+          old_value: { id: "a" }
+        }]),
+        ["id"]
+      ],
+      [
+        "an update missing id",
+        JSON.stringify([{
+          key: "k5",
+          headers: { operation: "update" },
+          value: { text: "partial" }
+        }]),
+        ["id"]
+      ]
     ] as const
   )("a faulty upstream with %s never publishes protected rows or a cursor", async (_, body, keyColumns) => {
     let authorized = 0
@@ -319,14 +346,15 @@ describe("refusals: no Electric needed", () => {
     expect(JSON.stringify(h.logs)).not.toContain("SENTINEL")
   })
 
-  test("a faulty upstream cannot leak extra delete fields or a denied value with no headers", async () => {
+  test("a guarded delete retains its wire key and only the declared primary key columns", async () => {
     const h = harness({ rowAccess: { keyColumns: ["id"], allows: () => false } })
     h.fault({
       _tag: "answer",
       headers: {},
       body: JSON.stringify([
-        { headers: { operation: "delete" }, value: { id: "☕", text: "SENTINEL" } },
-        { value: { id: "b", text: "SENTINEL" } },
+        { key: "k", headers: { operation: "delete" }, value: { id: "☕", text: "SENTINEL" } },
+        { key: "b", headers: { operation: "insert" }, value: { id: "b", text: "SENTINEL" } },
+        { headers: { event: "move-out", patterns: [{ pos: 0, value: "a" }] } },
         { headers: { control: "up-to-date" } }
       ])
     })
@@ -335,9 +363,11 @@ describe("refusals: no Electric needed", () => {
     expect(response.headers.get("content-type")).toContain("application/json")
     const body = await response.text()
     expect(JSON.parse(body)).toEqual([
-      { headers: { operation: "delete" }, value: { id: "☕" } },
+      { key: "k", headers: { operation: "delete" }, value: { id: "☕" } },
+      { headers: { event: "move-out", patterns: [{ pos: 0, value: "a" }] } },
       { headers: { control: "up-to-date" } }
     ])
+    expect(rowsIn(body)).toBe(1)
     expect(h.line()?.annotations).toMatchObject({ status: 200, bytes: new TextEncoder().encode(body).byteLength })
     expect(JSON.stringify(h.logs)).not.toContain("SENTINEL")
   })
@@ -582,6 +612,33 @@ describe("refusals: no Electric needed", () => {
     }
   )
 
+  test.each(["allows", "retryIfDenied"])("a defect in %s is one correlated access failure", async (callback) => {
+    const defect = (): boolean => {
+      throw new Error("CALLBACK_SENTINEL")
+    }
+    const h = harness({
+      rowAccess: {
+        keyColumns: ["id"],
+        allows: callback === "allows" ? defect : () => false,
+        retryIfDenied: defect
+      }
+    })
+    h.fault({
+      _tag: "answer",
+      headers: { "electric-offset": "10_0" },
+      body: JSON.stringify([{ key: "k", headers: { operation: "update" }, value: { id: "a" } }])
+    })
+    const response = await h.request("")
+    expect(response.status).toBe(500)
+    expect(response.headers.get("electric-offset")).toBeNull()
+    expect(await response.text()).toBe("")
+    expect(response.headers.get("x-request-id")).toBe(h.span().spanId)
+    expect(h.logs).toHaveLength(1)
+    expect(h.line()?.annotations).toMatchObject({ status: 500, upstream: "access", correlationId: h.span().spanId })
+    expect(h.count(ShapeProxy.defaultMetric, { status: "500", live: "false" })).toBe(1)
+    expect(JSON.stringify(h.logs)).not.toContain("CALLBACK_SENTINEL")
+  })
+
   test.each([200, 204, 205, 304])(
     "a defect validating row access on %i answers a correlated, content-free 500",
     async (status) => {
@@ -603,7 +660,7 @@ describe("refusals: no Electric needed", () => {
             ? {
               _tag: "answer",
               headers: { "electric-offset": "private-cursor", etag: "private-etag" },
-              body: JSON.stringify([{ value: { id: "private-row" } }])
+              body: JSON.stringify([{ key: "k", headers: { operation: "insert" }, value: { id: "private-row" } }])
             }
             : { _tag: "empty", status }
         )
@@ -1257,18 +1314,19 @@ describe("row access fails closed: no Electric needed", () => {
     "a guarded shape opted in as public is never kept: a %i is private, no-store with no validator",
     async (status) => {
       const h = harness({ cache: "public", rowAccess: { keyColumns: ["id"], allows: () => true } })
+      const body = JSON.stringify([{ key: "a", value: { id: "a" }, headers: { operation: "insert" } }])
       h.fault({
         _tag: "answer",
         status,
         headers: { "content-type": "application/json", ...kept, ...cursor },
-        body: JSON.stringify([{ value: { id: "a" } }])
+        body
       })
       const response = await h.request("?handle=h-1&offset=0_0&live=true")
       expect(response.status).toBe(status)
       expect(response.headers.get("cache-control")).toBe("private, no-store")
       for (const name of Object.keys(kept).slice(1)) expect([name, response.headers.get(name)]).toEqual([name, null])
       for (const [name, value] of Object.entries(cursor)) expect(response.headers.get(name)).toBe(value)
-      expect(await response.text()).toBe(status === 200 ? "[{\"value\":{\"id\":\"a\"}}]" : "")
+      expect(await response.text()).toBe(status === 200 ? body : "")
     }
   )
 
@@ -1332,11 +1390,28 @@ describe("row access fails closed: no Electric needed", () => {
   )
 
   describe("a guarded body is bounded before it is decoded", () => {
+    test.each(["key", "value", "flush"])("invalid UTF-8 in %s withholds every cursor", async (position) => {
+      const h = harness({ rowAccess: { keyColumns: ["id"], allows: () => true } })
+      const body = JSON.stringify([{ key: "K", headers: { operation: "insert" }, value: { id: "V" } }])
+      const bytes = new TextEncoder().encode(body)
+      if (position !== "flush") bytes[body.indexOf(position === "key" ? "K" : "V")] = 0xff
+      h.fault({
+        _tag: "chunks",
+        headers: cursor,
+        chunks: position === "flush" ? [bytes, Uint8Array.of(0xc3)] : [bytes]
+      })
+      const response = await h.request("")
+      expect(response.status).toBe(502)
+      for (const key of Object.keys(cursor)) expect(response.headers.get(key)).toBeNull()
+      expect(await response.text()).toBe("")
+      expect(h.line()?.annotations).toMatchObject({ status: 502, upstream: "electric" })
+    })
+
     // Astra on 5a9bc05b: the guard read Electric's whole 200 through `json`, so one oversized catch-up was held, and
     // parsed, before the guard could drop a row of it.
     const encoder = new TextEncoder()
     const rows = JSON.stringify([
-      { key: "k1", headers: { operation: "insert" }, value: { id: "a", owner: "me", text: "né" } },
+      { key: "k1", headers: { operation: "insert" }, value: { id: "a", owner: "me", text: "né�" } },
       { key: "k2", headers: { operation: "insert" }, value: { id: "b", owner: "them", text: "SENTINEL" } },
       { headers: { control: "up-to-date" } }
     ])
@@ -1373,7 +1448,7 @@ describe("row access fails closed: no Electric needed", () => {
       expect(response.headers.get("content-length")).not.toBe(String(bytes.byteLength))
       for (const [name, value] of Object.entries(cursor)) expect(response.headers.get(name)).toBe(value)
       expect(await response.json()).toEqual([
-        { key: "k1", headers: { operation: "insert" }, value: { id: "a", owner: "me", text: "né" } },
+        { key: "k1", headers: { operation: "insert" }, value: { id: "a", owner: "me", text: "né�" } },
         { headers: { control: "up-to-date" } }
       ])
       expect([allowed, validated(), h.cancelled()]).toEqual([["a", "b"], 1, 0])
@@ -1430,7 +1505,7 @@ describe("row access fails closed: no Electric needed", () => {
     expect(await response.text()).toBe("[{\"value\":{\"id\":\"a\"}}]")
   })
 
-  test("no message carries old_value: not a delete, an update, an insert, nor one without a value", async () => {
+  test("guarded changes and controls pass wire validation without old_value", async () => {
     const seen: Array<Readonly<Record<string, unknown>>> = []
     const h = harness({
       rowAccess: {
@@ -1456,7 +1531,7 @@ describe("row access fails closed: no Electric needed", () => {
         { key: "k2", headers: { operation: "update" }, value: { id: "b", owner: "me", text: "new" }, old_value },
         { key: "k3", headers: { operation: "insert" }, value: { id: "c", owner: "me" }, old_value },
         { key: "k4", headers: { operation: "update" }, value: { id: "d", owner: "them" }, old_value },
-        { key: "k5", headers: { operation: "delete" }, old_value },
+        { key: "k5", headers: { operation: "update" }, value: { id: "e", owner: "me" } },
         { headers: { control: "up-to-date" }, old_value }
       ])
     })
@@ -1467,13 +1542,14 @@ describe("row access fails closed: no Electric needed", () => {
       { key: "k1", headers: { operation: "delete" }, value: { id: "a" } },
       { key: "k2", headers: { operation: "update" }, value: { id: "b", owner: "me", text: "new" } },
       { key: "k3", headers: { operation: "insert" }, value: { id: "c", owner: "me" } },
-      { key: "k5", headers: { operation: "delete" } },
+      { key: "k5", headers: { operation: "update" }, value: { id: "e", owner: "me" } },
       { headers: { control: "up-to-date" } }
     ])
     expect(body).not.toContain("old_value")
     expect(body).not.toContain("OLD_SENTINEL")
     // The guard judges current values only.
-    expect(seen.map((value) => value["id"])).toEqual(["b", "c", "d"])
+    expect(rowsIn(body)).toBe(4)
+    expect(seen.map((value) => value["id"])).toEqual(["b", "c", "d", "e"])
     expect(response.headers.get("electric-offset")).toBe("0_1")
   })
 

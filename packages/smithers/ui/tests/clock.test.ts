@@ -42,3 +42,18 @@ test("a paused clock does not advance or notify", async () => {
   expect(notifications).toBe(0)
   stop()
 })
+
+test("clock notifies with the new snapshot when zero changes sign", () => {
+  let source = 0
+  const clock = createClock(() => source, 5)
+  source = -0
+  const observed: number[] = []
+  const stop = clock.subscribe(() => observed.push(clock.snapshot()))
+  try {
+    expect(observed).toHaveLength(1)
+    expect(observed[0]).toBe(-0)
+    expect(clock.snapshot()).toBe(-0)
+  } finally {
+    stop()
+  }
+})

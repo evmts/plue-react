@@ -46,3 +46,32 @@ describe("optional SQL relation failures", () => {
     expect(missing(cycle)).toBe(false)
   })
 })
+
+describe("SQL cause traversal boundaries", () => {
+  const diagnostic = "no such table: flows_run_parents"
+
+  it("reads a string cause at the depth bound but not an object cause", () => {
+    const wrap = (cause: unknown) => ({ cause: { reason: { cause: { reason: cause } } } })
+    expect(causeMessages(wrap(diagnostic))).toEqual([diagnostic])
+    expect(missingTable("flows_run_parents")(wrap(diagnostic))).toBe(true)
+    expect(causeMessages(wrap({ message: diagnostic }))).toEqual([])
+    expect(missingTable("flows_run_parents")(wrap({ message: diagnostic }))).toBe(false)
+  })
+
+  it("visits the reason subtree before the cause and classifies each message independently", () => {
+    const failure = {
+      message: "query failed",
+      cause: new Error(diagnostic),
+      reason: { message: "no such table: other", cause: "driver context" }
+    }
+    expect(causeMessages(failure)).toEqual([
+      "query failed",
+      "no such table: other",
+      "driver context",
+      diagnostic
+    ])
+    expect(missingTable("flows_run_parents")(failure)).toBe(true)
+    expect(missingTable("other")(failure)).toBe(true)
+    expect(missingTable("driver")(failure)).toBe(false)
+  })
+})

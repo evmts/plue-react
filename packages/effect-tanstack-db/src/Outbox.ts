@@ -437,13 +437,39 @@ const readWrite = (stored: string): { readonly name: string; readonly rows: Read
   }
 }
 
+interface DeliveryRow {
+  readonly id: string
+  readonly mutationFnName: string
+  readonly idempotencyKey: string
+  readonly createdAt: string
+  readonly outboxPhase?: string
+  readonly lastError?: { readonly name?: string }
+  metadata?: Partial<Metadata>
+}
+
+// An opaque row cannot supply ordering or status evidence. The upgrade pass
+// still sees the original bytes when this principal owns unstamped rows.
+const storedRow = (value: string): DeliveryRow | undefined => {
+  try {
+    const row = JSON.parse(value)
+    return row !== null && typeof row === "object" && !Array.isArray(row) ? row : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const isParked = async (storage: StorageAdapter, id: string) => {
+  const value = await storage.get(`${PARKED_PREFIX}${id}`)
+  return value !== null && readParked(value) !== undefined
+}
+
 /**
  * Upgrades every stored write an older build made, before the library loads
  * them: rewrites one it can bring forward, and moves one it can't to
  * `parked:<id>`. Each is logged and counted in `carried`; a storage that fails
  * leaves the write as it was, and the pass goes on to the next one.
  */
-const carry = (storage: StorageAdapter, upgrade: OutboxUpgrade) => {
+const carry = (storage: Options<never>["storage"], principal: Principal | undefined, upgrade: OutboxUpgrade) => {
   const logged = <E>(effect: Effect.Effect<void, E>) =>
     effect.pipe(
       Effect.catch((error) =>
@@ -452,22 +478,37 @@ const carry = (storage: StorageAdapter, upgrade: OutboxUpgrade) => {
     )
   const one = (key: string) =>
     Effect.gen(function*() {
-      const stored = yield* Effect.tryPromise(() => storage.get(key))
-      if (stored === null) return
-      const upgraded = upgrade.write(stored)
-      if (upgraded._tag === "Current") return
-      const { name } = readWrite(stored)
+      const result = yield* Effect.tryPromise(() =>
+        storage.withLock(key, async () => {
+          const id = key.slice(KEY_PREFIX.length)
+          if (await isParked(storage, id)) return
+          const stored = await storage.get(key)
+          if (stored === null || !owns(principal, stampOf(stored))) return
+          // A receipt has no remaining payload work, even if its mutation no longer exists.
+          if (storedRow(stored)?.outboxPhase !== undefined) {
+            await storage.delete(key)
+            return
+          }
+          const upgraded = upgrade.write(stored)
+          if (upgraded._tag === "Current") return
+          const { name } = readWrite(stored)
+          if (upgraded._tag === "Upgraded") {
+            await storage.set(key, upgraded.value)
+          } else {
+            const parked: StoredParked = { reason: upgraded.reason, name, write: stored }
+            await storage.set(`${PARKED_PREFIX}${id}`, JSON.stringify(parked))
+            if (owns(principal, stampOf(stored))) await storage.delete(key)
+          }
+          return { name, upgraded }
+        })
+      )
+      if (!result) return
+      const { name, upgraded } = result
       if (upgraded._tag === "Upgraded") {
-        yield* Effect.tryPromise(() => storage.set(key, upgraded.value))
         yield* Metric.update(Metric.withAttributes(carried, { name, outcome: "upgraded", reason: "none" }), 1)
         yield* Effect.logInfo("outbox write upgraded").pipe(Effect.annotateLogs({ name }))
         return
       }
-      const parked: StoredParked = { reason: upgraded.reason, name, write: stored }
-      yield* Effect.tryPromise(() =>
-        storage.set(`${PARKED_PREFIX}${key.slice(KEY_PREFIX.length)}`, JSON.stringify(parked))
-      )
-      yield* Effect.tryPromise(() => storage.delete(key))
       yield* Metric.update(Metric.withAttributes(carried, { name, outcome: "parked", reason: upgraded.reason }), 1)
       yield* Effect.logWarning("outbox write parked").pipe(
         Effect.annotateLogs({ name, reason: upgraded.reason, stage: "upgrade" })
@@ -482,6 +523,7 @@ const carry = (storage: StorageAdapter, upgrade: OutboxUpgrade) => {
 // A parked write with the principal its stored write names (none: unstamped). The stamp outlives the enumeration, so
 // ownership can be asked again at the moment the write is handed to a feature.
 interface StampedParked {
+  readonly stored: string
   readonly stamp: string | undefined
   readonly write: Parked
 }
@@ -511,6 +553,7 @@ const stampedParkedIn = (
       const stamp = stampOf(parked.write)
       if (!owns(principal, stamp)) continue
       writes.push({
+        stored,
         stamp,
         write: {
           id: key.slice(PARKED_PREFIX.length),
@@ -620,7 +663,14 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
       // Admission is the storage write of the write's own key; whoever waits on a write learns of it here.
       const admissions = new Map<string, Deferred.Deferred<void, NotAdmitted>>()
       const admissionMetadata = new Map<string, Metadata>()
-      const withAdmission = options.leader?.withAdmission ?? (<A>(action: () => Promise<A>) => action())
+      // Allocate in order even for custom leaders without a fence. Index publication and retry storage
+      // are independent of this queue.
+      let allocating = Promise.resolve()
+      const withAdmission = <A>(action: () => Promise<A>) => {
+        const operation = allocating.then(() => options.leader?.withAdmission?.(action) ?? action())
+        allocating = operation.then(() => undefined, () => undefined)
+        return operation
+      }
       const liveAdmissions = new Map<string, Write>()
       // Another principal's stored write is sealed: the library never sees it, so it never loads, sends or deletes it.
       const sealed = (key: string, stored: string | null) =>
@@ -630,20 +680,15 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           Effect.logWarning("outbox write sealed").pipe(Effect.annotateLogs({ name: readWrite(stored).name, stage }))
         )
       // A recovery record is also a tombstone: even a crash before deleting the sendable copy cannot replay it.
-      const handingOff = async (id: string) => {
-        const stored = await options.storage.get(`${PARKED_PREFIX}${id}`)
-        // An unreadable record is no tombstone: its write is sent as one whose park never reached the storage.
-        return stored !== null && readParked(stored)?.reason === "withdrawn"
-      }
-      const ownKeys = async (migrated = true) => {
+      const ownKeys = async () => {
         // Replay must wait for the same recovery barrier as admission after a leadership transfer.
         await sequenceReady
         const keys = (await options.storage.keys()).filter((key) =>
-          !key.startsWith("outbox:") && (!migrated || sequenceKnown || !key.startsWith(KEY_PREFIX))
+          !key.startsWith("outbox:") && (sequenceKnown || !key.startsWith(KEY_PREFIX))
         )
         // The library loads only writes at this build's versions: one the upgrade pass didn't reach stays stored
         // for a later start to carry.
-        const upgrade = migrated ? options.upgrade : undefined
+        const upgrade = options.upgrade
         const parked = new Set(
           keys.filter((key) => key.startsWith(PARKED_PREFIX)).map((key) => key.slice(PARKED_PREFIX.length))
         )
@@ -651,10 +696,13 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
         const own: Array<string> = []
         for (const key of keys) {
           const id = key.slice(KEY_PREFIX.length)
-          if (key.startsWith(KEY_PREFIX) && parked.has(id) && await handingOff(id)) continue
+          if (key.startsWith(KEY_PREFIX) && parked.has(id) && await isParked(options.storage, id)) continue
           const stored = key.startsWith(KEY_PREFIX) ? await options.storage.get(key) : null
           if (sealed(key, stored)) seal(stored!, "load")
-          else if (stored === null || upgrade === undefined || upgrade.write(stored)._tag === "Current") own.push(key)
+          else if (
+            stored === null || upgrade === undefined ||
+            (storedRow(stored)?.outboxPhase === undefined && upgrade.write(stored)._tag === "Current")
+          ) own.push(key)
         }
         return own
       }
@@ -671,12 +719,23 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
         updating = result.then(() => undefined, () => undefined)
         return result
       }
+      // Row exclusion is supplied by storage.withLock. Track independent operations for shutdown and clear.
+      const pendingRows = new Set<Promise<void>>()
+      const track = (operation: Promise<void>) => {
+        pendingRows.add(operation)
+        const done = () => pendingRows.delete(operation)
+        void operation.then(done, done)
+        return operation
+      }
+      const drain = async () => {
+        await Promise.allSettled([...pendingRows, allocating, updating])
+      }
       const readStatus = (key: string, value: string | null) => {
         heldKeys.delete(key)
         ownedHeld.delete(key)
         if (!key.startsWith(KEY_PREFIX) || value === null) return
-        const write = JSON.parse(value)
-        if (!write.outboxPhase && (write.metadata?.held === true || write.lastError?.name === HELD)) {
+        const write = storedRow(value)
+        if (write && !write.outboxPhase && (write.metadata?.held === true || write.lastError?.name === HELD)) {
           heldKeys.set(key, stampOf(value))
           if (!sealed(key, value)) ownedHeld.add(key)
         }
@@ -708,6 +767,11 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           )
         )
       }
+      const indexedRow = async (key: string) => {
+        const value = await options.storage.get(key)
+        const parked = value !== null && await isParked(options.storage, key.slice(KEY_PREFIX.length))
+        return [key, parked ? null : value] as const
+      }
       const persistIndex = async () => {
         // A failed publication stays dirty until an existing storage or retry step can repair it.
         indexDirty = true
@@ -717,8 +781,7 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
             ...JSON.parse(await options.storage.get(HELD_INDEX) ?? "[]"),
             ...heldKeys.keys()
           ])
-          const rows = await Promise.all([...keys].map(async (key) => [key, await options.storage.get(key)] as const))
-          for (const [, value] of rows) if (value !== null) JSON.parse(value)
+          const rows = await Promise.all([...keys].map(indexedRow))
           for (const [key, value] of rows) readStatus(key, value)
           reportHeld()
           if (heldKeys.size > 0) await options.storage.set(HELD_INDEX, JSON.stringify([...heldKeys.keys()]))
@@ -734,12 +797,13 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           for (const item of plan) {
             await options.storage.withLock(item.key, async () => {
               const value = await options.storage.get(item.key)
-              if (value === null) return
+              if (value === null || await isParked(options.storage, item.key.slice(KEY_PREFIX.length))) return
               if (sealed(item.key, value)) {
                 pending.push(item)
                 return
               }
-              const row = JSON.parse(value)
+              const row = storedRow(value)
+              if (!row || row.outboxPhase !== undefined) return
               row.metadata = { ...row.metadata, admissionSequence: item.sequence }
               await options.storage.set(item.key, JSON.stringify(row))
             })
@@ -751,20 +815,26 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
         const plan: Array<Assignment> = JSON.parse(await options.storage.get(ORDER_MIGRATION) ?? "[]")
         const pending = !readOnly && plan.length > 0 ? await apply(plan) : plan
         const rows: Array<[string, string | null]> = []
-        for (const key of await options.storage.keys()) {
-          if (key.startsWith(KEY_PREFIX)) rows.push([key, await options.storage.get(key)])
+        const keys = new Set(await options.storage.keys())
+        for (const key of keys) {
+          if (!key.startsWith(KEY_PREFIX)) continue
+          const id = key.slice(KEY_PREFIX.length)
+          if (keys.has(`${PARKED_PREFIX}${id}`) && await isParked(options.storage, id)) continue
+          rows.push([key, await options.storage.get(key)])
         }
-        // Only owned rows are migrated. No upgrade or mutation callback sees another person's payload.
-        const owned = rows.filter(([key, value]) => value !== null && !sealed(key, value)).map(([key, value]) => ({
-          key,
-          row: JSON.parse(value!)
-        }))
+        // Opaque sealed entries remain byte-for-byte intact. Only readable owned writes need assignments.
+        const owned = rows.flatMap(([key, value]) => {
+          if (value === null || sealed(key, value)) return []
+          const row = storedRow(value)
+          return row && row.outboxPhase === undefined ? [{ key, row }] : []
+        })
         const sequences = owned.map(({ row }) => row.metadata?.admissionSequence)
         const ambiguous = sequences.some((sequence) => !Number.isFinite(sequence)) ||
           new Set(sequences).size !== sequences.length
         if (!readOnly && ambiguous) {
-          const order = (row: any): number => row.metadata?.admissionSequence ?? new Date(row.createdAt).getTime()
-          const held = (row: any): number => Number(row.metadata?.held === true || row.lastError?.name === HELD)
+          const order = (row: DeliveryRow): number =>
+            row.metadata?.admissionSequence ?? new Date(row.createdAt).getTime()
+          const held = (row: DeliveryRow): number => Number(row.metadata?.held === true || row.lastError?.name === HELD)
           // Equal timestamps or collided sequences cannot establish historical order. A held member precedes ambiguous peers.
           owned.sort((a, b) => order(a.row) - order(b.row) || held(b.row) - held(a.row) || a.key.localeCompare(b.key))
           const base = Math.max(0, ...owned.map(({ row }) => order(row) || 0))
@@ -780,7 +850,6 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           )
         }
         // Do not discard the last known status if storage cannot complete its snapshot.
-        for (const [, value] of rows) if (value !== null) JSON.parse(value)
         heldKeys.clear()
         ownedHeld.clear()
         for (const [key, value] of rows) readStatus(key, value)
@@ -792,7 +861,8 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           if (!Number.isSafeInteger(maximum) || maximum < 0) throw new Error("Invalid admission counter")
           for (const [, value] of rows) {
             if (value === null) continue
-            const row = JSON.parse(value)
+            const row = storedRow(value)
+            if (!row) continue
             const prior = row.metadata?.admissionSequence ?? new Date(row.createdAt).getTime()
             if (Number.isFinite(prior)) maximum = Math.max(maximum, prior)
           }
@@ -812,8 +882,7 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
             ...JSON.parse(await options.storage.get(HELD_INDEX) ?? "[]"),
             ...heldKeys.keys()
           ])
-          const rows = await Promise.all([...keys].map(async (key) => [key, await options.storage.get(key)] as const))
-          for (const [, value] of rows) if (value !== null) JSON.parse(value)
+          const rows = await Promise.all([...keys].map(indexedRow))
           const indexed = new Set<string>(JSON.parse(await options.storage.get(HELD_INDEX) ?? "[]"))
           heldKeys.clear()
           ownedHeld.clear()
@@ -855,23 +924,27 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           }
         }
       }
+      // Every admission awaits the executor's original initialization promise. Keep fallible replay
+      // outside that promise so a failed first scan can be recovered without replacing the executor.
+      let initializing = true
       const storage: StorageAdapter = {
         get: async (key) => {
           const stored = await options.storage.get(key)
           return sealed(key, stored) ? null : stored
         },
-        keys: ownKeys,
+        keys: () => initializing ? Promise.resolve([]) : ownKeys(),
         delete: (key) =>
-          serialize(async () => {
+          track((async () => {
             const removed = await options.storage.withLock(key, async () => {
               if (options.principal !== undefined && sealed(key, await options.storage.get(key))) return false
               await options.storage.delete(key)
               return true
             })
-            if (removed) await updateHeld(key, null)
-          }),
-        clear: () =>
-          serialize(async () => {
+            if (removed) await serialize(() => updateHeld(key, null))
+          })()),
+        clear: async () => {
+          await drain()
+          return serialize(async () => {
             for (const key of await options.storage.keys()) {
               await options.storage.withLock(key, () => options.storage.delete(key))
             }
@@ -880,87 +953,98 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
             ownedHeld.clear()
             reportHeld()
             changed()
-          }),
-        set: (key, value) =>
-          serialize(() => {
-            const id = key.slice(KEY_PREFIX.length)
-            const admission = admissions.get(id)
-            const persist = async () => {
-              let persisted: string | null = value
-              try {
-                await options.storage.withLock(key, async () => {
-                  if (key.startsWith(KEY_PREFIX)) {
-                    const write = JSON.parse(value)
-                    if (admission !== undefined && admissionMetadata.has(id)) {
-                      open()
-                      if (options.leader !== undefined && !options.leader.isLeader()) {
-                        throw thrown("OutboxNotLeader", "Leadership ended before admission.")
-                      }
-                      // The shared counter also fences queued callbacks from an earlier leadership term.
-                      const maximum = Number(await options.storage.get(ADMISSION_COUNTER) ?? 0)
-                      if (!Number.isSafeInteger(maximum) || maximum < 0) {
-                        throw new Error("Invalid admission counter")
-                      }
-                      const sequence = Math.max(maximum + 1, write.metadata?.queuedAt ?? 0)
-                      write.metadata = { ...write.metadata, admissionSequence: sequence }
-                      Object.assign(admissionMetadata.get(id)!, { admissionSequence: sequence })
-                      admissionMetadata.delete(id)
-                      persisted = JSON.stringify(write)
-                      await options.storage.setMany([[ADMISSION_COUNTER, String(sequence)], [key, persisted]])
-                      return
-                    }
-                    // A predecessor's retry snapshot cannot revoke a successor's hold, ordering repair or settlement.
-                    // Read and merge under the same cross-context lock as row replacement and deletion.
-                    const current = await options.storage.get(key)
-                    if (current === null) {
-                      persisted = null
-                      return
-                    }
-                    const prior = JSON.parse(current)
-                    if (prior.outboxPhase !== undefined) {
-                      persisted = current
-                      return
-                    }
-                    write.metadata = {
-                      ...write.metadata,
-                      ...(prior.metadata?.admissionSequence === undefined
-                        ? {}
-                        : { admissionSequence: prior.metadata.admissionSequence })
-                    }
-                    if (
-                      write.lastError?.name === HELD || write.metadata?.held === true ||
-                      prior.lastError?.name === HELD || prior.metadata?.held === true
-                    ) {
-                      write.metadata.held = true
-                    }
-                    value = JSON.stringify(write)
-                  }
-                  persisted = value
-                  await options.storage.set(key, value)
-                })
-              } catch (error) {
-                if (admission) {
-                  run(
-                    Deferred.fail(
-                      admission,
-                      new NotAdmitted({
-                        reason: closing || options.leader !== undefined && !options.leader.isLeader()
-                          ? "follower"
-                          : "storage"
-                      })
-                    )
-                  )
-                }
-                throw error
-              }
-              if (inFlight?.retry === true && inFlight.id === id) inFlight = undefined
-              if (admission) run(Deferred.succeed(admission, undefined))
-              // Index publication has its own lock; never wait for it while holding the row lock.
-              await updateHeld(key, persisted)
-            }
-            // Parking and retry metadata allocate no sequence and must remain available to followers.
-            return key.startsWith(KEY_PREFIX) && admissionMetadata.has(id) ? withAdmission(persist) : persist()
           })
+        },
+        set: (key, value) => {
+          const id = key.slice(KEY_PREFIX.length)
+          const admission = admissions.get(id)
+          const persist = async () => {
+            let persisted: string | null = value
+            try {
+              await options.storage.withLock(key, async () => {
+                if (key.startsWith(KEY_PREFIX)) {
+                  const write = JSON.parse(value)
+                  if (admission !== undefined && admissionMetadata.has(id)) {
+                    open()
+                    if (options.leader !== undefined && !options.leader.isLeader()) {
+                      throw thrown("OutboxNotLeader", "Leadership ended before admission.")
+                    }
+                    // The shared counter also fences queued callbacks from an earlier leadership term.
+                    const maximum = Number(await options.storage.get(ADMISSION_COUNTER) ?? 0)
+                    if (!Number.isSafeInteger(maximum) || maximum < 0) {
+                      throw new Error("Invalid admission counter")
+                    }
+                    const sequence = Math.max(maximum + 1, write.metadata?.queuedAt ?? 0)
+                    write.metadata = { ...write.metadata, admissionSequence: sequence }
+                    Object.assign(admissionMetadata.get(id)!, { admissionSequence: sequence })
+                    admissionMetadata.delete(id)
+                    persisted = JSON.stringify(write)
+                    await options.storage.setMany([[ADMISSION_COUNTER, String(sequence)], [key, persisted]])
+                    return
+                  }
+                  // A predecessor's retry snapshot cannot revoke a successor's hold, ordering repair or settlement.
+                  // Read and merge under the same cross-context lock as row replacement and deletion.
+                  const current = await options.storage.get(key)
+                  if (current === null) {
+                    persisted = null
+                    return
+                  }
+                  // A claim interrupted by shutdown never reached the provider. Its executor still
+                  // requests a retry, but only issued calls may advance delivery after close.
+                  if (closing && inFlight?.id !== id && write.outboxPhase === undefined) {
+                    persisted = current
+                    return
+                  }
+                  const prior = JSON.parse(current)
+                  if (prior.outboxPhase !== undefined || sealed(key, current) || await isParked(options.storage, id)) {
+                    persisted = current
+                    return
+                  }
+                  // Only delivery fields belong to the executor snapshot. A different build may already
+                  // have migrated the payload, renamed its mutation, or recorded a later attempt.
+                  if (
+                    write.lastError?.name === HELD || write.metadata?.held === true ||
+                    prior.lastError?.name === HELD || prior.metadata?.held === true
+                  ) {
+                    prior.metadata = { ...prior.metadata, held: true }
+                  }
+                  if (write.outboxPhase !== undefined) {
+                    value = JSON.stringify({ ...write, ...prior, outboxPhase: write.outboxPhase })
+                  } else {
+                    if ((write.retryCount ?? 0) > (prior.retryCount ?? 0)) {
+                      prior.retryCount = write.retryCount
+                      prior.nextAttemptAt = write.nextAttemptAt
+                      prior.lastError = write.lastError
+                    }
+                    value = JSON.stringify(prior)
+                  }
+                }
+                persisted = value
+                await options.storage.set(key, value)
+              })
+            } catch (error) {
+              if (admission) {
+                run(
+                  Deferred.fail(
+                    admission,
+                    new NotAdmitted({
+                      reason: closing || options.leader !== undefined && !options.leader.isLeader()
+                        ? "follower"
+                        : "storage"
+                    })
+                  )
+                )
+              }
+              throw error
+            }
+            if (inFlight?.retry === true && inFlight.id === id) inFlight = undefined
+            if (admission) run(Deferred.succeed(admission, undefined))
+            // Index publication has its own lock; never wait for it while holding the row lock.
+            return persisted
+          }
+          const operation = key.startsWith(KEY_PREFIX) && admissionMetadata.has(id) ? withAdmission(persist) : persist()
+          return track(operation.then((stored) => serialize(() => updateHeld(key, stored))))
+        }
       }
 
       yield* Effect.acquireRelease(
@@ -1001,14 +1085,45 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           ], { discard: true })
         // A write is sent only while the storage holds it. One this program queued, then followed while another led,
         // may have been sent and deleted by the other: leading again, this program settles it without sending it twice.
-        // A storage that can't be read doesn't stop a send.
-        const stored = Effect.promise(() =>
-          options.storage.get(`${KEY_PREFIX}${id}`).then((value) => value !== null, () => true)
-        )
-        const sending: Effect.Effect<void, Refused | Retry, R> = mutation({
-          rows: params.transaction.mutations.map((change) => change.modified),
-          idempotencyKey: params.idempotencyKey
-        }).pipe(
+        // A read failure offers no evidence that the write is still pending. Leave it to executor backoff.
+        const stored = Effect.tryPromise({
+          try: async () => {
+            await sequenceReady
+            if (!sequenceKnown) return "defer" as const
+            const key = `${KEY_PREFIX}${id}`
+            return options.storage.withLock(key, async () => {
+              let value: string | null
+              try {
+                if (await isParked(options.storage, id)) return "withdrawn" as const
+                value = await options.storage.get(key)
+              } catch {
+                // A retry update for a missing row rejects its live receipt. Confirm absence under
+                // the lock, but never authorize a send from a second read after a failed claim.
+                return await options.storage.get(key) === null ? "sent_elsewhere" as const : "defer" as const
+              }
+              if (value === null) return "sent_elsewhere" as const
+              if (sealed(key, value)) return "sealed" as const
+              const row = storedRow(value)
+              if (row?.outboxPhase !== undefined) return "sent_elsewhere" as const
+              // A successor may have replaced this queued snapshot with another build's payload.
+              const versions = row?.metadata?.versions ?? {}
+              if (
+                !row || row.id !== id || row.mutationFnName !== name || row.idempotencyKey !== params.idempotencyKey ||
+                Object.keys(versions).length !== Object.keys(metadata.versions ?? {}).length ||
+                Object.entries(versions).some(([key, version]) => metadata.versions?.[key] !== version) ||
+                (options.upgrade !== undefined && options.upgrade.write(value)._tag !== "Current")
+              ) return "defer" as const
+              return "sent" as const
+            })
+          },
+          catch: () => "defer" as const
+        }).pipe(Effect.catch((state) => Effect.succeed(state)))
+        const sending: Effect.Effect<void, Refused | Retry, R> = Effect.suspend(() =>
+          mutation({
+            rows: params.transaction.mutations.map((change) => change.modified),
+            idempotencyKey: params.idempotencyKey
+          })
+        ).pipe(
           Effect.tap(() =>
             Effect.gen(function*() {
               yield* outcome("sent")
@@ -1051,19 +1166,22 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
         // Under the permit, so `withdraw` sees this write either taken back, and it settles here unsent, or in flight.
         // A write queued by another principal than this program's now is never sent: it is sealed.
         const claim = permit.withPermit(Effect.gen(function*() {
-          if (
-            withdrawn.delete(id) || handedOff.has(id)
-          ) return "withdrawn" as const
-          if (!(yield* stored)) return "sent_elsewhere" as const
+          if (withdrawn.delete(id) || handedOff.has(id)) return "withdrawn" as const
+          const state = yield* stored
+          if (state !== "sent") return state
+          if (closing) return "defer" as const
           if (!owns(options.principal, metadata.principal)) return "sealed" as const
           inFlight = { id, retry: false }
           return "sent" as const
         }))
         // Succeeds with whether the write reached a server, which clears `failing`: a withdrawn one never did. A sealed
         // one fails, so its rows roll back; the library's delete leaves it in the storage, which is another's.
-        const program = Effect.flatMap(claim, (claimed): Effect.Effect<boolean, Refused | Retry | Sealed, R> =>
+        type Delivery = Effect.Effect<boolean | "defer", Refused | Retry | Sealed, R>
+        const program = Effect.flatMap(claim, (claimed): Delivery =>
           claimed === "sent"
             ? Effect.as(sending, true)
+            : claimed === "defer"
+            ? Effect.as(outcome("deferred"), "defer" as const)
             : claimed === "sealed"
             ? Effect.andThen(
               outcome("sealed"),
@@ -1080,6 +1198,7 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           )
         return Effect.runPromiseExitWith(context)(program).then((exit) => {
           if (Exit.isSuccess(exit)) {
+            if (exit.value === "defer") throw thrown(RETRY, "The pending write could not be confirmed.")
             sends.delete(id)
             if (exit.value) {
               setStatus({ failing: null })
@@ -1109,18 +1228,12 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
       // The writes an older build stored are brought forward, or parked, before the library loads any.
       if (options.upgrade !== undefined) {
         // Payload recovery must be able to park unreadable rows before ordering recovery gates replay.
-        yield* carry({
-          ...storage,
-          keys: () =>
-            ownKeys(false)
-        }, options.upgrade)
+        yield* carry(options.storage, options.principal, options.upgrade)
       }
       // A follower can open while another context's admission is paused. Only the leader mutates ordering.
       sequenceReady = serialize(() =>
         options.leader?.isLeader()
-          ? withAdmission(() =>
-            reconcile()
-          ).catch(orderError)
+          ? withAdmission(() => reconcile()).catch(orderError)
           : reconcile(true)
       ).catch(statusError)
       yield* Effect.promise(() => sequenceReady)
@@ -1133,7 +1246,14 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
             ),
             storage,
             ...(options.leader ? { leaderElection: options.leader } : {}),
-            onlineDetector: options.online,
+            // Draining an admission can make it runnable before disposal releases the election.
+            // Stop starting sends at scope close, while issued calls can still settle.
+            onlineDetector: {
+              isOnline: () => !closing && options.online.isOnline(),
+              subscribe: (listener) => options.online.subscribe(listener),
+              notifyOnline: () => options.online.notifyOnline(),
+              dispose: () => options.online.dispose()
+            },
             mutationFns: Object.fromEntries(
               Object.entries(options.mutations).map(([name, mutation]) => [name, send(name, mutation)])
             ),
@@ -1172,14 +1292,21 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
             // Later admissions refuse before touching the counter. Settlement remains available: the executor
             // deliberately persists a successful response that outlives disposal, preventing a later replay.
             closing = true
-            if (options.leader?.withAdmission === undefined) yield* Effect.promise(() => updating)
+            if (options.leader?.withAdmission === undefined) yield* Effect.promise(drain)
             executor.dispose()
           })
       )
-      yield* Effect.tryPromise(() => executor.waitForInit()).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("outbox couldn't load its writes").pipe(Effect.annotateLogs({ error: errorName(error) }))
-        )
+      yield* Effect.tryPromise(async () => {
+        await executor.waitForInit()
+        initializing = false
+        if (executor.isOfflineEnabled) await executor.reloadPendingTransactions()
+      }).pipe(
+        Effect.catch((error) => {
+          sequenceKnown = false
+          return Effect.logWarning("outbox couldn't load its writes").pipe(
+            Effect.annotateLogs({ error: errorName(error) })
+          )
+        })
       )
 
       // A failed recovery is repeated by the next write or `retryNow` while this program leads. Its stored writes then
@@ -1323,16 +1450,25 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           // A write with an `outboxPhase` was sent or refused, and only its deletion is left.
           if (write.outboxPhase !== undefined || inFlight?.id === write.id) return yield* notWithdrawn("sending")
           if (retain) {
-            const stored = yield* Effect.tryPromise({
-              try: () => options.storage.get(`${KEY_PREFIX}${write.id}`),
+            const key = `${KEY_PREFIX}${write.id}`
+            const reason = yield* Effect.tryPromise({
+              try: () =>
+                options.storage.withLock(key, async () => {
+                  if (await isParked(options.storage, write.id)) return "gone" as const
+                  const stored = await options.storage.get(key)
+                  if (stored === null || sealed(key, stored)) return "gone" as const
+                  const row = storedRow(stored)
+                  if (row?.outboxPhase !== undefined) return "sending" as const
+                  if (row?.mutationFnName !== write.mutationFnName || row.idempotencyKey !== idempotencyKey) {
+                    return "gone" as const
+                  }
+                  const parked: StoredParked = { reason: "withdrawn", name: write.mutationFnName, write: stored }
+                  await options.storage.set(`${PARKED_PREFIX}${write.id}`, JSON.stringify(parked))
+                  return undefined
+                }),
               catch: () => notWithdrawn("storage")
             })
-            if (stored === null) return yield* notWithdrawn("gone")
-            const parked: StoredParked = { reason: "withdrawn", name: write.mutationFnName, write: stored }
-            yield* Effect.tryPromise({
-              try: () => options.storage.set(`${PARKED_PREFIX}${write.id}`, JSON.stringify(parked)),
-              catch: () => notWithdrawn("storage")
-            })
+            if (reason !== undefined) return yield* notWithdrawn(reason)
             handedOff.add(write.id)
           }
           yield* Effect.tryPromise({
@@ -1363,43 +1499,57 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           Effect.withSpan("outbox.withdraw")
         )
 
-      const discard: Service["discard"] = (id) =>
+      // Carry, handoff, recovery and discard all use the transaction lock. No stale scan can deliver a
+      // retired record, and a failed residual deletion leaves the recovery record in place.
+      const retire = (id: string, offer?: StampedParked) =>
         Effect.gen(function*() {
           const key = `${PARKED_PREFIX}${id}`
-          const stored = yield* Effect.tryPromise(() => options.storage.get(key))
-          if (stored === null) return
-          const parked = readParked(stored)
-          // Whose an unreadable record is can't be told, so it stays: `parked` never lists it, and it is never sent.
-          if (parked === undefined || !owns(options.principal, stampOf(parked.write))) return
-          // The recovery tombstone outlives any leftover sendable copy, including a failed withdrawal deletion.
-          if (parked.reason === "withdrawn") {
-            yield* Effect.tryPromise(() => storage.delete(`${KEY_PREFIX}${id}`))
-          }
-          yield* Effect.tryPromise(() => options.storage.delete(key))
-          handedOff.delete(id)
-          yield* Effect.logInfo("outbox write discarded").pipe(
-            Effect.annotateLogs({ name: parked.name })
+          const tx = `${KEY_PREFIX}${id}`
+          const result = yield* Effect.tryPromise((signal) =>
+            options.storage.withLock(tx, async () => {
+              const stored = await options.storage.get(key)
+              if (stored === null || (offer && stored !== offer.stored)) return
+              const parked = readParked(stored)
+              if (!parked || !owns(options.principal, stampOf(parked.write))) return
+              const residual = await options.storage.get(tx)
+              if (residual !== null) {
+                if (sealed(tx, residual) || !owns(options.principal, stampOf(parked.write))) return
+                await options.storage.delete(tx)
+              }
+              if (offer) {
+                const take = options.parked?.[parked.name]
+                if (!owns(options.principal, offer.stamp) || signal.aborted) return
+                if (!take || !(await Effect.runPromiseWith(context)(take(offer.write), { signal }))) {
+                  return { parked, discarded: false }
+                }
+                if (await options.storage.get(key) !== stored) return
+              }
+              if (!owns(options.principal, stampOf(parked.write))) return
+              await options.storage.delete(key)
+              handedOff.delete(id)
+              return { parked, discarded: true }
+            })
           )
+          if (!result) return
+          yield* Effect.promise(() => serialize(() => updateHeld(tx, null)))
+          const { name, reason } = result.parked
+          if (result.discarded) {
+            yield* Effect.logInfo("outbox write discarded").pipe(Effect.annotateLogs({ name }))
+          } else {
+            yield* Effect.logWarning("outbox write parked").pipe(Effect.annotateLogs({ name, reason, stage: "load" }))
+          }
         }).pipe(Effect.catch((error) =>
           Effect.logWarning("outbox couldn't discard a parked write").pipe(
             Effect.annotateLogs({ error: errorName(error) })
           )
         ))
+      const discard: Service["discard"] = (id) => retire(id)
 
-      // Each parked write goes to its feature, which shows it Not sent; one it took leaves the outbox.
-      // One no feature takes stays parked, never sent: it is logged again on each load, so it is never forgotten silently.
-      for (const { stamp, write } of yield* stampedParkedIn(options.storage, options.principal)) {
-        // An earlier feature's `take` may still have been pending when the principal changed. The writes were chosen
-        // for the principal that was current then, so each is asked again here, with nothing between this and its
-        // `take`: one that is no longer the principal's is not handed over, and stays parked for its owner's return.
-        if (!owns(options.principal, stamp)) continue
-        const take = options.parked?.[write.name]
-        if (take !== undefined && (yield* take(write))) yield* discard(write.id)
-        else {
-          yield* Effect.logWarning("outbox write parked").pipe(
-            Effect.annotateLogs({ name: write.name, reason: write.reason, stage: "load" })
-          )
-        }
+      for (const offer of yield* stampedParkedIn(options.storage, options.principal)) {
+        if (!owns(options.principal, offer.stamp)) continue
+        const { id, name, reason } = offer.write
+        if (options.parked?.[name]) yield* retire(id, offer)
+        else yield* Effect.logWarning("outbox write parked").pipe(Effect.annotateLogs({ name, reason, stage: "load" }))
       }
 
       return Outbox.of({
@@ -1418,8 +1568,12 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
               statusError(error, "write")
             }
           }).then(refreshHeld).catch(statusError)
-          void recover()
-          executor.getOnlineDetector().notifyOnline()
+          if (sequenceKnown && !recovering) executor.getOnlineDetector().notifyOnline()
+          else {
+            void recover().then(() => {
+              if (!closing && sequenceKnown) executor.getOnlineDetector().notifyOnline()
+            })
+          }
         }),
         withdraw: (key, name) => Effect.asVoid(takeBack(key, name)),
         handoff: (key, accept, name) =>
@@ -1516,8 +1670,9 @@ export const lockLeader = (options: {
     const listeners = new Set<(leader: boolean) => void>()
     let leader = false
     let holding: Fiber.Fiber<void> | undefined
-    // Whoever waits for this program to lead, told whether it does: `requestLeadership`'s answer and `take`.
+    // A request waits for an answer. A take waits for a grant, even across a refused request.
     const waiting = new Set<(led: boolean) => void>()
+    const grants = new Set<() => void>()
     const tell = (led: boolean) => {
       const told = [...waiting]
       waiting.clear()
@@ -1528,7 +1683,12 @@ export const lockLeader = (options: {
       leader = next
       for (const listener of listeners) listener(next)
       // After the outbox heard: whoever waited may write at once.
-      if (next) tell(true)
+      if (next) {
+        tell(true)
+        const ready = [...grants]
+        grants.clear()
+        for (const granted of ready) granted()
+      }
     }
     // Takes the lock and holds it until the scope closes; stolen, it waits for it again. `wait` waits in line, `steal`
     // takes it at once, and `try` takes it only if it is free: held elsewhere, `taken` hears so, and it waits in line.
@@ -1583,6 +1743,7 @@ export const lockLeader = (options: {
       letGo()
       set(false)
       tell(false)
+      grants.clear()
     }
     yield* Effect.addFinalizer(() => Effect.sync(release))
     return {
@@ -1616,14 +1777,13 @@ export const lockLeader = (options: {
       take: Effect.callback<void>((resume) => {
         if (leader) return resume(Effect.void)
         // It completes only once this program leads: a release before then leaves it to be interrupted.
-        const led = (now: boolean) => {
-          if (now) resume(Effect.void)
-        }
-        waiting.add(led)
+        // A refusal answers requestLeadership(false), but a take still waits for the next grant.
+        const led = () => resume(Effect.void)
+        grants.add(led)
         // The wait in line is withdrawn: the steal replaces it.
         letGo()
         hold("steal")
-        return Effect.sync(() => waiting.delete(led))
+        return Effect.sync(() => grants.delete(led))
       }),
       dispose: () => {
         release()

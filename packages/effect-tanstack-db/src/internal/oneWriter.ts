@@ -24,6 +24,7 @@
  */
 
 import type { SyncConfig } from "@tanstack/db"
+import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Lock } from "../Outbox.ts"
@@ -56,11 +57,13 @@ export const oneWriter = <C extends { readonly sync: (params: never) => unknown 
   options: {
     readonly lock: Lock
     readonly name: string
-    readonly fork: (turn: Effect.Effect<void>) => () => void
+    readonly fork: (turn: Effect.Effect<void>) => () => Promise<void>
     readonly became: (role: Role) => void
     readonly failed: (error: unknown) => Effect.Effect<void>
   }
 ): C => {
+  // Some persistence adapters do not forward the cleanup receipt to a restarting collection.
+  let stopping: Promise<void> | undefined
   const writing = wholeTransactions(config).sync as (params: Params) => unknown
   const source = config.sync as (params: Params) => unknown
   return {
@@ -68,11 +71,12 @@ export const oneWriter = <C extends { readonly sync: (params: never) => unknown 
     sync: (params: Params) => {
       // The session the source runs now, as its cleanup. Once the collection stops syncing, the turn is interrupted,
       // so no session starts after.
-      let session: (() => void) | undefined
-      const stopSession = () => {
-        session?.()
+      let session: (() => unknown) | undefined
+      const stopSession = Effect.promise(async () => {
+        const cleanup = session
         session = undefined
-      }
+        await cleanup?.()
+      }).pipe(Effect.uninterruptible)
       // What the writing session committed that the database hasn't stored yet.
       const unstored = new Set<Promise<void>>()
       const recorded: Params = {
@@ -86,38 +90,40 @@ export const oneWriter = <C extends { readonly sync: (params: never) => unknown 
           return receipt
         }
       }
-      // A source that throws as it starts fails the collection, as it would alone, and the turn ends, so the lock goes.
       const start = (role: Role) =>
-        Effect.try({
-          try: () => {
-            stopSession()
-            session = cleanupOf(role === "writer" ? writing(recorded) : source(watching(params)))
-            options.became(role)
-          },
-          catch: (error) => error
+        Effect.sync(() => {
+          session = cleanupOf(role === "writer" ? writing(recorded) : source(watching(params)))
+          options.became(role)
         })
-      // The program's turn: write once it holds the lock, watching until then; stolen, watch and wait again. A writer
-      // lets the lock go only once the database has stored what it committed, so none of its commits lands after the
-      // next writer's: the finalizer runs before the lock's own release.
+      // Register the writer's cleanup after acquisition so it runs before releasing the lock.
+      // A watcher also needs cleanup when a queued acquisition is refused or interrupted.
+      const cleanup = stopSession.pipe(Effect.catchDefect(options.failed))
       const turn = Effect.scoped(Effect.gen(function*() {
         const free = yield* options.lock.tryHold(options.name)
-        const held = Option.isSome(free)
-          ? free.value
-          : yield* Effect.andThen(start("watcher"), options.lock.hold(options.name))
-        yield* Effect.addFinalizer(() => Effect.promise(() => Promise.all(unstored)))
+        if (Option.isNone(free)) {
+          yield* Effect.addFinalizer(() => cleanup)
+          yield* start("watcher")
+        }
+        const held = Option.isSome(free) ? free.value : yield* options.lock.hold(options.name)
+        yield* Effect.addFinalizer(() => cleanup.pipe(Effect.ensuring(Effect.promise(() => Promise.all(unstored)))))
+        yield* stopSession
         yield* start("writer")
         yield* held.lost
-        yield* Effect.sync(stopSession)
+        yield* stopSession
       })).pipe(
         Effect.forever,
-        Effect.catch((error) => Effect.andThen(options.failed(error), Effect.sync(() => params.markError(error))))
+        Effect.catchCause((cause) => {
+          if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause)
+          const error = Cause.squash(cause)
+          return Effect.andThen(options.failed(error), Effect.sync(() => params.markError(error)))
+        })
       )
-      const stop = options.fork(turn)
+      const previous = stopping
+      const stop = options.fork(previous ? Effect.andThen(Effect.promise(() => previous), turn) : turn)
       return {
-        // The source stops first, so it commits nothing more while the lock waits for what it committed.
         cleanup: () => {
-          stopSession()
-          stop()
+          stopping = stop()
+          return stopping
         }
       }
     }
@@ -138,7 +144,7 @@ const watching = (params: Params): Params => {
 }
 
 // A source's sync answers nothing, its cleanup, or an object that may carry one.
-const cleanupOf = (result: unknown): (() => void) | undefined =>
+const cleanupOf = (result: unknown): (() => unknown) | undefined =>
   typeof result === "function"
-    ? result as () => void
-    : (result as { readonly cleanup?: () => void } | undefined)?.cleanup
+    ? result as () => unknown
+    : (result as { readonly cleanup?: () => unknown } | undefined)?.cleanup

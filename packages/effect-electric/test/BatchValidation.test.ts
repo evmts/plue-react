@@ -30,9 +30,21 @@ const malformed = [
 const change = { key: "a", value: { id: "a" }, headers: { operation: "insert" } }
 const upToDate = { headers: { control: "up-to-date" } }
 
-test.each(malformed.map((message) => [JSON.stringify(message), message] as const))(
+const invalidEncoding = (field: "key" | "id") => {
+  const broken = field === "key" ? { ...change, key: "X" } : { ...change, value: { id: "X" } }
+  const text = JSON.stringify([broken, upToDate])
+  const bytes = new TextEncoder().encode(text)
+  bytes[text.indexOf("X")] = 0xff
+  return bytes
+}
+
+test.each([
+  ...malformed.map((message) => [JSON.stringify(message), JSON.stringify([change, message, upToDate])] as const),
+  ["invalid UTF-8 key", invalidEncoding("key")] as const,
+  ["invalid UTF-8 value", invalidEncoding("id")] as const
+])(
   "rejects every malformed member before accepting the batch offset: %s",
-  async (_, message) => {
+  async (_, body) => {
     const spans: Array<Tracer.NativeSpan> = []
     const tracer = Tracer.make({
       span(options) {
@@ -48,7 +60,7 @@ test.each(malformed.map((message) => [JSON.stringify(message), message] as const
           request: (url) =>
             Effect.sync(() => {
               urls.push(url)
-              return new Response(JSON.stringify([change, message, upToDate]), {
+              return new Response(body, {
                 headers: {
                   "content-type": "application/json",
                   "electric-handle": "bad-batch",

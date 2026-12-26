@@ -244,7 +244,9 @@ export const layerFaulty = (
           const response = yield* real.request(url, init)
           const after = yield* Ref.get(fault)
           if (after?._tag === "Stall" && applies(after.requests, parsed)) yield* healed.await
+          if (response.body === null) return response
           if (after?._tag === "Corrupt" && applies(after.requests, parsed)) {
+            void response.body.cancel().catch(() => undefined)
             return new Response("[{", { status: response.status, headers: response.headers })
           }
           if ((after?._tag === "Cut" || after?._tag === "Drop") && applies(after.requests, parsed)) {

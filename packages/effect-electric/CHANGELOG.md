@@ -4,6 +4,17 @@
 
 ### Fixed
 
+- Wait for the device reset before restarting a shape. A watcher recognizes
+  its completed reset after promotion. A failed restore or reset ends the
+  eviction with a `SyncFailed` defect.
+- Check installed cursors on every recovery wait, retire stopped sessions
+  on replacement and end outstanding waits when the collection closes.
+- Validate progressive snapshots independently of the log, reject malformed
+  UTF-8, release unused error bodies and ignore malformed retry dates.
+- Use the same wire checks in guarded responses and collections. Attribute
+  host callback defects to access checks and preserve bodyless fault responses.
+- List the required SQLite core peer in the memory-only setup.
+
 - Electric is called with `redirect: "manual"`, keeping the host's other
   `FetchHttpClient.RequestInit` options. The default fetch transport used to
   follow a redirect, sending Electric's secret to its target and returning

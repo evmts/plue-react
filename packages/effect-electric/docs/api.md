@@ -36,6 +36,8 @@ A collection synced from an Electric shape, cleaned up when the scope closes.
   provides another source.
 - A request that fails on the network, or with a 5xx or 429, waits on `retry`
   and is sent again. See [The sync policy](sync-policy.md).
+- Progressive subset requests validate the snapshot metadata and changes
+  before reporting success. They leave the full log's installation receipt intact.
 - A 2xx batch of the shape's log (every response but progressive mode's
   subset snapshots) is read in full before Electric sees it, because Electric
   takes a response's offset before it reads the body. One that breaks off failed on
@@ -85,7 +87,11 @@ A collection synced from an Electric shape, cleaned up when the scope closes.
   shape from the start (`offset=-1`) once its `ShapeSource` answers: a
   `ShapeSource.gated` source keeps the reader's requests waiting until they
   may read again. The next collection made over the same id restores nothing.
-  A watcher's rows go once the program storing them evicts too.
+  A watcher asks the writer to reset the device. If promoted with a request
+  still pending, it checks for that reset before performing it itself.
+  `evict` waits for the reset receipt before restarting sync. A failed restore
+  or reset ends the effect with a `SyncFailed` defect, including when the writer
+  reports failure to a watcher. Call `evict` again to retry a rejected reset.
 
 ### `ElectricCollection.Options<A, E, R>`
 
@@ -98,6 +104,7 @@ interface Options<A extends object, E, R> {
   readonly syncMode?: "eager" | "progressive"
   readonly persist?: Collection.Persist
   readonly retry?: Schedule.Schedule<unknown, ShapeSource.RequestFailed>
+  readonly onValidatedResponse?: (response: Response) => Effect.Effect<void>
   readonly onInsert?: (params: Persist<A>) => Effect.Effect<void, E, R>
   readonly onUpdate?: (params: Persist<A>) => Effect.Effect<void, E, R>
   readonly onDelete?: (params: Persist<A>) => Effect.Effect<void, E, R>
@@ -113,6 +120,7 @@ interface Options<A extends object, E, R> {
 | `syncMode`             | `eager` (the default): the whole shape before the collection is ready. `progressive`: what queries ask for first, then the whole shape. Either way the collection holds every row of the shape, so a device can read all of it without the network. Progressive sync sends subset requests and needs a direct Electric URL; use `eager` with `ShapeProxy`. |
 | `persist`              | `{ schemaVersion }`: keep the rows and Electric's resume state on the device through `Persistence`, which the collection then needs.                                                                                                                                                                                                                       |
 | `retry`                | The sync policy. Defaults to `SyncPolicy.defaultPolicy`.                                                                                                                                                                                                                                                                                                   |
+| `onValidatedResponse`  | Receives the original response after wire validation and before schema decoding. Its body has already been read.                                                                                                                                                                                                                                           |
 | `onInsert`             | Persists optimistic inserts. It must not succeed until Electric has delivered them (`awaitTxId` or `awaitMatch`); failing rolls them back.                                                                                                                                                                                                                 |
 | `onUpdate`, `onDelete` | The same, for updates and deletes.                                                                                                                                                                                                                                                                                                                         |
 
@@ -123,6 +131,8 @@ interface ElectricCollection<A extends object>
   extends Collection.Collection<A, Key, ElectricCollectionUtils<Row<unknown>>>
 {
   readonly sync: Stream.Stream<SyncEvent>
+  readonly applied: Stream.Stream<void>
+  readonly currentApplied: Effect.Effect<void>
   readonly reconnect: Effect.Effect<void>
   readonly evict: Effect.Effect<void>
   readonly awaitTxId: (txid: number, timeout: Duration.Input) => Effect.Effect<void, AwaitTimeout | SyncFailed>
@@ -158,6 +168,7 @@ are required before recovery is reported.
 Each accepted response emits at most once, even if its cursor is installed again.
 `currentApplied` remains pending through failed or stopped requests and is
 interruptible; a caller also reads `sync` to handle a terminal refusal.
+Closing the collection interrupts pending receipt waits and shuts down both streams.
 
 ### `ElectricCollection.SyncEvent`
 
@@ -169,12 +180,12 @@ type SyncEvent =
   | { readonly _tag: "Stopped"; readonly error: SyncFailed }
 ```
 
-| Event       | When                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `Sent`      | A shape request went out.                                                                                                      |
-| `Succeeded` | It was answered with a 2xx and a whole batch.                                                                                  |
-| `Failed`    | It failed on the network (no `status`), its body breaking off included, or with a 5xx or 429, and waits on the policy.         |
-| `Stopped`   | Electric gave up on the shape: a 4xx, a response it couldn't read or decode, or a policy that ended. It waits for `reconnect`. |
+| Event       | When                                                                                                                    |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Sent`      | A shape request went out.                                                                                               |
+| `Succeeded` | It was answered with a 2xx and a whole batch.                                                                           |
+| `Failed`    | It failed on the network (no `status`), its body breaking off included, or with a 5xx or 429, and waits on the policy.  |
+| `Stopped`   | Electric gave up on the shape and waits for `reconnect`. An expired handle's 409 triggers an automatic refetch instead. |
 
 A request Electric aborts, and a 4xx or a batch that isn't whole before
 `Stopped`, report neither `Succeeded` nor `Failed`.
@@ -260,6 +271,7 @@ source of its shape stream. Without a layer it is `fetchSource`.
 
 ```ts
 interface Source {
+  readonly cacheNamespace?: string | undefined
   readonly request: (url: string, init: RequestInit) => Effect.Effect<Response, RequestFailed>
 }
 const ShapeSource: Context.Reference<Source>
@@ -275,6 +287,10 @@ class RequestFailed extends Data.TaggedError("RequestFailed")<{
 | `ShapeSource`   | The service, a `Context.Reference` whose default is `fetchSource`.                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `fetchSource`   | The real source: each request sent with the `fetch` in Effect's `FetchHttpClient.Fetch`, the global one unless a program provides one, with `cache: "no-store"`, so the HTTP cache never answers or keeps a shape request. A live request (a long poll) is sent with `priority: "low"`, so on a page whose shapes hold all six of a browser's HTTP/1.1 connections to an origin, its other requests take the next free connection instead of queueing behind the long polls. |
 | `RequestFailed` | A shape request failed on the network (no `status`) or with a 5xx or 429, with its `retry-after` as `retryAfterMs`. The sync policy is stepped with it.                                                                                                                                                                                                                                                                                                                      |
+
+`cacheNamespace` keeps Electric's client caches separate for independent
+realms hosted in the same JavaScript environment. The adapter removes the
+namespace before sending the request.
 
 ### Opening a shape on demand: `gated`
 
@@ -342,7 +358,7 @@ collection asks the faulty source, as it asks the real one.
 
 `requests` narrows a fault to live requests: the long polls that follow the
 shape. A negative `bytes` counts back from the body's end, so `cut(-1)` drops
-only the closing `]`.
+only the closing `]`. Body faults preserve bodyless responses.
 `down` and `refuse` act when a request starts; `stall`, `corrupt`, `cut` and
 `drop` when its response arrives. `start` throws switches before anything uses the source, for
 a program that must open with sync already failing.
@@ -387,6 +403,20 @@ forever, each wait jittered to between 80% and 120% of its delay.
 ## `ShapeProxy`
 
 ```ts
+interface Options<R = never> extends Connection {
+  readonly shape: Shape | Effect.Effect<Shape, Refused, R>
+  readonly rowAccess?: {
+    readonly keyColumns: ReadonlyArray<string>
+    readonly allows: (value: Readonly<Record<string, unknown>>) => boolean
+    readonly retryIfDenied?: (value: Readonly<Record<string, unknown>>) => boolean
+    readonly validate?: Effect.Effect<boolean, Refused, R> | undefined
+  } | undefined
+  readonly cache?: Cache | undefined
+  readonly maxGuardedBodyBytes?: number | undefined
+  readonly name?: string | undefined
+  readonly metric?: Metric.Counter<number> | undefined
+}
+
 const make: <R = never>(
   options: Options<R>
 ) => Effect.Effect<
@@ -412,13 +442,13 @@ class Refused extends Data.TaggedError("Refused")<{
 }> {}
 ```
 
-| Model        | Fields                                                                                                                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Connection` | `url: string`, `secret?: Redacted<string>`, `secretAs?: SecretAs`, `sourceId?: string`                                                                                                                                              |
-| `SecretAs`   | `"parameter"` (Electric's `secret` query parameter; the default) or `"bearer"` (`authorization: Bearer <secret>`, for a gateway in front of Electric)                                                                               |
-| `Shape`      | `table: string`, `where?: string`, `params?: Readonly<Record<string, string>>`, `columns?: ReadonlyArray<string>` (the only columns sent; every column when omitted)                                                                |
-| `Cache`      | `"no-store"` (every response `private, no-store`; the default) or `"public"` (Electric's caching headers pass through, unless `rowAccess` is set)                                                                                   |
-| `Options<R>` | everything in `Connection`, and `shape: Shape \| Effect<Shape, Refused, R>`, `cache?: Cache`, `maxGuardedBodyBytes?: number` (16 MiB, `defaultMaxGuardedBodyBytes`, unless set), `name?: string`, `metric?: Metric.Counter<number>` |
+| Model        | Fields                                                                                                                                                               |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Connection` | `url: string`, `secret?: Redacted<string>`, `secretAs?: SecretAs`, `sourceId?: string`                                                                               |
+| `SecretAs`   | `"parameter"` (Electric's `secret` query parameter; the default) or `"bearer"` (`authorization: Bearer <secret>`, for a gateway in front of Electric)                |
+| `Shape`      | `table: string`, `where?: string`, `params?: Readonly<Record<string, string>>`, `columns?: ReadonlyArray<string>` (the only columns sent; every column when omitted) |
+| `Cache`      | `"no-store"` (every response `private, no-store`; the default) or `"public"` (Electric's caching headers pass through, unless `rowAccess` is set)                    |
+| `Options<R>` | Extends `Connection` with `shape` and optional `rowAccess`, `cache`, `maxGuardedBodyBytes` (default 16 MiB), `name` and `metric`.                                    |
 
 `make` serves one shape, fixed or decided per request, and answers a
 `Refused` with its status; `config` reads `ELECTRIC_URL`, `ELECTRIC_SECRET`,

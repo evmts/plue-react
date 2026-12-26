@@ -66,3 +66,10 @@ describe("Repetition", () => {
     expect([...Repetition.AtCeiling.literals]).toEqual(["fail", "return-last"])
   })
 })
+
+it("normalizes legacy cache scopes while preserving the time-to-live", () => {
+  const decodePolicy = Schema.decodeUnknownSync(CachePolicy.CachePolicy)
+
+  expect(decodePolicy({ ttlMs: 250, scope: "workflow" })).toEqual({ ttlMs: 250, scope: "flow" })
+  expect(decodePolicy({ ttlMs: 250, scope: "global" })).toEqual({ ttlMs: 250, scope: "shared" })
+})

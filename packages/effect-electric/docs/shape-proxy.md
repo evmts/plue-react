@@ -202,6 +202,12 @@ A request the proxy refuses never reaches Electric:
 
 The proxy calls Electric with `redirect: "manual"`, keeping every other `FetchHttpClient.RequestInit` option the host set, so a fetch transport never follows a redirect with Electric's secret; the redirect, including the status 0 of an opaque one, is a no-store 503. When Electric can't be reached, the proxy answers 502. A defect while deciding the shape or validating row access answers 500 with `x-request-id` and is recorded without its message. `Refused.upstream` identifies a failed host dependency (`database`); other refusals default to `access`. An abandoned shape decision, guarded body read or row-access validation records 499 with `upstream: access` and `outcome: aborted`.
 
+The guard uses the collection's wire checks. Invalid UTF-8 or a change without
+a wire key and a current value containing every declared key column returns
+502 without a cursor. This includes deletes that carry only `old_value`.
+If `allows` or `retryIfDenied` throws, the proxy records one access failure
+and returns 500 with the same request ID.
+
 ## What it records
 
 The proxy records with plain Effect, so the host's own logger, tracer and

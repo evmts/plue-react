@@ -60,3 +60,12 @@ describe("credential redaction", () => {
       .toBe("[REDACTED]")
   })
 })
+
+describe("credential redaction with shared prefixes", () => {
+  it("does not leak the tail of a credential that extends another, in either order", () => {
+    const text = "old=token-a new=token-a-rotated"
+    const expected = "old=[REDACTED] new=[REDACTED]"
+    expect(redact(text, ["token-a", "token-a-rotated"])).toBe(expected)
+    expect(redact(text, ["token-a-rotated", "token-a"])).toBe(expected)
+  })
+})
