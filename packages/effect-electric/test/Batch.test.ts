@@ -55,3 +55,18 @@ test.each([
 ])("rejects incomplete or malformed wire data: %s", (body) => {
   expect(rowsIn(body)).toBeUndefined()
 })
+
+// The control and event schemas ignore excess fields, so only dispatch order keeps a malformed row from passing as one.
+test.each([
+  { key: "a", headers: { control: "up-to-date" } },
+  { headers: { operation: "insert", control: "up-to-date" } },
+  { key: "a", value: { id: "a" }, headers: { event: "move-out", patterns: [] } },
+  { headers: { control: "unknown", event: "move-out", patterns: [] } }
+])("refuses the whole batch when an ambiguous message sits at any position: %j", (ambiguous) => {
+  const row = { key: "b", value: { id: "b" }, headers: { operation: "insert" } }
+  const upToDate = { headers: { control: "up-to-date" } }
+  expect(rowsIn(JSON.stringify([row, upToDate]))).toBe(1)
+  expect(rowsIn(JSON.stringify([ambiguous, row, upToDate]))).toBeUndefined()
+  expect(rowsIn(JSON.stringify([row, ambiguous, upToDate]))).toBeUndefined()
+  expect(rowsIn(JSON.stringify([row, upToDate, ambiguous]))).toBeUndefined()
+})

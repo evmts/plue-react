@@ -142,3 +142,51 @@ describe("Pins reducer (ADR 0170 person-private shard)", () => {
     ).toBe("None")
   })
 })
+
+describe("Pins tombstones", () => {
+  it("refuses late pins after an unpin and lets a newer pin replace the tombstone", () => {
+    const pin: PinCommand = {
+      _tag: "SetPin",
+      conversationId: C1,
+      personId: "person-1",
+      messageId: M1,
+      changedAt: "2026-11-27T10:00:01.000Z",
+      atMs: 1000
+    }
+    const unpin: PinCommand = {
+      ...pin,
+      messageId: null,
+      changedAt: "2026-11-27T10:00:05.000Z",
+      atMs: 5000
+    }
+    const cleared = apply(emptyPins, unpin, 1, "person-1").state
+
+    // An out-of-order older pin, or a pin tied with the unpin, cannot resurrect the cleared pin.
+    expect(decidePin(cleared, pin, "person-1")).toEqual({ _tag: "Refused", reason: "stale_pin" })
+    expect(decidePin(cleared, { ...unpin, messageId: M1 }, "person-1")).toEqual({
+      _tag: "Refused",
+      reason: "stale_pin"
+    })
+
+    // Replaying the unpin itself stays an idempotent zero-event accept.
+    expect(decidePin(cleared, unpin, "person-1")).toEqual({ _tag: "Accepted", events: [] })
+
+    // A strictly newer pin replaces the tombstone instead of adding a second entry.
+    const repin: PinCommand = {
+      ...pin,
+      messageId: M2,
+      changedAt: "2026-11-27T10:00:05.001Z",
+      atMs: 5001
+    }
+    expect(apply(cleared, repin, 2, "person-1").state.entries).toEqual([
+      {
+        conversationId: C1,
+        personId: "person-1",
+        messageId: M2,
+        changedAt: "2026-11-27T10:00:05.001Z",
+        atMs: 5001,
+        hubSeq: 2
+      }
+    ])
+  })
+})

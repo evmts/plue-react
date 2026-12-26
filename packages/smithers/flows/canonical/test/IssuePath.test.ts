@@ -86,3 +86,12 @@ describe("firstPath", () => {
     expect(firstPath(new Schema.SchemaError(issue))).toBe("$" + ".field".repeat(segments.length))
   })
 })
+
+describe("firstPath", () => {
+  it("preserves segment order across pointers and distinguishes indices from string keys", () => {
+    const leaf = new SchemaIssue.InvalidType(Schema.String.ast)
+    const field = new SchemaIssue.Pointer(["0", "name"], leaf)
+    const issue = new SchemaIssue.Pointer(["items", 0], field)
+    expect(firstPath(new Schema.SchemaError(issue))).toBe("$.items[0][\"0\"].name")
+  })
+})
