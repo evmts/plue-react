@@ -3885,6 +3885,39 @@ describe("retained module completion evidence", () => {
     }
   )
 
+  it("retries when native polling clears the wait at the first writer transaction", async () => {
+    const record = recorder()
+    let transactions = 0
+    let cleared = false
+    const receipt = await withExecutor(record, {
+      reenterModules: [flowId],
+      runtime: { getRun: () => Effect.succeed({ ...launchInput.run, status: "parked", planId }) },
+      engineState: {
+        waiting: () =>
+          Effect.sync(() => {
+            if (transactions === 1 && !cleared) {
+              cleared = true
+              return Option.none()
+            }
+            return Option.some(eventWait)
+          })
+      },
+      notifications: { pending: () => Effect.succeed([]) },
+      runs: { get: () => Effect.succeed(child) },
+      journal: {
+        transact: (effect) =>
+          Effect.suspend(() => {
+            transactions++
+            return effect
+          }),
+        entries: () => Effect.succeed({ entries: [retainedEntry()], hasMore: false })
+      }
+    }, (executor) => executor.requestComplete!({ runId, receiptId: "owner-merged" }))
+    expect(receipt).toEqual({ _tag: "Accepted", receiptId: "owner-merged", runId })
+    expect(transactions).toBe(2)
+    expect(record.journaled.map((entry) => entry.eventType)).toEqual(["control.module.completion-requested"])
+  })
+
   it("observes terminal settlement while waiting for the durable condition", async () => {
     const record = recorder()
     let following = false

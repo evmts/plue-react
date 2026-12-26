@@ -954,6 +954,82 @@ ctx.done(typeof answer === "string" ? "child said " + answer : JSON.stringify(an
 
   it.each(
     [
+      {
+        name: "answers on its primary when a fallback cannot be resolved",
+        refused: [],
+        missing: ["anthropic:b", "anthropic:c"],
+        resolved: ["anthropic:a"],
+        output: "child said from anthropic:a"
+      },
+      {
+        name: "skips a fallback that cannot be resolved for the next one",
+        refused: ["anthropic:a"],
+        missing: ["anthropic:b"],
+        resolved: ["anthropic:a", "anthropic:b", "anthropic:c"],
+        output: "child said from anthropic:c"
+      },
+      {
+        name: "fails naming the fallbacks that could not be resolved",
+        refused: ["anthropic:a"],
+        missing: ["anthropic:b", "anthropic:c"],
+        resolved: ["anthropic:a", "anthropic:b", "anthropic:c"],
+        output: "unavailable fallback seats: anthropic:b: anthropic:b has no credential; " +
+          "anthropic:c: anthropic:c has no credential"
+      }
+    ] as ReadonlyArray<{
+      readonly name: string
+      readonly refused: ReadonlyArray<string>
+      readonly missing: ReadonlyArray<string>
+      readonly resolved: ReadonlyArray<string>
+      readonly output: string
+    }>
+  )("resolves a child's declared fallbacks on demand: $name", async ({ missing, output, refused, resolved }) => {
+    const answering = childSeats([])
+    const asked: Array<string> = []
+    const { settled } = await nested({
+      child: ["ctx.done(\"never asked\")"],
+      entries: [
+        new Descriptor.FlowDescriptor({
+          ...worker,
+          model: Option.some(["anthropic:a", "anthropic:b", "anthropic:c"])
+        })
+      ],
+      seats: SeatResolver.make({
+        resolve: (id, declaredRole) =>
+          Effect.suspend(() => {
+            asked.push(id)
+            // Every seat of the list is resolved for the role the list is under.
+            expect(declaredRole).toBe("anthropic:a")
+            if (missing.includes(id)) {
+              return Effect.fail(new Seat.SeatUnresolved({ seat: id, message: `${id} has no credential` }))
+            }
+            return Effect.map(answering.resolve(id), (seat) =>
+              refused.includes(id)
+                ? Seat.make({
+                  ...seat,
+                  model: Model.make({
+                    stream: () =>
+                      Stream.fail(
+                        new ModelError.ModelError({
+                          code: "out_of_credit",
+                          message: "empty",
+                          httpStatus: 402,
+                          quotaScope: "model"
+                        })
+                      )
+                  })
+                })
+                : seat)
+          })
+      })
+    })
+
+    expect(asked).toEqual(resolved)
+    expect(completedOutput(settled)).toContain(output)
+  })
+
+  it.each(
+    [
       ["ends its frames without an answer", { child: [keepGoing] }, "without calling ctx.done"],
       [
         "fails its model call",

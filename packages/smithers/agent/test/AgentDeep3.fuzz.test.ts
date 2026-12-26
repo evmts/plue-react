@@ -19,6 +19,8 @@ import * as ModelRequest from "@smthrs/model/ModelRequest"
 import * as Registry from "@smthrs/registry/Registry"
 import * as RegistryError from "@smthrs/registry/RegistryError"
 import { Arbitrary, Context, Effect, Layer, Logger, Option, Result, Schema, Stream } from "effect"
+import * as EffectDigest from "effect/crypto/Digest"
+import * as SecureRandom from "effect/crypto/SecureRandom"
 import * as FileSystem from "effect/FileSystem"
 import * as Path from "effect/Path"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
@@ -193,6 +195,8 @@ describe("@smthrs/agent Deep3 Fuzz (PromptChild, PromoteFlows, MemoryMine, Stand
             const evalSvc = yield* Evaluator.Evaluator.pipe(Effect.provide(Evaluator.layerUnavailable()))
             const services = Context.make(FlowRuntime.FlowRuntime, {} as any).pipe(
               Context.add(FlowRuntime.FlowInstance, {} as any),
+              Context.add(EffectDigest.Digest, {} as any),
+              Context.add(SecureRandom.SecureRandom, {} as any),
               Context.add(Sandbox.Sandbox, {} as any),
               Context.add(Budget.Budget, budgetSvc),
               Context.add(QuotaPolicy.QuotaClassifier, QuotaPolicy.makeDefault()),

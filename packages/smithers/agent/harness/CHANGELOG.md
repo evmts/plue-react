@@ -22,6 +22,10 @@
 
 ### Fixed
 
+- `EngineLike.DurableSchema` requires service-free encoding as well as
+  decoding. A record boundary must support both writing and replaying its
+  success value without an additional service.
+
 - A completion returned for unread calls presents their results as escaped
   untrusted data, so flow output cannot close its boundary or pose as harness
   instructions. Transcript replay preserves the same boundary.

@@ -58,14 +58,16 @@ should return `quotaScope: "account"`. No model name or scope is inferred from
 provider prose. Models sharing a provider quota bucket can each report that
 bucket's limit; the engine does not guess model-family membership.
 
-`AgentAction` resolves a fallback seat only when the run reaches it. A fallback
+`AgentAction`, `AgentSession` and a markdown child that declares its own
+`model:` list resolve a fallback seat only when the run reaches it. A fallback
 the host cannot resolve, such as one with no API key, is skipped for the next.
-If no seat answers, the step fails with the last provider error as its `cause`
-and names the unavailable fallbacks in its message.
+The first seat of the list must resolve: a session refuses the launch without
+it. If no seat answers, the run fails with the last provider error as its
+`cause` and names the unavailable fallbacks in its message.
 
 Each model call records whether a fallback it reached was available. A resumed
 run skips the fallbacks it skipped before, even if they resolve now. If a
-fallback it recorded as available no longer resolves, the step fails with
+fallback it recorded as available no longer resolves, the run fails with
 `SeatUnresolved` instead of paying another seat for a different answer.
 
 When all seats are cooling, the run waits for the earliest eligible deadline.

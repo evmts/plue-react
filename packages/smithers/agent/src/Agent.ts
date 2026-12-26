@@ -1150,6 +1150,7 @@ const runProductionUnmeasured: Service["run"] = (options) =>
               services: yield* Effect.context<
                 | FlowRuntime.FlowRuntime
                 | FlowRuntime.FlowInstance
+                | (EffectDigest.Digest | SecureRandom.SecureRandom)
                 | Sandbox.Sandbox
                 | Budget.Budget
                 | QuotaPolicy.QuotaClassifier

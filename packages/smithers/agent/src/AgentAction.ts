@@ -62,8 +62,6 @@ import { Journal, JournalEvent, type StepFact } from "@smthrs/journal"
 import type * as MemorySnapshot from "@smthrs/memory/SnapshotRecorder"
 import * as MemorySource from "@smthrs/memory/Source"
 import type * as Evaluator from "@smthrs/model/Evaluator"
-import * as Model from "@smthrs/model/Model"
-import { ModelError } from "@smthrs/model/ModelError"
 import type * as ModelRequest from "@smthrs/model/ModelRequest"
 import * as ObservabilityMetric from "@smthrs/observability/Metric"
 import type { FlowsHooks, PluginInput } from "@smthrs/plugin"
@@ -71,14 +69,12 @@ import type { FlowsConfig } from "@smthrs/plugin/Config"
 import { PluginError } from "@smthrs/plugin/PluginError"
 import { ModelSelection } from "@smthrs/registry/Descriptor"
 import type * as Registry from "@smthrs/registry/Registry"
-import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
 import * as EffectDigest from "effect/crypto/Digest"
 import * as SecureRandom from "effect/crypto/SecureRandom"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import { constant } from "effect/Function"
 import * as Layer from "effect/Layer"
 import * as Metric from "effect/Metric"
 import * as Option from "effect/Option"
@@ -92,14 +88,10 @@ import { EventSink } from "./EventSink.ts"
 import * as FlowEngineLike from "./FlowEngineLike.ts"
 import { agentOutcome } from "./internal/AgentOutcome.ts"
 import { failureJson } from "./internal/FailureJson.ts"
+import * as OnDemandSeat from "./internal/OnDemandSeat.ts"
 import * as QuotaPolicy from "./QuotaPolicy.ts"
 import * as Seat from "./Seat.ts"
-import {
-  contextWindowResolver,
-  contextWindowTokensFor,
-  SeatResolver,
-  type Service as SeatResolverService
-} from "./SeatResolver.ts"
+import { contextWindowResolver, SeatResolver } from "./SeatResolver.ts"
 import * as SeatRouter from "./SeatRouter.ts"
 
 /**
@@ -519,9 +511,6 @@ const structuredOutputCountActivityName = "agent/structured-output-count"
 /** The recorded step that decides one park, so a replay waits the same deadline; suffixed by the session. */
 const quotaParkActivityName = "agent/quota-park"
 
-/** The recorded step that says whether a fallback seat could serve one model call; suffixed by the declared id. */
-const fallbackSeatActivityName = "agent/fallback-seat"
-
 /** The journal source every record this module writes is attributed to. */
 const recordSource = JournalEvent.SourceId.make("/agent/action")
 
@@ -667,110 +656,6 @@ const encodableFailure = (failure: AgentFailure): AgentFailure => {
     code: failure.code,
     message: failure.message,
     cause: failureJson(failure.cause)
-  })
-}
-
-/**
- * The route of a fallback seat nothing has resolved yet. The agent refreshes a
- * seat before it prepares a request on it, so no call reaches this; one that
- * did would fail here, typed, before it reached the seat's model.
- */
-const unresolvedRoute: FlowEngineLike.RouteResolver = {
-  prepare: constant(Effect.fail(new ModelError({ code: "no_route", message: "The fallback seat is not resolved" })))
-}
-
-/**
- * A fallback seat the host resolves only when the run reaches it.
- *
- * `Seat.refresh` is the hook the agent calls before a seat's model call and
- * never for a seat it does not use. The first refresh resolves `id` and turns
- * this record into the resolved seat, so later frames and asks reuse it and
- * can name its route. A seat the host refreshes itself keeps its own refresh.
- * Until then `modelId` and the window are only what the id suggests, and the
- * agent decides nothing on them: it reads cooldowns, spent credit and the
- * request's model off the seat a refresh returned. `id` stays the declared
- * one, because it is material of the key each refresh is given.
- *
- * Whether the seat could serve a call is recorded under that key, because the
- * host's answer can change between a run and its resume. A resumed run skips a
- * seat it recorded as unavailable, even one that resolves now, and so finds
- * the later seat's recorded answer. A seat it recorded as available may hold
- * the recorded answer, and only its route can derive that answer's key. When
- * it no longer resolves, the refresh dies with the `SeatUnresolved`: a typed
- * failure would send the agent's seat loop to the next seat, which would buy a
- * second answer and run its cell over the first one's effects. The ask turns
- * that defect back into the step's typed failure.
- *
- * The attempt is in the key so a call re-issued after a quota park asks the
- * host again. `unavailable` holds why each seat could not serve its last call.
- */
-const onDemandSeat = (
-  seats: SeatResolverService,
-  id: string,
-  declaredRole: string | undefined,
-  unavailable: Map<string, string>,
-  services: Context.Context<
-    FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | EffectDigest.Digest | SecureRandom.SecureRandom
-  >
-): Seat.Seat => {
-  type Refresh = NonNullable<Seat.Seat["refresh"]>
-  const recorded = (live: Refresh): Refresh => (callKey) =>
-    Effect.gen(function*() {
-      let selected: Seat.Seat | undefined
-      const refusal = yield* Action.make({
-        name: `${fallbackSeatActivityName}/${id}`,
-        success: Schema.NullOr(Schema.String),
-        tier: "sealed",
-        // The agent always names the call it refreshes a seat for.
-        idempotencyKey: `${callKey!}/${yield* Action.CurrentAttempt}`,
-        execute: Effect.match(live(callKey), {
-          onFailure: (failure) => failure.message,
-          onSuccess: (seat) => {
-            selected = seat
-            return null
-          }
-        })
-      })
-      if (refusal !== null) {
-        unavailable.set(id, refusal)
-        return yield* new Seat.SeatUnresolved({ seat: id, message: refusal })
-      }
-      unavailable.delete(id)
-      return selected ?? (yield* Effect.orDie(live(callKey)))
-    }).pipe(Effect.provideContext(services))
-  const resolve: Refresh = (callKey) =>
-    Effect.flatMap(seats.resolve(id, declaredRole), (resolved) => {
-      const refresh = resolved.refresh
-      Object.assign(seat, resolved, { id, refresh: refresh === undefined ? undefined : recorded(refresh) })
-      return refresh === undefined ? Effect.succeed(resolved) : refresh(callKey)
-    })
-  const modelId = Seat.modelIdOf(id)
-  const seat: Seat.Seat = {
-    id,
-    modelId,
-    model: Model.makeNoop(),
-    route: unresolvedRoute,
-    contextWindowTokens: contextWindowTokensFor(modelId),
-    refresh: recorded(resolve)
-  }
-  return seat
-}
-
-/**
- * Adds the fallbacks that could not be resolved to the provider failure that
- * needed them. The provider's error stays the cause, so quota and fault
- * classification read the same refusal they would with no fallback declared.
- * `code`, `message` and `cause` are every field a `HarnessError` declares.
- */
-const namingUnavailable = (failure: AgentFailure, unavailable: ReadonlyMap<string, string>): AgentFailure => {
-  if (
-    unavailable.size === 0 || !(failure instanceof HarnessError) || Option.isNone(QuotaPolicy.modelErrorOf(failure))
-  ) return failure
-  const seats = [...unavailable].map(([id, message]) => `${id}: ${message}`).join("; ")
-  return new HarnessError({
-    code: failure.code,
-    message: `${failure.message} (unavailable fallback seats: ${seats})`,
-    cause: failure.cause
   })
 }
 
@@ -1079,7 +964,9 @@ export const implement = <
               FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | EffectDigest.Digest | SecureRandom.SecureRandom
             >()
           )
-          const fallbackSeats = ids.slice(1).map((id) => onDemandSeat(seats, id, declaredRole, unavailable, services))
+          const fallbackSeats = ids.slice(1).map((id) =>
+            OnDemandSeat.make(seats, id, declaredRole, unavailable, services)
+          )
 
           /**
            * One whole cell run, under its own session and prompt.
@@ -1170,13 +1057,9 @@ export const implement = <
                 return { output: outcome.output, value: outcome.value, corrected: outcome.corrected }
               }).pipe(
                 Effect.provideService(FlowEngineLike.Correction, correction),
-                // A resumed run lost a fallback it had recorded: see `onDemandSeat`.
-                Effect.catchCauseIf(
-                  (cause) => Cause.hasDies(cause) && Cause.squash(cause) instanceof Seat.SeatUnresolved,
-                  (cause) => Effect.fail(Cause.squash(cause) as Seat.SeatUnresolved)
-                )
+                OnDemandSeat.failingLost
               )
-            ).pipe(Effect.mapError((failure) => namingUnavailable(failure, unavailable)))
+            ).pipe(Effect.mapError((failure) => OnDemandSeat.naming(failure, unavailable)))
 
           /** Journals one answer the declared schema refused. */
           const rejected = (failure: StructuredOutput.StructuredOutputFailure, attempt: number) =>
