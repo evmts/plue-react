@@ -291,6 +291,15 @@ it("keeps equivalent inferred union order from the real emitter out of the drift
   assert.notEqual(canonicalDeclaration(changed), canonicalDeclaration(alone))
 })
 
+it("refuses a compiler-elided return type even when recording a new API baseline", () => {
+  const declaration = "export declare const make: () => {\n  annotate(): /*elided*/ any;\n};"
+  assert.throws(() => canonicalDeclaration(declaration, "jobs/Agent.d.ts"), /jobs\/Agent\.d\.ts:2: TypeScript elided/)
+  const explicit = declaration.replace("/*elided*/ any", "any")
+  assert.doesNotThrow(() => canonicalDeclaration(explicit))
+  const example = 'export type Example = "/*elided*/ any";'
+  assert.equal(canonicalDeclaration(example), example)
+})
+
 it("canonicalizes inferred member order but keeps every order-sensitive or real change", () => {
   const same = (left, right) => assert.equal(canonicalDeclaration(left), canonicalDeclaration(right))
   const differ = (left, right) => assert.notEqual(canonicalDeclaration(left), canonicalDeclaration(right))

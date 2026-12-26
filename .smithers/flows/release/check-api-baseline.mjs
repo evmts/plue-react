@@ -44,12 +44,18 @@ const declarations = (directory, prefix = "") =>
  * whose text is kept verbatim, so each real signature, export or doc change
  * still differs.
  */
-export const canonicalDeclaration = (text) => {
+export const canonicalDeclaration = (text, file = "api.d.ts") => {
   const source = ts.createSourceFile("api.d.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const byKey = (left, right) => left.key < right.key ? -1 : left.key > right.key ? 1 : 0
   const leading = (node) => text.slice(node.pos, node.getStart(source))
   // A node's full text (leading trivia included) with its children canonical.
   const full = (node) => {
+    // An unnameable recursive type can silently widen to any in consumers.
+    // Reject the compiler marker even when regenerating the baseline.
+    if (node.kind === ts.SyntaxKind.AnyKeyword && leading(node).trim() === "/*elided*/") {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart(source))
+      throw new Error(`${file}:${line + 1}: TypeScript elided a type to any. Export or name the recursive type.`)
+    }
     if (ts.isUnionTypeNode(node)) {
       const types = node.types.map((type) => ({ key: body(type) })).sort(byKey)
       return leading(node) + types.map(({ key }) => key).join(" | ")
@@ -123,7 +129,10 @@ export const apiSurface = (root = repoRoot, declarationRoot = root) =>
         declarations: Object.fromEntries(names.map((file) => {
           const text = readFileSync(join(directory, file), "utf8").replace(/\r\n/g, "\n")
             .replace(/^\/\/# sourceMappingURL=.*$/gm, "").trim()
-          const contents = canonicalDeclaration(normalizeVersionStamp(text, dir, file, manifest.version))
+          const contents = canonicalDeclaration(
+            normalizeVersionStamp(text, dir, file, manifest.version),
+            `${name}/${file}`
+          )
           return [file, createHash("sha256").update(contents).digest("hex")]
         }))
       }]

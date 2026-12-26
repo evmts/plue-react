@@ -803,8 +803,15 @@ export const make = <
   } & BoundaryFlow<typeof flow>
 }
 
-/** The annotated declaration still calls through a child boundary. */
-type BoundaryFlow<F extends { readonly child: unknown }> = {
+/**
+ * An external job declaration that keeps its child-call boundary through
+ * annotation. Export this recursive type so adapters can name it in their
+ * declarations without losing the return type of the annotation methods.
+ *
+ * @category models
+ * @since 1.0.0-rc.30
+ */
+export type BoundaryFlow<F extends { readonly child: unknown }> = {
   readonly call: F["child"]
   annotate<I, S>(key: Context.Key<I, S>, value: S): BoundaryFlow<F>
   annotateMerge<I>(annotations: Context.Context<I>): BoundaryFlow<F>

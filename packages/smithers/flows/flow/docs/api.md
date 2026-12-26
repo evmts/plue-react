@@ -370,7 +370,9 @@ handoffs. Its `toLayer` attaches `start`, `status`, `collect` and `cancel`, and
 optionally `abandon(payload, key)`, which stops a key whose `start` never
 returned a handle.
 `error` declares the full provider failure union. `call` uses a child boundary
-so every job has its own durable identity.
+so every job has its own durable identity. Both `annotate` and `annotateMerge`
+return an `ExternalJob.BoundaryFlow`. The annotated job keeps its typed
+child call, including when you import it through an adapter package.
 
 Providers receive `<job execution id>#g<generation>`. Start must create-or-get
 by that key; Status is read-only and keyed per probe; Collect and Cancel are
