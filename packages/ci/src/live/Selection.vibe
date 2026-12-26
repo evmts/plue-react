@@ -65,6 +65,8 @@ function score(evidence: Evidence): number {
   return risk * (0.5 + evidence.speed / evidence.runs)
 }
 
+const weights = Array.from({ length: 20 }, (_, age) => 0.5 ** (age / 5))
+
 /** Order likely failures for early feedback. Halve evidence every five
  * runs. Give new checks the ordinary queue alongside checks below 10%
  * estimated risk, after allowing for two clean runs of prior evidence.
@@ -73,19 +75,28 @@ function score(evidence: Evidence): number {
  * @category scheduling
  */
 export function priority(history: Observations): Array<string> {
+  const start = Math.max(0, history.length - weights.length)
+  // No check can cross the risk threshold until it fails. Avoid allocating
+  // and scoring every label when the whole window is clean.
+  let last = history.length - 1
+  while (last >= start && !history[last]!.some((job) => job.status === "failed")) last--
+  if (last < start) return []
+
   const stats = new Map<string, Evidence>()
-  const recent = history.slice(-20)
-  for (const [index, run] of recent.entries()) {
-    const weight = 0.5 ** ((recent.length - 1 - index) / 5)
-    for (const { label, status, durationMs = 1000 } of run) {
+  for (let index = start; index < history.length; index++) {
+    const weight = weights[history.length - 1 - index]!
+    for (const { label, status, durationMs = 1000 } of history[index]!) {
       if (status !== "ran" && status !== "failed") continue
-      const stat = stats.get(label) ?? { failures: 0, runs: 0, speed: 0 }
+      let stat = stats.get(label)
+      if (stat === undefined) {
+        stat = { failures: 0, runs: 0, speed: 0 }
+        stats.set(label, stat)
+      }
       stat.runs += weight
       if (status === "failed") stat.failures += weight
       // A one-second task is neutral. Bound each sample before averaging
       // so a single full rebuild cannot dominate subsequent small edits.
       stat.speed += weight / (1 + durationMs / 1000)
-      stats.set(label, stat)
     }
   }
   return [...stats].filter(([, stat]) => stat.failures >= (stat.runs + 2) / 10)

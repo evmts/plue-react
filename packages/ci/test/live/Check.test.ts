@@ -121,6 +121,16 @@ describe("live CI", () => {
     expect(priority([[failed], ...Array.from({ length: 20 }, () => [])])).toEqual([])
   })
 
+  it("counts passes before a failure and ignores non-executions when ranking recent failures", () => {
+    const pass = { label: "//:rare", status: "ran", durationMs: 500 } as const
+    const fail = { ...pass, status: "failed" } as const
+    const recent = { ...fail, label: "//:recent" }
+    const clean = Array.from({ length: 18 }, () => [pass])
+    expect(priority(clean)).toEqual([])
+    expect(priority([...clean, [fail, recent], [pass, { ...recent, status: "hit" }]])).toEqual(["//:recent"])
+    expect(priority([[fail], [pass, { ...recent, status: "skipped" }]])).toEqual(["//:rare"])
+  })
+
   it("reuses validated affected plans and falls back safely for older smthrs", async () => {
     const root = makeOwnWith("true")
     const head = git(root, "rev-parse", "HEAD").trim()
