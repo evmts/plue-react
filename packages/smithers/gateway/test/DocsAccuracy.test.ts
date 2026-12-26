@@ -39,13 +39,15 @@ describe("the package docs", () => {
   }
   const peers = Object.keys(manifest.peerDependencies).sort()
 
-  it.each(["README.md", "docs/api.md"])("%s names exactly the declared peers", (file) => {
+  it.each(["README.md", "docs/api.md"])("%s names exactly the declared peers and ranges", (file) => {
     const lead = leadParagraph(file)
-    const named = [...lead.matchAll(/`(@?[\w./-]+)`/g)].map((match) => match[1] as string)
-      .filter((name) => name === "effect" || name.startsWith("@effect/"))
-    expect([...new Set(named)].sort()).toEqual(peers)
+    const named = [...lead.matchAll(/`((?:effect|@effect\/[\w./-]+)(?:@[^`]+)?)`/g)].map((match) => match[1]!)
+    expect([...new Set(named)].sort()).toEqual(peers.map((peer) => `${peer}@${manifest.peerDependencies[peer]}`))
     for (const [peer, meta] of Object.entries(manifest.peerDependenciesMeta ?? {})) {
-      if (meta.optional === true) expect(lead).toMatch(new RegExp(`\`${peer}\`[^.]*optional`))
+      if (meta.optional === true) {
+        const spec = `\`${peer}@${manifest.peerDependencies[peer]}\``
+        expect(lead.split(spec)[1]).toMatch(/^[^.]*optional/)
+      }
     }
   })
 

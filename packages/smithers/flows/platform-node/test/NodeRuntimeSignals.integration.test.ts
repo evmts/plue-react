@@ -156,7 +156,7 @@ describe.skipIf(process.platform === "win32")("a signalled host", () => {
   }, 120_000)
 
   it.each([0, 1000])("leaves when a graceful shutdown outlasts its %i ms deadline", async (shutdownTimeoutMs) => {
-    const filename = join(directory, "deadline", "runtime.sqlite")
+    const filename = join(directory, `deadline-${shutdownTimeoutMs}`, "runtime.sqlite")
 
     const result = await shutdown(filename, "deadline-signal", "SIGTERM", {
       hang: true,

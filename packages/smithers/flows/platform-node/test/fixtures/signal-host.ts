@@ -14,6 +14,7 @@
  * the runtime deadline after the run is released.
  */
 import { Action, Flow, Interpreter, RunStore as RunStorePackage } from "@smthrs/flows"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
@@ -42,6 +43,10 @@ const Host = Flow.make("flows/signal/host", {
   body: (payload) => Probe.call(payload)
 })
 
+// A running database row can precede action dispatch. Signal only after the
+// interrupt handler is installed, or a stalled shutdown can look graceful.
+const started = Deferred.makeUnsafe<void>()
+
 /**
  * A body that cannot be shut down.
  *
@@ -49,10 +54,13 @@ const Host = Flow.make("flows/signal/host", {
  * never returns is a finalizer that never returns, which is exactly the
  * shutdown a host has to be able to walk away from.
  */
-const probe = () =>
-  hang
-    ? Effect.as(Effect.sleep("10 minutes"), "woke").pipe(Effect.onInterrupt(() => Effect.never))
-    : Effect.as(Effect.sleep("10 minutes"), "woke")
+const probe = () => {
+  const wait = Deferred.succeed(started, undefined).pipe(
+    Effect.andThen(Effect.sleep("10 minutes")),
+    Effect.as("woke")
+  )
+  return hang ? wait.pipe(Effect.onInterrupt(() => Effect.never)) : wait
+}
 
 const flows = Interpreter.layer(Host).pipe(
   Layer.provideMerge(Probe.toLayer(probe)),
@@ -73,6 +81,7 @@ const program = Effect.gen(function*() {
     Effect.exit(Host.execute({ what: "sleep" }, { executionId })),
     { startImmediately: true }
   )
+  yield* Deferred.await(started)
   let row = yield* runs.get(executionId)
   for (let attempt = 0; attempt < 400 && row.status !== "running"; attempt++) {
     yield* Effect.sleep("25 millis")
