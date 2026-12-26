@@ -38,8 +38,7 @@ const history = (): History => ({
   published: new Map()
 })
 
-const remember = (run: History, input: ActionExecuteOptions, id: string, attempt: Attempt) => {
-  run.attempts.set(id, attempt)
+const rememberAttempt = (run: History, input: ActionExecuteOptions) => {
   run.latest.set(input.key, Math.max(run.latest.get(input.key) ?? 0, input.attempt))
 }
 
@@ -125,7 +124,8 @@ export const makeMemoryActions = (serialization: RpcSerialization.RpcSerializati
           }
           if (prior?.result && prior.createdAtMs !== undefined &&
             (policy?.ttlMs === undefined || clock.currentTimeMillisUnsafe() - prior.createdAtMs <= policy.ttlMs)) {
-            remember(run, input, id, prior)
+            rememberAttempt(run, input)
+            run.attempts.set(id, prior)
             return Effect.succeed(prior.result)
           }
 
@@ -142,13 +142,16 @@ export const makeMemoryActions = (serialization: RpcSerialization.RpcSerializati
           const execute = Effect.andThen(prepare, () => runBody(instance, input, serialization))
           return restore(execute).pipe(
             Effect.onExit((exit) => {
-              if (Exit.isSuccess(exit) && exit.value._tag !== "Suspended") {
-                owner.result = exit.value
-                remember(run, input, id, owner)
+              if (Exit.isSuccess(exit)) {
+                // A parked retry has already paid its backoff. Resume that
+                // attempt, but never replay a suspension as a cached result.
+                rememberAttempt(run, input)
+                if (exit.value._tag !== "Suspended") owner.result = exit.value
                 if (exit.value._tag === "Complete" && Exit.isSuccess(exit.value.exit)) {
                   owner.createdAtMs = clock.currentTimeMillisUnsafe()
                 }
-              } else run.attempts.delete(id)
+              }
+              if (owner.result === undefined) run.attempts.delete(id)
               if (cacheId !== undefined && owner.createdAtMs === undefined && cache.get(cacheId) === owner) {
                 cache.delete(cacheId)
                 run.published.delete(cacheId)

@@ -104,8 +104,7 @@ type Dispatch = Effect.Effect<Result, FlowRuntime.FlowCycleDetected | FlowRuntim
 
 /**
  * One `execute` call following its lineage. The linked-cancellation finalizer
- * reads `lineage` and `settled` when it runs, so it addresses the round being
- * dispatched and sees that round's latest settlement.
+ * reads the current round and whether it still needs cancellation when it runs.
  *
  * @private
  */
@@ -124,8 +123,21 @@ interface Follower {
   /** The caller's ceilings, then every ceiling a handoff added. */
   capabilityCeilings: CapabilitySet.CapabilitySet["groups"]
   lineage: LineageRound
-  settled: Option.Option<Result>
+  cancelOnInterrupt: boolean
 }
+
+/** A refused join gives the parent no ownership of the run already using that id. */
+const observeAdmission = <A, E, R>(follower: Follower, request: Effect.Effect<A, E, R>) =>
+  follower.parent === undefined ? request : Effect.onError(request, (cause) => {
+    // An interrupted request may already have admitted a child. Only a
+    // definite refusal disarms cancellation while the request is outstanding.
+    const error = Cause.squash(cause)
+    if (
+      error instanceof FlowRuntime.ExecutionIdentityConflict || error instanceof FlowRuntime.FlowCycleDetected ||
+      error instanceof FlowNotRegistered
+    ) follower.cancelOnInterrupt = false
+    return Effect.void
+  })
 
 /**
  * Dispatches the lineage's current round. `previousExecutionId` is set only on
@@ -134,7 +146,7 @@ interface Follower {
  */
 const dispatch = (follower: Follower, previousExecutionId?: string, follow = false): Dispatch => {
   const step = follower.lineage
-  return follower.options.execute(step.flow, {
+  return observeAdmission(follower, follower.options.execute(step.flow, {
     executionId: step.executionId,
     payload: step.payload,
     discard: false,
@@ -142,7 +154,7 @@ const dispatch = (follower: Follower, previousExecutionId?: string, follow = fal
     round: previousExecutionId === undefined ? step.round : { ...step.round, previousExecutionId },
     ...(step.deadline === undefined ? {} : { lineageDeadline: step.deadline }),
     ...(follow ? { follow } : {})
-  }).pipe(CapabilitySet.attenuateGroups(follower.capabilityCeilings))
+  })).pipe(CapabilitySet.attenuateGroups(follower.capabilityCeilings))
 }
 
 /**
@@ -174,11 +186,7 @@ const cancelRound = (follower: Follower) =>
 
 /** Cancels the lineage when its calling flow was interrupted before the lineage completed. */
 const linkCancellation = (follower: Follower, parent: Instance) =>
-  Effect.addFinalizer(() => {
-    const settled = follower.settled
-    if (!parent.interrupted || (Option.isSome(settled) && settled.value._tag === "Complete")) return Effect.void
-    return cancelRound(follower)
-  })
+  Effect.addFinalizer(() => parent.interrupted && follower.cancelOnInterrupt ? cancelRound(follower) : Effect.void)
 
 /**
  * Awaits one dispatched round. A caller that awaits the lineage as one of its
@@ -305,8 +313,8 @@ const followLineage = Effect.fnUntraced(function*(follower: Follower, first: Dis
   let current = first
   while (true) {
     const settled = yield* settle(follower, current)
-    follower.settled = Option.some(settled)
     if (settled._tag === "Complete") {
+      follower.cancelOnInterrupt = false
       const exit = settled.exit
       // A target promises its own result. The caller still holds the
       // origin's contract, even across several different declarations.
@@ -342,13 +350,13 @@ const followLineage = Effect.fnUntraced(function*(follower: Follower, first: Dis
  */
 const submit = Effect.fnUntraced(function*(follower: Follower, first: Dispatch) {
   const { executionId, lineage, origin } = follower
-  yield* follower.options.execute(origin, {
+  yield* observeAdmission(follower, follower.options.execute(origin, {
     executionId,
     payload: lineage.payload,
     discard: true,
     parent: follower.parent,
     round: lineage.round
-  })
+  }))
   const scope = follower.declarations.get(origin._tag)?.at(-1)?.scope ?? (yield* Effect.scope)
   yield* Effect.forkIn(
     followLineage(follower, first).pipe(
@@ -416,7 +424,7 @@ export const makeExecute = (options: Encoded, declarations: Declarations) =>
       suspendedRetryPolicy: opts.suspendedRetryPolicy ?? RetryPolicy.defaultRetryPolicy,
       capabilityCeilings: ceilings.groups,
       lineage: { flow: self as Flow.Any, executionId, payload: opts.payload as object, round },
-      settled: Option.none()
+      cancelOnInterrupt: true
     }
     if (parent !== undefined) yield* linkCancellation(follower, parent)
     // A discarded execution is admitted by `submit`, so its follower's first

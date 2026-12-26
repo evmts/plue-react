@@ -1,7 +1,8 @@
-import { expect } from "@effect/vitest"
+import { expect, it } from "@effect/vitest"
 import { Flow, FlowRuntime } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Cause, Context, Effect, Exit, Option, Schema, SchemaGetter } from "effect"
+import { roundMismatch } from "../src/FlowEngine/RoundIdentity.ts"
 import { FlowEngine } from "../src/index.ts"
 import { effect } from "./Harness.ts"
 
@@ -61,6 +62,21 @@ for (const failure of [false, true]) {
       } else expect(good).toEqual(Exit.succeed(7))
     })).pipe(Effect.provide(FlowEngine.layerMemory)))
 }
+
+it("accepts a poll's omitted predecessor but refuses a conflicting handoff position", () => {
+  const root = FlowEngine.Round.initial("origin")
+  const poll = { ...root, ordinal: 1 }
+  const handoff = { ...poll, previousExecutionId: "origin" }
+  expect(roundMismatch(handoff, handoff)).toBeUndefined()
+  expect(roundMismatch(handoff, poll)).toBeUndefined()
+  expect(roundMismatch(handoff, FlowEngine.Round.initial("other")))
+    .toEqual({ field: "lineage", expected: "origin", actual: "other" })
+  expect(roundMismatch(handoff, root)).toEqual({ field: "round", expected: "1", actual: "0" })
+  expect(roundMismatch(handoff, { ...poll, previousExecutionId: "other" }))
+    .toEqual({ field: "parent", expected: "origin", actual: "other" })
+  expect(roundMismatch(root, { ...root, previousExecutionId: "other" }))
+    .toEqual({ field: "parent", expected: "no parent", actual: "other" })
+})
 
 effect("a successor can be polled but cannot be admitted as a new root", () =>
   Effect.scoped(Effect.gen(function*() {

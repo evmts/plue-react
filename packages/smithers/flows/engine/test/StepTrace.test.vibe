@@ -152,6 +152,7 @@ it.live.each([
 })
 
 it.live.each(["defect", "interrupt"] as const)("a sink %s cannot replace the action's failure", effect (fault) => {
+  const states = try Ref.make<ReadonlyArray<StepTrace.Event["state"]>>([])
   const registration = Layer.effectDiscard(effect {
     const engine = try FlowRuntime.FlowRuntime
     try engine.register(Failed, effect () => {
@@ -161,13 +162,35 @@ it.live.each(["defect", "interrupt"] as const)("a sink %s cannot replace the act
   })
     |> Layer.provideMerge(%, FlowEngine.layerMemory)
     |> Layer.provide(%, NodeCrypto.layer)
-  const observer: StepTrace.Sink.Shape = { emit: (event) => event.state === "failed"
-    ? fault === "defect" ? die("private observer defect") : Effect.interrupt
-    : Effect.void }
+  const observer: StepTrace.Sink.Shape = { emit: effect (event) => {
+    try Ref.update(states, (seen) => [...seen, event.state])
+    if (event.state === "failed") try (fault === "defect" ? die("private observer defect") : Effect.interrupt)
+  } }
   provide registration, StepTrace.Sink = observer {
     const engine = try FlowRuntime.FlowRuntime
-    const result = try exit(engine.execute(Failed, { payload: {}, executionId: "observer-failed" }))
+    const executionId = "observer-failed"
+    const run = effect () => {
+      const outcome = try exit(engine.execute(Failed, { payload: {}, executionId }))
+      return try Effect.try(() => {
+        // Check dispatch metadata separately from the declared failure. A
+        // bare Exit.fail has neither the action span nor its failure site.
+        expect(Exit.isFailure(outcome)).toBe(true)
+        if (Exit.isSuccess(outcome)) return outcome
+        expect(outcome.cause.reasons).toHaveLength(1)
+        const reason = outcome.cause.reasons[0]!
+        expect(Context.getOrUndefined(Cause.reasonAnnotations(reason), FlowEngine.FailureSite))
+          .toEqual({ executionId, action: "trace/fail", attempts: 1 })
+        return Cause.isFailReason(reason) ? Exit.fail(reason.error) : outcome
+      })
+    }
+    const result = try run()
     try Effect.try(() => expect(result).toEqual(Exit.fail("action failure")))
+    const replay = try run()
+    const recorded = try Ref.get(states)
+    try Effect.try(() => {
+      expect(replay).toEqual(result)
+      expect(recorded).toEqual(["running", "failed"])
+    })
   }
 })
 

@@ -4,6 +4,7 @@ import { Flow, FlowRuntime } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Scheduler, Schema, Scope } from "effect"
 import { TestClock } from "effect/testing"
+import { makeRegistrationGate } from "../src/FlowEngine/RegistrationGate.ts"
 import { effect } from "./Harness.ts"
 import { scriptedEngine } from "./ScriptedEngine.ts"
 
@@ -37,6 +38,35 @@ const expectUnregistered = (flow: ReturnType<typeof makeFlow>, executionId: stri
   })
 
 describe("flow registration ownership", () => {
+  effect("cancelling a nested waiter preserves a sibling's dependency until it leaves", () =>
+    Effect.gen(function*() {
+      const admit = makeRegistrationGate()
+      const held = yield* Deferred.make<void>()
+      const check = yield* Deferred.make<void>()
+      const parent = admit("parent", Effect.gen(function*() {
+        const owner = yield* admit("child", Effect.gen(function*() {
+          yield* Deferred.succeed(held, undefined)
+          yield* Deferred.await(check)
+          return yield* Effect.exit(admit("parent", Effect.void))
+        })).pipe(Effect.forkChild)
+        yield* Deferred.await(held)
+        const sibling = yield* admit("child", Effect.void).pipe(Effect.forkChild({ startImmediately: true }))
+        yield* Fiber.interrupt(sibling)
+        const cancelled = yield* Fiber.await(sibling)
+        expect(Exit.isFailure(cancelled) && Cause.hasInterruptsOnly(cancelled.cause)).toBe(true)
+        yield* Deferred.succeed(check, undefined)
+        return yield* Fiber.join(owner)
+      }))
+      const run = yield* parent.pipe(Effect.timeout("1 second"), Effect.forkChild)
+      yield* TestClock.adjust("1 second")
+      const refused = yield* Fiber.join(run)
+      expect(Exit.isFailure(refused) && Cause.squash(refused.cause)).toMatchObject({
+        _tag: "@smthrs/engine/RegistrationFault",
+        flowName: "parent"
+      })
+      expect(yield* admit("child", admit("parent", Effect.succeed("released")))).toBe("released")
+    }))
+
   effect("a synchronous registration defect leaves no declaration in a live scope", () =>
     Effect.scoped(Effect.gen(function*() {
       const memory = yield* FlowRuntime.FlowRuntime

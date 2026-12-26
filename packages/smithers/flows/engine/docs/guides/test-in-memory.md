@@ -112,8 +112,8 @@ Its limits are the honest boundary of what an in-memory test can prove:
   is held for at most 1,024 such execution ids.
 - Memory implements `actionRetryOrigin`, `actionLatestAttempt`, and
   `actionSnapshot`. Each execution keeps its first attempt time, highest
-  settled attempt, and earliest compensable snapshot across parks. Only a
-  durable engine such as [`@smthrs/engine-store`](/api/engine-store) can
+  settled or suspended attempt, and earliest compensable snapshot across
+  parks. Only a durable engine such as [`@smthrs/engine-store`](/api/engine-store) can
   recover them after a restart. Memory omits `recordNode` and `nodeRecordBytes`.
 - With a cache environment, shared sealed successes can cross runs. Flow
   scope limits reuse to one flow tag and run scope to one execution. A

@@ -26,6 +26,7 @@ import { makeInstance } from "./FlowInstance.ts"
 import { makeUnsafe } from "./make.ts"
 import { makeMemoryActions } from "./MemoryActions.ts"
 import type * as Round from "./Round.ts"
+import { roundMismatch } from "./RoundIdentity.ts"
 import { FlowNotRegistered } from "./Trampoline.ts"
 
 export { ExecutionIdentityConflict } from "@smthrs/flow/FlowRuntime"
@@ -867,23 +868,14 @@ const refuseJoin = Effect.fnUntraced(function*(
   options: ExecuteOptions,
   requested: CapabilitySet.CapabilitySet["groups"]
 ) {
-  const { rootExecutionId, ordinal, previousExecutionId } = options.round
-  const conflict = (field: ExecutionIdentityConflict["field"], expected: string, actual: string) =>
-    Effect.die(new ExecutionIdentityConflict({
+  const mismatch = roundMismatch(state.round, options.round)
+  if (mismatch !== undefined) {
+    return yield* Effect.die(new ExecutionIdentityConflict({
       executionId: options.executionId,
       status: executionStatus(state),
-      field,
-      expected,
-      actual,
-      message: `execution ${options.executionId} has a different trampoline ${field}`
+      ...mismatch,
+      message: `execution ${options.executionId} has a different trampoline ${mismatch.field}`
     }))
-  if (state.rootExecutionId !== rootExecutionId) {
-    return yield* conflict("lineage", state.rootExecutionId, rootExecutionId)
-  }
-  if (state.round.ordinal !== ordinal) return yield* conflict("round", String(state.round.ordinal), String(ordinal))
-  // A poll follower omits the predecessor after the initial handoff dispatch.
-  if (previousExecutionId !== undefined && state.round.previousExecutionId !== previousExecutionId) {
-    return yield* conflict("parent", state.round.previousExecutionId ?? "no parent", previousExecutionId)
   }
   const payload = yield* snapshot(flow, options.payload)
   if (!(yield* samePayload(flow, state.payload, payload))) {
@@ -903,6 +895,11 @@ const publish = (memory: Memory, executionId: string, state: ExecutionState, par
       const error = linkParent(memory, executionId, parent.executionId)
       if (error !== undefined) return Effect.fail(error)
     }
+    // A refused admission owns no lineage. Check for late cancellation
+    // only after validation, in the same turn that publishes the child.
+    state.instance.interrupted = memory.cancelledLineages.has(state.rootExecutionId) ||
+      (parent !== undefined && parentCancelled(memory, parent))
+    if (state.instance.interrupted) memory.cancelledLineages.add(state.rootExecutionId)
     memory.executions.set(executionId, state)
     // Completions and clocks that arrived before this admission are its own from here on.
     for (const id of memory.earlyDeferreds.get(executionId) ?? []) state.deferreds.add(id)
@@ -926,17 +923,11 @@ const install = Effect.fnUntraced(function*(
   requested: CapabilitySet.CapabilitySet["groups"]
 ) {
   const payload = yield* snapshot(flow, options.payload)
-  const rootExecutionId = options.round.rootExecutionId
-  const instance = makeInstance(flow, options.executionId, options.lineageDeadline)
-  const parent = options.parent
-  instance.interrupted = memory.cancelledLineages.has(rootExecutionId) ||
-    (parent !== undefined && parentCancelled(memory, parent))
-  if (instance.interrupted) memory.cancelledLineages.add(rootExecutionId)
   const state: ExecutionState = {
     payload,
     capabilityCeilings: requested,
-    instance,
-    rootExecutionId,
+    instance: makeInstance(flow, options.executionId, options.lineageDeadline),
+    rootExecutionId: options.round.rootExecutionId,
     fiber: undefined,
     bodyFiber: undefined,
     awaited: new Set(),
@@ -946,7 +937,7 @@ const install = Effect.fnUntraced(function*(
   }
   // All asynchronous payload rebuilding now belongs to the driver, inside
   // `Flow.intoResult`.
-  yield* publish(memory, options.executionId, state, parent)
+  yield* publish(memory, options.executionId, state, options.parent)
   return state
 })
 

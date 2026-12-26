@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- The RPC example includes `StoreUnavailable` in its rejection type.
+- Waking a suspended memory retry continues the same attempt without
+  repeating the previous backoff.
+- A rejected child admission no longer leaves a cancellation on an unused
+  id or forwards a cancelled caller's request to an unrelated execution.
 - `PlacedAction.layer` forwards registration options. RPC and HTTP clients
   can retry `StoreUnavailable` with the same id. Parent cancellation reaches
   discarded remote children after acknowledgement.

@@ -1,7 +1,7 @@
 import { describe, expect } from "@effect/vitest"
 import { Action, DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
-import { Cause, Deferred, Effect, Exit, Option, Schema, Scope } from "effect"
+import { Cause, Deferred, Effect, Exit, Logger, Option, Schema, Scope } from "effect"
 import { FlowEngine } from "../src/index.ts"
 import { effect, pollUntil } from "./Harness.ts"
 
@@ -24,6 +24,36 @@ const acquire = (events: Array<string>) =>
   })
 
 describe("memory round scopes", () => {
+  effect("a failed parked finalizer warns once and does not replace the next round's result", () => {
+    const warnings: Array<unknown> = []
+    const logger = Logger.make((entry) => {
+      if (entry.logLevel === "Warn") warnings.push(entry.message)
+    })
+    let releases = 0
+    return Effect.gen(function*() {
+      yield* Effect.scoped(Effect.gen(function*() {
+        const engine = yield* FlowRuntime.FlowRuntime
+        const flow = declare("cleanup")
+        yield* engine.register(flow, () =>
+          Effect.gen(function*() {
+            if (releases > 0) return 42
+            yield* Flow.addFinalizer(() => Effect.suspend(() => {
+              releases++
+              return Effect.die("cleanup failed")
+            }))
+            return yield* Flow.suspend(yield* FlowRuntime.FlowInstance)
+          }))
+        yield* flow.execute({}, { executionId: "cleanup", discard: true })
+        yield* wait(flow, "cleanup", "Suspended")
+        expect(releases).toBe(0)
+        yield* flow.resume("cleanup")
+        expect(yield* wait(flow, "cleanup", "Complete")).toEqual(Exit.succeed(42))
+      })).pipe(Effect.provide(FlowEngine.layerMemory), Effect.provideService(Logger.CurrentLoggers, new Set([logger])))
+      expect(releases).toBe(1)
+      expect(warnings).toEqual([["A parked flow finalizer failed during release"]])
+    })
+  })
+
   for (const mode of ["running", "parked", "failed"] as const) {
     effect(`cancellation settles a registered ${mode} round and rolls back once`, () =>
       Effect.scoped(Effect.gen(function*() {

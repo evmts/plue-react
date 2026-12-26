@@ -1,7 +1,7 @@
 import { expect } from "@effect/vitest"
 import { Action, Flow, FlowRuntime, RetryPolicy } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
-import { Clock, Effect, Exit, Fiber, Option, Schema } from "effect"
+import { Clock, Deferred, Effect, Exit, Fiber, Option, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { FlowEngine } from "../src/index.ts"
 import { effect, pollUntil } from "./Harness.ts"
@@ -36,6 +36,47 @@ for (const scope of ["run", "flow", "shared"] as const) {
       expect(yield* second.execute({}, { executionId: "three" })).toBe(
         scope === "run" ? 3 : scope === "flow" ? 2 : 1
       )
+    })).pipe(
+      Effect.provide(FlowEngine.layerMemory),
+      Effect.provideService(Action.CurrentCacheEnvironment, environment)
+    ))
+}
+
+for (const failure of [false, true]) {
+  effect(`a waiting run shares only a successful cache entry (first attempt fails: ${failure})`, () =>
+    Effect.scoped(Effect.gen(function*() {
+      const engine = yield* FlowRuntime.FlowRuntime
+      const entered = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      let calls = 0
+      const action = Action.make({
+        name: "memory-history/pending",
+        idempotencyKey: "input",
+        success: Schema.Number,
+        error: Schema.String,
+        execute: Effect.gen(function*() {
+          const value = ++calls
+          if (value === 1) {
+            yield* Deferred.succeed(entered, undefined)
+            yield* Deferred.await(release)
+            if (failure) return yield* Effect.fail("declined")
+          }
+          return value
+        })
+      })
+      const read = action.pipe(Effect.catch((error) => Effect.succeed(error === "declined" ? -1 : 0)))
+      for (const flow of [first, second]) yield* engine.register(flow, () => Effect.andThen(read, read))
+      const owner = yield* first.execute({}, { executionId: "owner" }).pipe(Effect.forkChild)
+      yield* Deferred.await(entered)
+      const waiter = yield* second.execute({}, { executionId: "waiter" }).pipe(Effect.forkChild)
+      yield* TestClock.adjust(0)
+      expect(waiter.pollUnsafe()).toBeUndefined()
+      expect(calls).toBe(1)
+      yield* Deferred.succeed(release, undefined)
+      expect(yield* Fiber.join(owner)).toBe(failure ? -1 : 1)
+      expect(yield* Fiber.join(waiter)).toBe(failure ? 2 : 1)
+      expect(yield* first.execute({}, { executionId: "later" })).toBe(failure ? 2 : 1)
+      expect(calls).toBe(failure ? 2 : 1)
     })).pipe(
       Effect.provide(FlowEngine.layerMemory),
       Effect.provideService(Action.CurrentCacheEnvironment, environment)

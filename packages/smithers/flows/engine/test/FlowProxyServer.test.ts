@@ -1231,6 +1231,18 @@ effect("both generated clients can retry the same id after a typed recording fai
       const exit = yield* Effect.exit(ask())
       expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({ code: "store_unavailable", executionId })
       expect(yield* ask()).toBe(42)
+
+      const submission = { payload: {}, executionId: `${executionId}-discard` }
+      const discard = () => executionId === "rpc"
+        ? rpc.RecordDiscard(submission)
+        : http.flows.RecordDiscard({ payload: submission })
+      const failure = yield* Effect.flip(discard())
+      expect(failure).toMatchObject({ code: "store_unavailable", executionId: submission.executionId })
+      yield* discard()
+      const value = executionId === "rpc"
+        ? yield* rpc.Record(submission)
+        : yield* http.flows.Record({ payload: submission })
+      expect(value).toBe(42)
     }
   }).pipe(Effect.provide(handlers))
 })
