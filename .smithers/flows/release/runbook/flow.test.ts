@@ -78,5 +78,6 @@ test("a declined publication fails the run as Denied after the candidate is smok
 test("a declined cut runs no step", async () => {
   const { exit, trace } = await release({ version: "1.0.0" }, "runbook-no-cut", "cut")
   assert.ok(Exit.isFailure(exit))
+  assert.match(JSON.stringify(exit.cause), /release\/runbook\/Denied/)
   assert.deepEqual(trace, ["ask release step: cut"])
 })
