@@ -10,6 +10,7 @@ import { Interpreter } from "@smthrs/flow"
 import { Effect, Exit, Layer } from "effect"
 import assert from "node:assert/strict"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { commandRunner, type RunCommand } from "../../release-support/io.ts"
@@ -32,7 +33,9 @@ const execute = (run: RunCommand, payload: typeof Request.Type, executionId: str
 
 /** A real child journals each gate, then exits 1 at `red` or receives the budget watchdog's signal at `killed`. */
 const journal = async (t: TestContext, red: ReadonlyArray<number> = [], killed = -1) => {
-  const root = await mkdtemp(join(import.meta.dirname, ".gates-test-"))
+  // A journal under the source tree becomes an input to concurrent
+  // automation builds and invalidates their cache keys during cleanup.
+  const root = await mkdtemp(join(tmpdir(), "smthrs-gates-test-"))
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(root, "attempted.json"), "[]")
   await writeFile(

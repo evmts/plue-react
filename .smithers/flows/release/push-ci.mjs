@@ -42,7 +42,11 @@ export function pushChecks(source, knownRed) {
     const [{ key, job, step }] = matches
     if (!sharded) {
       if (!job.name || job.strategy || job.name.includes("$")) throw new Error("Unexpected matrix for " + gate.name)
-      expected.push({ gate: gate.name, job: job.name, step })
+      // One invocation may own several explicit checks. They share a step
+      // verdict, but keep their labels in the receipt, including on failure.
+      for (const target of [gate.target, ...(gate.additionalTargets ?? [])]) {
+        expected.push({ gate: gate.name, job: job.name, step, target })
+      }
       continue
     }
     const shards = Array.from({ length: workspaceShards }, (_, i) => i)
@@ -73,9 +77,9 @@ export function inspectPush(repository, sha, checks, read) {
     page.jobs.some((job) => !positive(job.id) || job.run_id !== run.id || job.run_attempt !== run.run_attempt ||
       job.head_sha !== sha)) throw new Error("Incomplete or mismatched job list for " + url)
   const queued = run.status !== "completed" && page.jobs.length === 0
-  const observations = checks.map(({ gate, job, step }) => {
+  const observations = checks.map((base) => {
+    const { job, step } = base
     const matches = page.jobs.filter((item) => item.name === job)
-    const base = { gate, job, step }
     if (matches.length !== 1) return { ...base, state: queued ? "pending" : "missing or ambiguous job" }
     const [item] = matches
     const linked = { ...base, url: url + "/job/" + item.id }

@@ -27,7 +27,8 @@ const shardCommands = (verb) => packageShards.map((shard) =>
  * @typedef {object} ReleaseGate
  * @property {string} name The gate's name in receipts, logs and its results file.
  * @property {"ci" | "test" | "lint" | "build"} verb The `smthrs` verb.
- * @property {string} target The build-graph selection.
+ * @property {string} target The first build-graph selection.
+ * @property {readonly string[]} [additionalTargets] Other required targets in the same invocation.
  * @property {number} [jobs] An explicit `--jobs` bound; omitted for the default.
  * @property {boolean} [releaseOnly] No corresponding main-push step. Runs in the release workflow.
  * @property {readonly string[]} [ciCommands] Exact CI commands selected by this gate's recursive target. New commands require an explicit inventory decision.
@@ -76,16 +77,25 @@ export const releaseGates = [
   { name: "Landing helper", verb: "test", target: "//.smithers/flows:land" },
   { name: "Landing helper end to end", verb: "test", target: "//.smithers/flows:landCommit" },
   { name: "GitHub triage publisher", verb: "test", target: "//.smithers/flows:triagePublish" },
-  { name: "Release manifest", verb: "test", target: "//.smithers/flows:packManifest" },
-  { name: "Changelog generator", verb: "test", target: "//.smithers/flows:changelog" },
-  { name: "Release cut", verb: "test", target: "//.smithers/flows:releaseCut" },
-  { name: "Release candidate suites", verb: "test", target: "//.smithers/flows:releaseSuite" },
-  { name: "Release publication integrity", verb: "test", target: "//.smithers/flows:releaseIntegrity" },
+  // Plan the independent release tests together. Bound the nested Node
+  // runners and keep the real registry and packed consumer checks separate.
+  {
+    name: "Release tooling tests",
+    verb: "test",
+    target: "//.smithers/flows:packManifest",
+    additionalTargets: [
+      "//.smithers/flows:changelog",
+      "//.smithers/flows:releaseCut",
+      "//.smithers/flows:releaseSuite",
+      "//.smithers/flows:releaseIntegrity",
+      "//.smithers/flows:npmDedupeUnit",
+      "//.smithers/flows:releaseTools",
+      "//.smithers/flows:releaseSteps"
+    ],
+    jobs: 2
+  },
   { name: "Release smoke", verb: "test", target: "//.smithers/flows:releaseSmoke" },
   { name: "npm consumer dedupe", verb: "test", target: "//.smithers/flows:npmDedupe" },
-  { name: "npm consumer dedupe cells", verb: "test", target: "//.smithers/flows:npmDedupeUnit" },
-  { name: "Release tools and host recorders", verb: "test", target: "//.smithers/flows:releaseTools" },
-  { name: "Release step flows", verb: "test", target: "//.smithers/flows:releaseSteps" },
   { name: "Repository flows", verb: "test", target: "//.smithers/flows:pack" },
   { name: "Judge egress", verb: "test", target: "//.smithers/flows:egress" },
   { name: "Coding host size", verb: "test", target: "//.smithers/flows:codingHostSize" },
@@ -243,6 +253,7 @@ export const releaseGateExclusions = [
 export const releaseGateArgs = (gate, { resultsFile } = {}) => [
   gate.verb,
   gate.target,
+  ...(gate.additionalTargets ?? []),
   ...(gate.jobs === undefined ? [] : ["--jobs", String(gate.jobs)]),
   ...(resultsFile === undefined ? [] : ["--results-file", resultsFile]),
   "--verbose"
@@ -260,13 +271,13 @@ export const releaseGateResultsFile = (directory, gate) =>
   `${directory}/${gate.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.json`
 
 /**
- * The gate as a workflow spells it: single-quoted target, explicit `--jobs`.
+ * The gate as a workflow spells it: single-quoted targets, explicit `--jobs`.
  *
  * @param {ReleaseGate} gate
  * @returns {string}
  */
 export const releaseGateCommand = (gate) =>
-  `pnpm exec smthrs ${gate.verb} '${gate.target}'${gate.jobs === undefined ? "" : ` --jobs ${gate.jobs}`} --verbose`
+  `pnpm exec smthrs ${releaseGateArgs(gate).map((arg) => arg.startsWith("//") ? `'${arg}'` : arg).join(" ")}`
 
 /**
  * The verb, target and `--jobs` bound of one workflow command, or undefined
@@ -286,9 +297,9 @@ export const parseGateCommand = (command) => {
 }
 
 /**
- * Whether a workflow command runs the gate: the same verb and either the exact
- * target, or a recursive `//dir/...` selection that contains it. A gate with an
- * explicit `--jobs` bound is covered only by a command carrying the same bound,
+ * A workflow command covers a gate when it selects every required target
+ * with the same verb, explicitly or through a recursive selection. An
+ * explicit `--jobs` bound requires the same bound and exact targets,
  * because the bound is part of what the gate promises.
  *
  * Verbs never subsume one another here. `ci` does plan the test targets under
@@ -297,21 +308,21 @@ export const parseGateCommand = (command) => {
  * left unclaimed.
  *
  * @param {string} command A `pnpm exec smthrs …` line from a workflow.
- * @param {Pick<ReleaseGate, "verb" | "target" | "jobs">} gate
+ * @param {Pick<ReleaseGate, "verb" | "target" | "additionalTargets" | "jobs">} gate
  * @returns {boolean}
  */
 export const commandCovers = (command, gate) => {
   const parsed = parseGateCommand(command)
-  if (!parsed || parsed.verb !== gate.verb) return false
-  const { jobs } = parsed
-  return [parsed.target, ...(parsed.additionalTargets ?? [])].some((target) => {
-    if (gate.jobs !== undefined) return target === gate.target && jobs === gate.jobs
-    if (jobs !== undefined) return false
-    if (target === gate.target) return true
-    if (!target.endsWith("/...")) return false
+  if (!parsed || parsed.verb !== gate.verb || parsed.jobs !== gate.jobs) return false
+  const selections = [parsed.target, ...(parsed.additionalTargets ?? [])]
+  /** @param {string} required */
+  const covers = (required) => selections.some((target) => {
+    if (target === required) return true
+    if (gate.jobs !== undefined || !target.endsWith("/...")) return false
     const prefix = target.slice(0, -"/...".length)
-    return gate.target === prefix || gate.target.startsWith(`${prefix}/`) || gate.target.startsWith(`${prefix}:`)
+    return required === prefix || required.startsWith(`${prefix}/`) || required.startsWith(`${prefix}:`)
   })
+  return [gate.target, ...(gate.additionalTargets ?? [])].every(covers)
 }
 
 /**

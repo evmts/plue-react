@@ -592,6 +592,38 @@ test("each host partitions every gate into exactly one run or justified exceptio
   }
 })
 
+test("release tooling shares one plan without losing any target or accepting a partial push", () => {
+  const targets = [
+    "packManifest", "changelog", "releaseCut", "releaseSuite",
+    "releaseIntegrity", "npmDedupeUnit", "releaseTools", "releaseSteps"
+  ].map((name) => "//.smithers/flows:" + name)
+  const gate = releaseGates.find((gate) => gate.target === targets[0])
+  assert.ok(gate)
+  const command = releaseGateCommand(gate)
+  assert.deepEqual(releaseGateArgs(gate, { resultsFile: "report.json" }), [
+    "test", ...targets, "--jobs", "2", "--results-file", "report.json", "--verbose"
+  ])
+  assert.equal(commandCovers(command, gate), true)
+  assert.equal(gateRuns(gate, command), true)
+  const checks = pushChecks(requiredCi, { entries: [] }).filter((row) => row.gate === gate.name)
+  assert.deepEqual(checks.map((row) => row.target), targets)
+  const steps = workflowGateSteps(requiredCi, "scripts")
+  assert.deepEqual(steps.filter((step) => step.name === gate.name), [{ name: gate.name, command }])
+  for (const target of targets) {
+    assert.equal(steps.filter((step) => step.command.includes(`'${target}'`)).length, 1)
+  }
+  for (const omitted of [...targets.map((target) => ` '${target}'`), " --jobs 2"]) {
+    const partial = command.replace(omitted, "")
+    assert.equal(commandCovers(partial, gate), false, partial)
+    const copy = structuredClone(linux)
+    const step = copy.jobs.scripts.steps.find((step) => step.name === gate.name)
+    step.run = step.run.replace(omitted, "")
+    const source = stringify(copy)
+    assert.deepEqual(missingFor("scripts", source), reported("scripts", gate.name, partial))
+    assert.throws(() => pushChecks(source, { entries: [] }), /Expected one push CI owner for Release tooling tests/)
+  }
+})
+
 test("every shared check maps to one exact command, including the complete workspace matrix", () => {
   const checks = pushChecks(requiredCi, { entries: [] })
   assert.deepEqual(new Set(checks.map((row) => row.gate)), new Set(releaseGates.filter((g) => !g.releaseOnly).map((g) => g.name)))
@@ -622,7 +654,7 @@ test("only a complete main push on the source commit proves shared work", () => 
   const green = { status: "completed", conclusion: "success" }
   const jobs = [...new Set(checks.map((o) => o.job))].map((name, index) => ({
     id: index + 1, name, run_id: run.id, run_attempt: run.run_attempt, head_sha: sha, ...green,
-    steps: checks.filter((o) => o.job === name).map((o) => ({ name: o.step, ...green }))
+    steps: [...new Set(checks.filter((o) => o.job === name).map((o) => o.step))].map((step) => ({ name: step, ...green }))
   }))
   const report = (patch = {}, rows = jobs, count = rows.length) =>
     inspectPush(repository, sha, checks, (path) => {
@@ -633,6 +665,18 @@ test("only a complete main push on the source commit proves shared work", () => 
       return { total_count: count, jobs: rows }
     })
   assert.equal(report().passed, true)
+  const shared = "Release tooling tests"
+  for (const conclusion of ["skipped", "failure"]) {
+    const rows = structuredClone(jobs)
+    const step = rows.flatMap((job) => job.steps).find((s) => s.name === shared)
+    step.conclusion = conclusion
+    const result = report({}, rows)
+    assert.equal(result.passed, false)
+    const withheld = result.observations.filter((row) => row.state !== "passed")
+    assert.equal(withheld.length, 8)
+    assert.ok(withheld.every((row) => row.step === shared && row.state === "step unverified"))
+    assert.equal(new Set(withheld.map((row) => row.target)).size, 8)
+  }
   for (const patch of [{ event: "pull_request" }, { head_branch: "feature" }, { head_sha: "b".repeat(40) },
     { path: "other.yml" }, { head_repository: { full_name: "example/fork" } }]) assert.throws(() => report(patch))
   assert.throws(() => report({}, jobs, jobs.length + 1))

@@ -548,17 +548,25 @@ const scriptsSteps = [
   { name: "Landing helper", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:land" },
   { name: "Landing helper end to end", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:landCommit" },
   { name: "GitHub triage publisher", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:triagePublish" },
-  // The release tooling lives beside the Release flow.
-  { name: "Release manifest", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:packManifest" },
-  { name: "Changelog generator", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:changelog" },
-  { name: "Release cut", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseCut" },
-  { name: "Release candidate suites", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSuite" },
-  { name: "Release publication integrity", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseIntegrity" },
+  // Plan the independent release tests together. Bound the nested Node
+  // runners and keep the real registry and packed consumer checks separate.
+  {
+    name: "Release tooling tests",
+    verb: Smithers.Verb.Test,
+    pattern: "//.smithers/flows:packManifest",
+    additionalPatterns: [
+      "//.smithers/flows:changelog",
+      "//.smithers/flows:releaseCut",
+      "//.smithers/flows:releaseSuite",
+      "//.smithers/flows:releaseIntegrity",
+      "//.smithers/flows:npmDedupeUnit",
+      "//.smithers/flows:releaseTools",
+      "//.smithers/flows:releaseSteps"
+    ],
+    parallelism: 2
+  },
   { name: "Release smoke", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSmoke" },
-  { name: "npm consumer dedupe", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:npmDedupe" },
-  { name: "npm consumer dedupe cells", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:npmDedupeUnit" },
-  { name: "Release tools and host recorders", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseTools" },
-  { name: "Release step flows", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:releaseSteps" }
+  { name: "npm consumer dedupe", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:npmDedupe" }
 ]
 
 const docsSteps = [

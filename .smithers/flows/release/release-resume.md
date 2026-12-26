@@ -4,6 +4,12 @@ When Will requests a Smithers npm release (HOST-13), the release agent obtains F
 
 The local `release/runbook` offers an interactive cut and publish path. A person choosing that path answers its explicit confirmations. For an agent-run release, use the Release workflow. The tag-triggered Release workflow has its own source, credential, environment and integrity checks. Stable publication requires every blocking gate. For prereleases the candidate can publish while the separate gates lane is still running or has failed. Use the verified archive procedure below to resume a partially published train.
 
+## Diagnose release tooling checks
+
+The **Release tooling tests** step plans eight test targets together in Smithers and runs up to two at a time. Find the failing label in the step log or the job’s Smithers results artifact. To reproduce one target from the checkout root, run `pnpm exec smthrs test '//.smithers/flows:releaseSuite' --verbose`, substituting the failing label.
+
+The release verifier requires the complete generated command on the source commit. A missing, skipped or failed step leaves all eight checks unverified. A local rerun helps debug a failure. Only the complete successful push run supplies release evidence. **Release smoke** and **npm consumer dedupe** still run separately.
+
 ## Check declaration drift
 
 Run `pnpm exec smthrs build '//.smithers/flows:apiBaseline'` from the repository root. Smithers builds or restores every library before comparing the declarations in `dist/esm` and the private adapters in `dist/vendor` with the reviewed baseline. These are the same files the release pack consumes. Missing declarations or a changed API fail the check.
