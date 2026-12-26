@@ -30,21 +30,17 @@ test("reuses one workspace grant for a while, asks again after, and never keeps 
 
 test("a stale grant that fails late does not evict the grant that replaced it", async () => {
   let asked = 0
-  let failFirst: (cause: Error) => void = () => {}
+  const first = Promise.withResolvers<never>()
   const box = Box.workspace({ SMITHERS_TOKEN: "t" }, "acme/app/ws-1", () => {
     asked += 1
-    return asked === 1
-      ? new Promise<ReadonlyArray<string>>((_resolve, reject) => {
-        failFirst = reject
-      })
-      : Promise.resolve(["ssh", `grant-${asked}@gateway`])
+    return asked === 1 ? first.promise : Promise.resolve(["ssh", `grant-${asked}@gateway`])
   })
   setSystemTime(new Date(1_000_000))
   const stale = box.prefix()
   setSystemTime(new Date(1_000_000 + Box.grantMs + 1))
   expect(await box.prefix()).toEqual(["ssh", "grant-2@gateway"])
 
-  failFirst(new Error("503"))
+  first.reject(new Error("503"))
   await expect(stale).rejects.toThrow("503")
   expect(await box.prefix()).toEqual(["ssh", "grant-2@gateway"])
   expect(asked).toBe(2)
