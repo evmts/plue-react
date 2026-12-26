@@ -220,8 +220,11 @@ function describePaths(input: ReadonlyArray<string>) {
  * @since 1.0.0
  */
 export class HistoryIndex {
-  private paths: ReturnType<typeof describePaths> | undefined
-  private observedPaths: ReturnType<typeof groupPaths> | undefined
+  // The bounded observation prefix and the full change have independent lifetimes.
+  private paths: {
+    observed?: ReturnType<typeof groupPaths>
+    described?: ReturnType<typeof describePaths>
+  } = {}
   private totalRuns = 0
   private totalFails = 0
   private totalFlakes = 0
@@ -456,13 +459,13 @@ export class HistoryIndex {
     // Jobs from one run often share a diff. Snapshot just the history
     // prefix, independent of the unbounded diff used for feature extraction.
     // Compare by value in order so in-place edits and duplicates are safe.
-    const prior = this.observedPaths
+    const prior = this.paths.observed
     const paths = prior !== undefined &&
         prior.files.length === Math.min(files.length, 64) &&
         prior.files.every((file, i) => file === files[i])
       ? prior
       : groupPaths(files.slice(0, 64))
-    this.observedPaths = paths
+    this.paths.observed = paths
     const { files: boundedFiles, changeDirs: dirs, changeExts: exts, changeProjects: projects } = paths
     const fileCredit = 1 / Math.sqrt(Math.max(1, boundedFiles.length))
     for (const file of boundedFiles) {
@@ -504,12 +507,12 @@ export class HistoryIndex {
     const project = candidate.project || projectOfLabel(candidate.target)
     const baseRate = this.globalFailureRate()
 
-    const prior = this.paths
+    const prior = this.paths.described
     const paths =
       prior !== undefined && prior.files.length === files.length && files.every((file, i) => file === prior.files[i])
         ? prior
         : describePaths(files)
-    this.paths = paths
+    this.paths.described = paths
     const { changeTokens, changeDirs, changeExts, changeProjects, allDocs, hasConfig, stems } = paths
     const { sameProject, maxDirPrefix, hasTest } = paths.forProject(project)
     const label = candidate.target.toLowerCase()
