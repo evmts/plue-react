@@ -2614,11 +2614,13 @@ const variantKeys = (options: ReadonlyArray<z.ZodObject>): Array<string> =>
 
 // Preserve the usual stripping of unrelated fields, but let the strict variants see
 // every inventory field, including malformed values from the other variant.
-const inventoryKeys = new Set(CurrentCardSchema.options.flatMap(({ shape }) =>
-  shape.kind.value === "agents" && shape.payload instanceof z.ZodUnion
-    ? variantKeys(shape.payload.options as ReadonlyArray<z.ZodObject>)
-    : []
-))
+const inventoryKeys = new Set(
+  CurrentCardSchema.options.flatMap(({ shape }) =>
+    shape.kind.value === "agents" && shape.payload instanceof z.ZodUnion
+      ? variantKeys(shape.payload.options as ReadonlyArray<z.ZodObject>)
+      : []
+  )
+)
 
 /**
  * One persisted card, decoded by kind. Explicitly legacy kinds become titled

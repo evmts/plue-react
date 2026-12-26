@@ -209,10 +209,12 @@ describe("ModelServer chat completions", () => {
       const output = { type: "usage", outputTokens: 3 } as const
       const settle = { type: "settle", stopReason: "stop" } as const
       const usage = { type: "usage", inputTokens: 10, outputTokens: 3 }
-      for (const [answer, expected] of [
-        [[input, settle, output], [usage, settle]],
-        [[settle, input, output], [settle, usage]]
-      ] as const) {
+      for (
+        const [answer, expected] of [
+          [[input, settle, output], [usage, settle]],
+          [[settle, input, output], [settle, usage]]
+        ] as const
+      ) {
         const server = yield* ModelServer.make({ model: scripted(answer) })
         const events = yield* Stream.runCollect((yield* client(server.url)).stream(conversation))
         expect(withoutTiming(events)).toEqual(expected)

@@ -358,7 +358,9 @@ export const make = (): Effect.Effect<
               // A torn-down execution may leave no result to decode. A successful
               // body alone cannot establish that the engine published its exit.
               if (settled.status === "aborted") return settled
-              return yield* Effect.fail(unavailable(`Execution ${executionId} failed while polling: ${String(polled.cause)}`))
+              return yield* Effect.fail(
+                unavailable(`Execution ${executionId} failed while polling: ${String(polled.cause)}`)
+              )
             }
             if (meta.settlement !== deferred || Option.isSome(polled.value)) return settled
             if (attempt >= publicationPasses) {
@@ -518,7 +520,8 @@ export const make = (): Effect.Effect<
             if (Option.isSome(polled.value)) {
               yield* Deferred.succeed(pending, toExecutionResult(executionId, polled.value.value))
             }
-          })))
+          })
+        ))
         return yield* awaitResult(executionId, meta)
       })
 

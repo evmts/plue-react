@@ -194,10 +194,12 @@ it.scoped("completed-prefix replay rejects an engine that preserves terminal res
 const prefixValue = { input: { command: "deterministic" }, decision: "prefix" }
 const terminalValue = { input: prefixValue, output: "completed" }
 
-for (const [loss, replacement] of [
-  ["missing", {}],
-  ["truncated", { value: { output: "completed" } }]
-] as const) {
+for (
+  const [loss, replacement] of [
+    ["missing", {}],
+    ["truncated", { value: { output: "completed" } }]
+  ] as const
+) {
   it.scoped(`completed-prefix replay rejects matching ${loss} journal and resume values`, () =>
     Effect.gen(function*() {
       const store = yield* MemoryEngine.makeStore()
@@ -237,9 +239,13 @@ for (const step of ["prefix", "terminal"] as const) {
         ...base,
         name: `missing-${step}-value`,
         journal: (id) =>
-          Effect.map(base.journal(id), (entries) =>
-            entries.map((entry) =>
-              entry.stepKey === `${completedPrefixPin.name}/${step}` ? { ...entry, value: undefined } : entry))
+          Effect.map(
+            base.journal(id),
+            (entries) =>
+              entries.map((entry) =>
+                entry.stepKey === `${completedPrefixPin.name}/${step}` ? { ...entry, value: undefined } : entry
+              )
+          )
       })
 
       const error = yield* completedPrefixPin.run(losesJournalValue).pipe(Effect.flip)

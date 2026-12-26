@@ -206,22 +206,25 @@ describe("reproducible terminal evidence", () => {
     })))
   })
 
-  it.each(["GIF89a", "GIF89a0000", "x".repeat(36), "x".repeat(36) + ";", "x".repeat(36) + ",;"])("rejects renderer output consisting only of %j", async (output) => {
-    await run(Effect.scoped(Effect.gen(function*() {
-      const fs = yield* FileSystem.FileSystem
-      // Exercise the public default renderer too; PATH names the supplied tools.
-      const recording = yield* Recording.make({ title: options.title, env: options.env })
-      yield* recording.capture("public frame", "hello")
-      const out = yield* directory
-      const faulty = { ...fs, readFile: () => Effect.succeed(new TextEncoder().encode(output)) }
-      expect(yield* recording.write(out).pipe(Effect.provideService(FileSystem.FileSystem, faulty), Effect.result))
-        .toMatchObject({ _tag: "Failure", failure: { _tag: "RecordingError", reason: "conversion" } })
-      expect(yield* fs.readFileString(`${out}/frame-0000.txt`)).toBe("hello")
-      expect(yield* fs.readFileString(`${out}/terminal.cast`)).toContain("hello")
-      expect(yield* fs.exists(`${out}/renderer.log`)).toBe(true)
-      expect(yield* fs.exists(`${out}/manifest.json`)).toBe(false)
-    })))
-  })
+  it.each(["GIF89a", "GIF89a0000", "x".repeat(36), "x".repeat(36) + ";", "x".repeat(36) + ",;"])(
+    "rejects renderer output consisting only of %j",
+    async (output) => {
+      await run(Effect.scoped(Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        // Exercise the public default renderer too; PATH names the supplied tools.
+        const recording = yield* Recording.make({ title: options.title, env: options.env })
+        yield* recording.capture("public frame", "hello")
+        const out = yield* directory
+        const faulty = { ...fs, readFile: () => Effect.succeed(new TextEncoder().encode(output)) }
+        expect(yield* recording.write(out).pipe(Effect.provideService(FileSystem.FileSystem, faulty), Effect.result))
+          .toMatchObject({ _tag: "Failure", failure: { _tag: "RecordingError", reason: "conversion" } })
+        expect(yield* fs.readFileString(`${out}/frame-0000.txt`)).toBe("hello")
+        expect(yield* fs.readFileString(`${out}/terminal.cast`)).toContain("hello")
+        expect(yield* fs.exists(`${out}/renderer.log`)).toBe(true)
+        expect(yield* fs.exists(`${out}/manifest.json`)).toBe(false)
+      })))
+    }
+  )
 
   it("refuses an existing destination instead of reusing stale artifacts", async () => {
     await run(Effect.scoped(Effect.gen(function*() {

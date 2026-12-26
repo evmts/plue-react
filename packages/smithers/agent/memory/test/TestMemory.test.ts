@@ -59,10 +59,12 @@ describe("TestMemory", () => {
     expect(rows).toHaveLength(1)
   })
 
-  it.each([
-    ["layer", TestMemory.layer],
-    ["layerWithDatabase", TestMemory.layerWithDatabase]
-  ] as const)("%s keeps its migrations out of another fixture's database in the same build", async (_, layer) => {
+  it.each(
+    [
+      ["layer", TestMemory.layer],
+      ["layerWithDatabase", TestMemory.layerWithDatabase]
+    ] as const
+  )("%s keeps its migrations out of another fixture's database in the same build", async (_, layer) => {
     // Block 0 stands in for the journal. Building memory first is the order in
     // which a shared ledger refuses the lower block as skipped.
     const lowerBlock = DatabaseMigrations.layer([
