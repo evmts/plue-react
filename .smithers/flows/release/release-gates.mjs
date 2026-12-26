@@ -96,11 +96,20 @@ export const releaseGates = [
   },
   { name: "Release smoke", verb: "test", target: "//.smithers/flows:releaseSmoke" },
   { name: "npm consumer dedupe", verb: "test", target: "//.smithers/flows:npmDedupe" },
-  { name: "Repository flows", verb: "test", target: "//.smithers/flows:pack" },
-  { name: "Judge egress", verb: "test", target: "//.smithers/flows:egress" },
-  { name: "Coding host size", verb: "test", target: "//.smithers/flows:codingHostSize" },
-  { name: "Repository flow fixtures", verb: "test", target: "//.smithers/flows:repository" },
-  { name: "Wiki and release fixtures", verb: "test", target: "//.smithers/flows:fixtures" },
+  {
+    name: "Repository and app tests",
+    verb: "test",
+    target: "//apps/debugger:test",
+    additionalTargets: [
+      "//.smithers/flows:fixtures",
+      "//.smithers/flows:pack",
+      "//apps/sh:canaryTest",
+      "//.smithers/flows:egress",
+      "//.smithers/flows:codingHostSize",
+      "//.smithers/flows:repository"
+    ],
+    jobs: 2
+  },
   { name: "Repository flows lint", verb: "lint", target: "//.smithers/flows/..." },
   // The generated ci.yml declares no job for the root flows; the release gates their sources.
   { name: "Root flows typecheck", releaseOnly: true, verb: "ci", target: "//.smithers/flows:check" },
@@ -116,8 +125,6 @@ export const releaseGates = [
   { name: "SWE-bench offline fixtures", verb: "test", target: "//packages/smithers/agent/harness/benchmarks/swebench:offline", jobs: 1 },
   { name: "SWE-bench rig typecheck", verb: "build", target: "//packages/smithers/agent/harness/benchmarks/swebench:check" },
   { name: "SWE-bench rig lint", verb: "lint", target: "//packages/smithers/agent/harness/benchmarks/swebench/..." },
-  { name: "Cloud canary tests", verb: "test", target: "//apps/sh:canaryTest" },
-  { name: "Debugger tests", verb: "test", target: "//apps/debugger:test" },
   { name: "TUI typecheck, lint and tests", verb: "ci", target: "//apps/tui/..." },
   // Exclusive, so the wildcard above omits it; the explicit label opts in.
   { name: "TUI end-to-end suite", verb: "test", target: "//apps/tui:e2eTests" },

@@ -398,30 +398,27 @@ const testSteps = [
 ]
 
 const repositorySteps = [
-  { name: "Cloud canary tests", verb: Smithers.Verb.Test, pattern: "//apps/sh:canaryTest" },
-  { name: "Debugger tests", verb: Smithers.Verb.Test, pattern: "//apps/debugger:test" },
-  // The registry and migrate-detector checks over flows/. `//.smithers/flows/...`
-  // would also select the 45-minute codingNative/codingBundle gates.
-  { name: "Repository flows", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:pack" },
-  // The one case that proves the coding host's judge tunnels through the
-  // egress proxy its environment names instead of dialling the gateway
-  // directly. `//.smithers/flows:pack` does not reach it, and the repo-contract
-  // grep beside it bans identifiers, not behaviour: a composition that
-  // keeps the approved spelling and hands it an environment naming no
-  // proxy passes that gate and fails this one.
-  { name: "Judge egress", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:egress" },
-  // Builds the real coding host: Plue refuses to stage one over its
-  // limit, and every hosted coding turn failed when it did (plue#863).
-  { name: "Coding host size", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:codingHostSize" },
-  // The repository, wiki and release-content fixtures.
-  // `//.smithers/flows:pack` reaches none of them and neither did any other job, so
-  // until these two steps existed the only thing that ran them was
-  // `pnpm test` inside .smithers/flows/, which no workflow invokes. The seven
-  // fixtures that skip themselves without the Plue adapter and exporter
-  // are deliberately not here: they are declared in the native gate,
-  // where a missing prerequisite refuses instead of skipping.
-  { name: "Repository flow fixtures", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:repository" },
-  { name: "Wiki and release fixtures", verb: Smithers.Verb.Test, pattern: "//.smithers/flows:fixtures" },
+  // Plan once and overlap the longest independent suites first. Limit the
+  // nested test runners to two at a time on a shared Actions machine.
+  {
+    name: "Repository and app tests",
+    verb: Smithers.Verb.Test,
+    pattern: "//apps/debugger:test",
+    additionalPatterns: [
+      // The wiki, release-content and canary fixtures are outside pack.
+      "//.smithers/flows:fixtures",
+      // Select the registry and migrate-detector checks explicitly. A
+      // recursive pattern would include the 45-minute native coding gates.
+      "//.smithers/flows:pack",
+      "//apps/sh:canaryTest",
+      // Prove the coding judge uses the configured proxy and the bundled
+      // host fits Plue's staging limit. Neither is exercised by pack.
+      "//.smithers/flows:egress",
+      "//.smithers/flows:codingHostSize",
+      "//.smithers/flows:repository"
+    ],
+    parallelism: 2
+  },
   // ESLint and dprint over the flows tree: `//.smithers/flows:lint` and `//.smithers/flows:fmt`.
   { name: "Repository flows lint", verb: Smithers.Verb.Lint, pattern: "//.smithers/flows/..." },
   { name: "Public export JSDoc", verb: Smithers.Verb.Lint, pattern: "//:jsdocTree" },

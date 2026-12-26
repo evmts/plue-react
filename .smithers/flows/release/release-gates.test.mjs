@@ -592,11 +592,13 @@ test("each host partitions every gate into exactly one run or justified exceptio
   }
 })
 
-test("release tooling shares one plan without losing any target or accepting a partial push", () => {
-  const targets = [
-    "packManifest", "changelog", "releaseCut", "releaseSuite",
-    "releaseIntegrity", "npmDedupeUnit", "releaseTools", "releaseSteps"
-  ].map((name) => "//.smithers/flows:" + name)
+const repositoryTests = [
+  "//apps/debugger:test", "//.smithers/flows:fixtures", "//.smithers/flows:pack",
+  "//apps/sh:canaryTest", "//.smithers/flows:egress", "//.smithers/flows:codingHostSize",
+  "//.smithers/flows:repository"
+]
+
+function assertSharedPlan(job, targets) {
   const gate = releaseGates.find((gate) => gate.target === targets[0])
   assert.ok(gate)
   const command = releaseGateCommand(gate)
@@ -607,7 +609,7 @@ test("release tooling shares one plan without losing any target or accepting a p
   assert.equal(gateRuns(gate, command), true)
   const checks = pushChecks(requiredCi, { entries: [] }).filter((row) => row.gate === gate.name)
   assert.deepEqual(checks.map((row) => row.target), targets)
-  const steps = workflowGateSteps(requiredCi, "scripts")
+  const steps = workflowGateSteps(requiredCi, job)
   assert.deepEqual(steps.filter((step) => step.name === gate.name), [{ name: gate.name, command }])
   for (const target of targets) {
     assert.equal(steps.filter((step) => step.command.includes(`'${target}'`)).length, 1)
@@ -616,12 +618,23 @@ test("release tooling shares one plan without losing any target or accepting a p
     const partial = command.replace(omitted, "")
     assert.equal(commandCovers(partial, gate), false, partial)
     const copy = structuredClone(linux)
-    const step = copy.jobs.scripts.steps.find((step) => step.name === gate.name)
+    const step = copy.jobs[job].steps.find((step) => step.name === gate.name)
     step.run = step.run.replace(omitted, "")
     const source = stringify(copy)
-    assert.deepEqual(missingFor("scripts", source), reported("scripts", gate.name, partial))
-    assert.throws(() => pushChecks(source, { entries: [] }), /Expected one push CI owner for Release tooling tests/)
+    assert.deepEqual(missingFor(job, source), reported(job, gate.name, partial))
+    assert.throws(() => pushChecks(source, { entries: [] }), new RegExp("Expected one push CI owner for " + gate.name))
   }
+}
+
+test("release tooling shares one plan without losing any target or accepting a partial push", () => {
+  assertSharedPlan("scripts", [
+    "packManifest", "changelog", "releaseCut", "releaseSuite",
+    "releaseIntegrity", "npmDedupeUnit", "releaseTools", "releaseSteps"
+  ].map((name) => "//.smithers/flows:" + name))
+})
+
+test("the repository plan requires all seven test targets and the two-job bound", () => {
+  assertSharedPlan("repository", repositoryTests)
 })
 
 test("every shared check maps to one exact command, including the complete workspace matrix", () => {
@@ -665,17 +678,18 @@ test("only a complete main push on the source commit proves shared work", () => 
       return { total_count: count, jobs: rows }
     })
   assert.equal(report().passed, true)
-  const shared = "Release tooling tests"
-  for (const conclusion of ["skipped", "failure"]) {
-    const rows = structuredClone(jobs)
-    const step = rows.flatMap((job) => job.steps).find((s) => s.name === shared)
-    step.conclusion = conclusion
-    const result = report({}, rows)
-    assert.equal(result.passed, false)
-    const withheld = result.observations.filter((row) => row.state !== "passed")
-    assert.equal(withheld.length, 8)
-    assert.ok(withheld.every((row) => row.step === shared && row.state === "step unverified"))
-    assert.equal(new Set(withheld.map((row) => row.target)).size, 8)
+  for (const [shared, count] of [["Release tooling tests", 8], ["Repository and app tests", repositoryTests.length]]) {
+    for (const conclusion of ["skipped", "failure"]) {
+      const rows = structuredClone(jobs)
+      const step = rows.flatMap((job) => job.steps).find((s) => s.name === shared)
+      step.conclusion = conclusion
+      const result = report({}, rows)
+      assert.equal(result.passed, false)
+      const withheld = result.observations.filter((row) => row.state !== "passed")
+      assert.equal(withheld.length, count)
+      assert.ok(withheld.every((row) => row.step === shared && row.state === "step unverified"))
+      assert.equal(new Set(withheld.map((row) => row.target)).size, count)
+    }
   }
   for (const patch of [{ event: "pull_request" }, { head_branch: "feature" }, { head_sha: "b".repeat(40) },
     { path: "other.yml" }, { head_repository: { full_name: "example/fork" } }]) assert.throws(() => report(patch))
