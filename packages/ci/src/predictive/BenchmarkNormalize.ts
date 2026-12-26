@@ -165,10 +165,8 @@ const targetLabelOfJob = (job: ArchivedGhJob): { readonly target: string; readon
   return { target, project }
 }
 
-const jobDurationMs = (job: ArchivedGhJob): number => {
+const jobDurationMs = (job: ArchivedGhJob, started: number | undefined, completed: number | undefined): number => {
   if (job.durationMs !== undefined && Number.isFinite(job.durationMs)) return Math.max(0, job.durationMs)
-  const started = parseTimestampMs(job.startedAt)
-  const completed = parseTimestampMs(job.completedAt)
   if (started !== undefined && completed !== undefined && completed >= started) {
     return completed - started
   }
@@ -222,6 +220,15 @@ export const normalizeArchivedGhRuns = (
   const ecosystem = options.ecosystem ?? "typescript"
   const policy = options.mandatoryPolicy ?? defaultMandatoryPolicy
   const criticalPatterns = options.criticalTargets ?? []
+  // The policy is fixed for this invocation, but job names and explicit flags can vary by run.
+  const mandatory = new Map<string, boolean>()
+  const mandatoryLabel = (target: string): boolean => {
+    const known = mandatory.get(target)
+    if (known !== undefined) return known
+    const required = isMandatoryTarget({ target }, policy)
+    mandatory.set(target, required)
+    return required
+  }
 
   // Group attempts by runId; track duplicate runAttempt numbers explicitly.
   const byRunId = new Map<number, Array<ArchivedGhRun>>()
@@ -302,6 +309,7 @@ export const normalizeArchivedGhRuns = (
       {
         readonly project: string
         readonly attempts: Array<boolean>
+        lastAttempt: number
         durationMs: number
         jobStartedAt: number | undefined
         completedAt: number
@@ -311,6 +319,7 @@ export const normalizeArchivedGhRuns = (
 
     let lastRunReason: ExclusionReason | undefined
     let validAttemptCount = 0
+    let ambiguous = false
     const retainedNames = new Set<string>()
 
     for (const attempt of attempts) {
@@ -334,23 +343,28 @@ export const normalizeArchivedGhRuns = (
         retainedNames.add(job.name)
         const passed = job.conclusion!.trim().toLowerCase() === "success"
         const { target, project } = targetLabelOfJob(job)
-        const dur = jobDurationMs(job)
-        const jobDone = parseTimestampMs(job.completedAt) ?? Math.max(attemptUpdated, submittedAt + dur)
+        const started = parseTimestampMs(job.startedAt)
+        const completed = parseTimestampMs(job.completedAt)
+        const dur = jobDurationMs(job, started, completed)
+        const jobDone = completed ?? Math.max(attemptUpdated, submittedAt + dur)
         const matchesCritical = job.critical === true ||
           criticalPatterns.some((pat) => matchesPattern(pat, target) || matchesPattern(pat, job.name)) ||
-          isMandatoryTarget({ target }, policy)
+          mandatoryLabel(target)
 
         const existing = targetBuckets.get(target)
         if (existing === undefined) {
           targetBuckets.set(target, {
             project,
             attempts: [passed],
+            lastAttempt: validAttemptCount,
             durationMs: dur,
-            jobStartedAt: parseTimestampMs(job.startedAt),
+            jobStartedAt: started,
             completedAt: Math.max(submittedAt, jobDone),
             critical: matchesCritical
           })
         } else {
+          if (existing.lastAttempt === validAttemptCount) ambiguous = true
+          existing.lastAttempt = validAttemptCount
           existing.attempts.push(passed)
           existing.durationMs = Math.max(existing.durationMs, dur)
           existing.completedAt = Math.max(existing.completedAt, jobDone)
@@ -361,6 +375,14 @@ export const normalizeArchivedGhRuns = (
 
     if (validAttemptCount === 0) {
       recordRunExclusion(runId, commit, lastRunReason!, "No valid completed attempt for run")
+      continue
+    }
+
+    // Two jobs in one attempt are not retries. Neither their outcomes nor their
+    // durations can be paired by this label. Keep both arms on the same complete roster.
+    if (ambiguous) {
+      for (const bucket of targetBuckets.values()) excludedJobsByReason.pairing_mismatch += bucket.attempts.length
+      recordRunExclusion(runId, commit, "pairing_mismatch", "Multiple jobs map to one target in the same attempt")
       continue
     }
 

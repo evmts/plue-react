@@ -92,6 +92,11 @@ use source. The receipt records separate hashes and a combined digest.
 
 The [frozen corpus](https://github.com/smithersai/smithers/blob/main/packages/ci/benchmarks/README.md) contains 2,100 revisions from 18 repositories. No GitHub access or external project checkout is needed for replay.
 
+Each job in a workflow attempt needs a distinct target label. If two usable
+jobs map to the same label, the benchmark excludes the whole run and records
+`pairing_mismatch`. Give matrix legs distinct names or supply explicit
+target labels. A later attempt of the same job still counts as a retry.
+
 ### Choose how much history to use
 
 - **Fast** starts with the earliest 48 runs in each of six projects. Use

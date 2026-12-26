@@ -126,6 +126,70 @@ describe("BenchmarkNormalize archived GH runs, exclusions, subsets and chronolog
       .toEqual(emptyExclusionAccounting(5))
   })
 
+  it("excludes an ambiguous roster instead of counting parallel jobs as retries", () => {
+    const run = {
+      repo: "Effect-TS/effect",
+      workflowId: 10,
+      runId: 100,
+      runAttempt: 1,
+      commit: hex40("1"),
+      status: "completed",
+      conclusion: "failure",
+      createdAt: Date.UTC(2026, 10, 1)
+    }
+    const passed = { jobId: 1, name: "Tests (linux)", status: "completed", conclusion: "success" }
+    const failed = { ...passed, jobId: 2, name: "Tests-linux", conclusion: "failure" }
+    const other = { ...passed, jobId: 3, name: "Build" }
+    for (
+      const jobs of [
+        [passed, failed, other],
+        [other, failed, passed],
+        [passed, { ...failed, name: passed.name }, other],
+        [{ ...passed, target: "//:unit" }, { ...failed, target: "//:unit" }, other]
+      ]
+    ) {
+      const result = normalizeArchivedGhRuns([{ ...run, jobs }], { requireCompleteRoster: true })
+      expect(result.observations).toEqual([])
+      expect(result.accounting.accountingValid).toBe(true)
+      expect(result.accounting.excludedByReason.pairing_mismatch).toBe(1)
+      expect(result.accounting.excludedJobsByReason.pairing_mismatch).toBe(3)
+    }
+
+    const distinct = normalizeArchivedGhRuns([{
+      ...run,
+      jobs: [{ ...passed, target: "//:one" }, { ...failed, target: "//:two" }]
+    }])
+    expect(distinct.observations.map(({ target, failed }) => [target, failed])).toEqual([
+      ["//:one", false],
+      ["//:two", true]
+    ])
+    const filtered = normalizeArchivedGhRuns([{ ...run, jobs: [passed, failed, other] }], { ciJobs: [failed.name] })
+    expect(filtered.observations[0]).toMatchObject({ failed: true, flaky: false })
+    expect(filtered.accounting.excludedJobsByReason.skipped).toBe(2)
+  })
+
+  it("keeps critical flags and job name matches local when a target recurs", () => {
+    const runs = ["Unit", "Guard", "Unit", "Unit"].map((name, index) => ({
+      repo: "Effect-TS/effect",
+      workflowId: 10,
+      runId: index + 1,
+      commit: hex40(String(index + 1)),
+      status: "completed",
+      conclusion: "success",
+      createdAt: Date.UTC(2026, 10, 1) + index,
+      jobs: [{
+        jobId: index + 1,
+        name,
+        target: "//:unit",
+        status: "completed",
+        conclusion: "success",
+        critical: index === 2
+      }]
+    }))
+    const result = normalizeArchivedGhRuns(runs, { criticalTargets: ["Guard"] })
+    expect(result.observations.map((item) => item.mandatory)).toEqual([undefined, true, true, undefined])
+  })
+
   it("normalizes multi-attempt runs, detects flakes and accounts for every exclusion reason", () => {
     const baseAt = Date.UTC(2026, 10, 1, 12, 0, 0)
     const normalized = normalizeArchivedGhRuns(
