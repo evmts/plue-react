@@ -25,3 +25,8 @@ it("accepts adapters with descriptor truncation and no path truncation", () => {
 
   expectTypeOf(adapter).toExtend<SyncFsLike>()
 })
+
+it("requires descriptor truncation and timestamp updates", () => {
+  expectTypeOf<Omit<SyncFsLike, "ftruncateSync">>().not.toExtend<SyncFsLike>()
+  expectTypeOf<Omit<SyncFsLike, "futimesSync">>().not.toExtend<SyncFsLike>()
+})

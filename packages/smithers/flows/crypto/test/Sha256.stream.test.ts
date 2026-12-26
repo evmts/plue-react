@@ -36,3 +36,9 @@ describe("digestStream", () => {
     expect(failure).toMatchObject({ code: "invalid_input" })
   })
 })
+
+it("hashes only the selected bytes of chunks with nonzero offsets", () => {
+  const backing = new Uint8Array([99, 1, 2, 3, 4, 88])
+  const chunks = Stream.make(backing.subarray(1, 3), backing.subarray(3, 5))
+  expect(Effect.runSync(digestStream(chunks))).toBe(expected(new Uint8Array([1, 2, 3, 4])))
+})
