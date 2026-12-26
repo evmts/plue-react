@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-438 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+439 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -214,6 +214,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** reuse matching script lines and compact repeated blocks during workflow generation ([62e8e99570](https://github.com/smithersai/smithers/commit/62e8e9957097793dbae3b183deccddf671fd7118))
 - **ci:** share the checker and CLI install for Linux and macOS jobs without a project Node ([e1f1c578e7](https://github.com/smithersai/smithers/commit/e1f1c578e73b9bbf4064924f4370a20db24477aa))
 - **ci:** bound sandbox contention and overlap isolated CLI replays ([8de7f2268f](https://github.com/smithersai/smithers/commit/8de7f2268f29a02ba84408f96d50020a0a2b0c0b))
 - **ci:** skip fast scoring on clean histories and reuse age weights ([91be73bc85](https://github.com/smithersai/smithers/commit/91be73bc85a5bc295d359e1ccceb8e06c4c6cd3c))
