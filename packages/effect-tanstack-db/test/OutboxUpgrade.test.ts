@@ -85,6 +85,21 @@ describe("a stored write", () => {
     expect(stamped.mutations[0].modified).toEqual({ id: "q1", text: "hi" })
   })
 
+  test("checks current rows, including unstamped, original and mixed-version rows", () => {
+    const invalid = insert({ id: "q1", text: 3 }, "notes")
+    const valid = insert({ id: "q1", text: "ok" }, "notes")
+    const decode = { _tag: "Parked", reason: "decode" }
+    expect(upgrade.write(stored({ mutations: [invalid] }))).toEqual(decode)
+    expect(upgrade.write(stored({ mutations: [invalid], versions: { notes: 1 } }))).toEqual(decode)
+    for (const type of ["update", "delete"]) {
+      expect(upgrade.write(stored({ mutations: [{ ...valid, type, original: { id: "q1" } }] }))).toEqual(decode)
+    }
+    expect(upgrade.write(stored({
+      mutations: [insert({ id: "q1", text: "hi" }), invalid],
+      versions: { asking: 2, notes: 1 }
+    }))).toEqual(decode)
+  })
+
   test("stamped at an older version is brought forward from it", () => {
     const write = parse(
       upgrade.write(stored({ mutations: [insert({ id: "q1", text: "hi" })], versions: { asking: 2 } }))

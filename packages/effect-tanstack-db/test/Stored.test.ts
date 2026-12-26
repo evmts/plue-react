@@ -1,6 +1,15 @@
 import { expect, test } from "vitest"
 import { decodeStored, encodeStored } from "../src/internal/stored.ts"
 
+test("unsupported fields and array holes cannot silently change a stored row", () => {
+  for (const field of [Symbol("field"), () => 1]) {
+    expect(() => encodeStored({ field })).toThrow("unsupported stored value")
+  }
+  for (const values of [[undefined], new Array(1)]) {
+    expect(() => encodeStored({ values })).toThrow("unsupported array entry")
+  }
+})
+
 test("encoding preserves own __proto__ fields without changing prototypes", () => {
   const value = JSON.parse("{\"__proto__\":{\"polluted\":true},\"nested\":{\"__proto__\":null}}")
   expect(JSON.parse(encodeStored(value))).toEqual(value)

@@ -153,6 +153,199 @@ describe("a write an older build stored", () => {
     expect(seen.upgraded).toBe(0)
   })
 
+  test.each(["upgrade", "refusal", "retired"])("cleans up a terminal receipt before %s", async (kind) => {
+    const storage = memoryStorage()
+    await oldBuild(storage, [note("a", kind === "refusal" ? -1 : 1)])
+    const [key, value] = [...storage.entries].find(([key]) => key.startsWith("tx:"))!
+    const row = JSON.parse(value)
+    if (kind === "retired") row.mutationFnName = "removed"
+    storage.entries.set(key, JSON.stringify({ ...row, outboxPhase: "deletion-pending" }))
+    const result = await nextBuild(storage, ({ outbox, sent }) =>
+      Effect.gen(function*() {
+        return { parked: yield* outbox.parked, sent }
+      }))
+    expect(result).toEqual({ parked: [], sent: [] })
+    expect(storage.entries.has(key)).toBe(false)
+  })
+
+  test.each(["discard", "accept"])("failed deletion cannot resurrect a parked write after %s", async (mode) => {
+    const storage = memoryStorage()
+    await oldBuild(storage, [note("a", -1)])
+    let failed = false
+    const faulty = {
+      ...storage,
+      delete: async (key: string) => {
+        if (!failed && key.startsWith("tx:")) {
+          failed = true
+          throw new Error("delete unavailable")
+        }
+        return storage.delete(key)
+      }
+    }
+    let accepted = 0
+    await nextBuild(faulty, ({ outbox, sent }) =>
+      Effect.gen(function*() {
+        if (mode === "discard") {
+          const [parked] = yield* outbox.parked
+          yield* outbox.discard(parked!.id)
+        }
+        expect(yield* outbox.parked).toEqual([])
+        expect(sent).toEqual([])
+      }), mode === "accept" ? { save: () => Effect.sync(() => ++accepted === 1) } : undefined)
+    expect(failed).toBe(true)
+    expect(accepted).toBe(mode === "accept" ? 1 : 0)
+    expect([...storage.entries.keys()].filter((key) => /^(tx|parked):/.test(key))).toEqual([])
+    await oldBuild(storage, [])
+    expect(await nextBuild(storage, ({ outbox }) => outbox.parked)).toEqual([])
+  })
+
+  test("completion between enumeration and the migration lock cannot create a parked write", async () => {
+    const storage = memoryStorage()
+    await oldBuild(storage, [note("a", -1)])
+    const key = [...storage.entries.keys()].find((key) => key.startsWith("tx:"))!
+    let requested!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      requested = resolve
+    })
+    const follower = {
+      ...storage,
+      withLock: <A>(name: string, action: () => Promise<A>) => {
+        if (name === key) requested()
+        return storage.withLock(name, action)
+      }
+    }
+    let starting!: Promise<ReadonlyArray<Outbox.Parked>>
+    await storage.withLock(key, async () => {
+      starting = nextBuild(follower, ({ outbox }) => outbox.parked)
+      await waiting
+      await storage.delete(key)
+    })
+    expect(await starting).toEqual([])
+    expect([...storage.entries.keys()].filter((key) => key.startsWith("parked:"))).toEqual([])
+  })
+
+  test("discard retains the recovery record until leftover transaction removal succeeds", async () => {
+    const storage = memoryStorage()
+    await oldBuild(storage, [note("a", -1)])
+    let fail = true
+    const faulty = {
+      ...storage,
+      delete: (key: string) =>
+        fail && key.startsWith("tx:")
+          ? Promise.reject(new Error("cannot delete"))
+          : storage.delete(key)
+    }
+    await nextBuild(faulty, ({ outbox, sent }) =>
+      Effect.gen(function*() {
+        const [parked] = yield* outbox.parked
+        const id = parked!.id
+        yield* outbox.discard(id)
+        expect(storage.entries.has(`parked:${id}`)).toBe(true)
+        expect(storage.entries.has(`tx:${id}`)).toBe(true)
+        expect(sent).toEqual([])
+        fail = false
+        yield* outbox.discard(id)
+        expect(storage.entries.has(`parked:${id}`)).toBe(false)
+        expect(storage.entries.has(`tx:${id}`)).toBe(false)
+      }))
+  })
+
+  test("an ownership change while parking leaves a residual row sealed and hidden from replay and holds", async () => {
+    const storage = memoryStorage()
+    await oldBuild(storage, [note("a", -1)])
+    const [key, value] = [...storage.entries].find(([key]) => key.startsWith("tx:"))!
+    const row = JSON.parse(value)
+    row.metadata.principal = "alice"
+    row.metadata.held = true
+    const original = JSON.stringify(row)
+    storage.entries.set(key, original)
+    storage.entries.set("outbox:held", JSON.stringify([key]))
+    let owner = "alice"
+    const sent: string[] = []
+    await scoped(Effect.gen(function*() {
+      const notes = yield* Collection.local({ id: id("notes"), schema: NoteV2, getKey: (row) => row.id })
+      const context = yield* Layer.build(Outbox.layer({
+        start: startOfflineExecutor,
+        collections: { notes },
+        storage: {
+          ...storage,
+          set: async (name, stored) => {
+            await storage.set(name, stored)
+            if (name.startsWith("parked:")) owner = "bob"
+          }
+        },
+        leader: single,
+        online: Outbox.Online.always(),
+        mutations: { save: ({ idempotencyKey }) => Effect.sync(() => void sent.push(idempotencyKey)) },
+        principal: { now: () => owner, ownsUnstamped: () => false },
+        upgrade
+      }))
+      expect(yield* Context.get(context, Outbox.Outbox).parked).toEqual([])
+    }))
+    expect(owner).toBe("bob")
+    expect(sent).toEqual([])
+    expect(storage.entries.get(key)).toBe(original)
+    expect(storage.entries.has("outbox:held")).toBe(false)
+    const parked = storage.entries.get(`parked:${row.id}`)
+    expect(parked).toBe(JSON.stringify({ reason: "negative", name: "save", write: original }))
+    await nextBuild(storage, ({ outbox, sent }) =>
+      Effect.gen(function*() {
+        expect(yield* outbox.parked).toMatchObject([{ id: row.id, reason: "negative" }])
+        expect(sent).toEqual([])
+        expect(storage.entries.get(key)).toBe(original)
+        expect(storage.entries.get(`parked:${row.id}`)).toBe(parked)
+        yield* outbox.discard(row.id)
+        expect(storage.entries.has(key)).toBe(false)
+        expect(yield* outbox.parked).toEqual([])
+      }))
+  })
+
+  test("migration reads and parks only within the original row's lock", async () => {
+    const storage = memoryStorage()
+    await oldBuild(storage, [note("a", -1)])
+    const key = [...storage.entries.keys()].find((key) => key.startsWith("tx:"))!
+    let locked = false
+    let outside = false
+    const observed = {
+      ...storage,
+      withLock: <A>(name: string, action: () => Promise<A>) =>
+        storage.withLock(name, async () => {
+          if (name !== key) return action()
+          locked = true
+          try {
+            return await action()
+          } finally {
+            locked = false
+          }
+        }),
+      get: async (name: string) => {
+        const value = await storage.get(name)
+        if (name === key && value !== null && !locked) outside = true
+        return value
+      },
+      set: async (name: string, value: string) => {
+        if (name.startsWith("parked:") && !locked) outside = true
+        return storage.set(name, value)
+      }
+    }
+    expect(await nextBuild(observed, ({ outbox }) => outbox.parked)).toHaveLength(1)
+    expect(outside).toBe(false)
+  })
+
+  test("an invalid current payload is parked before any mutation is called", async () => {
+    const storage = memoryStorage()
+    await oldBuild(storage, [note("bad", 1)])
+    const [key, value] = [...storage.entries].find(([key]) => key.startsWith("tx:"))!
+    const row = JSON.parse(value)
+    row.metadata.versions = { notes: 2 }
+    storage.entries.set(key, JSON.stringify(row))
+    await nextBuild(storage, ({ outbox, sent }) =>
+      Effect.gen(function*() {
+        expect(yield* outbox.parked).toMatchObject([{ reason: "decode" }])
+        expect(sent).toEqual([])
+      }))
+  })
+
   test("that this build can't send is parked: never sent, listed, kept across a restart, and discarded on request", async () => {
     const storage = memoryStorage()
     await oldBuild(storage, [note("a", -1), note("b", 2)])

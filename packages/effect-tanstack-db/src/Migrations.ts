@@ -362,8 +362,8 @@ export interface Registry {
 }
 
 /**
- * Collects a program's declarations. Two stores or payloads with one id are
- * an `InvalidDeclaration`, as is an unstamped version no payload has.
+ * Collects a program's declarations. Duplicate ids, overlapping family
+ * namespaces and unknown unstamped versions throw `InvalidDeclaration`.
  *
  * @category constructors
  * @since 0.3.0
@@ -375,10 +375,16 @@ export const registry = (options: {
 }): Registry => {
   const retiredStores = options.retired ?? []
   const outbox = options.outbox ?? { payloads: [], mutations: [] }
+  const stores = [...options.stores, ...retiredStores]
   const seen = new Set<string>()
-  for (const id of [...options.stores, ...retiredStores].map((store) => store.id)) {
+  for (const { id } of stores) {
     if (seen.has(id)) throw new InvalidDeclaration({ store: id, message: "declared twice" })
     seen.add(id)
+  }
+  for (const store of stores) {
+    if (store._tag === "Local" || !store.family) continue
+    const overlap = stores.find(({ id }) => id !== store.id && belongs(store, id))
+    if (overlap) throw new InvalidDeclaration({ store: overlap.id, message: `overlaps family ${store.id}` })
   }
   const keys = new Set<string>()
   for (const declared of outbox.payloads) {
@@ -654,8 +660,16 @@ const forward = (store: Local<any, any>, from: number, row: StoredRow): Forward 
   }
   const checked = Schema.decodeUnknownExit(store.schema)(current)
   if (Exit.isFailure(checked)) return kept("invalid")
-  if (encodeKey(store.getKey(checked.value)) !== row.key) return kept("key")
-  return { _tag: "Row", value: encodeStored(checked.value) }
+  try {
+    if (encodeKey(store.getKey(checked.value)) !== row.key) return kept("key")
+    const encoded = encodeStored(checked.value)
+    const restored = Schema.decodeUnknownExit(store.schema)(decodeStored(encoded))
+    if (Exit.isFailure(restored)) return kept("invalid")
+    if (encodeKey(store.getKey(restored.value)) !== row.key) return kept("key")
+    return { _tag: "Row", value: encoded }
+  } catch {
+    return kept("invalid")
+  }
 }
 
 /** Runs `body` in one transaction on `sql`, rolling back on failure or interruption. */
@@ -686,7 +700,9 @@ const bringLocal = (sql: Sql, store: Local<any, any>, stored: StoredCollection) 
       const from = now!.schema_version
       if (from === store.schemaVersion) return report({ ...stored, schema_version: from }, store, "current")
       const table = quote(stored.table_name)
-      const rows = (yield* sql.execute(`SELECT key, value FROM ${table}`)) as ReadonlyArray<StoredRow>
+      const rows = (yield* sql.execute(`SELECT key, value, row_version FROM ${table}`)) as ReadonlyArray<
+        StoredRow & { readonly row_version: number }
+      >
       // A store that discards needs no migrations: its older rows are deleted.
       const known = from >= store.first && from < store.schemaVersion && store.migrations.length > 0
       const reason = from > store.schemaVersion ? "newer" : from < store.first ? "unknown" : "discarded"
@@ -695,7 +711,10 @@ const bringLocal = (sql: Sql, store: Local<any, any>, stored: StoredCollection) 
         "SELECT latest_row_version FROM collection_version WHERE collection_id = ?",
         [id]
       )) as ReadonlyArray<{ readonly latest_row_version: number }>
-      const rowVersion = (latest?.latest_row_version ?? 0) + 1
+      const rowVersion = rows.reduce(
+        (high, row) => Math.max(high, row.row_version),
+        latest?.latest_row_version ?? 0
+      ) + 1
       const at = yield* Clock.currentTimeMillis
       let migrated = 0
       let keptRows = 0
@@ -714,7 +733,7 @@ const bringLocal = (sql: Sql, store: Local<any, any>, stored: StoredCollection) 
         else {
           keptRows++
           yield* sql.execute(
-            `INSERT OR REPLACE INTO ${KEPT_TABLE} (collection_id, key, version, value, reason, kept_at) VALUES (?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO ${KEPT_TABLE} (collection_id, key, version, value, reason, kept_at) VALUES (?, ?, ?, ?, ?, ?)`,
             [id, row.key, from, row.value, forward.reason, at]
           )
         }
@@ -724,10 +743,11 @@ const bringLocal = (sql: Sql, store: Local<any, any>, stored: StoredCollection) 
         yield* sql.execute(`DELETE FROM ${table} WHERE key = ?`, [row.key])
       }
       if (outcomes.length > 0) {
-        yield* sql.execute("UPDATE collection_version SET latest_row_version = ? WHERE collection_id = ?", [
-          rowVersion,
-          id
-        ])
+        yield* sql.execute(
+          `INSERT INTO collection_version (collection_id, latest_row_version) VALUES (?, ?)
+           ON CONFLICT(collection_id) DO UPDATE SET latest_row_version = excluded.latest_row_version`,
+          [id, rowVersion]
+        )
       }
       yield* sql.execute("UPDATE collection_registry SET schema_version = ? WHERE collection_id = ?", [
         store.schemaVersion,
@@ -753,7 +773,7 @@ const retire = (sql: Sql, store: Retired, stored: StoredCollection) =>
       const at = yield* Clock.currentTimeMillis
       for (const row of rows) {
         yield* sql.execute(
-          `INSERT OR REPLACE INTO ${KEPT_TABLE} (collection_id, key, version, value, reason, kept_at) VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO ${KEPT_TABLE} (collection_id, key, version, value, reason, kept_at) VALUES (?, ?, ?, ?, ?, ?)`,
           [id, row.key, stored.schema_version, row.value, "retired", at]
         )
         yield* Metric.update(Metric.withAttributes(rowsKept, { store: store.id, reason: "retired" }), 1)
@@ -795,6 +815,37 @@ const record = (outcome: CollectionReport) =>
       )
   ], { discard: true })
 
+// Each archive occurrence has its own identity. Older databases used the
+// collection, key and version as the primary key, losing a second snapshot.
+const createArchive = `CREATE TABLE IF NOT EXISTS ${KEPT_TABLE} (
+  occurrence INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, key TEXT NOT NULL,
+  version INTEGER NOT NULL, value TEXT NOT NULL, reason TEXT NOT NULL, kept_at INTEGER NOT NULL
+)`
+
+const prepareArchive = (sql: Sql) =>
+  Effect.gen(function*() {
+    yield* sql.execute(createArchive)
+    const legacy = () =>
+      sql.execute(`PRAGMA table_info(${KEPT_TABLE})`).pipe(
+        Effect.map((rows) =>
+          (rows as ReadonlyArray<{ name: string; pk: number }>).some(({ name, pk }) => name === "key" && pk > 0)
+        )
+      )
+    if (!(yield* legacy())) return
+    yield* transaction(
+      sql,
+      KEPT_TABLE,
+      Effect.gen(function*() {
+        if (!(yield* legacy())) return
+        const fields = "collection_id, key, version, value, reason, kept_at"
+        yield* sql.execute(`ALTER TABLE ${KEPT_TABLE} RENAME TO device_kept_legacy`)
+        yield* sql.execute(createArchive)
+        yield* sql.execute(`INSERT INTO ${KEPT_TABLE} (${fields}) SELECT ${fields} FROM device_kept_legacy`)
+        yield* sql.execute("DROP TABLE device_kept_legacy")
+      })
+    )
+  })
+
 /**
  * Brings every collection of the device store on `sql` to this build's
  * version, before anything reads it: each local collection in one
@@ -821,9 +872,7 @@ export const apply = (registry: Registry, sql: Sql): Effect.Effect<Report, Migra
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'collection_registry'"
     ).pipe(Effect.mapError(fail))
     if (tables.length === 0) return { epoch: registry.epoch, collections: [] }
-    yield* sql.execute(
-      `CREATE TABLE IF NOT EXISTS ${KEPT_TABLE} (collection_id TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL, value TEXT NOT NULL, reason TEXT NOT NULL, kept_at INTEGER NOT NULL, PRIMARY KEY (collection_id, key, version))`
-    ).pipe(Effect.mapError(fail))
+    yield* prepareArchive(sql).pipe(Effect.mapError(fail))
     const stored = (yield* sql.execute(
       "SELECT collection_id, table_name, schema_version FROM collection_registry ORDER BY collection_id"
     ).pipe(Effect.mapError(fail))) as ReadonlyArray<StoredCollection>
@@ -929,7 +978,9 @@ const isRow = (value: unknown): value is Record<string, unknown> =>
 /** The fields an update changed: those whose values differ from the row before it. */
 const changesOf = (original: Record<string, unknown>, modified: Record<string, unknown>) =>
   Object.fromEntries(
-    Object.entries(modified).filter(([field, value]) => JSON.stringify(original[field]) !== JSON.stringify(value))
+    Object.entries(modified).filter(([field, value]) =>
+      JSON.stringify(encodeOutboxValue(original[field])) !== JSON.stringify(encodeOutboxValue(value))
+    )
   )
 
 /**
@@ -984,7 +1035,12 @@ export const outbox = (registry: Registry): OutboxUpgrade => {
       const from = versions[mutation.collectionId]
       if (from === undefined || !Number.isInteger(from) || from < 1) return parked("unknown")
       if (from > declared.schemaVersion) return parked("newer")
+      const hasOriginal = mutation.type === "update" || mutation.type === "delete" || isRow(mutation.original)
       if (from === declared.schemaVersion) {
+        const decode = Schema.decodeUnknownExit(declared.schema)
+        if (Exit.isFailure(decode(mutation.modified)) || (hasOriginal && Exit.isFailure(decode(mutation.original)))) {
+          return parked("decode")
+        }
         mutations.push(mutation)
         continue
       }
@@ -992,17 +1048,21 @@ export const outbox = (registry: Registry): OutboxUpgrade => {
       const modified = upgradeRow(declared, from, mutation.modified)
       if (typeof modified === "string") return parked(modified)
       let original: unknown = mutation.original
-      if (isRow(mutation.original)) {
+      if (hasOriginal) {
         const upgraded = upgradeRow(declared, from, mutation.original)
         if (typeof upgraded === "string") return parked(upgraded)
         original = upgraded.row
       }
-      const changes = mutation.type === "update" && isRow(original)
-        ? changesOf(original, modified.row as Record<string, unknown>)
-        : mutation.type === "delete"
-        ? mutation.changes
-        : modified.row
-      mutations.push({ ...mutation, modified: modified.row, original, changes })
+      try {
+        const changes = mutation.type === "update" && isRow(original)
+          ? changesOf(original, modified.row as Record<string, unknown>)
+          : mutation.type === "delete"
+          ? mutation.changes
+          : modified.row
+        mutations.push({ ...mutation, modified: modified.row, original, changes })
+      } catch {
+        return parked("invalid")
+      }
     }
     if (!changed) return { _tag: "Current" }
     const stamped = Object.fromEntries(
@@ -1168,6 +1228,7 @@ interface Entry {
   readonly id: string
   readonly kind: LockEntry["kind"]
   readonly schemaVersion: number
+  readonly keepHistory?: boolean
   // The schemas of the versions this build still has, by version.
   readonly schemas: ReadonlyMap<number, Schema.Top>
 }
@@ -1177,6 +1238,7 @@ const entries = (registry: Registry) => {
     id: store.id,
     kind: store._tag === "Local" ? "local" : "synced",
     schemaVersion: store.schemaVersion,
+    keepHistory: store._tag === "Local" && !store.discard,
     schemas: store._tag === "Local"
       ? new Map(store.versions.map((schema, index) => [index + store.first, schema]))
       : new Map([[store.schemaVersion, store.schema]])
@@ -1202,6 +1264,13 @@ const compare = (declared: ReadonlyArray<Entry>, recorded: Readonly<Record<strin
     const highest = Math.max(...Object.keys(previous.versions).map(Number))
     if (highest > entry.schemaVersion) {
       problems.push({ store: entry.id, problem: "version_went_back", version: entry.schemaVersion })
+    }
+    if (entry.keepHistory) {
+      for (const version of Object.keys(previous.versions).map(Number)) {
+        if (version < entry.schemaVersion && !entry.schemas.has(version)) {
+          problems.push({ store: entry.id, problem: "history_changed", version })
+        }
+      }
     }
     for (const [version, schema] of entry.schemas) {
       const was = previous.versions[String(version)]
@@ -1229,11 +1298,15 @@ const compare = (declared: ReadonlyArray<Entry>, recorded: Readonly<Record<strin
  */
 export const check = (registry: Registry, lock: Snapshot | undefined): ReadonlyArray<Problem> => {
   const declared = entries(registry)
-  const recorded = lock ?? { epoch: 0, stores: {}, payloads: {}, mutations: [] }
+  const recorded: Snapshot = lock ?? { stores: {}, payloads: {}, mutations: [] }
   const problems = [...compare(declared.stores, recorded.stores), ...compare(declared.payloads, recorded.payloads)]
   const ids = new Set([...registry.stores, ...registry.retired].map((store) => store.id))
   for (const [id, entry] of Object.entries(recorded.stores)) {
     if (!ids.has(id) && entry.retired !== true) problems.push({ store: id, problem: "removed" })
+  }
+  for (const { id, kind } of registry.retired) {
+    const previous = recorded.stores[id]
+    if (previous && previous.kind !== kind) problems.push({ store: id, problem: "kind_changed" })
   }
   const keys = new Set(registry.outbox.payloads.map((declared) => declared.key))
   for (const key of Object.keys(recorded.payloads)) {
@@ -1283,7 +1356,11 @@ export const lock = (
     refused,
     lock: {
       epoch: registry.epoch,
-      stores: { ...recordVersions(declared.stores, recorded.stores), ...retiredStores },
+      stores: {
+        ...Object.fromEntries(Object.entries(recorded.stores).filter(([, entry]) => entry.retired)),
+        ...recordVersions(declared.stores, recorded.stores),
+        ...retiredStores
+      },
       payloads: recordVersions(declared.payloads, recorded.payloads),
       mutations: [...new Set(registry.outbox.mutations)]
     }

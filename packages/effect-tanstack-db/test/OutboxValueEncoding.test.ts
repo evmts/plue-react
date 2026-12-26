@@ -231,6 +231,28 @@ test("an unknown transaction encoding is parked before it can be rewritten", asy
   })
 })
 
+test("update differences compare encoded values and contain encoding failures", async () => {
+  await withStored("update", null, (stored, serializer) => {
+    const migrate = (data: (at: Date) => unknown) =>
+      Migrations.outbox(Migrations.registry({
+        stores: [],
+        outbox: {
+          payloads: [Migrations.payload({
+            key: "events",
+            versions: [V1, V2],
+            migrations: [Migrations.step(V1, V2, (row) => ({ ...row, data: data(row.at), migrated: true }))]
+          })],
+          mutations: ["save"]
+        }
+      })).write(stored)
+    expect(migrate(() => 1n)).toEqual({ _tag: "Parked", reason: "invalid" })
+    const iso = new Date(0).toISOString()
+    const changed = migrate((at) => at.getTime() === 0 ? at : iso)
+    if (changed._tag !== "Upgraded") throw new Error("expected migrated update")
+    expect(serializer.deserialize(changed.value).mutations[0]!.changes).toEqual({ at: new Date(1), data: iso })
+  })
+})
+
 test("a migration returning a value the serializer cannot store is parked", async () => {
   await withStored("insert", null, (stored) => {
     const invalid = Migrations.outbox(Migrations.registry({

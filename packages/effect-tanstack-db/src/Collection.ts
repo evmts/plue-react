@@ -33,6 +33,7 @@ import type * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Metric from "effect/Metric"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -261,12 +262,16 @@ const elected = <C extends { readonly sync: (params: never) => unknown }>(
     const run = Effect.runSyncWith(context)
     const election = yield* elections.begin
     yield* Effect.addFinalizer(() => election.ended)
+    // Also join at the collection scope boundary if the persistence adapter discards a cleanup promise.
+    const turns = new Set<Fiber.Fiber<void>>()
+    yield* Effect.addFinalizer(() => Fiber.interruptAll(turns))
     const writing = oneWriter(sync, {
       lock,
       name,
       fork: (turn) => {
         const fiber = fork(Effect.ensuring(turn, election.ended))
-        return () => fiber.interruptUnsafe()
+        turns.add(fiber)
+        return () => Effect.runPromiseWith(context)(Fiber.interrupt(fiber)).finally(() => turns.delete(fiber))
       },
       became: (role) =>
         run(Effect.gen(function*() {

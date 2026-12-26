@@ -228,6 +228,23 @@ describe("a write", () => {
     expect(refused).toBe(1)
   })
 
+  test("synchronous mutation construction defects are counted and roll back the optimistic row", async () => {
+    const world = await setup([])
+    const failed = await scoped(Effect.gen(function*() {
+      const { notes, outbox } = yield* start({
+        ...world,
+        mutation: () => {
+          throw new Error("construction")
+        }
+      })
+      const write = yield* save(outbox, notes, note("a", 1))
+      expect(Exit.isFailure(yield* Effect.exit(write.settled))).toBe(true)
+      expect(yield* notes.toArray).toEqual([])
+      return (yield* Metric.value(Metric.withAttributes(Outbox.attempts, { name: "save", outcome: "defect" }))).count
+    }))
+    expect(failed).toBe(1)
+  })
+
   test("whose mutation dies is never sent again, rolls back, and is logged without its error", async () => {
     const world = await setup(["defect"])
     const { result, logs } = await withLogs(Effect.scoped(Effect.gen(function*() {
@@ -445,6 +462,45 @@ describe("admission", () => {
 })
 
 describe("handoff", () => {
+  test.each(["parked", "settled", "renamed", "rekeyed"])(
+    "rechecks a write that was %s between lookup and taking the row lock",
+    async (change) => {
+      const world = await setup([])
+      const { storage } = world
+      let replace: (() => void) | undefined
+      const interleaved = {
+        ...storage,
+        withLock: <A>(name: string, action: () => Promise<A>) => {
+          if (name.startsWith("tx:") && replace) {
+            replace()
+            replace = undefined
+          }
+          return storage.withLock(name, action)
+        }
+      }
+      await scoped(Effect.gen(function*() {
+        const { outbox, notes } = yield* start({ ...world, storage: interleaved, online: offline() })
+        const write = yield* save(outbox, notes, note("a", 1))
+        yield* write.admitted
+        const key = `tx:${write.id}`
+        const stored = storage.entries.get(key)!
+        const row = JSON.parse(stored)
+        if (change === "settled") row.outboxPhase = "deletion-pending"
+        if (change === "renamed") row.mutationFnName = "other"
+        if (change === "rekeyed") row.idempotencyKey = "other"
+        const parked = JSON.stringify({ reason: "retired", name: "save", write: stored })
+        replace = () => {
+          if (change === "parked") storage.entries.set(`parked:${write.id}`, parked)
+          else storage.entries.set(key, JSON.stringify(row))
+        }
+        const error = yield* Effect.flip(outbox.handoff("a", Effect.die("recipient must not run")))
+        expect(error.reason).toBe(change === "settled" ? "sending" : "gone")
+        expect(storage.entries.get(key)).toBe(JSON.stringify(row))
+        expect(storage.entries.get(`parked:${write.id}`)).toBe(change === "parked" ? parked : undefined)
+      }))
+    }
+  )
+
   test("keeps recovery until the recipient's durable receipt, without sending the original", async () => {
     const world = await setup(["ok"])
     const online = offline()
@@ -608,8 +664,16 @@ describe("withdraw", () => {
   test("takes back a write waiting to be sent: its rows and stored copy go at once, it is never sent, and the writes after it are", async () => {
     const world = await setup(["ok", "ok"])
     const network = offline()
+    const constructed: string[] = []
     const seen = await scoped(Effect.gen(function*() {
-      const { notes, outbox } = yield* start({ ...world, online: network })
+      const { notes, outbox } = yield* start({
+        ...world,
+        online: network,
+        mutation: (params) => {
+          constructed.push(params.idempotencyKey)
+          return Effect.sync(() => void world.sent.push(params))
+        }
+      })
       const a = yield* save(outbox, notes, note("a", 1))
       yield* a.admitted
       const b = yield* save(outbox, notes, note("b", 2))
@@ -643,6 +707,7 @@ describe("withdraw", () => {
       withdrawn: 1,
       left: 0
     })
+    expect(constructed).toEqual(["b", "c"])
     expect(keys(world.sent)).toEqual(["b", "c"])
   })
 
@@ -943,6 +1008,22 @@ describe("Online.always and leadership", () => {
     expect(world.sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual(["b"])
   })
 
+  test("a provider response after shutdown settles only the issued write and leaves the next one queued", async () => {
+    const world = await setup([])
+    const { issued, queued } = await scoped(Effect.gen(function*() {
+      const { outbox, notes } = yield* start(world)
+      const issued = yield* save(outbox, notes, note("issued", 1))
+      yield* Effect.promise(() => until(() => expect(world.sent).toHaveLength(1)))
+      const queued = yield* save(outbox, notes, note("queued", 2))
+      yield* queued.admitted
+      return { issued, queued }
+    }))
+    await Effect.runPromise(Queue.offer(world.outcomes, "ok"))
+    await Effect.runPromise(issued.settled.pipe(Effect.timeout(2_000)))
+    expect(retainedKeys(world.storage)).toEqual([`tx:${queued.id}`])
+    expect(world.sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual(["issued"])
+  })
+
   test("default executor disposal drains a paused admission before reopening can allocate or replay", async () => {
     const world = await setup([])
     const queuedAt = 1_800_000_000_000
@@ -1134,7 +1215,164 @@ describe("lockLeader", () => {
     expect(seen).toBe(1)
   })
 
-  test("a storage read that fails doesn't stop a send", async () => {
+  test.each(["residual", "deleted"])("a returning leader skips a withdrawn %s write", async (mode) => {
+    const world = await setup([])
+    const name = id("outbox")
+    const network = offline()
+    let calls = 0
+    let failRead = false
+    const storage = {
+      ...world.storage,
+      get: async (key: string) => {
+        if (failRead && key.startsWith("tx:")) {
+          failRead = false
+          throw new Error("temporarily unreadable")
+        }
+        return world.storage.get(key)
+      }
+    }
+    await scoped(Effect.gen(function*() {
+      const notes = id("notes")
+      const leader = yield* Outbox.lockLeader({ lock, name })
+      const first = yield* start({
+        ...world,
+        notes,
+        storage,
+        leader,
+        online: network,
+        mutation: () => ++calls === 1 ? new Outbox.Retry({}) : Effect.void
+      })
+      const write = yield* save(first.outbox, first.notes, note("a", 1))
+      yield* write.admitted
+      const key = `tx:${write.id}`
+      network.connect()
+      yield* Effect.promise(() => until(() => expect(JSON.parse(storage.entries.get(key)!).retryCount).toBe(1)))
+      network.disconnect()
+      yield* Effect.scoped(Effect.gen(function*() {
+        const other = yield* Outbox.lockLeader({ lock, name })
+        const second = yield* start({
+          ...world,
+          notes,
+          leader: other,
+          online: offline(),
+          storage: {
+            ...world.storage,
+            delete: (name) =>
+              mode === "residual" && name === key
+                ? Promise.reject(new Error("delete unavailable"))
+                : world.storage.delete(name)
+          }
+        })
+        yield* other.take
+        if (mode === "residual") {
+          expect(yield* Effect.flip(second.outbox.handoff("a", Effect.void))).toMatchObject({ reason: "storage" })
+          expect(storage.entries.has(`parked:${write.id}`)).toBe(true)
+        } else {
+          yield* second.outbox.withdraw("a")
+          expect(storage.entries.has(key)).toBe(false)
+        }
+      }))
+      yield* Effect.promise(() => until(() => expect(leader.isLeader()).toBe(true)))
+      // Wait for the returning leader's recovery to finish before faulting its claim.
+      yield* (yield* save(first.outbox, first.notes, note("barrier", 2))).admitted
+      yield* first.outbox.withdraw("barrier")
+      failRead = mode === "deleted"
+      network.connect()
+      yield* first.outbox.retryNow
+      yield* write.settled.pipe(Effect.timeout(4_000))
+      expect(failRead).toBe(false)
+      expect(calls).toBe(1)
+    }))
+  })
+
+  test("a terminal receipt recorded after admission settles the queued copy without calling the provider", async () => {
+    const world = await setup(["ok"])
+    const online = offline()
+    await scoped(Effect.gen(function*() {
+      const { outbox, notes } = yield* start({ ...world, online })
+      const write = yield* save(outbox, notes, note("a", 1))
+      yield* write.admitted
+      const key = `tx:${write.id}`
+      const row = JSON.parse(world.storage.entries.get(key)!)
+      world.storage.entries.set(key, JSON.stringify({ ...row, outboxPhase: "deletion-pending" }))
+      online.connect()
+      yield* write.settled.pipe(Effect.timeout(2_000))
+      expect(world.sent).toEqual([])
+      expect(world.storage.entries.has(key)).toBe(false)
+      const elsewhere = Metric.withAttributes(Outbox.attempts, { name: "save", outcome: "sent_elsewhere" })
+      expect((yield* Metric.value(elsewhere)).count).toBe(1)
+    }))
+  })
+
+  test.each(["parking read", "row lock", "newer payload", "ordering recovery"])(
+    "a claim deferred by %s cannot send until storage confirms the pending write",
+    async (fault) => {
+      const world = await setup(["ok"])
+      const online = offline()
+      let leadership!: (value: boolean) => void
+      const leader: Outbox.Leader = {
+        ...single,
+        onLeadershipChange: (listener) => {
+          leadership = listener
+          return () => undefined
+        }
+      }
+      let unreadable = false
+      const storage = {
+        ...world.storage,
+        withLock: <A>(key: string, action: () => Promise<A>) => {
+          if (unreadable && fault === "row lock" && key.startsWith("tx:")) {
+            unreadable = false
+            return Promise.reject(new Error("row lock unavailable"))
+          }
+          return world.storage.withLock(key, action)
+        },
+        get: async (key: string) => {
+          if (unreadable && key.startsWith("parked:")) {
+            unreadable = false
+            throw new Error("parked record unavailable")
+          }
+          return world.storage.get(key)
+        }
+      }
+      await scoped(Effect.gen(function*() {
+        const { outbox, notes } = yield* start({ ...world, storage, leader, online })
+        const write = yield* save(outbox, notes, note("a", 1))
+        yield* write.admitted
+        const key = `tx:${write.id}`
+        const counter = storage.entries.get("outbox:admission-counter")!
+        const row = JSON.parse(storage.entries.get(key)!)
+        if (fault === "ordering recovery") {
+          leadership(false)
+          storage.entries.set("outbox:admission-counter", "invalid")
+          leadership(true)
+        } else if (fault === "newer payload") {
+          row.metadata.versions = { notes: 2 }
+          storage.entries.set(key, JSON.stringify(row))
+        } else unreadable = true
+        online.connect()
+        yield* Effect.promise(() => until(() => expect(JSON.parse(storage.entries.get(key)!).retryCount).toBe(1)))
+        online.disconnect()
+        expect(world.sent).toEqual([])
+        const deferred = Metric.withAttributes(Outbox.attempts, { name: "save", outcome: "deferred" })
+        expect((yield* Metric.value(deferred)).count).toBe(1)
+        const pending = JSON.parse(storage.entries.get(key)!)
+        expect(pending.metadata).toEqual(row.metadata)
+        storage.entries.set("outbox:admission-counter", counter)
+        if (fault === "newer payload") {
+          // Another build now owns this payload. The predecessor must settle without replaying its stale row.
+          storage.entries.delete(key)
+        }
+        yield* outbox.retryNow
+        online.connect()
+        yield* write.settled.pipe(Effect.timeout(3_000))
+        expect(world.sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual(fault === "newer payload" ? [] : ["a"])
+        expect(storage.entries.has(key)).toBe(false)
+      }))
+    }
+  )
+
+  test("a transient read failure defers a pending write until the next attempt", async () => {
     const world = await setup(["ok"])
     // The next read fails, once: the send's own look at the storage.
     const unreadable = { reads: 0 }
@@ -1148,7 +1386,10 @@ describe("lockLeader", () => {
     await scoped(Effect.gen(function*() {
       const { notes, outbox, online } = yield* start({ ...world, storage: storage as typeof world.storage })
       unreadable.reads = 1
-      yield* (yield* save(outbox, notes, note("a", 1))).settled
+      const write = yield* save(outbox, notes, note("a", 1))
+      yield* write.settled.pipe(Effect.timeout(4_000))
+      const deferred = Metric.withAttributes(Outbox.attempts, { name: "save", outcome: "deferred" })
+      expect((yield* Metric.value(deferred)).count).toBe(1)
       online.dispose()
     }))
     expect(world.sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual(["a"])
@@ -1160,6 +1401,22 @@ describe("lockLeader", () => {
       const leader = yield* Outbox.lockLeader({ lock, name })
       yield* leader.take
       expect(yield* Effect.promise(() => leader.requestLeadership())).toBe(true)
+    }))
+  })
+
+  test("a refused steal leaves its waiter eligible for the next grant", async () => {
+    let requests = 0
+    const flaky: Outbox.Lock = {
+      ...lock,
+      hold: (name, how) => ++requests === 1 ? Effect.die(new Error("refused")) : lock.hold(name, how)
+    }
+    await scoped(Effect.gen(function*() {
+      const leader = yield* Outbox.lockLeader({ lock: flaky, name: id("outbox") })
+      const first = yield* leader.take.pipe(Effect.forkChild)
+      yield* Effect.promise(() => until(() => expect(requests).toBe(1)))
+      yield* leader.take
+      yield* Fiber.join(first).pipe(Effect.timeout(2_000))
+      expect(leader.isLeader()).toBe(true)
     }))
   })
 
@@ -1347,13 +1604,23 @@ describe("principal", () => {
     const { state, principal } = as("visitor")
     const seen = await scoped(Effect.gen(function*() {
       const network = offline()
-      const { notes, outbox } = yield* start({ ...world, online: network, principal })
+      let constructed = 0
+      const { notes, outbox } = yield* start({
+        ...world,
+        online: network,
+        principal,
+        mutation: () => {
+          constructed++
+          return Effect.void
+        }
+      })
       const write = yield* save(outbox, notes, note("a", 1))
       yield* write.admitted
       // The device is adopted by Ann before the write goes out.
       state.now = "ann"
       network.connect()
       const settled = yield* Effect.exit(write.settled)
+      expect(constructed).toBe(0)
       return {
         settled: Exit.isFailure(settled),
         rows: texts(yield* notes.toArray),
@@ -1369,6 +1636,85 @@ describe("principal", () => {
       yield* Effect.promise(() => until(() => expect(sent(world)).toEqual(["a"])))
     }))
   })
+
+  test("a principal change at lock release rolls back live rows and keeps the stored write", async () => {
+    const world = await setup(["ok"])
+    const { state, principal } = as("ann")
+    const online = offline()
+    let switchOwner = false
+    const storage = {
+      ...world.storage,
+      withLock: async <A>(key: string, action: () => Promise<A>) => {
+        const result = await world.storage.withLock(key, action)
+        if (switchOwner && key.startsWith("tx:")) state.now = "ben"
+        return result
+      }
+    }
+    await scoped(Effect.gen(function*() {
+      const { notes, outbox } = yield* start({ ...world, storage, principal, online })
+      const write = yield* save(outbox, notes, note("a", 1))
+      yield* write.admitted
+      const before = [...storage.entries]
+      switchOwner = true
+      online.connect()
+      const failure = yield* Effect.flip(write.settled).pipe(Effect.timeout(2_000))
+      expect(failure.cause).toMatchObject({ name: "OutboxSealed" })
+      expect(sent(world)).toEqual([])
+      expect(yield* notes.toArray).toEqual([])
+      expect([...storage.entries]).toEqual(before)
+    }))
+  })
+
+  test.each(["foreign residual", "switch before offer", "switch during offer", "replacement"])(
+    "a parked write survives a %s during recovery",
+    async (change) => {
+      const world = await setup([])
+      const { state, principal } = as("ann")
+      const stored = (owner: string) =>
+        JSON.stringify({
+          mutationFnName: "save",
+          metadata: { principal: owner },
+          mutations: [{ modified: note(owner, 1) }]
+        })
+      const parked = (owner: string) => JSON.stringify({ name: "save", reason: "withdrawn", write: stored(owner) })
+      const { entries } = world.storage
+      entries.set("parked:a", parked("ann"))
+      if (change === "foreign residual") entries.set("tx:a", stored("ben"))
+      const offered: string[] = []
+      const storage = {
+        ...world.storage,
+        get: async (key: string) => {
+          const value = await world.storage.get(key)
+          if (key === "tx:a" && change === "switch before offer") state.now = "ben"
+          return value
+        }
+      }
+      await scoped(Effect.gen(function*() {
+        const { outbox } = yield* start({
+          ...world,
+          storage,
+          principal,
+          parked: {
+            save: (write) =>
+              Effect.sync(() => {
+                offered.push(write.id)
+                if (change === "switch during offer") state.now = "ben"
+                if (change === "replacement") entries.set("parked:a", parked("ben"))
+                return true
+              })
+          }
+        })
+        const accepted = change === "switch during offer" || change === "replacement"
+        expect(offered).toEqual(accepted ? ["a"] : [])
+        const owner = change === "replacement" ? "ben" : "ann"
+        expect(entries.get("parked:a")).toBe(parked(owner))
+        expect(entries.get("tx:a")).toBe(change === "foreign residual" ? stored("ben") : undefined)
+        state.now = owner
+        expect(yield* outbox.parked).toMatchObject([{ id: "a", rows: [note(owner, 1)] }])
+      }))
+      expect(sent(world)).toEqual([])
+    }
+  )
 
   test("a parked write goes to its feature only for the principal that queued it", async () => {
     const world = await setup([])
@@ -1399,6 +1745,51 @@ describe("principal", () => {
       return (yield* outbox.parked).map(({ id }) => id)
     }))
     expect({ offered, listed }).toEqual({ offered: ["ben-1"], listed: ["ben-1"] })
+  })
+
+  test.each(["discard", "accept"])("a stale startup scan respects another tab's %s", async (mode) => {
+    const world = await setup([])
+    await scoped(Effect.gen(function*() {
+      const other = yield* start(world)
+      for (const id of ["first", "second"]) {
+        world.storage.entries.set(`parked:${id}`, JSON.stringify({ reason: "negative", name: "save", write: "{}" }))
+      }
+      const entered = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const offered: string[] = []
+      const parked: Outbox.Options<never>["parked"] = {
+        save: ({ id }) =>
+          Effect.gen(function*() {
+            offered.push(id)
+            if (id === "first") {
+              yield* Deferred.succeed(entered, undefined)
+              yield* Deferred.await(release)
+            }
+            return true
+          })
+      }
+      const starting = yield* start({ ...world, parked }).pipe(Effect.forkChild)
+      yield* Deferred.await(entered)
+      const scanned = yield* Deferred.make<void>()
+      const storage = {
+        ...world.storage,
+        get: async (key: string) => {
+          const value = await world.storage.get(key)
+          if (key === "parked:second") Deferred.doneUnsafe(scanned, Exit.void)
+          return value
+        }
+      }
+      const another = mode === "accept"
+        ? yield* start({ ...world, storage, parked }).pipe(Effect.forkChild)
+        : undefined
+      if (mode === "discard") yield* other.outbox.discard("second")
+      else yield* Deferred.await(scanned)
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(starting)
+      if (another) yield* Fiber.join(another)
+      expect(offered).toEqual(mode === "discard" ? ["first"] : ["first", "second"])
+      expect(yield* other.outbox.parked).toEqual([])
+    }))
   })
 
   test("a principal change while one parked write is being taken withholds the next: it stays parked for its owner", async () => {
@@ -2493,10 +2884,8 @@ describe("round 4 recovery regressions", () => {
     }))
   })
 
-  test("leadership reacquisition allocates a queued admission after the intervening leader's stored maximum", async () => {
+  test("a paused retry does not block admission on an unrelated key", async () => {
     const world = await setup([])
-    const queuedAt = 1_000
-    const saveAtSameTime = saveAt(queuedAt)
     let entered!: () => void
     let release!: () => void
     const paused = new Promise<void>((resolve) => {
@@ -2517,6 +2906,37 @@ describe("round 4 recovery regressions", () => {
         return world.storage.set(key, value)
       }
     }
+    await scoped(
+      Effect.gen(function*() {
+        const { outbox, notes } = yield* start({
+          ...world,
+          storage,
+          orderingKeys: { save: (rows) => [(rows[0] as Note).id] },
+          mutation: () => new Outbox.Retry({ held: true })
+        })
+        yield* (yield* save(outbox, notes, note("held", 1))).admitted
+        yield* Effect.promise(() => paused)
+        const other = yield* save(outbox, notes, note("other", 2))
+        yield* other.admitted.pipe(Effect.timeout(2_000))
+        expect(storage.entries.has(`tx:${other.id}`)).toBe(true)
+      }).pipe(Effect.ensuring(Effect.sync(release)))
+    )
+  })
+
+  test("leadership reacquisition allocates a queued admission after the intervening leader's stored maximum", async () => {
+    const world = await setup([])
+    const queuedAt = 1_000
+    const saveAtSameTime = saveAt(queuedAt)
+    let entered!: () => void
+    let release!: () => void
+    const paused = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let pause = false
+    const storage = world.storage
     try {
       await scoped(Effect.gen(function*() {
         const lock = webLocks({ prefix: id("reacquire") })
@@ -2525,14 +2945,25 @@ describe("round 4 recovery regressions", () => {
         const a = yield* start({
           ...world,
           storage,
-          leader: leaderA,
+          leader: {
+            ...leaderA,
+            withAdmission: async (action) => {
+              if (pause) {
+                pause = false
+                entered()
+                await gate
+              }
+              return leaderA.withAdmission!(action)
+            }
+          },
           orderingKeys: { save: () => ["same"] },
           mutation: () => new Outbox.Retry({ held: true })
         })
         const b = yield* start({ ...world, storage, leader: leaderB, online: offline() })
         yield* (yield* saveAtSameTime(a.outbox, a.notes, note("held", 1))).admitted
-        yield* Effect.promise(() => paused)
+        pause = true
         const queued = yield* saveAtSameTime(a.outbox, a.notes, note("queued", 2))
+        yield* Effect.promise(() => paused)
         yield* leaderB.take
         yield* (yield* saveAtSameTime(b.outbox, b.notes, note("intervening", 3))).admitted
         yield* leaderA.take
@@ -2881,21 +3312,19 @@ test.each(["held", "settled"])("a predecessor's late retry preserves a successor
   let intercept = false
   const storage = {
     ...world.storage,
-    get: async (key: string) => {
-      const value = await world.storage.get(key)
-      if (pauseRead && key.startsWith("tx:")) {
+    withLock: async <A>(name: string, action: () => Promise<A>): Promise<A> => {
+      // Delay the predecessor before acquiring the row lock so its successor can commit first.
+      if (pauseRead && name.startsWith("tx:")) {
         pauseRead = false
         read()
         await readGate
       }
-      return value
-    },
-    withLock: <A>(name: string, action: () => Promise<A>): Promise<A> =>
-      world.storage.withLock(name, async () => {
+      return world.storage.withLock(name, async () => {
         const result = await action()
         if (intercept && name.startsWith("tx:")) updated()
         return result
-      }),
+      })
+    },
     set: async (key: string, value: string): Promise<undefined> => {
       await world.storage.set(key, value)
       if (intercept && key.startsWith("tx:") && JSON.parse(value).lastError?.name === "OutboxRetry") updated()

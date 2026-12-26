@@ -1,7 +1,7 @@
 import { startOfflineExecutor } from "@tanstack/offline-transactions"
-import { Context, Effect, Exit, Fiber, Layer, Option, Scope, Stream } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, Option, Schema, Scope, Stream } from "effect"
 import { expect, test, vi } from "vitest"
-import { Collection, Outbox } from "../src/index.ts"
+import { Collection, Migrations, Outbox } from "../src/index.ts"
 import { id, memoryStorage, Note, note, withLogs } from "./fixtures.ts"
 
 type Config = Parameters<typeof startOfflineExecutor>[0]
@@ -62,6 +62,102 @@ test("a predecessor's storage callbacks cannot resurrect deleted or settled rows
     principal = "bob"
     yield* Effect.promise(() => bridge.delete(key))
     expect(storage.entries.get(key)).toBe(snapshot)
+  }))
+})
+
+test("late retries merge only delivery progress into a renamed, migrated write", async () => {
+  const storage = memoryStorage()
+  await scoped(Effect.gen(function*() {
+    const { save, bridge } = yield* start(storage)
+    yield* (yield* save("first")).admitted
+    const [key, snapshot] = rows(storage)[0]!
+    const original = JSON.parse(snapshot)
+    const next = Schema.Struct({ ...Note.fields, tags: Schema.Array(Schema.String) })
+    const upgrade = Migrations.outbox(Migrations.registry({
+      stores: [],
+      outbox: {
+        payloads: [Migrations.payload({
+          key: "notes",
+          versions: [Note, next],
+          migrations: [Migrations.step(Note, next, (row) => ({ ...row, tags: ["new"] }))]
+        })],
+        mutations: ["saveV2"],
+        renamed: { save: "saveV2" },
+        unstamped: { notes: 1 }
+      }
+    }))
+    const migrated = upgrade.write(snapshot)
+    if (migrated._tag !== "Upgraded") throw new Error("expected a migrated row")
+    const current = {
+      ...JSON.parse(migrated.value),
+      retryCount: 3,
+      nextAttemptAt: 300,
+      lastError: { name: "OutboxRetry" }
+    }
+    expect(current).toMatchObject({
+      mutationFnName: "saveV2",
+      mutations: [{ modified: { tags: ["new"] } }],
+      metadata: { versions: { notes: 2 } }
+    })
+    storage.entries.set(key, JSON.stringify(current))
+    for (const retryCount of [1, 3, 4]) {
+      const retry = { ...original, retryCount, nextAttemptAt: 100, lastError: { name: "old" } }
+      yield* Effect.promise(() => bridge.set(key, JSON.stringify(retry)))
+      expect(JSON.parse(storage.entries.get(key)!)).toEqual(
+        retryCount > 3
+          ? { ...current, retryCount: 4, nextAttemptAt: 100, lastError: { name: "old" } }
+          : current
+      )
+    }
+  }))
+})
+
+test("legacy retry snapshots without counts cannot replace a newer attempt", async () => {
+  const storage = memoryStorage()
+  await scoped(Effect.gen(function*() {
+    const { save, bridge } = yield* start(storage)
+    yield* (yield* save("legacy")).admitted
+    const [key, snapshot] = rows(storage)[0]!
+    const legacy = JSON.parse(snapshot)
+    delete legacy.retryCount
+    storage.entries.set(key, JSON.stringify(legacy))
+    const retry = { ...legacy, retryCount: 1, nextAttemptAt: 250, lastError: { name: "OutboxRetry" } }
+    yield* Effect.promise(() => bridge.set(key, JSON.stringify(retry)))
+    expect(JSON.parse(storage.entries.get(key)!)).toEqual(retry)
+    yield* Effect.promise(() => bridge.set(key, JSON.stringify(legacy)))
+    expect(JSON.parse(storage.entries.get(key)!)).toEqual(retry)
+  }))
+})
+
+test("resuming a migration leaves an unreadable assignment intact for the upgrade pass", async () => {
+  const storage = memoryStorage()
+  storage.entries.set("tx:opaque", "[]")
+  storage.entries.set("outbox:admission-migration", JSON.stringify([{ key: "tx:opaque", sequence: 7 }]))
+  await scoped(Effect.gen(function*() {
+    const { save } = yield* start(storage)
+    expect(storage.entries.get("tx:opaque")).toBe("[]")
+    expect(storage.entries.has("outbox:admission-migration")).toBe(false)
+    yield* (yield* save("valid")).admitted
+    expect(rows(storage)).toHaveLength(2)
+  }))
+})
+
+test("a malformed sealed row leaves owned replay and admission usable", async () => {
+  const storage = memoryStorage()
+  const principal = { now: () => "alice", ownsUnstamped: () => false }
+  await seed(storage, ["first"], principal)
+  storage.entries.set("tx:opaque", "{not JSON")
+  storage.entries.set("outbox:held", JSON.stringify(["tx:opaque"]))
+  const sent: string[] = []
+  await scoped(Effect.gen(function*() {
+    const { save } = yield* start(storage, {
+      principal,
+      online: Outbox.Online.always(),
+      mutations: { save: ({ idempotencyKey }) => Effect.sync(() => void sent.push(idempotencyKey)) }
+    })
+    yield* (yield* save("second")).settled.pipe(Effect.timeout(3_000))
+    expect(sent).toEqual(["first", "second"])
+    expect(storage.entries.get("tx:opaque")).toBe("{not JSON")
   }))
 })
 
@@ -216,6 +312,97 @@ for (const lost of ["scope", "leadership"] as const) {
     }
   })
 }
+
+test("a claim still reading storage at shutdown leaves the original row for the next executor", async () => {
+  const storage = memoryStorage()
+  let enter!: () => void
+  let release!: () => void
+  let complete!: () => void
+  const checking = new Promise<void>((resolve) => {
+    enter = resolve
+  })
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const finished = new Promise<void>((resolve) => {
+    complete = resolve
+  })
+  const sent: string[] = []
+  const pending = await scoped(Effect.gen(function*() {
+    const { save } = yield* start({
+      ...storage,
+      get: async (key) => {
+        if (key.startsWith("parked:")) {
+          enter()
+          await gate
+        }
+        return storage.get(key)
+      }
+    }, {
+      online: Outbox.Online.always(),
+      mutations: { save: () => Effect.sync(() => void sent.push("closed")) },
+      start: (config) =>
+        startOfflineExecutor({
+          ...config,
+          storage: {
+            ...config.storage!,
+            set: async (key, value) => {
+              await config.storage!.set(key, value)
+              const row = JSON.parse(value)
+              if (row.retryCount > 0 || row.outboxPhase) complete()
+            }
+          }
+        })
+    })
+    const write = yield* save("queued")
+    yield* write.admitted
+    yield* Effect.promise(() => checking)
+    return rows(storage)
+  }))
+  release()
+  await finished
+  expect(sent).toEqual([])
+  expect(rows(storage)).toEqual(pending)
+  await scoped(Effect.gen(function*() {
+    const { save } = yield* start(storage, {
+      online: Outbox.Online.always(),
+      mutations: { save: ({ idempotencyKey }) => Effect.sync(() => void sent.push(idempotencyKey)) }
+    })
+    yield* (yield* save("next")).settled.pipe(Effect.timeout(3_000))
+  }))
+  expect(sent).toEqual(["queued", "next"])
+})
+
+test("a failed first index publication keeps the hold and the next retry publishes it", async () => {
+  const storage = memoryStorage()
+  await seed(storage, ["held"])
+  const [key, stored] = rows(storage)[0]!
+  const row = JSON.parse(stored)
+  row.metadata.held = true
+  storage.entries.set(key, JSON.stringify(row))
+  let fail = true
+  const { logs } = await withLogs(Effect.scoped(Effect.gen(function*() {
+    const { outbox } = yield* start({
+      ...storage,
+      set: async (name, value) => {
+        if (name === "outbox:held" && fail) throw new Error("index unavailable")
+        return storage.set(name, value)
+      }
+    })
+    expect(Option.getOrThrow(yield* Stream.runHead(outbox.status)).held).toBe(true)
+    expect(storage.entries.has("outbox:held")).toBe(false)
+    fail = false
+    yield* outbox.retryNow
+    yield* Effect.promise(() =>
+      vi.waitFor(() => expect(storage.entries.get("outbox:held")).toBe(JSON.stringify([key])))
+    )
+  })))
+  expect(logs).toContainEqual({
+    message: ["outbox couldn't write held index"],
+    level: "Warn",
+    annotations: { stage: "write", error: "Error" }
+  })
+})
 
 test("a failed held-index repair remains held and the next retry repairs the durable index", async () => {
   const storage = memoryStorage()
@@ -493,7 +680,76 @@ test("an invalidation during a held-row read schedules another refresh and obser
   }
 })
 
+test("a failed row read during the first replay cannot send a partial queue or poison later admissions", async () => {
+  const storage = memoryStorage()
+  await seed(storage, ["older", "newer"])
+  const [newer] = rows(storage)[1]!
+  let enumerations = 0
+  let fail = true
+  const sent: string[] = []
+  const { logs } = await withLogs(Effect.scoped(Effect.gen(function*() {
+    const { save } = yield* start({
+      ...storage,
+      keys: () => {
+        enumerations++
+        return storage.keys()
+      },
+      get: async (key) => {
+        // The first two scans recover order at open and on becoming leader.
+        if (enumerations === 3 && key === newer && fail) {
+          fail = false
+          throw new Error("read interrupted")
+        }
+        return storage.get(key)
+      }
+    }, {
+      online: Outbox.Online.always(),
+      mutations: { save: ({ idempotencyKey }) => Effect.sync(() => void sent.push(idempotencyKey)) }
+    })
+    expect(fail).toBe(false)
+    expect(sent).toEqual([])
+    expect(rows(storage)).toHaveLength(2)
+    const next = yield* save("next")
+    yield* next.admitted
+    yield* next.settled.pipe(Effect.timeout(3_000))
+    expect(sent).toEqual(["older", "newer", "next"])
+    expect(rows(storage)).toEqual([])
+  })))
+  expect(logs).toContainEqual({
+    message: ["outbox couldn't load its writes"],
+    level: "Warn",
+    annotations: { error: "Error" }
+  })
+})
+
 for (const trigger of ["transact", "retryNow"] as const) {
+  test(`${trigger} reloads the queue after the executor's first enumeration fails`, async () => {
+    const storage = memoryStorage()
+    await seed(storage, ["queued"])
+    let reads = 0
+    const faulty = {
+      ...storage,
+      keys: async () => {
+        if (++reads === 3) throw new Error("first executor load failed")
+        return storage.keys()
+      }
+    }
+    const sent: string[] = []
+    await scoped(Effect.gen(function*() {
+      const { outbox, save } = yield* start(faulty, {
+        online: Outbox.Online.always(),
+        mutations: { save: ({ idempotencyKey }) => Effect.sync(() => void sent.push(idempotencyKey)) }
+      })
+      expect(sent).toEqual([])
+      if (trigger === "retryNow") {
+        yield* outbox.retryNow
+        yield* Effect.promise(() => vi.waitFor(() => expect(sent).toEqual(["queued"])))
+      }
+      yield* (yield* save("next")).settled.pipe(Effect.timeout(3_000))
+      expect(sent).toEqual(["queued", "next"])
+    }))
+  })
+
   test(`${trigger} repeats a failed ordering recovery and the stored writes are sent first`, async () => {
     const storage = memoryStorage()
     await seed(storage, ["queued"])

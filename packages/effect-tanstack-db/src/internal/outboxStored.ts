@@ -77,6 +77,9 @@ export const encodeOutboxValue = (value: unknown): unknown => {
   if (value === null || typeof value !== "object") return value
   if (value instanceof Date) return { __type: "Date", value: value.toISOString() }
   if (Array.isArray(value)) return value.map(encodeOutboxValue)
+  if (value instanceof Map || value instanceof Set || ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    throw new Error("unsupported transaction value")
+  }
   const prototype = Object.getPrototypeOf(value)
   const name = prototype !== null && prototype !== Object.prototype
     ? temporalName((value as { readonly [Symbol.toStringTag]?: unknown })[Symbol.toStringTag])

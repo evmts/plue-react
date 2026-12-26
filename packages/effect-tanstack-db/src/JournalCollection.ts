@@ -36,6 +36,7 @@
  * @since 0.4.0
  */
 
+import { whenSyncAccepted } from "@tanstack/db"
 import * as Cause from "effect/Cause"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -44,6 +45,7 @@ import * as Fiber from "effect/Fiber"
 import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import { type Collection, make as makeCollection, type RowSchema } from "./Collection.ts"
+import { applications } from "./internal/journalReceipts.ts"
 import type { Key } from "./internal/model.ts"
 
 /**
@@ -166,58 +168,69 @@ export const make = <A extends object, K extends Key>(options: {
       readonly resume: () => void
       readonly reject: (stopped: JournalStopped) => void
     }
-    const session = () => ({
-      applied: undefined as number | undefined,
+    const cursor = () => ({
+      through: undefined as number | undefined,
       waiting: new Set<Waiter>(),
-      submits: new Set<Fiber.Fiber<number, unknown>>(),
       stopped: undefined as JournalStopped | undefined
+    })
+    type Cursor = ReturnType<typeof cursor>
+    const session = () => ({
+      accepted: cursor(),
+      applied: cursor(),
+      submits: new Set<Fiber.Fiber<number, unknown>>()
     })
     type Session = ReturnType<typeof session>
     let current: Session = session()
 
-    /** Calls back once `run` has committed a batch through `through`, or stopped first; answers how to stop waiting. */
-    const wait = (run: Session, through: number, resume: () => void, reject: (stopped: JournalStopped) => void) => {
-      if (run.applied !== undefined && run.applied >= through) return void resume()
-      if (run.stopped !== undefined) return void reject(run.stopped)
+    const wait = (at: Cursor, through: number, resume: () => void, reject: (stopped: JournalStopped) => void) => {
+      if (at.through !== undefined && at.through >= through) return void resume()
+      if (at.stopped !== undefined) return void reject(at.stopped)
       const waiter: Waiter = { through, resume, reject }
-      run.waiting.add(waiter)
-      return () => void run.waiting.delete(waiter)
+      at.waiting.add(waiter)
+      return () => void at.waiting.delete(waiter)
     }
-    const reached = (run: Session, through: number) =>
-      new Promise<void>((resume, reject) => void wait(run, through, resume, reject))
-    /** `wait` on the run going on when it starts, as an effect: interrupting it stops waiting. */
     const awaited = (through: number) =>
       Effect.callback<void, JournalStopped>((resume) => {
-        const cancel = wait(current, through, () => resume(Effect.void), (stopped) => resume(Effect.fail(stopped)))
+        const cancel = wait(current.applied, through, () => resume(Effect.void), (error) => resume(Effect.fail(error)))
         return cancel === undefined ? undefined : Effect.sync(cancel)
       })
-    const advance = (run: Session, through: number) => {
-      run.applied = through
-      for (const waiter of run.waiting) {
+    const advance = (at: Cursor, through: number) => {
+      if (at.stopped) return
+      at.through = through
+      for (const waiter of at.waiting) {
         if (waiter.through > through) continue
-        run.waiting.delete(waiter)
+        at.waiting.delete(waiter)
         waiter.resume()
       }
     }
-    const stop = (run: Session, reason: JournalStopped["reason"]) => {
-      run.stopped ??= new JournalStopped({ id: options.id, reason })
-      for (const waiter of run.waiting) waiter.reject(run.stopped)
-      run.waiting.clear()
+    const finish = (at: Cursor, reason: JournalStopped["reason"]) => {
+      at.stopped ??= new JournalStopped({ id: options.id, reason })
+      for (const waiter of at.waiting) waiter.reject(at.stopped)
+      at.waiting.clear()
+    }
+    const stopWrites = (on: Session, reason: JournalStopped["reason"]) => {
+      finish(on.accepted, reason)
+      for (const submit of on.submits) submit.interruptUnsafe()
+    }
+    const stop = (on: Session, reason: JournalStopped["reason"]) => {
+      stopWrites(on, reason)
+      finish(on.applied, reason)
     }
 
     const handler = async (
       { transaction }: { readonly transaction: { readonly mutations: ReadonlyArray<Mutation<A, K> & { modified: A }> } }
     ) => {
       const on = current
-      if (on.stopped !== undefined) throw on.stopped
+      if (on.accepted.stopped !== undefined) throw on.accepted.stopped
       const submit = fork(
         options.source.submit(transaction.mutations.map(({ type, key, modified }) => ({ type, key, value: modified })))
       )
       on.submits.add(submit)
       const answer = await run(Fiber.await(submit))
       on.submits.delete(submit)
-      if (Exit.isFailure(answer)) throw Cause.hasInterruptsOnly(answer.cause) ? on.stopped : Cause.squash(answer.cause)
-      await reached(on, answer.value)
+      if (Exit.isFailure(answer)) throw on.accepted.stopped ?? Cause.squash(answer.cause)
+      // TanStack may defer installation until this optimistic handler returns.
+      await new Promise<void>((resume, reject) => void wait(on.accepted, answer.value, resume, reject))
     }
 
     const collection = yield* makeCollection<A, K>(options.schema, {
@@ -226,26 +239,39 @@ export const make = <A extends object, K extends Key>(options: {
       sync: {
         rowUpdateMode: "full",
         sync: ({ begin, write, commit, markReady, markError, truncate }) => {
-          if (current.stopped !== undefined) current = session()
+          if (current.accepted.stopped !== undefined) current = session()
           const on = current
-          const fiber = fork(
+          const fail = (defect: unknown) => {
+            if (on.applied.stopped) return
+            stop(on, "failed")
+            markError(defect)
+          }
+          const installed = applications((through) => {
+            if (on.applied.stopped) return
+            markReady()
+            advance(on.applied, through)
+          }, (error) => {
+            fail(error)
+            fiber.interruptUnsafe()
+          })
+          const fiber: Fiber.Fiber<void> = fork(
             Stream.runForEach(options.source.batches, (batch) =>
-              Effect.sync(() => {
+              Effect.gen(function*() {
                 begin()
                 if (batch.snapshot) truncate({ markReady: false })
                 for (const change of batch.changes) write(change as never)
-                commit()
-                markReady()
-                advance(on, batch.through)
+                const receipt = commit()
+                installed.observe(batch.through, receipt)
+                const accepted = receipt === true ? true : whenSyncAccepted(receipt)
+                if (accepted !== true) yield* Effect.promise(() => Promise.resolve(accepted))
+                advance(on.accepted, batch.through)
               })).pipe(
-                Effect.andThen(Effect.sync(() => stop(on, "ended"))),
-                Effect.catchDefect((defect) =>
-                  Effect.sync(() => {
-                    stop(on, "failed")
-                    markError(defect)
-                  })
-                ),
-                Effect.onInterrupt(() => Effect.sync(() => stop(on, "closed")))
+                Effect.andThen(Effect.sync(() => stopWrites(on, "ended"))),
+                Effect.andThen(Effect.promise(installed.drain)),
+                Effect.andThen(Effect.sync(() => finish(on.applied, "ended"))),
+                Effect.catchDefect((defect) => Effect.sync(() => fail(defect))),
+                Effect.onInterrupt(() => Effect.sync(() => stop(on, "closed"))),
+                Effect.ensuring(Effect.suspend(() => Fiber.interruptAll(on.submits)))
               )
           )
           // Stop the run first, so a submit interrupted below rolls its write back as `closed`; then wait for the
@@ -263,7 +289,7 @@ export const make = <A extends object, K extends Key>(options: {
     })
     return {
       ...collection,
-      committed: Effect.sync(() => current.applied),
+      committed: Effect.sync(() => current.applied.through),
       // Every cursor is at least this one, so the first batch committed reaches it.
       initialSync: awaited(Number.NEGATIVE_INFINITY),
       reached: awaited

@@ -163,6 +163,33 @@ describe("the lock", () => {
     expect(Migrations.check(registry({ payload: asking(1), mutations: ["ask.v2"] }), next)).toEqual([])
   })
 
+  test("first cannot erase recorded local history, except for disposable rows", () => {
+    const previous = recorded(registry({ drafts: local(1) }))
+    const later = (discard: boolean) =>
+      registry({
+        drafts: Migrations.local({ id: "drafts", versions: [V2], first: 2, discard, getKey: (row) => row.id })
+      })
+    expect(Migrations.lock(later(false), previous).refused).toEqual([
+      { store: "drafts", problem: "history_changed", version: 1 }
+    ])
+    expect(Migrations.lock(later(true), previous).refused).toEqual([])
+    expect(Migrations.lock(later(false), undefined).refused).toEqual([])
+  })
+
+  test("retirement preserves the kind and survives re-recording without the declaration", () => {
+    const previous = recorded(registry({ drafts: local(1) }))
+    const retire = (kind: "local" | "synced") =>
+      registry({ retired: [Migrations.retired({ id: "drafts", version: 1, kind })] })
+    expect(Migrations.lock(retire("synced"), previous).refused).toEqual([{ store: "drafts", problem: "kind_changed" }])
+    const retired = recorded(retire("local"), previous)
+    const later = recorded(registry({ messages: messages(1) }), retired)
+    expect(later.stores.drafts).toEqual(retired.stores.drafts)
+    const reused = Migrations.local({ id: "drafts", versions: [V2], getKey: (row) => row.id })
+    expect(Migrations.lock(registry({ drafts: reused, messages: messages(1) }), later).refused).toEqual([
+      { store: "drafts", problem: "changed_without_version", version: 1 }
+    ])
+  })
+
   test("records a store retired before the lock knew it", () => {
     const next = recorded(registry({ retired: [Migrations.retired({ id: "old", kind: "synced", version: 4 })] }))
     expect(next.stores["old"]).toEqual({ kind: "synced", versions: {}, retired: true })

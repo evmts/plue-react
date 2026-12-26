@@ -122,6 +122,10 @@ program stored that row, never erases it. A row reaches a watcher through the
 database, so wait for one with `awaitRow`, not with the sync adapter's own
 receipts, which follow the program's own stream.
 
+Source cleanup can return a promise. Promotion waits for watcher cleanup,
+and shutdown waits for writer cleanup and outstanding receipts before
+releasing the lock. A lock refusal fails the sync and ends role reporting.
+
 ### `Collection.Persist`
 
 ```ts
@@ -239,6 +243,14 @@ type Key = string | number
 | `LoadFailed`        | `cause: unknown`                                                | A live query could not be constructed, or rows could not load. `cause` is the original construction or loading failure.                                |
 
 All three are `Data.TaggedError`s, so `Effect.catchTag` narrows them.
+
+## `JournalCollection`
+
+`initialSync`, `committed` and `reached` track installed batches in order.
+An optimistic handler can finish when TanStack accepts its answer, so it
+can release a batch waiting for installation. An application failure stops
+the journal. A stopped source interrupts outstanding submits, and cleanup
+waits for their finalizers.
 
 ## `LiveQuery`
 
@@ -472,7 +484,8 @@ executor and releases its Web Lock. A reopened default executor therefore cannot
 allocate a counter that an older admission might overwrite. A paused storage
 operation must settle before shutdown can finish; no timeout releases authority
 while that operation can still commit.
-Settlement remains available after disposal so a completed send can persist its
+Once shutdown starts, a write still waiting for its storage check stays queued
+with its original retry schedule. A request already sent can still persist its
 terminal receipt and leave storage without being replayed on reopening.
 The recovery barrier is installed before leadership status is published, so
 subscribers admitting a retained write wait for the correct sequence snapshot.
@@ -557,7 +570,9 @@ parked write.
 Starts the outbox and waits until it has loaded the writes stored earlier,
 restored their rows, and asked to lead; a storage it can't read at start is
 logged as `outbox couldn't load its writes` at Warn level, with `error`, the
-storage error's name. The outbox stops when the layer closes.
+storage error's name. If that first scan fails, the next `transact` or
+`retryNow` reloads the queue before admitting a new write. The outbox stops
+when the layer closes.
 
 A mutation's typed failure becomes the library's retry decision:
 
@@ -733,7 +748,8 @@ as a follower's. A program that answered `false` waits in line, and a lock
 granted later is reported through `onLeadershipChange`. Released before the
 lock manager answers, it answers `false`. A lock manager that refuses the
 request answers `false` too, logged as `outbox lock refused` at Warn level with
-the error's name (`error`); the next `requestLeadership` or `take` asks again.
+the error's name (`error`). The next `requestLeadership` or `take` asks again.
+A pending `take` remains eligible for that grant.
 
 `take` makes this program lead at once, as the tab a person is using should: it
 steals the lock unless this program leads already, and completes once the
@@ -774,7 +790,7 @@ offline.
 | `Retry`                | `Data.TaggedError` with `status?: number` and `held?: boolean`: the write didn't get through (a 5xx, 408 or 429, or no status for the network or a deadline). With `held: true`, it retains a durable hold, reported by `Status.held`; unrelated dependency keys may pass it.                                                                                                                                                                     |
 | `NotAdmitted`          | `Data.TaggedError` with `reason: "follower" \| "storage"`: another program leads, or the storage failed to store the write. Nothing was sent and the write's rows rolled back.                                                                                                                                                                                                                                                                    |
 | `NotWithdrawn`         | `Data.TaggedError` with `reason: "ambiguous" \| "follower" \| "gone" \| "sending" \| "storage"`: `withdraw` didn't take the write back, and nothing changed. See [Taking a write back](#taking-a-write-back).                                                                                                                                                                                                                                     |
-| `attempts`             | Counter `outbox_attempts`, by `name` and `outcome`: `sent`, `retry`, `held` (a durable hold), `refused`, `defect`, `sent_elsewhere` (another program sent the write while this one followed), `withdrawn` (settled unsent after `withdraw`), or `sealed` (another principal queued it; kept, never sent).                                                                                                                                         |
+| `attempts`             | Counter `outbox_attempts`, by `name` and `outcome`: `sent`, `retry`, `held` (a durable hold), `refused`, `defect`, `sent_elsewhere` (another program sent the write while this one followed), `withdrawn` (settled unsent after `withdraw`), `deferred` (pending state could not be confirmed), or `sealed` (another principal queued it; kept, never sent).                                                                                      |
 | `refused`              | Counter `outbox_refused`, by `name` and `status` (`none` without one).                                                                                                                                                                                                                                                                                                                                                                            |
 | `queuedMs`             | Histogram `outbox_queued_ms`, by `name`: milliseconds from a write to its mutation succeeding.                                                                                                                                                                                                                                                                                                                                                    |
 | `leaderChanges`        | Counter `outbox_leader_changes`, by `leader` (`true` or `false`).                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -848,11 +864,18 @@ independent of admission and leadership, so a late settlement cannot erase a
 successor hold and a follower can discover it from the shared index. Lock
 acquisition failures leave publication dirty for the existing repair path.
 
+Every send checks ownership, the pending transaction and any parked record
+under the transaction lock before calling the mutation. After a failed read,
+the outbox checks only for deletion. A confirmed deletion settles the local
+receipt without sending. Otherwise the executor defers the send to its retry
+schedule.
+
 Row admission, replacement, deletion and ordering repair take
 `storage.withLock(rowKey, action)`. Clearing takes each stored key's lock before
 deleting it. Different row keys remain independent: a paused retry cannot block
 an unrelated admission. A retry rereads the authoritative row
-inside that lock: it preserves a persisted hold and admission sequence, leaves a
-terminal receipt terminal, and does not recreate a deleted row. The row lock is
+inside that lock. It preserves the stored payload, mutation name, hold,
+versions and admission sequence. Only a later attempt can replace the retry
+schedule. Terminal receipts stay terminal and deleted rows stay deleted. The row lock is
 released before held-index publication acquires its separate lock. A late
 predecessor callback therefore cannot revoke a successor hold or settlement.
