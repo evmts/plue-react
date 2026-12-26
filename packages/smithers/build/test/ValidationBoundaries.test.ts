@@ -90,3 +90,19 @@ describe("construction inspection", () => {
     expect(Validate.isWellFormedText("\ud800\udc00")).toBe(true)
   })
 })
+
+describe("diagnostic message composition", () => {
+  it("bounds the joined message and stops after one nested cause", () => {
+    const outer = "o".repeat(2_040)
+    const joined = diagnostic({
+      message: outer,
+      cause: { message: "n".repeat(2_048), code: "ENOENT" }
+    })
+    expect(joined).toEqual({ name: "Error", code: "ENOENT", message: `${outer}: ${"n".repeat(6)}` })
+    expect(Schema.decodeUnknownSync(Diagnostic)(joined)).toEqual(joined)
+    expect(diagnostic({ message: "outer", cause: { cause: { message: "deep", code: "EIO" } } })).toEqual({
+      name: "Error",
+      message: "outer"
+    })
+  })
+})
