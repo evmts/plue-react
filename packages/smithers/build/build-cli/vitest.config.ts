@@ -1,20 +1,22 @@
 import { randomUUID } from "node:crypto"
 import { availableParallelism, tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import vibelang from "vibelang-vite"
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({
+  // Resolve the shared setup files from this package even when invoked from the workspace root.
+  root: dirname(fileURLToPath(new URL("./vitest.config.ts", import.meta.url))),
   plugins: [vibelang({ project: "tsconfig.test.json" })],
   test: {
     globalSetup: [
-      fileURLToPath(new URL("../../../repo-targets/test-utils/coverage-teardown.mjs", import.meta.url)),
-      fileURLToPath(new URL("../../../repo-targets/test-utils/test-process-environment.mjs", import.meta.url))
+      "../../../repo-targets/test-utils/coverage-teardown.mjs",
+      "../../../repo-targets/test-utils/test-process-environment.mjs"
     ],
     // The planner reads the inherited SDK from `process.env`, with no seam
     // to pass another, so each worker drops the host's selection.
-    setupFiles: [fileURLToPath(new URL("test/helpers/HostSdkEnvironment.ts", import.meta.url))],
+    setupFiles: ["test/helpers/HostSdkEnvironment.ts"],
     environment: "node",
     include: ["test/**/*.test.{ts,vibe}"],
     // Execution fixtures launch real toolchains, containers, and child CLIs;

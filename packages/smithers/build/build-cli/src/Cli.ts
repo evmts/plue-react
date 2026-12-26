@@ -1538,6 +1538,7 @@ export const receiptOf = (
       blocking,
       failureDigest,
       notStored,
+      failedTestKey,
       discardedTestKey,
       notReused,
       parts,
@@ -1553,6 +1554,7 @@ export const receiptOf = (
     ...(failureDigest === undefined ? {} : { failureDigest }),
     // Absent from the record when the result was stored, or reused: JSON drops an undefined member.
     ...(notStored === undefined ? {} : { notStored }),
+    ...(status === "failed" && failedTestKey !== undefined ? { failedTestKey } : {}),
     ...(discardedTestKey === undefined ? {} : { discardedTestKey }),
     ...(notReused === undefined ? {} : { notReused }),
     ...(parts === undefined ? {} : { parts: timing(parts) }),

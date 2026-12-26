@@ -2741,6 +2741,21 @@ describe("a path a record cannot hold as the run found it", () => {
   const open = (root: string, name: string, flags = "O_RDONLY"): string =>
     `100 openat(AT_FDCWD<${root}>, ${JSON.stringify(name)}, ${flags}) = 3`
 
+  it("refuses a start reported before the rename that supplied the missing program", async () => {
+    const { observe, root } = await fixture()
+    const start = `101 execve("${root}/./p", ["./p"], 0x0 /* vars */)`
+    const moved = `100 renameat2(AT_FDCWD, "${root}/.p0", AT_FDCWD, "${root}/p", 0) = 0`
+    const removed = `100 unlinkat(AT_FDCWD, "${root}/p", 0) = 0`
+    const created = open(root, ".p0", "O_CREAT|O_WRONLY|O_TRUNC")
+    const starts = [`${start} = ?`, `${start} = 0`]
+    const lines = [...starts, created, moved, removed]
+    const absent = { before: () => "-" }
+    expect(observe(lines, absent)).toEqual({ refusal: "a program started while its executable was being replaced" })
+    // The same order is possible for an existing input, and a program installed first can run normally.
+    expect(observe(lines, { before: () => "f:original" })).toHaveProperty("record")
+    expect(observe([created, moved, ...starts, removed], absent)).toHaveProperty("record")
+  })
+
   it("requires a measured regular file when a truncated input is subsequently removed", async () => {
     const { recorded, root } = await fixture()
     const file = Path.join(root, "src/a.txt")
