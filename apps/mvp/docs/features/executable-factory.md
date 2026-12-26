@@ -1,6 +1,16 @@
 # Run the Factory change stack
 
-Factory keeps two histories side by side. Git records what happened. **Mythical** keeps the ordered rules that explain how to produce files today. Amending a rule adds a revision in place. Restoring an old rule creates another revision. The older evidence stays with the earlier run.
+**Git records how you built it. Mythical history is how you’d build it again, knowing what you know now.** It is an editable stack of rules. You can simplify those rules as you learn more and run them to see if they still produce the same files. Edits create revisions. Restoring an old rule creates another revision. Git and previous build evidence remain intact.
+
+Consider an isolated test that fails because some files are missing. You could save the list of missing files. When the test changes, that list will need another edit. Instead, keep the rule that explains the list. Follow each import, then follow the imports in those helpers. An agent can apply the same rule to the next change. Independent checks catch a rule that is too narrow or too broad.
+
+## Find your way around
+
+- **Code** opens the pinned Git snapshot. Open a directory, select a tracked file or press **t** to search paths. Source previews link back to rules that name the file as an input or witness. Browser history and reload preserve the selected path and tab. The local branch name or a matching main ref labels the snapshot. The commit ID identifies the exact input.
+- **Issues** and **Pull requests** open the original GitHub project when its remote is recognized. The local **Reviews** queue applies to Factory outputs.
+- **Mythical history** shows the rules in dependency order. Switch to **Git commits** to see the last 50 first-parent commits. Directory rows show the latest touch found in up to 1,000 local first-parent commits. Shallow boundaries and older changes can leave that column empty.
+- **Actions** keeps the run log. **Factory** shows the execution graph. **Outputs** shows generated files and the comparison with the original tree. **Agents** shows revisions and runs from the CLI and MCP.
+- On the command line, use `browse [PATH]` and `find TEXT` with the installed host. The browser and CLI both read committed Git objects. No working files, symlink targets or credentials from remote URLs are returned. Text previews are limited to 512 KiB. Language percentages use the byte counts of recognized source extensions in the snapshot.
 
 ## Start on Smithers
 
@@ -14,10 +24,10 @@ node ../factory-host/factory.mjs serve
 
 Open the private review link printed in your terminal. It binds the current tab to the running reviewer session. The plain address `http://127.0.0.1:4147` can edit and build, but cannot accept revisions. Restarting the server rotates the review link. Use `--port` to choose another port.
 
-1. Open **Git** to see the last 50 first-parent commits. Return to **Mythical** and open **Resolve migration validators**. Inspect its source paths, linked fix and acceptance criteria.
+1. Open **Code → Commits** to see Git history. Switch to **Mythical history** and open **Resolve migration validators**. Inspect its source paths, linked fix and acceptance criteria.
 2. Amend `collect transitive` to `collect direct`, save and rebuild. At the original Smithers revision, direct imports miss 12 files. Open the failed run for the missing paths.
-3. Expand the original revision, restore it, and rebuild. A matching input packet can reuse its file. The checks still run. Open **Generate the CI impact map → Output** for the JavaScript module.
-4. Review each output and its checks. Accept revisions individually, then open **Files → Export stack**. A new revision, changed parent evidence, changed Git commit or different toolchain invalidates affected approvals.
+3. Expand the original revision, restore it, and rebuild. Choose **Compare two builds** on the Code tab to inspect the missing paths. It appears after a direct-import failure and a later passing transitive revision on the same commit and toolchain. A matching input packet can reuse its file. The checks still run. Open **Generate the CI impact map → Output** for the JavaScript module.
+4. Review each output and its checks. Accept revisions individually, then open **Outputs → Export stack**. A new revision, changed parent evidence, changed Git commit or different toolchain invalidates affected approvals.
 
 The four input recipes cover replay documentation, customer onboarding fixtures, migration validators and registry changelog citations. They compare generated input sets with independent sections of checked-in package declarations. The fifth recipe turns the results into a JavaScript lookup table. An upstream change to those declarations can break the check. Revisit the rule or declaration boundaries in that case.
 
@@ -31,7 +41,7 @@ The four input recipes cover replay documentation, customer onboarding fixtures,
 
 ## Reproduce the tracked declarations
 
-Open **Files → Compare tree IDs** after a successful Smithers build. In **Output**, each of the four collectors shows the exact TypeScript it generated. **Runs** retains the comparison at the tested commit. The CLI and the MCP runs projection return the same `proof` record.
+Open **Outputs → Compare tree IDs** after a successful Smithers build. In **Output**, each of the four collectors shows the exact TypeScript it generated. **Actions** retains the comparison at the tested commit. The CLI and the MCP runs projection return the same `proof` record.
 
 A collector can opt into exact reconstruction with `declaration` set to `paths` for the nested literal arrays in the CI package, or `files` for the top-level `Smithers.file` lists. Each uses a fixed comma convention. Set `indent` to 2–32 spaces and use `wrapper` for a qualified function name such as `S.file` with the files style. Closing brackets use two spaces less indentation for that style. The renderer takes only formatting options, the destination path and the computed path list. It does not receive the expected block. The assembler removes the spans between the configured markers, preserves unmanaged text and inserts the generated blocks together. Overlap, formatting drift and even a single differing byte fail verification.
 

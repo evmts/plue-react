@@ -1,3 +1,4 @@
+import { sourceBrowser } from "./source.mjs"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdirSync } from "node:fs"
@@ -27,12 +28,12 @@ export function repository(cwd) {
   }
   const name = remote.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/)?.[1] ?? root.split("/").at(-1)
   const history = () =>
-    git("log", "-50", "--first-parent", "--format=%H%x09%ct%x09%s", "HEAD")
+    git("log", "-50", "--first-parent", "--format=%H%x09%ct%x09%an%x09%s", "HEAD")
       .trim()
       .split("\n")
       .map((line) => {
-        const [sha, time, ...title] = line.split("\t")
-        return { sha, at: Number(time) * 1000, title: title.join(" ") }
+        const [sha, time, author, ...title] = line.split("\t")
+        return { sha, author, at: Number(time) * 1000, title: title.join(" ") }
       })
   function snapshot(sha) {
     if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error("Invalid commit")
@@ -51,7 +52,7 @@ export function repository(cwd) {
     }
     return { sha, read, files }
   }
-  return { root, name, dir, snapshot, head, history }
+  return { root, name, dir, snapshot, head, history, ...sourceBrowser(git, head, remote) }
 }
 
 /** Only read tracked sources from the pinned tree. Inputs never come from a mutable worktree. */

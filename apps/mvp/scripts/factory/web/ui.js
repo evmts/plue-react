@@ -19,7 +19,7 @@ const pill = (s) =>
 let data,
   changes = [],
   runs = [],
-  nav = "Factory",
+  nav = "Code",
   mode = "Mythical",
   selected,
   zoom = 1,
@@ -85,7 +85,7 @@ const outstanding = () => changes.filter((c) => c.state !== "Accepted")
 const reviewer = new URLSearchParams(location.hash.slice(1)).get("review")
 if (reviewer) {
   sessionStorage.setItem("factory-review", reviewer)
-  history.replaceState(null, "", "/")
+  history.replaceState(null, "", location.pathname + location.search)
 }
 async function api(path, body = {}) {
   const res = await fetch("/api/" + path, {
@@ -149,41 +149,294 @@ function head(label, title) {
 const foot = (str) => '<div class="foot row">' + str + "</div>"
 const chunk = (str) => '<div class="chunk">' + str + "</div>"
 const side = [
-  ["Factory", "workflow"],
-  ["Stack", "layers-3"],
-  ["Runs", "activity"],
-  ["Files", "folder-closed"],
-  ["Knowledge", "book-open"]
+  ["Code", "code-xml", "Code"],
+  ["Stack", "layers-3", "Mythical history"],
+  ["Runs", "circle-play", "Actions"],
+  ["Factory", "workflow", "Factory"],
+  ["Files", "package", "Outputs"],
+  ["Agents", "bot", "Agents"],
+  ["Knowledge", "book-open", "Wiki"],
+  ["Inbox", "inbox", "Reviews"]
 ]
-function navRow(name, n, extra = "") {
-  return btn("goto:" + name, ic(n, 17) + name + extra, "navrow " + (nav === name ? "chosen" : ""))
-}
+const labelFor = (key) => side.find(([id]) => id === key)?.[2] ?? key
+const ext = (path, label, cls = "") =>
+  `<a class="${cls}" href="${esc(data.github + path)}" target="_blank" rel="noopener noreferrer">${label} ${ic("arrow-up-right", 13)}</a>`
+const project = () => esc(data.name.split("/").at(-1))
+const count = (n) => `<span class="counter">${n}</span>`
 function shell() {
-  const count = outstanding().length
-  const logo = $("#logo").innerHTML
-  app.innerHTML = `
- <aside id="sidebar">
- <div class="brand">${btn("goto:Factory", logo, "logotype", "Smithers home")}${tiny("fold", "panel-left", "Toggle sidebar")}</div>
- <div class="sidebody">
- ${btn("search", inline("search", "Search") + "<kbd>⌘ K</kbd>", "navrow")}
- ${navRow("Inbox", "inbox", count ? "<em>" + count + "</em>" : "")}
- <div class="over section">Repository</div>
- ${side.map((x) => navRow(...x)).join("")}
- <div class="over section">Agents</div>
- ${btn("activity", '<span class="avatar violet">' + ic("terminal", 14) + "</span>Agent activity", "navrow agent")}
- ${btn("mcp", inline("plug", "MCP tools"), "navrow")}
- </div>
- <div class="sidefooter">
- ${btn("config", inline("settings-2", "Settings"), "navrow")}
- <div class="identity row"><span class="wc">R</span><div><b>Reviewer</b><small>Local workspace</small></div>${tiny("theme", document.body.classList.contains("night") ? "sun" : "moon", "Toggle theme")}</div>
- </div></aside>
- <button class="scrim" data-do="fold" aria-label="Hide navigation"></button>
- <main><header class="top row"><div class="row crumbs">${tiny("fold", "panel-left", "Open navigation")}${ic("box", 18)}${data.name.includes("/") ? '<span class="org">' + esc(data.name.split("/")[0]) + '</span><span class="slash">/</span>' : ""}<b>${esc(data.name.split("/").at(-1))}</b><span class="branch">${ic("git-branch", 14)} ${short(data.base)}</span></div>
- <div class="row topRight">${btn("about", '<i class="dot"></i> Local', "preview")}${btn("mcp", ic("plug", 15) + "<span>Connect agent</span>", "outline connect", "Connect agent")}</div></header>
- <div id="content"></div></main>`
+  const group = data.name.includes("/") ? `<span>${esc(data.name.split("/")[0])}</span><span class="sep">/</span>` : ""
+  const tabs = side
+    .map(([key, icon, label]) => {
+      const extra = key === "Stack" ? count(changes.length) : key === "Inbox" ? count(outstanding().length) : ""
+      const link = `<button type="button" data-do="goto:${key}" ${nav === key ? 'aria-current="page"' : ""}>${ic(icon)}${label}${extra}</button>`
+      if (key !== "Code" || !data.github) return link
+      return (
+        link +
+        ext("/issues", inline("circle-dot", "Issues")) +
+        ext("/pulls", inline("git-pull-request", "Pull requests"))
+      )
+    })
+    .join("")
+  app.innerHTML = `<header class="repohead">
+ <div class="top row"><div class="row brandline">
+ ${tiny("fold", "menu", "Repository menu")}${btn("goto:Code", '<img alt="Smithers" width="34" height="34" src="/icon.svg">', "smith-mark")}
+ <div class="row repo-path">${group}${btn("goto:Code", "<b>" + project() + "</b>")}</div></div>
+ <div class="row header-actions">${btn("search", ic("search") + "<span>Type <kbd>/</kbd> to search</span>", "quick", "Search this repository")}
+ ${btn("mcp", ic("plug") + "<span>Connect agent</span>", "outline agent-link", "Connect agent")}
+ ${tiny("new", "plus", "New change")}${tiny("goto:Inbox", "inbox", "Review inbox")}
+ ${btn("config", "R", "userdot", "Reviewer settings")}</div></div>
+ <nav aria-label="Repository">${tabs}${btn("config", inline("settings", "Settings"))}</nav></header>
+ <main><div id="content"></div></main>`
   render()
+  const active = $("nav [aria-current]")
+  if (active) active.parentElement.scrollLeft = Math.max(0, active.offsetLeft - 70)
 }
 
+const pathKey = (path) => encodeURIComponent(path)
+const browseButton = (path, label, cls = "") => btn("browse:" + pathKey(path), label, cls)
+let path = "",
+  viewSeq = 0,
+  sourceData
+const titleLink = (label, action) => btn(action, label + ic("arrow-right", 14), "textlink")
+function locationView() {
+  const q = new URLSearchParams(location.search)
+  const view = q.get("view")
+  nav = side.some(([id]) => view === id) ? view : "Code"
+  path = nav === "Code" ? q.get("path") || "" : ""
+  mode = q.get("history") === "git" ? "Git" : "Mythical"
+}
+function remember() {
+  const q = new URLSearchParams()
+  if (nav !== "Code") q.set("view", nav)
+  if (nav === "Code" && path) q.set("path", path)
+  if ((nav === "Stack" || nav === "Factory") && mode === "Git") q.set("history", "git")
+  const url = location.pathname + (q.size ? "?" + q : "")
+  if (url !== location.pathname + location.search) history.pushState(null, "", url)
+}
+function navigate(page, entry = "", historyMode = "Mythical") {
+  dialog.close()
+  nav = page
+  path = entry
+  mode = historyMode
+  filter = "All"
+  remember()
+  shell()
+  window.scrollTo(0, 0)
+}
+window.addEventListener("popstate", () => {
+  if (!data) return
+  dialog.close()
+  locationView()
+  shell()
+})
+function mythArt() {
+  return `<svg viewBox="0 0 222 90" fill="none" aria-hidden="true" class="myth-art">
+  <g stroke-width="2.6" stroke-linecap="round">
+  <path d="M7 45H91C111 45 106 17 126 17H212" stroke="#8250df"/>
+  <path d="M26 45C43 45 35 17 55 17H76C100 17 94 45 116 45H212" stroke="#388bfd"/>
+  <path d="M7 73H83C103 73 97 45 116 45M55 45C75 45 69 73 88 73H212" stroke="#27a278"/>
+  </g>
+  <g stroke-width="2.7" fill="var(--paper)">${[
+    [18, 45, 0],
+    [56, 17, 1],
+    [80, 17, 1],
+    [55, 45, 0],
+    [86, 45, 0],
+    [27, 73, 2],
+    [75, 73, 2],
+    [148, 17, 0],
+    [148, 45, 1],
+    [148, 73, 2],
+    [197, 17, 0],
+    [197, 45, 1],
+    [197, 73, 2]
+  ]
+    .map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="5.5" stroke="${["#8250df", "#388bfd", "#27a278"][c]}"/>`)
+    .join("")}</g></svg>`
+}
+function examplePair() {
+  for (const bad of runs) {
+    const step = bad.steps.find((s) => s.error?.includes("Input mismatch"))
+    if (bad.state !== "Failed" || !step?.error.match(/missing [1-9]/)) continue
+    const revision = (rev) => data.revisions.find((c) => c.id === step.id && c.rev === rev)
+    if (revision(step.rev)?.spec !== "collect direct") continue
+    const good = runs.find(
+      (r) =>
+        r.base === bad.base &&
+        r.toolchain === bad.toolchain &&
+        r.at >= bad.ended &&
+        r.state === "Passed" &&
+        r.steps.some((s) => s.id === step.id && s.rev > step.rev && revision(s.rev)?.spec === "collect transitive")
+    )
+    if (good) return { bad, good, id: step.id }
+  }
+}
+function mythIntro(full = false) {
+  if (full && mode === "Git")
+    return `<section class="myth-intro"><div><h2>${ic("git-commit-horizontal", 19)}Git history</h2><p>These commits record what actually happened. Switch to mythical history to see the rules behind the fixes. Editing those rules leaves Git untouched.</p>${titleLink("Show the rules", "mode:Mythical")}</div>${mythArt()}</section>`
+  return `<section class="myth-intro">
+    <div><h2>${ic("layers-3", 19)}Mythical history</h2>
+    <p>Git records how you built it. Mythical history is how you’d build it again, knowing what you know now. Turn a fix into a rule that agents can rerun as the code changes.</p>
+    <div class="row intro-links">${full ? titleLink("How it works", "explain") : titleLink("Explore the rules", "goto:Stack")}
+    ${examplePair() ? btn("example-run", "Compare two builds", "textlink") : full ? btn("commits", "View Git history", "textlink") : btn("explain", "How it works", "textlink")}</div></div>${mythArt()}</section>`
+}
+function explain() {
+  show(
+    head("Mythical history", "What would we keep if we started over?") +
+      chunk(`<p>Imagine rewriting a proof after you’ve solved it. You keep the steps that explain the solution. Git still holds the original work, including every false start.</p>
+    <h3>1. Find the reason behind a fix</h3><p>When a test breaks, adding the missing file fixes today’s failure. A rule that follows the test’s imports can find the next missing file too.</p>
+    <h3>2. Save the rule in the stack</h3><p>Each change names its inputs, the file it produces and the checks it must pass. Amend that change in place. You can always inspect the earlier revision.</p>
+    <h3>3. Try a simpler version</h3><p>Rebuild the stack and compare the output with the repository. If a shorter rule drops a required file, you can see which one and restore the previous rule. Nothing rewrites Git.</p>
+    ${proofSummary(runs[0]?.edition === data.edition ? runs[0].proof : null)}`) +
+      foot(
+        btn("commits", "Git history", "outline") +
+          btn(
+            examplePair() ? "example-run" : "goto:Stack",
+            examplePair() ? "Compare two builds" : "Explore rules",
+            "primary"
+          )
+      )
+  )
+}
+async function exampleRun() {
+  const pair = examplePair()
+  if (!pair) return explain()
+  const [failed, passed] = await Promise.all([pair.bad, pair.good].map((r) => api("run", { request: r.request })))
+  const step = (r) => r.rows.find((x) => x.id === pair.id)
+  const rule = (r) => r.changes.find((x) => x.id === pair.id)
+  const a = JSON.parse(step(failed).body).paths,
+    b = JSON.parse(step(passed).body).paths
+  const missing = b.filter((x) => !a.includes(x))
+  const card = (r, list) =>
+    btn(
+      "run:" + r.request,
+      `<strong>${indicator(r.state)} ${r.state}</strong><code>${esc(rule(r).spec)}</code><span>${list.length} inputs · r${rule(r).rev}</span>`,
+      "compare-card " + r.state
+    )
+  show(
+    head("Mythical history · " + short(failed.base), "Why follow imports through helpers?") +
+      chunk(`<p>${esc(rule(passed).title)} · Which rule finds all the required inputs?</p>
+    <div class="compare-grid">${card(failed, a)}${card(passed, b)}</div>
+    <h3>${missing.length} inputs missing from the failed run</h3>
+    <p>A direct import points to a helper. That helper can import more files. Follow the whole chain and an agent can find those files again, even after the helper changes.</p>
+    <pre class="added">${esc(missing.map((p) => "+ " + p).join("\n"))}</pre>
+    <p>These are saved runs. Opening them won’t change your stack.</p>`) +
+      foot(
+        btn("run:" + failed.request, "View failure", "outline") +
+          btn("change:" + pair.id, "Open current rule", "primary")
+      ),
+    true
+  )
+}
+function sidebar(src) {
+  const gitRoot = (p) => src.children?.some((c) => c.path === p)
+  const total = src.languages.reduce((sum, [, n]) => sum + n, 0)
+  const colors = ["#3178c6", "#8250df", "#e3b341", "#e34c26", "#dea584", "#00add8", "#6e7781"]
+  const languages = src.languages.slice(0, 6)
+  const rest = total - languages.reduce((sum, [, n]) => sum + n, 0)
+  if (rest) languages.push(["Other", rest])
+  const live = runs[0]?.edition === data.edition ? runs[0] : null
+  const refs = live?.proof?.files
+  return `<aside class="repo-info"><section><h2>About</h2>
+ <p>${esc(src.about.description || "Local Git workspace at " + short(src.base))}</p>
+ ${gitRoot("README.md") ? browseButton("README.md", inline("book-open", "Readme")) : ""}
+ ${gitRoot("LICENSE") ? browseButton("LICENSE", inline("book-marked", esc(src.about.license || "Repository") + " license")) : ""}
+ ${btn("commits", inline("activity", "Activity"))}</section>
+ <section><h2>${btn("goto:Factory", "Factory" + ic("chevron-right", 15))}${btn(live ? "run:" + live.request : "goto:Factory", indicator(live?.state || "Draft") + status(), "repo-status " + status())}</h2>
+ ${live?.total ? `<p class="statline">${live.reused} of ${live.total} outputs reused</p>` : ""}
+ ${refs ? btn("goto:Files", inline("git-compare", refs.length + " tracked files reproduced")) : ""}
+ ${btn("goto:Inbox", ic("git-pull-request") + changes.filter(c => c.state === "Review").length + " awaiting review")}
+ ${btn("runall", inline("play", progress < 0 ? "Run factory" : "Running…"), "outline runbutton")}</section>
+ ${
+   total
+     ? `<section><h2>Languages</h2><div class="langbar">${languages.map(([, n], i) => `<i style="width:${(100 * n) / total}%;background:${colors[i]}"></i>`).join("")}</div>
+ <div class="langlist">${languages.map(([name, n], i) => `<span><i style="background:${colors[i]}"></i>${esc(name)} <small>${((100 * n) / total).toFixed(1)}%</small></span>`).join("")}</div></section>`
+     : ""
+ }</aside>`
+}
+function sourceView(src) {
+  const root = !src.path,
+    parts = src.path.split("/")
+  const last = root ? data.git.find((g) => g.sha === src.base) : src.commit
+  const dirs = parts
+    .map((name, i) =>
+      i === parts.length - 1
+        ? "<b>" + esc(name) + "</b>"
+        : browseButton(parts.slice(0, i + 1).join("/"), esc(name), "textlink")
+    )
+    .join(" / ")
+  const prev = parts.slice(0, -1).join("/")
+  const links = changes.filter((c) => c.sources?.includes(src.path) || c.witness === src.path)
+  const historyLink = btn("commits", inline("history", "Commits"), "historylink")
+  const safeTitle = (t) => esc(t.replace(/^\p{Extended_Pictographic}\uFE0F?\s+/u, ""))
+  const commitLink = (g, label, cls) =>
+    data.git.some((x) => x.sha === g.sha)
+      ? btn("git:" + g.sha, label, cls)
+      : data.github
+        ? ext("/commit/" + g.sha, label, cls)
+        : `<span class="${cls}">${label}</span>`
+  const item = (child) => {
+    const dir = child.kind === "tree",
+      g = child.commit
+    const msg = g ? commitLink(g, safeTitle(g.title), "subject") : ""
+    const detail = child.kind === "commit" ? "Submodule" : dir ? "" : child.bytes.toLocaleString() + " B"
+    return `<div class="source-row">${browseButton(child.path, (dir ? '<svg class="ico" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 3.5A1.5 1.5 0 0 1 1.5 2H6l2 2h6.5A1.5 1.5 0 0 1 16 5.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 0 12.5z"/></svg>' : ic("file", 16)) + "<span>" + esc(child.path.split("/").at(-1)) + "</span>", dir ? "dir" : "blob")}${msg}<small>${g ? age(g.at) : detail}</small></div>`
+  }
+  const tree = `<div class="source-box"><div class="commitbar">${last ? `<span class="author-mark">${esc(last.author?.[0] || "G")}</span><b>${esc(last.author)}</b>${commitLink(last, safeTitle(last.title), "latest")}${commitLink(last, short(last.sha), "sha")}<small>${age(last.at)}</small>` : ""}${historyLink}</div>
+  ${!root ? browseButton(prev, ic("arrow-left") + "..", "uplink") : ""}
+  ${src.children?.map(item).join("") || '<p class="no-files">No files in this tree</p>'}</div>`
+  const body =
+    src.kind === "tree"
+      ? tree
+      : `<section class="source-box"><div class="commitbar"><b>${src.bytes.toLocaleString()} bytes</b><code>${short(src.oid)}</code>${src.notice ? "" : btn("copy:source-body", inline("copy", "Copy"), "outline source-copy")}</div>
+  ${links.map((c) => btn("change:" + c.id, inline("layers-3", "Used by " + esc(c.title)), "usedby")).join("")}
+  ${src.notice ? `<p class="no-files">${esc(src.notice)}</p>` : `<div class="source-code"><pre class="numbers" aria-hidden="true">${Array.from({ length: src.text.split("\n").length }, (_, i) => i + 1).join("\n")}</pre><pre id="source-body">${esc(src.text)}</pre></div>`}</section>`
+  return `<div class="repo-title row spread"><div class="row">${ic("book-marked", 19)}<h1>${project()}</h1><span class="local-badge">Local</span></div><div class="row">${btn("goto:Inbox", ic("git-pull-request") + "Reviews" + count(outstanding().length), "outline")}${btn("new", inline("plus", "New change"), "outline")}</div></div>
+  <div class="repo-layout ${root ? "" : "nested"}"><div class="repo-main">
+  <div class="source-tools row spread"><div class="row">${btn("branch", ic("git-branch") + esc(src.branch || short(src.base)) + ic("chevron-down", 14), "outline branchbtn")}${root ? btn("commits", inline("git-commit-horizontal", short(src.base)), "pinhash") : ""}</div>
+  <div class="row">${btn("findfile", ic("search") + "Go to file <kbd>t</kbd>", "outline gofile")}${btn("clone", ic("code-xml") + "Code" + ic("chevron-down", 14), "primary")}</div></div>
+  ${root ? mythIntro() : `<div class="pathline">${browseButton("", project(), "textlink")} / ${dirs}</div>`}
+  ${body}</div>${root ? sidebar(src) : ""}</div>`
+}
+async function loadSource() {
+  const id = ++viewSeq,
+    base = data.base
+
+  $("#content").innerHTML = '<p role="status" class="no-files">Loading repository…</p>'
+  try {
+    const s = await api("source", { path, base })
+    if (id !== viewSeq || nav !== "Code" || data.base !== base || s.path !== path) return
+    sourceData = s
+    $("#content").innerHTML = sourceView(s)
+  } catch (err) {
+    if (id === viewSeq && nav === "Code")
+      $("#content").innerHTML =
+        '<div class="empty">' + esc(err.message) + btn("goto:Code", "Return to Code", "textlink") + "</div>"
+  }
+}
+async function fileFinder() {
+  show(
+    head("Code", "Go to file") +
+      chunk('<input id="filename" placeholder="Search tracked paths" aria-label="File name"><div id="findrows"></div>'),
+    true
+  )
+  const field = $("#filename")
+  let request = 0
+  field.oninput = async () => {
+    const id = ++request
+    try {
+      const r = await api("source", { base: data.base, query: field.value })
+      if (id !== request || !field.isConnected) return
+      $("#findrows").innerHTML =
+        r.matches.map((name) => browseButton(name, ic("file") + esc(name), "gitrow")).join("") ||
+        "<p>No matching files.</p>"
+    } catch (err) {
+      if (field.isConnected) fail(err)
+    }
+  }
+  field.focus()
+  await field.oninput()
+}
 const status = () =>
   !changes.length
     ? "Empty"
@@ -244,7 +497,7 @@ function rows(items) {
                 : "circle-dashed"
         return btn(
           "change:" + c.id,
-          `<span class="track ${c.state}"><i>${ic(icon, 17)}</i></span><span class="id">${code(c)}</span><span class="ctitle">${esc(c.title)}</span><span class="revision">r${c.rev}</span><span class="by">${esc(c.author)}</span>${pill(c.state)}<span class="age">${age(when)}</span>${ic("chevron-right", 15)}`,
+          `<span class="track ${c.state}"><i>${ic(icon, 17)}</i></span><span class="id">${code(c)}</span><span class="ctitle">${esc(c.title)}${nav === "Stack" ? "<small>" + esc(c.summary ?? c.output) + "</small>" : ""}</span><span class="revision">r${c.rev}</span><span class="by">${esc(c.author)}</span>${pill(c.state)}<span class="age">${age(when)}</span>${ic("chevron-right", 15)}`,
           "entry"
         )
       })
@@ -253,17 +506,22 @@ function rows(items) {
   )
 }
 function stack(full = false) {
-  const filtered = changes
-    .filter((c) => filter === "All" || c.state === filter)
-    .slice()
-    .reverse()
-  return `<section class="stack"><div class="row spread stackhead"><div class="row">${full ? "" : "<h2>Change stack</h2>"}<div class="seg">${["Mythical", "Git"].map((m, i) => btn("mode:" + m, inline(i ? "git-commit-horizontal" : "layers", m), mode === m ? "on" : "")).join("")}</div></div>
+  const filtered = changes.filter((c) => filter === "All" || c.state === filter).slice()
+  if (!full) filtered.reverse()
+  return `<section class="stack"><div class="row spread stackhead"><div class="row">${full ? "" : "<h2>Change stack</h2>"}<div class="seg">${["Mythical", "Git"].map((m, i) => btn("mode:" + m, inline(i ? "git-commit-horizontal" : "layers", i ? "Git commits" : "Mythical history"), mode === m ? "on" : "")).join("")}</div></div>
  ${mode === "Mythical" ? `<label class="filt">${ic("list-filter", 16)} <select id="filter" aria-label="Filter by status">${["All", "Review", "Accepted", "Failed", "Running", "Draft"].map((x) => `<option value="${x}" ${filter === x ? "selected" : ""}>${x === "All" ? "All statuses" : x === "Review" ? "In review" : x}</option>`).join("")}</select>${ic("chevron-down", 13)}</label>` : "<small>First parent · Read only</small>"}</div>
 
  ${mode === "Git" ? '<div class="stacklist">' + data.git.map((g) => btn("git:" + g.sha, ic("git-commit-horizontal") + "<code>" + short(g.sha) + "</code><b>" + esc(g.title) + "</b><small>" + age(g.at) + "</small>" + ic("chevron-right"), "gitrow")).join("") + "</div>" : filtered.length ? rows(filtered) : '<div class="empty">' + (changes.length ? "No matching changes. " + btn("all", "Show all", "textlink") : btn("new", "Create your first change", "textlink")) + "</div>"}</section>`
 }
 function render() {
-  document.title = nav + " · Smithers"
+  document.title = labelFor(nav) + " · " + data.name + " · Smithers"
+  if (nav === "Code") {
+    viewSeq++
+    if (sourceData?.base === data.base && sourceData.path === path) $("#content").innerHTML = sourceView(sourceData)
+    else loadSource().catch(fail)
+    return
+  }
+  viewSeq++
   let content = "",
     actions = btn("new", inline("plus", "New change"), "outline")
   if (nav === "Factory") {
@@ -273,8 +531,26 @@ function render() {
       "primary"
     )
     content = graph() + stack()
-  } else if (nav === "Stack") content = stack(true)
-  else if (nav === "Inbox") {
+  } else if (nav === "Stack") {
+    content = mythIntro(true) + stack(true)
+    actions = btn("new", inline("plus", "New change"), "primary")
+  } else if (nav === "Agents") {
+    actions = btn("mcp", inline("plug", "Connect agent"), "primary")
+    const edits = data.revisions.filter((c) => c.author === "Agent").reverse()
+    content =
+      '<h3>Agent revisions</h3><div class="stacklist">' +
+      (edits
+        .map((c) =>
+          btn(
+            "change:" + c.id,
+            ic("bot") + "<b>" + esc(c.title) + "</b><small>r" + c.rev + " · " + age(c.at) + "</small>",
+            "gitrow"
+          )
+        )
+        .join("") || '<p class="no-files">No changes from the CLI or MCP yet.</p>') +
+      "</div><h3>Agent runs</h3>" +
+      runList(runs.filter((r) => r.author === "Agent"))
+  } else if (nav === "Inbox") {
     actions = ""
     content = outstanding().length
       ? "<h3>Needs your attention</h3>" + rows(outstanding())
@@ -330,7 +606,7 @@ function render() {
       "</div>"
   }
   $("#content").innerHTML =
-    `<div class="row pagehead spread"><div class="row"><h1>${nav}</h1>${nav === "Factory" ? btn(runs.length ? "run:" + runs[0].request : "goto:Stack", '<i class="dot"></i>' + status(), "buildstate " + status()) : ""}</div><div class="row actions">${actions}</div></div>${content}`
+    `<div class="row pagehead spread"><div class="row"><h1>${nav === "Stack" ? "Change stack" : labelFor(nav)}</h1>${nav === "Factory" ? btn(runs.length ? "run:" + runs[0].request : "goto:Stack", '<i class="dot"></i>' + status(), "buildstate " + status()) : ""}</div><div class="row actions">${actions}</div></div>${content}`
 }
 function runList(list) {
   return list.length
@@ -361,11 +637,17 @@ function runList(list) {
 }
 
 const sourceCommit = (sha) =>
-  '<div class="commit"><code>' +
-  short(sha) +
-  "</code>" +
-  esc(data.git.find((g) => g.sha === sha)?.title ?? "Source commit") +
-  "</div>"
+  data.github
+    ? ext(
+        "/commit/" + sha,
+        "<code>" + short(sha) + "</code>" + esc(data.git.find((g) => g.sha === sha)?.title ?? "View source commit"),
+        "commit"
+      )
+    : '<div class="commit"><code>' +
+      short(sha) +
+      "</code>" +
+      esc(data.git.find((g) => g.sha === sha)?.title ?? "Source commit") +
+      "</div>"
 function proofSummary(proof) {
   if (!proof) return ""
   const count = proof.files.reduce((n, f) => n + f.changes.length, 0)
@@ -402,7 +684,7 @@ function change() {
     body = `<div class="row spread"><h3>Specification</h3>${btn("edit", inline("pencil", "Amend"), "outline mini")}</div>
  <p>${esc(c.summary ?? c.output)}</p><pre class="spec">${esc(c.spec)}</pre>
  <h3>Acceptance criteria</h3>${criteria.map((x) => '<p class="criterion">' + ic("shield-check", 16) + esc(x) + "</p>").join("")}
- <h3>Inputs</h3>${(c.sources ?? []).map((s) => '<p class="criterion">' + ic("file-text") + esc(s) + "</p>").join("")}
+ <h3>Inputs</h3>${(c.sources ?? []).map((s) => browseButton(s, ic("file-text") + esc(s), "criterion textlink source-input")).join("")}
  ${(c.needs ?? []).map((id) => btn("change:" + id, ic("layers") + "<b>" + esc(changes.find((x) => x.id === id)?.title) + "</b>" + ic("chevron-right"), "gitrow")).join("")}
  ${!c.needs?.length && !c.sources?.length ? "<p>Literal file body</p>" : ""}
  ${c.commits?.length ? "<h3>Linked Git history</h3>" + c.commits.map(sourceCommit).join("") : ""}
@@ -505,7 +787,7 @@ function stage(i) {
       chunk(
         '<div class="plate">' + art(i) + "</div><h3>" + file + "</h3><p>" + descr + "</p>" + runList(runs.slice(0, 3))
       ) +
-      foot(btn("goto:" + go, "Open " + go + ic("arrow-right"), "primary"))
+      foot(btn("goto:" + go, "Open " + labelFor(go) + ic("arrow-right"), "primary"))
   )
 }
 async function runInfo(request) {
@@ -657,7 +939,8 @@ function search() {
     $("#matches").innerHTML =
       [
         ...changes.map((c) => [c.title, "change:" + c.id, code(c) + " " + c.output, c.spec]),
-        ...side.map(([n]) => [n, "goto:" + n, "View", ""])
+        ...side.map(([n, , label]) => [label, "goto:" + n, "View", n]),
+        ["Go to file", "findfile", "Code", "files paths"]
       ]
         .filter(([a, , b, c]) => (a + b + c).toLowerCase().includes(term))
         .map(([a, b, c]) => btn(b, "<b>" + esc(a) + "</b><small>" + esc(c) + "</small>", "gitrow"))
@@ -671,22 +954,56 @@ async function action(key) {
 
   if (progress >= 0 && ["runall", "approve"].includes(a)) return alertUser("A build is in progress.")
   if (a === "goto") {
-    dialog.close()
-    nav = v
-    filter = "All"
-    document.body.classList.remove("menu")
-    shell()
-    window.scrollTo(0, 0)
+    navigate(v)
   }
   if (a === "mode") {
     mode = v
+    remember()
     render()
   }
   if (a === "all") {
     filter = "All"
     render()
   }
-  if (a === "fold") document.body.classList.toggle(innerWidth <= 870 ? "menu" : "folded")
+  if (a === "fold")
+    show(
+      head("Smithers", data.name) +
+        chunk(
+          side.map(([id, icon, label]) => btn("goto:" + id, inline(icon, label), "gitrow")).join("") +
+            btn("config", inline("settings", "Settings"), "gitrow")
+        )
+    )
+  if (a === "browse") navigate("Code", decodeURIComponent(v))
+  if (a === "commits") navigate("Stack", "", "Git")
+  if (a === "findfile") await fileFinder()
+  if (a === "explain") explain()
+  if (a === "example-run") await exampleRun()
+  if (a === "branch")
+    show(
+      head("Source", "Pinned revision") +
+        chunk(
+          "<p>Factory reads committed files from this checkout. Changing your local branch changes the build inputs.</p><pre id='pin'>" +
+            data.base +
+            "</pre>"
+        ) +
+        foot(btn("copy:pin", "Copy SHA", "outline") + btn("commits", "Browse commits", "primary"))
+    )
+  if (a === "clone")
+    show(
+      head("Code", data.github ? "Clone this repository" : "Local repository") +
+        chunk(
+          (data.github
+            ? '<h3>HTTPS</h3><pre id="clone-url">' +
+              esc(data.github) +
+              ".git</pre>" +
+              btn("copy:clone-url", "Copy URL", "outline")
+            : "") +
+            '<h3>Local checkout</h3><pre id="local-path">' +
+            esc(data.config.mcpServers.smithers.args.at(-1)) +
+            "</pre>" +
+            btn("copy:local-path", "Copy path", "outline")
+        )
+    )
   if (a === "theme") {
     document.body.classList.toggle("night")
     shell()
@@ -744,6 +1061,8 @@ async function action(key) {
     await act("rebuild", { edition: data.edition, request: crypto.randomUUID() })
     dialog.close()
     nav = "Factory"
+    mode = "Mythical"
+    remember()
     await refresh()
     shell()
     window.scrollTo(0, 0)
@@ -765,7 +1084,8 @@ async function action(key) {
     show(
       head("Git · " + short(v), g.title) +
         chunk(
-          "<pre>" +
+          (data.github ? ext("/commit/" + v, "View on GitHub", "textlink") : "") +
+            "<pre>" +
             v +
             "</pre><p>" +
             new Date(g.at).toLocaleString() +
@@ -863,7 +1183,17 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault()
     search()
   }
-  if (e.key === "Escape") document.body.classList.remove("menu")
+  if (!dialog.open && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.matches("input,textarea,select")) {
+    if (e.key === "/") {
+      e.preventDefault()
+      search()
+    }
+    if (e.key === "t") {
+      e.preventDefault()
+      fileFinder().catch(fail)
+    }
+  }
+  if (e.key === "Enter" && e.target.id === "filename") $("#findrows button")?.click()
   if (e.key === "Enter" && e.target.id === "find") $("#matches button")?.click()
 })
 
@@ -884,6 +1214,7 @@ document.addEventListener("submit", async (e) => {
     tab = "Spec"
     mode = "Mythical"
     filter = "All"
+    remember()
     shell()
     change()
   } catch (e) {
@@ -903,6 +1234,7 @@ async function poll() {
   schedulePoll()
 }
 async function start() {
+  locationView()
   tools = (await rpcCall("tools/list")).tools
   await refresh()
   schedulePoll()

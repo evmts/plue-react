@@ -9,7 +9,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url))
 const site = "../../../../packages/ci/scripts/site/"
 const symbols = [
   ...new Set(
-    "inbox search layers layers-3 git-branch git-commit-horizontal git-pull-request git-merge boxes box blocks package file-text file-code-2 folder folder-closed brackets code-xml book-open history workflow activity files clock-3 clock timer database command circle-check check check-check circle-dot chevron-down chevron-right chevron-left plus minus play x arrow-up-right arrow-right arrow-left refresh-cw rotate-ccw copy cpu network settings-2 plug sun moon panel-left panel-right terminal sparkles maximize-2 minimize-2 bot binary list-filter pencil circle-alert circle-dashed loader-circle triangle-alert diff list-tree text-search coins zap fingerprint shield-check repeat-2 square-pen eye external-link arrow-down download filter server square-code laptop monitor".split(
+    "menu book-marked git-fork git-compare tag circle-play bell settings square-terminal panel-top chevrons-right file folder-open git-pull-request-draft circle-help inbox search layers layers-3 git-branch git-commit-horizontal git-pull-request git-merge boxes box blocks package file-text file-code-2 folder folder-closed brackets code-xml book-open history workflow activity files clock-3 clock timer database command circle-check check check-check circle-dot chevron-down chevron-right chevron-left plus minus play x arrow-up-right arrow-right arrow-left refresh-cw rotate-ccw copy cpu network settings-2 plug sun moon panel-left panel-right terminal sparkles maximize-2 minimize-2 bot binary list-filter pencil circle-alert circle-dashed loader-circle triangle-alert diff list-tree text-search coins zap fingerprint shield-check repeat-2 square-pen eye external-link arrow-down download filter server square-code laptop monitor".split(
       " "
     )
   )
@@ -78,8 +78,9 @@ export async function listen(app, port) {
     }
     try {
       if (req.headers.host !== host) return send(403, { error: "Local access only" })
-      if (req.method === "GET" && assets.has(req.url)) {
-        const [type, body] = assets.get(req.url)
+      const asset = req.url.startsWith("/?") ? "/" : req.url
+      if (req.method === "GET" && assets.has(asset)) {
+        const [type, body] = assets.get(asset)
         return send(200, body, type)
       }
       if (
@@ -89,7 +90,8 @@ export async function listen(app, port) {
       )
         return send(403, { error: "Use the local workspace" })
       const body = await parse(req)
-      if (req.url === "/api/state") return send(200, { ...app.state(), config })
+      if (req.url === "/api/state") return send(200, { ...app.state(), github: app.repo.github, config })
+      if (req.url === "/api/source") return send(200, app.repo.browse(body.path, body.base, body.query))
       if (req.url === "/api/run") return send(200, app.details(body.request))
       if (req.url === "/api/mcp") {
         const result = await app.rpc(JSON.stringify(body))

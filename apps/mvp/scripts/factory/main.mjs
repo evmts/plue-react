@@ -22,6 +22,8 @@ async function main() {
     console.log(`Smithers Factory
   serve [--port 4147]             Open the review workspace
   mcp                             Serve JSON-RPC on stdio
+  browse [PATH]                   Browse tracked files at HEAD
+  find TEXT                       Find a tracked path
   status                          Inspect the current stack
   build                           Generate and check this edition
   export DIRECTORY                Write accepted files and evidence
@@ -49,6 +51,8 @@ async function main() {
         if (response !== undefined) process.stdout.write(response + "\n")
       }
     } else if (verb === "status") print(app.state())
+    else if (verb === "browse") print(app.repo.browse(rest[0]))
+    else if (verb === "find") print(app.repo.browse("", undefined, rest[0] ?? ""))
     else if (verb === "export") print(exportStack(app, rest[0]))
     else if (verb === "tree") print(tree(app))
     else if (verb === "feed") print(feed(app))
