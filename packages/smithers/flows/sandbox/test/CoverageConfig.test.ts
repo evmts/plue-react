@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest"
+import { Linter } from "eslint"
 import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
@@ -25,22 +26,18 @@ it("resolves a separate coverage scratch directory in each coordinator process",
   expect(join(first.directory, ".tmp")).not.toBe(join(second.directory, ".tmp"))
 })
 
-it("refuses provider environment reads outside default parameters", () => {
+it("refuses provider environment reads outside default parameters", { timeout: 12_000 }, async () => {
+  // Only the scratch directory assertion above needs distinct coordinator processes.
   const config = new URL("../eslint.config.js", import.meta.url).href
-  const result = JSON.parse(execFileSync(process.execPath, [
-    "--input-type=module",
-    "-e",
-    "import { Linter } from \"eslint\";" +
-    "const { default: configs } = await import(" + JSON.stringify(config) + ");" +
-    "const rules = configs.filter(c => c.rules?.[\"no-restricted-syntax\"]).at(-1).rules;" +
-    "const linter = new Linter();" +
-    "console.log(JSON.stringify([" +
-    "\"const env = process.env;\"," +
-    "\"consume(globalThis.process.env);\"," +
-    "\"const env = globalThis.process?.env;\"," +
-    "\"consume(options.hostEnvironment);\"" +
-    "].map(source => linter.verify(source, {rules}).map(message => message.ruleId))));"
-  ], { encoding: "utf8", timeout: 12_000 })) as Array<Array<string>>
+  const { default: configs }: { readonly default: ReadonlyArray<Linter.Config> } = await import(config)
+  const rules = configs.findLast((entry) => entry.rules?.["no-restricted-syntax"])!.rules!
+  const linter = new Linter()
+  const result = [
+    "const env = process.env;",
+    "consume(globalThis.process.env);",
+    "const env = globalThis.process?.env;",
+    "consume(options.hostEnvironment);"
+  ].map((source) => linter.verify(source, { rules }).map((message) => message.ruleId))
   expect(result).toEqual([
     ["no-restricted-syntax"],
     ["no-restricted-syntax"],

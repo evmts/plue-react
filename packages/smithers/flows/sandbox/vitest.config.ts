@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { tmpdir } from "node:os"
+import { availableParallelism, tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import vibelang from "vibelang-vite"
@@ -21,6 +21,9 @@ export default defineConfig({
     // headroom while keeping every budget finite so a real hang still fails.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // Each worker can launch multiple real subprocesses. Bound contention when
+    // the Node coverage and Bun suites share a host, including smaller runners.
+    maxWorkers: Math.min(4, availableParallelism()),
     coverage: {
       enabled: true,
       provider: "v8",

@@ -296,11 +296,15 @@ export default Flow.make("steps", {
         )
 
         // 1. Verify: consistent replay + against explicit engine.db + settled run refusal + schema-too-long
-        const consistent = await Verify.verify(root, parkedId)
-        expect(consistent.verdict).toBe("consistent")
-
-        const withAgainst = await Verify.verify(root, parkedId, { against: NodeControl.executionDatabasePath(root) })
-        expect(withAgainst.verdict).toBe("consistent")
+        // Each verifier owns an independent copy. Join both before changing the project or its environment.
+        const [consistent, withAgainst] = await Promise.allSettled([
+          Verify.verify(root, parkedId),
+          Verify.verify(root, parkedId, { against: NodeControl.executionDatabasePath(root) })
+        ])
+        if (consistent.status === "rejected") throw consistent.reason
+        if (withAgainst.status === "rejected") throw withAgainst.reason
+        expect(consistent.value.verdict).toBe("consistent")
+        expect(withAgainst.value.verdict).toBe("consistent")
 
         await expect(Verify.verify(root, cancelledId)).rejects.toThrow("already")
 
@@ -321,11 +325,14 @@ export default Flow.make("steps", {
 
         // 2. Rename second step -> divergent replay + Verify.divergence + Verify.verifyAll + Verify.storeDivergence
         writeFileSync(join(root, ".smithers", "flows", "steps", "flow.ts"), moduleSource("verify/second-renamed"))
-        const divergent = await Verify.verify(root, parkedId)
+        const [single, all] = await Promise.allSettled([Verify.verify(root, parkedId), Verify.verifyAll(root)])
+        if (single.status === "rejected") throw single.reason
+        if (all.status === "rejected") throw all.reason
+        const divergent = single.value
         expect(divergent.verdict).toBe("divergent")
         expect(Verify.divergence(divergent).message).toContain("verify/second")
 
-        const summary = await Verify.verifyAll(root)
+        const summary = all.value
         expect(summary.verdict).toBe("divergent")
         expect(summary.settled.length).toBeGreaterThanOrEqual(1)
         expect(Verify.storeDivergence(summary).message).toBeTruthy()
