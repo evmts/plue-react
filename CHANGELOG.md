@@ -47,10 +47,11 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-439 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+443 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
+- **ci:** identify the storage case behind a discarded attempt and verify receipt compatibility ([d3a0a46a50](https://github.com/smithersai/smithers/commit/d3a0a46a50ba9ba40105913d07f00674578365ff))
 - **state:** show independent failed steps behind one job link ([c8f97e190c](https://github.com/smithersai/smithers/commit/c8f97e190cd89d715a50e008fa0b17764846fa49))
 - **ci:** report the slowest Vitest file separately from batch time ([f96d211d7c](https://github.com/smithersai/smithers/commit/f96d211d7c11e444e859e9092e049b7d6c2d25d7))
 - **evidence:** report isolation refusals on slow passing targets ([8e544441cf](https://github.com/smithersai/smithers/commit/8e544441cf17203d3ef4d42ffd906943a7e694b8))
@@ -73,6 +74,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** match the kernel flow test dependency in bun.lock ([c82eacb463](https://github.com/smithersai/smithers/commit/c82eacb46325ce66c5806a2228af510a6a5afd78))
+- **cli:** verify compact bundle origins across line continuations ([eabe435356](https://github.com/smithersai/smithers/commit/eabe435356f29e3884315af30784a8c938a007e3))
 - **ci:** keep the mount listing probe from writing coverage into its own input ([6841db8d1c](https://github.com/smithersai/smithers/commit/6841db8d1c4c907768f45ab4652c6b653c7eb63a))
 - **ci:** declare the flows export test workspace reader ([08f1ac1f73](https://github.com/smithersai/smithers/commit/08f1ac1f7330dbf876886a9075468552ea3e54ca))
 - **ci:** keep parallel jobs out of retry histories and reuse policy checks ([f2c75d1e9f](https://github.com/smithersai/smithers/commit/f2c75d1e9f75280403373591edd75d6559ec54e4))
@@ -222,6 +225,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** bound shared Zig step traversal and parse configuration tokens in slices ([102847b275](https://github.com/smithersai/smithers/commit/102847b275c1b57e18cbfe888da3870beb656b33))
 - **ci:** reuse matching script lines and compact repeated blocks during workflow generation ([62e8e99570](https://github.com/smithersai/smithers/commit/62e8e9957097793dbae3b183deccddf671fd7118))
 - **ci:** share the checker and CLI install for Linux and macOS jobs without a project Node ([e1f1c578e7](https://github.com/smithersai/smithers/commit/e1f1c578e73b9bbf4064924f4370a20db24477aa))
 - **ci:** bound sandbox contention and overlap isolated CLI replays ([8de7f2268f](https://github.com/smithersai/smithers/commit/8de7f2268f29a02ba84408f96d50020a0a2b0c0b))
