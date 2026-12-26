@@ -36,6 +36,11 @@ export class LookupCancelled extends Data.TaggedError("smithers-build/LookupCanc
   readonly reason: unknown
 }> {}
 
+// Only use the default reader operations shared by Node, Bun and the DOM.
+// Their BYOB overloads differ and Bun adds readMany to the ambient reader.
+type ByteReader = Pick<ReadableStreamDefaultReader<Uint8Array>, "read" | "cancel" | "releaseLock">
+type ByteStream = Pick<ReadableStream<Uint8Array>, "cancel"> & { readonly getReader: () => ByteReader }
+
 /**
  * Minimal response shape shared by `globalThis.fetch`, custom `fetch`
  * overrides, and `undici.fetch`.
@@ -46,7 +51,7 @@ export class LookupCancelled extends Data.TaggedError("smithers-build/LookupCanc
 export interface TransportResponse {
   readonly status: number
   readonly headers: { readonly get: (name: string) => string | null }
-  readonly body: ReadableStream<Uint8Array> | null
+  readonly body: ByteStream | null
 }
 
 /**
@@ -165,12 +170,9 @@ export const createEndpointTransport = async (options: {
         undiciInit.body = init.body as NonNullable<UndiciRequestInit["body"]>
       }
       if (init.signal !== undefined && init.signal !== null) undiciInit.signal = init.signal
-      const response = await undiciFetch(url, undiciInit)
-      return {
-        status: response.status,
-        headers: response.headers,
-        body: response.body as ReadableStream<Uint8Array> | null
-      }
+      // Undici cancels an unread stream when its Response is collected.
+      // Keep the owner alive until the caller consumes or discards the body.
+      return undiciFetch(url, undiciInit)
     },
     close: async () => {
       if (pool === undefined || pool.destroyed) return
@@ -368,7 +370,7 @@ export const makeFastAdaptiveLimiter = (
  * @private
  * @since 1.0.0
  */
-export const cancelStream = (body: ReadableStream<Uint8Array> | null): void => {
+export const cancelStream = (body: ByteStream | null): void => {
   if (body === null) return
   try {
     void body.cancel().catch(() => undefined)
@@ -382,8 +384,8 @@ const maxDiscardDrainBytes = 8 * 1024
 const maxDiscardDrainChunks = 8
 const discardDrainTimeoutMs = 250
 
-const drainSmallBody = async (body: ReadableStream<Uint8Array>): Promise<void> => {
-  let reader: ReadableStreamDefaultReader<Uint8Array>
+const drainSmallBody = async (body: ByteStream): Promise<void> => {
+  let reader: ByteReader
   try {
     reader = body.getReader()
   } catch {

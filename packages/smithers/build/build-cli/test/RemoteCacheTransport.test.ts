@@ -168,6 +168,9 @@ describe("endpoint selection", () => {
       expect(await read({ headers: [["X-Probe", "c"]], signal: new AbortController().signal, redirect: "manual" }))
         .toBe("GET c")
       const response = await transport.fetch(endpoint + "/stall", {})
+      // A detached body can be cancelled by Undici's Response finalizer
+      // before the pool closes. Check ownership without relying on GC timing.
+      expect(response).toBeInstanceOf((await import("undici")).Response)
       await transport.close()
       await expect(readBoundedStreamBytes(response, 64, 4)).rejects.toThrow()
     } finally {
