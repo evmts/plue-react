@@ -93,13 +93,6 @@ export interface VirtualView {
 const childRecPath = (dir: string, name: string): string =>
   dir === "." ? name : dir === "/" ? `/${name}` : `${dir}/${name}`
 
-const underRec = (path: string, prefix: string): boolean =>
-  prefix === "."
-    ? !path.startsWith("/")
-    : prefix === "/"
-    ? path.startsWith("/")
-    : path === prefix || path.startsWith(`${prefix}/`)
-
 const toRecPath = (absPath: string, root: string): string =>
   absPath === root ? "." : absPath.startsWith(`${root}/`) ? absPath.slice(root.length + 1) : absPath
 
@@ -315,13 +308,22 @@ export const createVirtualView = (
     for (const anc of ObservedManifest.ancestorsOf(recPath)) if (overlay.deletedRoots.has(anc)) return true
     return false
   }
-  const isOmitted = (recPath: string): boolean =>
-    overlay.omitted.some((omitted) => recPath === omitted || underRec(recPath, omitted))
-  const hasOmittedChild = (recDir: string): boolean =>
-    overlay.omitted.some((omitted) => ObservedManifest.parentOf(omitted) === recDir)
+  // An omitted path also covers its descendants. Index exact names and
+  // parents once per view so a lookup costs one pass over the path, even
+  // when a producer omitted thousands of entries. Keep the two roots apart.
+  const omitted = new Set(overlay.omitted)
+  const omittedParents = new Set(overlay.omitted.map(ObservedManifest.parentOf))
+  const matchesOmission = (recPath: string, ancestors?: ReadonlyArray<string>): boolean =>
+    omitted.size > 0 && (
+      omitted.has(recPath) ||
+      omitted.has(recPath.startsWith("/") ? "/" : ".") ||
+      (ancestors ?? ObservedManifest.ancestorsOf(recPath)).some((parent) => omitted.has(parent))
+    )
+  const hasOmittedChild = (recDir: string): boolean => omittedParents.has(recDir)
   const checkAncestors = (recPath: string, entryWritten: boolean): "ok" | "absent" | "notdir" | "unverified" => {
-    for (const anc of ObservedManifest.ancestorsOf(recPath)) {
-      if (isOmitted(anc)) return "unverified"
+    const ancestors = ObservedManifest.ancestorsOf(recPath)
+    if (matchesOmission(recPath, ancestors)) return "unverified"
+    for (const anc of ancestors) {
       const state = overlay.entries.get(anc)
       if (state !== undefined) {
         if (state === "d") {
@@ -373,10 +375,6 @@ export const createVirtualView = (
   }
   const measure = (absPath: string): string | typeof unverified => {
     const recPath = toRecPath(absPath, root)
-    if (isOmitted(recPath)) {
-      failed = true
-      return unverified
-    }
     const overlayState = overlay.entries.get(recPath)
     const anc = checkAncestors(recPath, overlayState !== undefined)
     if (anc === "unverified") {
@@ -402,7 +400,6 @@ export const createVirtualView = (
     ...(baseIo.mounts === undefined ? {} : { mounts: baseIo.mounts }),
     lstat: (absPath) => {
       const recPath = toRecPath(absPath, root)
-      if (isOmitted(recPath)) failUnverified(absPath)
       const overlayState = overlay.entries.get(recPath)
       const anc = checkAncestors(recPath, overlayState !== undefined)
       if (anc === "unverified") failUnverified(absPath)
@@ -448,7 +445,7 @@ export const createVirtualView = (
     },
     readdir: (absDir) => {
       const recDir = toRecPath(absDir, root)
-      if (isOmitted(recDir) || hasOmittedChild(recDir)) failUnverified(absDir)
+      if (hasOmittedChild(recDir)) failUnverified(absDir)
       const overlayState = overlay.entries.get(recDir)
       const anc = checkAncestors(recDir, overlayState !== undefined)
       if (anc === "unverified") failUnverified(absDir)
@@ -486,7 +483,6 @@ export const createVirtualView = (
     },
     readlink: (absPath) => {
       const recPath = toRecPath(absPath, root)
-      if (isOmitted(recPath)) failUnverified(absPath)
       const overlayState = overlay.entries.get(recPath)
       const anc = checkAncestors(recPath, overlayState !== undefined)
       if (anc === "unverified") failUnverified(absPath)
@@ -531,7 +527,7 @@ export const createVirtualView = (
     hasEntry: (recPath) => overlay.entries.has(recPath),
     hasDescendant,
     isDeleted,
-    isOmitted,
+    isOmitted: (recPath) => matchesOmission(recPath),
     unverified: () => failed,
     previousState: (label, id, recPath) => overlay.previousByRecord.get(`${label}\0${id}`)?.entries.get(recPath),
     onlyUnchangedOwners

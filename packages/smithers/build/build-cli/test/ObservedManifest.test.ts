@@ -414,6 +414,261 @@ describe("ObservedManifest capture, storage and untrusted CAS validation", () =>
   )
 })
 
+describe("virtual output filesystem", () => {
+  const file = `f:${digestOf("output")}`
+  const producer = (manifest: ObservedManifest.Manifest): ObservedOverlay.Layer => ({
+    label: "//:build",
+    ids: new Set(["current"]),
+    manifest
+  })
+  const view = (root: string, manifest: ObservedManifest.Manifest, io: ObservedOverlay.FileSystemView = posixIo) =>
+    ObservedOverlay.createVirtualView(
+      ObservedOverlay.composeOverlay([producer(manifest)])!,
+      root,
+      ObservedReads.measure,
+      io
+    )
+
+  it("removes old children, indexes and owners when a later layer deletes a subtree", () => {
+    const before = producer(buildManifest(archiveA, [
+      ["keep", "d"],
+      ["keep/sub", "d"],
+      ["keep/sub/result", file],
+      ["other/a", file],
+      ["other/b", file],
+      ["stale/nested/item", file]
+    ]))
+    const after = producer(buildManifest(archiveB, [], ["keep/sub", "other/a", "stale/nested/item"]))
+    const merged = ObservedOverlay.composeOverlay([before, after])!
+    expect([...merged.entries.keys()]).toEqual(["keep", "other/b"])
+    expect([...merged.owners.keys()]).toEqual(["keep", "other/b"])
+    expect(merged.childrenByDir.has("keep")).toBe(false)
+    expect(merged.subpathsByDir.has("keep/sub")).toBe(false)
+    expect(merged.subpathsByDir.has("stale")).toBe(false)
+    expect(merged.childrenByDir.get("other")).toEqual(new Set(["b"]))
+    for (const path of ["keep/sub/file", "keep/sub/missing/file", "other/b/child", "other/b"]) {
+      const invalid = producer(buildManifest(archiveB, [[path, "d"]]))
+      expect(ObservedOverlay.composeOverlay([before, after, invalid])).toBeUndefined()
+    }
+  })
+
+  it("matches the path boundary of every omitted subtree and separates host and workspace roots", async () => {
+    const root = await tempDir()
+    const names = [".", "src", "src/a", "src/ab", "src/a/b", "/", "/src", "/src/a", "/src/a/b", "/src/ab"]
+    for (const omitted of [[], ["."], ["/"], ["src/a"], ["/src/a"], ["src", "/src/a"]]) {
+      const overlay = view(root, buildManifest(archiveA, [], [], omitted))
+      for (const name of names) {
+        const expected = omitted.some((path) => {
+          if (path === ".") return !name.startsWith("/")
+          if (path === "/") return name.startsWith("/")
+          return name === path || name.startsWith(path + "/")
+        })
+        expect(overlay.isOmitted(name), JSON.stringify({ omitted, name })).toBe(expected)
+      }
+    }
+    const host = view(root, buildManifest(archiveA, [], [], ["/src/a"]))
+    expect(host.measure("/src/a/b")).toBe(ObservedOverlay.unverified)
+    expect(() => host.io.readdir("/src")).toThrow(/EIO/)
+    expect(() => host.io.lstat("/src/a/b")).toThrow(/EIO/)
+  })
+
+  it("requires a complete replacement below a deleted directory, including its intermediate directories", async () => {
+    const root = await tempDir()
+    const gone = producer(buildManifest(archiveA, [], ["old"]))
+    const partial = producer(buildManifest(archiveB, [["old", "d"], ["old/sub/item", file]]))
+    expect(ObservedOverlay.composeOverlay([gone, partial])).toBeUndefined()
+    const rebuilt = view(
+      root,
+      buildManifest(archiveB, [
+        ["old", "d"],
+        ["old/sub", "d"],
+        ["old/sub/link", "l:target"]
+      ], ["old"])
+    )
+    expect(rebuilt.io.lstat(root + "/old").nlink).toBe(3)
+    expect(rebuilt.io.readlink(root + "/old/sub/link")).toBe("target")
+    expect(rebuilt.onlyUnchangedOwners(".", new Map([["//:build", "current"]]))).toBe(true)
+    expect(rebuilt.onlyUnchangedOwners(".", new Map())).toBe(false)
+  })
+
+  it("replaces a root layer and derives metadata even when the base directory is gone", async () => {
+    const root = await tempDir()
+    const missing = root + "/new"
+    const overlay = view(missing, buildManifest(archiveA, [[".", "d"], ["file", file]], ["."]))
+    expect(overlay.io.lstat(missing).isDirectory()).toBe(true)
+    expect(overlay.io.readdir(missing)).toEqual(["file"])
+    const base = await writeFileAt(root, "local", "content")
+    const absolute = view(missing, buildManifest(archiveA, [[base, file]]))
+    expect(absolute.measure(base)).toBe(file)
+    const local = view(root, buildManifest(archiveA, [["dir", "d"]]))
+    expect(local.io.lstat(root + "/./local").isFile()).toBe(true)
+  })
+
+  it("preserves the host root namespace and forwards mount and digest readers", async () => {
+    const root = await tempDir()
+    const base = await writeFileAt(root, "seed", "input")
+    const mounted: ObservedOverlay.FileSystemView = {
+      ...posixIo,
+      mounts: () => [["/", root]],
+      digest: (path) => ObservedReads.digestOf(path),
+      lstat: (path) => posixIo.lstat(Path.join(root, path)),
+      readdir: (path) => posixIo.readdir(Path.join(root, path))
+    }
+    const overlay = view(root, buildManifest(archiveB, [["/result", "d"]]), mounted)
+    expect(overlay.io.mounts?.()).toEqual([["/", root]])
+    expect(overlay.io.digest?.(base)).toBe(digestOf("input"))
+    expect(overlay.io.readdir("/")).toEqual(["seed", "result"])
+    expect(overlay.io.lstat("/").nlink).toBe(3)
+    expect(overlay.io.lstat("/result").isDirectory()).toBe(true)
+  })
+
+  it("preserves a filesystem's unknown directory link counts instead of inferring them", async () => {
+    const root = await tempDir()
+    // Some filesystems report one link for every directory, regardless of its children.
+    const uncounted: ObservedOverlay.FileSystemView = {
+      ...ObservedReads.defaultIo,
+      lstat: (path) => Object.assign(NodeFs.lstatSync(path), { nlink: 1 })
+    }
+    const overlay = view(root, buildManifest(archiveA, [["new", "d"], ["new/sub", "d"]]), uncounted)
+    expect(overlay.io.lstat(root).nlink).toBe(1)
+    expect(overlay.io.lstat(root + "/new").nlink).toBe(1)
+  })
+
+  it("does not cache a cancelled metadata lookup as a missing input", async () => {
+    const root = await tempDir()
+    const cancelled = AbortSignal.abort("cancelled")
+    const io = {
+      ...ObservedReads.defaultIo,
+      lstat: (path: string) => {
+        cancelled.throwIfAborted()
+        return NodeFs.lstatSync(path)
+      }
+    }
+    const overlay = view(root, buildManifest(archiveA, [["./out", file]]), io)
+    expect(overlay.measure(root + "/./out")).toBe(ObservedOverlay.unverified)
+    expect(overlay.unverified()).toBe(true)
+    expect(() => overlay.io.lstat(root)).toThrow("cancelled")
+  })
+
+  it("distinguishes unreadable metadata from missing files and refuses an unverifiable merge", async () => {
+    const root = await tempDir()
+    const name = "x".repeat(512)
+    const path = root + "/" + name
+    const base = view(root, buildManifest(archiveA, []), ObservedReads.defaultIo)
+    expect(() => base.io.lstat(path)).toThrow(expect.objectContaining({ code: "ENAMETOOLONG" }))
+    expect(() => base.io.readdir(path)).toThrow(expect.objectContaining({ code: "ENAMETOOLONG" }))
+    expect(base.io.lstat(root + "/./").isDirectory()).toBe(true)
+    const explicit = view(root, buildManifest(archiveA, [[name, "d"]]), ObservedReads.defaultIo)
+    expect(() => explicit.io.lstat(path)).toThrow(/EIO/)
+    expect(() => explicit.io.readdir(path)).toThrow(/EIO/)
+    expect(() => explicit.io.lstat(root)).toThrow(/EIO/)
+    expect(explicit.unverified()).toBe(true)
+  })
+
+  it("merges base names and directory link counts without changing the real checkout", async () => {
+    const root = await tempDir()
+    const original = await writeFileAt(root, "dir/old/value", "old")
+    const kept = await writeFileAt(root, "dir/keep", "retained")
+    const dir = Path.dirname(kept)
+    const link = Path.join(root, "local")
+    await Fs.symlink("dir/keep", link)
+    const manifest = buildManifest(archiveB, [["dir/new", "d"], ["dir/new/tool", file + ":x"]], ["dir/old"])
+    const overlay = view(root, manifest)
+    expect(overlay.hasDescendant("dir")).toBe(true)
+    expect(overlay.hasDescendant("dir/new/tool")).toBe(false)
+    expect(overlay.io.readdir(dir)).toEqual(["keep", "new"])
+    expect(overlay.io.lstat(dir).nlink).toBe(3)
+    expect(overlay.io.lstat(kept).isFile()).toBe(true)
+    expect(overlay.io.readlink(link)).toBe("dir/keep")
+    expect(overlay.io.readFile(kept).toString()).toBe("retained")
+    expect(overlay.io.head(kept, 3).toString()).toBe("ret")
+    expect(overlay.io.lstat(root).nlink).toBe(3)
+    expect(overlay.io.readdir(root)).toEqual(posixIo.readdir(root))
+    expect(overlay.io.readdir(dir + "/new")).toEqual(["tool"])
+    const tool = overlay.io.lstat(dir + "/new/tool")
+    expect(tool.mode & 0o777).toBe(0o755)
+    expect(tool.isFile()).toBe(true)
+    expect([tool.isBlockDevice(), tool.isCharacterDevice(), tool.isFIFO(), tool.isSocket()]).toEqual([
+      false,
+      false,
+      false,
+      false
+    ])
+    expect(overlay.measure(original)).toBe("-")
+    expect(overlay.unverified()).toBe(false)
+    expect(await Fs.readFile(original, "utf8")).toBe("old")
+
+    const onlyDelete = view(root, buildManifest(archiveB, [], ["dir/old"]))
+    expect(onlyDelete.io.lstat(dir).nlink).toBe(2)
+    expect(onlyDelete.io.readdir(dir)).toEqual(["keep"])
+    const explicit = view(root, buildManifest(archiveB, [["dir", "d"], ["dir/add", file]], ["dir/old"]))
+    expect(explicit.io.readdir(dir)).toEqual(["keep", "add"])
+    expect(explicit.io.lstat(dir).nlink).toBe(2)
+  })
+
+  it("keeps missing paths, invalid directory traversals and unverified links distinct", async () => {
+    const root = await tempDir()
+    const manifest = buildManifest(
+      archiveB,
+      [
+        ["empty", "d"],
+        ["link", "l:é"],
+        ["plain", file]
+      ],
+      ["gone"],
+      ["ignored"]
+    )
+    const overlay = view(root, manifest)
+    const { io } = overlay
+    const error = (operation: () => unknown, code: string) =>
+      expect(operation).toThrow(expect.objectContaining({ code }))
+    for (const operation of [io.lstat, io.readdir, io.readlink]) {
+      for (const path of ["gone", "gone/child", "missing"]) {
+        error(() => operation(root + "/" + path), "ENOENT")
+      }
+      error(() => operation(root + "/plain/child"), "ENOTDIR")
+    }
+    expect(io.readdir(root + "/empty")).toEqual([])
+    error(() => io.readdir(root + "/plain"), "ENOTDIR")
+    error(() => io.readlink(root + "/plain"), "EINVAL")
+    expect(io.lstat(root + "/plain").mode & 0o777).toBe(0o644)
+    const link = io.lstat(root + "/link")
+    expect(link.isSymbolicLink()).toBe(true)
+    expect(link.size).toBe(Buffer.byteLength("é"))
+    expect(io.readlink(root + "/link")).toBe("é")
+    expect(overlay.measure(root + "/plain/child")).toBe("-")
+    expect(overlay.unverified()).toBe(false)
+    for (const operation of [io.lstat, io.readdir, io.readlink]) {
+      error(() => operation(root + "/ignored"), "EIO")
+      error(() => operation(root + "/link/child"), "EIO")
+    }
+    error(() => io.readdir(root), "EIO")
+    error(() => io.lstat(root), "EIO")
+    expect(overlay.unverified()).toBe(true)
+  })
+
+  it("rejects a directory/file collision and refuses a partial directory listing", async () => {
+    const root = await tempDir()
+    const path = await writeFileAt(root, "out/source", "source")
+    const parent = Path.dirname(path)
+    const collision = view(root, buildManifest(archiveB, [["out/source", "d"], ["out/source/new", file]]))
+    expect(collision.measure(path)).toBe(ObservedOverlay.unverified)
+    expect(collision.measure(path + "/new")).toBe(ObservedOverlay.unverified)
+    expect(() => collision.io.lstat(path)).toThrow(/EIO/)
+    expect(() => collision.io.readdir(path)).toThrow(/EIO/)
+    const replaced = view(root, buildManifest(archiveB, [["out", "l:elsewhere"]]))
+    expect(() => replaced.io.readlink(parent)).toThrow(/EIO/)
+    const partial = view(root, buildManifest(archiveB, [["out", "d"]], [], ["out/unknown"]))
+    expect(() => partial.io.lstat(parent)).toThrow(/EIO/)
+    expect(() => partial.io.readdir(parent)).toThrow(/EIO/)
+    expect(partial.measure(parent + "/unknown/value")).toBe(ObservedOverlay.unverified)
+    const missingParent = view(root, buildManifest(archiveB, [["missing/new", file]]))
+    expect(missingParent.measure(root + "/missing/new")).toBe(ObservedOverlay.unverified)
+    const base = view(root, buildManifest(archiveB, []))
+    expect(() => base.io.readdir(path)).toThrow(/ENOTDIR/)
+  })
+})
+
 describe("ObservedOverlay and ObservedReads.changed preflight semantics", () => {
   it("keeps virtual filesystem errors classifiable without showing paths in ordinary diagnostics", async () => {
     const root = await tempDir()

@@ -2,6 +2,8 @@ import { Smithers } from "@smthrs/targets"
 import { describe, test } from "vitest"
 import * as Affected from "../src/Affected.ts"
 import * as BenchReport from "../src/BenchReport.ts"
+import * as ObservedOverlay from "../src/internal/ObservedOverlay.ts"
+import * as ObservedReads from "../src/internal/ObservedReads.ts"
 import { planExecutionBatches } from "../src/internal/TestUnitSchedule.ts"
 import * as Label from "../src/Label.ts"
 import { PackageIndex } from "../src/PackageIndex.ts"
@@ -163,6 +165,25 @@ describe("@smthrs/build-cli", () => {
     const durations = new Map(units.map((unit, i) => [unit.label, 1 + (i * 17) % 97]))
     await bench("planExecutionBatches (10k files, 16 per batch)", () => {
       planExecutionBatches(units, { jobs: 8, maxBatchSize: 16, durations })
+    }).run(opts)
+  })
+
+  test("checks producer omissions during preflight", async ({ bench }) => {
+    const omitted = Array.from({ length: 4096 }, (_, i) => `/tools/cache/${i}`)
+    const overlay = ObservedOverlay.composeOverlay([{
+      label: "//:tool",
+      ids: new Set(["tool"]),
+      manifest: { archive: "a".repeat(64), entries: new Map(), gone: [], omitted }
+    }])!
+    const paths = Array.from(
+      { length: 1000 },
+      (_, i) => i % 4 === 0 ? "/tools/cache/4095/dir/index.ts" : `/tools/cache/${4096 + i}/a/b/c/index.ts`
+    )
+    await bench("ObservedOverlay (4096 omissions, 1000 reads)", () => {
+      const view = ObservedOverlay.createVirtualView(overlay, "/work", () => "d", ObservedReads.defaultIo)
+      let unverified = 0
+      for (const path of paths) if (view.measure(path) === ObservedOverlay.unverified) unverified++
+      if (unverified !== 250) throw new Error("unexpected omitted path count")
     }).run(opts)
   })
 

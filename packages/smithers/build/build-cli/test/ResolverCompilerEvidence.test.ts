@@ -3,11 +3,13 @@
  * dynamic `import.meta.glob`, cache schema invalidation, and additive evidence
  * merging over real temporary workspaces and the real TypeScript 7 compiler.
  */
+import { execFileSync } from "node:child_process"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { openCache } from "../src/Cache.ts"
+import * as CompilerInputs from "../src/internal/CompilerInputs.ts"
 import * as Resolver from "../src/Resolver.ts"
 
 let root: string
@@ -46,6 +48,81 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await Fs.rm(root, { recursive: true, force: true })
+})
+
+describe("compiler input reuse", () => {
+  const observe = (name: string, kind: CompilerInputs.Input["kind"]) => {
+    const recorder = CompilerInputs.record(root)
+    recorder.observe(NodePath.resolve(root, name), kind)
+    return recorder.snapshot()
+  }
+
+  it("distinguishes file reads, lookups and directory listings across edits", async () => {
+    await write("src/a.ts", "one")
+    await write("src/nested/b.ts", "two")
+    const read = observe("src/a.ts", "read")
+    const probe = observe("src/a.ts", "probe")
+    const list = observe("src", "list")
+    for (const inputs of [read, probe, list]) expect(CompilerInputs.unchanged(root, inputs)).toBe(true)
+
+    await write("src/a.ts", "new")
+    expect(CompilerInputs.unchanged(root, read)).toBe(false)
+    expect(CompilerInputs.unchanged(root, probe)).toBe(true)
+    expect(CompilerInputs.unchanged(root, list)).toBe(true)
+    await Fs.unlink(NodePath.join(root, "src/a.ts"))
+    await Fs.mkdir(NodePath.join(root, "src/a.ts"))
+    expect(CompilerInputs.unchanged(root, probe)).toBe(false)
+    expect(CompilerInputs.unchanged(root, list)).toBe(false)
+  })
+
+  it("rechecks failed lookups when a missing directory or a file becomes a directory", async () => {
+    await write("file", "text")
+    for (const name of ["file", "absent"]) {
+      const inputs = observe(name + "/child", "probe")
+      expect(inputs).toEqual([{ path: name + "/child", kind: "probe", digest: "missing" }])
+      expect(CompilerInputs.unchanged(root, inputs)).toBe(true)
+      await Fs.rm(NodePath.join(root, name), { force: true })
+      await write(name + "/child", "now present")
+      expect(CompilerInputs.unchanged(root, inputs)).toBe(false)
+    }
+    expect(CompilerInputs.unchanged(root, [{ path: "../other", kind: "probe", digest: "missing" }])).toBe(false)
+  })
+
+  it("discards the entire pass if a single dependency cannot be verified", async () => {
+    await write("ok", "ok")
+    await write("large", "")
+    await Fs.truncate(NodePath.join(root, "large"), 8 * 1024 * 1024 + 1)
+    for (const name of ["..", "large"]) {
+      const recorder = CompilerInputs.record(root)
+      recorder.observe(NodePath.join(root, "ok"), "read")
+      expect(recorder.snapshot()).toHaveLength(1)
+      recorder.observe(NodePath.resolve(root, name), "read")
+      recorder.observe(NodePath.join(root, "another"), "probe")
+      expect(recorder.snapshot()).toEqual([])
+      expect(CompilerInputs.unchanged(root, recorder.snapshot())).toBe(false)
+    }
+  })
+
+  it("declines listings with links and distinguishes a symlink loop from a missing input", async () => {
+    await Fs.mkdir(NodePath.join(root, "src"))
+    await Fs.symlink(root, NodePath.join(root, "src", "root"), "dir")
+    await Fs.symlink(NodePath.dirname(root), NodePath.join(root, "other"), "dir")
+    await Fs.symlink("loop", NodePath.join(root, "loop"), "dir")
+    expect(observe("src", "list")).toEqual([])
+    expect(observe("other", "probe")).toEqual([])
+    expect(observe("loop", "probe")).toEqual([])
+  })
+
+  it("records special directory entries but never reads a pipe as a compiler file", async () => {
+    if (process.platform === "win32") return
+    await write("dir/input", "before")
+    const before = observe("dir", "list")
+    const path = NodePath.join(root, "dir/input")
+    await Fs.unlink(path)
+    execFileSync("mkfifo", [path])
+    expect(CompilerInputs.unchanged(root, before)).toBe(false)
+    expect(observe("dir/input", "read")).toEqual([])
+  })
 })
 
 describe("extended syntax extraction", () => {

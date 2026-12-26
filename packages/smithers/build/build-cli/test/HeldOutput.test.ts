@@ -58,6 +58,15 @@ describe("what holds a command's output", () => {
     expect(() => held.kill(1)).not.toThrow()
   })
 
+  it("ignores a descriptor that is no longer a link without losing a live holder", async () => {
+    const holder = process.pid + 1
+    const closed = String(holder + 1)
+    const root = await proc({ [closed]: {}, [holder]: { "1": "pipe:[9]" } })
+    await Fs.writeFile(Path.join(root, closed, "fd", "1"), "pipe:[9]")
+    const held = HeldOutput.make(root, () => {})
+    expect(held.holders(["pipe:[9]"])).toEqual([holder])
+  })
+
   it.skipIf(process.platform !== "linux")("reads this host's /proc and ends a process with SIGKILL", async () => {
     const child = spawn("sleep", ["300"], { stdio: ["ignore", "pipe", "ignore"] })
     const pid = child.pid!

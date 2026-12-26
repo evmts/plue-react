@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import type { Stats } from "node:fs"
 import { posix } from "node:path"
 import { describe, expect, it } from "vitest"
+import * as Overlay from "../src/internal/ObservedOverlay.ts"
 import * as Reads from "../src/internal/ObservedReads.ts"
 
 const root = "/work"
@@ -37,6 +38,28 @@ const octets = (s: string, base: number) =>
     base === 8 ? "\\" + b.toString(8).padStart(3, "0") : "\\x" + b.toString(16).padStart(2, "0")).join("") +
   "\""
 const open = (path: string, answer = "3") => `1 openat(AT_FDCWD, ${JSON.stringify(path)}, O_RDONLY) = ${answer}`
+
+describe("producer omissions", () => {
+  it(
+    "matches only complete path segments regardless of unicode, depth or shared prefixes",
+    property(A.array(name, { minLength: 1, maxLength: 8 }), 7321, (segments) => {
+      const path = segments.join("/")
+      const omitted = ["/tool/" + path, "output/" + path]
+      const overlay = Overlay.composeOverlay([{
+        label: "//:generate",
+        ids: new Set(["current"]),
+        manifest: { archive: "a".repeat(64), entries: new Map(), gone: [], omitted }
+      }])!
+      const view = Overlay.createVirtualView(overlay, root, Reads.measure, Reads.defaultIo)
+      for (const prefix of omitted) {
+        for (const candidate of [prefix, prefix + "/child", prefix + "-extra", posix.dirname(prefix), path]) {
+          const expected = omitted.some((entry) => entry === candidate || candidate.startsWith(entry + "/"))
+          expect(view.isOmitted(candidate)).toBe(expected)
+        }
+      }
+    })
+  )
+})
 
 describe("trace decoding", () => {
   it(
