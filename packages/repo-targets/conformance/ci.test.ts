@@ -38,22 +38,43 @@ const readCi = (): { readonly on: Readonly<Record<string, unknown>>; readonly jo
   return ci
 }
 
+// The generator emits a single command with one or more quoted targets.
+// Use the same grammar for gate ownership and the command allowlist below.
+const targetCommand =
+  /^pnpm exec smthrs (build|test|lint|docs|review|ci)((?: '\/\/[^']*')+)( --jobs \d+)?( --shard \$\{\{ matrix\.shard \}\}\/[1-9]\d*( --timings '[A-Za-z0-9._\/-]+')?)?( --known-red '\.github\/ci-known-red\.json')?( --skip-other-hosts)? --verbose$/
+
+const testTargets = (run: string): ReadonlyArray<string> => {
+  const match = targetCommand.exec(run)
+  if (match?.[1] !== "test") return []
+  // Keep duplicates so a target repeated in the same plan fails the ownership check.
+  return Array.from(match[2]!.matchAll(/'([^']+)'/g), (label) => label[1]!)
+}
+
 describe("ci conformance", () => {
+  it("counts each exact test target in a shared Smithers plan", () => {
+    const pack = "//.smithers/flows:pack"
+    const docs = "//.smithers/flows:packageDocs"
+    const run = `pnpm exec smthrs test '${docs}' '${pack}' --jobs 2 --known-red '.github/ci-known-red.json' --verbose`
+    assert.deepEqual(testTargets(run), [docs, pack])
+    assert.deepEqual(testTargets(run.replace(docs, pack)), [pack, pack])
+    assert.deepEqual(testTargets(run.replace(" test ", " build ")), [])
+    assert.deepEqual(testTargets(`echo setup\n${run}`), [])
+    assert.deepEqual(testTargets(`${run} || true`), [])
+  })
+
   it("workspace, script, docs and repository gates can start independently", () => {
     const ci = readCi()
-    const commands = [
-      ci.jobs.test!.steps.find((step) => step.name === "Workspace targets")!.run!,
-      "pnpm exec smthrs test '//.smithers/flows:issueClaim'",
-      "pnpm exec smthrs test '//.smithers/flows:packageDocs' --known-red '.github/ci-known-red.json' --verbose",
-      "pnpm exec smthrs test '//.smithers/flows:pack'"
-    ]
-    const owners = commands.map((command) => {
-      const matches = Object.entries(ci.jobs).flatMap(([id, job]) =>
-        job.steps
-          .filter((step) => step.run?.startsWith(command))
-          .map((step) => ({ id, job, step }))
-      )
-      assert.equal(matches.length, 1, `${command} must run exactly once`)
+    const workspace = ci.jobs.test!.steps.find((step) => step.name === "Workspace targets")!.run!
+    const commands = Object.entries(ci.jobs).flatMap(([id, job]) =>
+      job.steps.flatMap((step) => {
+        if (step.run === workspace) return [{ id, job, step, target: workspace }]
+        return testTargets(step.run ?? "").map((target) => ({ id, job, step, target }))
+      })
+    )
+    const gates = [workspace, "//.smithers/flows:issueClaim", "//.smithers/flows:packageDocs", "//.smithers/flows:pack"]
+    const owners = gates.map((gate) => {
+      const matches = commands.filter(({ target }) => target === gate)
+      assert.equal(matches.length, 1, `${gate} must run exactly once`)
       const { id, job, step } = matches[0]!
       assert.equal(job["runs-on"], "ubuntu-latest")
       assert.equal(job.needs, undefined, `${id} must not wait behind another gate`)
@@ -397,6 +418,7 @@ describe("ci conformance", () => {
     for (const command of [
       "pnpm install --frozen-lockfile --ignore-scripts",
       "pnpm exec smthrs test '//.smithers/flows:issueClaim' --known-red '.github/ci-known-red.json' --verbose",
+      "pnpm exec smthrs test '//.smithers/flows:packageDocs' --known-red '.github/ci-known-red.json' --verbose",
       "pnpm exec smthrs test '//packages/repo-targets:webBundleContract' --known-red '.github/ci-known-red.json' --verbose",
       "jj git init --colocate"
     ]) assert.ok(commands.includes(command), command)
@@ -454,7 +476,7 @@ describe("ci conformance", () => {
       .flatMap((step) => step.run === undefined || step.run.includes("\n") ? [] : [step.run])
     assert.ok(commands.length > 0)
     const derived = [
-      /^pnpm exec smthrs (?:build|test|lint|docs|review|ci)(?: '\/\/[^']*')+( --jobs \d+)?( --shard \$\{\{ matrix\.shard \}\}\/[1-9]\d*( --timings '[A-Za-z0-9._\/-]+')?)?( --known-red '\.github\/ci-known-red\.json')?( --skip-other-hosts)? --verbose$/,
+      targetCommand,
       /^pnpm install --frozen-lockfile --ignore-scripts$/,
       /^rustup toolchain install$/,
       /^jj git init --colocate$/
