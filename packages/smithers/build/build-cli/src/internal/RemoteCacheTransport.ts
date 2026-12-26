@@ -36,11 +36,6 @@ export class LookupCancelled extends Data.TaggedError("smithers-build/LookupCanc
   readonly reason: unknown
 }> {}
 
-// Only use the default reader operations shared by Node, Bun and the DOM.
-// Their BYOB overloads differ and Bun adds readMany to the ambient reader.
-type ByteReader = Pick<ReadableStreamDefaultReader<Uint8Array>, "read" | "cancel" | "releaseLock">
-type ByteStream = Pick<ReadableStream<Uint8Array>, "cancel"> & { readonly getReader: () => ByteReader }
-
 /**
  * Minimal response shape shared by `globalThis.fetch`, custom `fetch`
  * overrides, and `undici.fetch`.
@@ -51,7 +46,7 @@ type ByteStream = Pick<ReadableStream<Uint8Array>, "cancel"> & { readonly getRea
 export interface TransportResponse {
   readonly status: number
   readonly headers: { readonly get: (name: string) => string | null }
-  readonly body: ByteStream | null
+  readonly body: ReadableStream<Uint8Array> | null
 }
 
 /**
@@ -172,7 +167,9 @@ export const createEndpointTransport = async (options: {
       if (init.signal !== undefined && init.signal !== null) undiciInit.signal = init.signal
       // Undici cancels an unread stream when its Response is collected.
       // Keep the owner alive until the caller consumes or discards the body.
-      return undiciFetch(url, undiciInit)
+      // Node and the ambient web types declare different BYOB overloads.
+      const response = await undiciFetch(url, undiciInit) as TransportResponse
+      return response
     },
     close: async () => {
       if (pool === undefined || pool.destroyed) return
@@ -370,7 +367,7 @@ export const makeFastAdaptiveLimiter = (
  * @private
  * @since 1.0.0
  */
-export const cancelStream = (body: ByteStream | null): void => {
+export const cancelStream = (body: ReadableStream<Uint8Array> | null): void => {
   if (body === null) return
   try {
     void body.cancel().catch(() => undefined)
@@ -384,10 +381,14 @@ const maxDiscardDrainBytes = 8 * 1024
 const maxDiscardDrainChunks = 8
 const discardDrainTimeoutMs = 250
 
-const drainSmallBody = async (body: ByteStream): Promise<void> => {
-  let reader: ByteReader
+// Infer the zero-argument overload. Bun's ambient default reader also
+// declares readMany, which Node's web streams do not implement.
+const defaultReader = (body: ReadableStream<Uint8Array>) => body.getReader()
+
+const drainSmallBody = async (body: ReadableStream<Uint8Array>): Promise<void> => {
+  let reader: ReturnType<typeof defaultReader>
   try {
-    reader = body.getReader()
+    reader = defaultReader(body)
   } catch {
     cancelStream(body)
     return
