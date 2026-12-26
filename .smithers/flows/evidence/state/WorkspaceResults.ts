@@ -217,7 +217,15 @@ export function workspaceResults(
                 typeof item.index === "number" && Number.isInteger(item.index) && item.index > 0 &&
                 typeof item.total === "number" && Number.isInteger(item.total) &&
                 item.index <= item.total && item.total <= 999999
-              ) retry.matrix = item.backend + " case " + item.index + " of " + item.total
+              ) {
+                retry.matrix = item.backend + " case " + item.index + " of " + item.total
+                if (item.reason === "assertion" || item.reason === "timeout" || item.reason === "failure") {
+                  // A rounded case timer can differ by half a millisecond from the outer timer.
+                  const timed = typeof item.ms === "number" && Number.isInteger(item.ms) &&
+                    item.ms >= 0 && item.ms < 86_400_000 && item.ms <= Math.round(ms)
+                  retry.matrix += " (" + item.reason + (timed ? ", " + item.ms + "ms" : "") + ")"
+                }
+              }
               rank(discardedTests, retry)
               // A short discarded attempt can prevent reuse of a long passing
               // target. Rank by total time separately from the discarded time.

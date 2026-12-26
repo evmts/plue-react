@@ -764,7 +764,7 @@ describe("a confined run", () => {
     const { report, logs } = await fixture({
       behaviour: "if ! /bin/cat data.txt > /dev/null; then " +
         "echo ' FAIL test/input.test.ts > private title'; echo ' ❯ test/input.test.ts:19:5'; " +
-        "echo 'Storage matrix failed (postgres) — test/input.test.ts · file 1 case 5 of 8 (timeout)'; exit 1; fi"
+        "echo 'Storage matrix failed (postgres) — test/input.test.ts · file 1 case 5 of 8 (timeout, 231ms)'; exit 1; fi"
     })
     const first = (await report("test")).results.find((row) => row.label === "//pkg:test")!
     expect(first.status).toBe("ran")
@@ -772,8 +772,8 @@ describe("a confined run", () => {
     expect(first.discardedTestKey).toBe(createHash("sha256").update("test/input.test.ts").digest("hex"))
     expect(logs.join("\n")).toContain("failed test files in discarded attempt: test/input.test.ts")
     expect(logs.join("\n")).toContain("first discarded test frame: test/input.test.ts:19:5")
-    expect(first.discardedCase).toEqual({ backend: "postgres", index: 5, total: 8 })
-    expect(logs.join("\n")).toContain("postgres case 5 of 8")
+    expect(first.discardedCase).toEqual({ backend: "postgres", index: 5, total: 8, reason: "timeout", ms: 231 })
+    expect(logs.join("\n")).toContain("postgres case 5 of 8 (timeout, 231ms)")
     expect(JSON.stringify(first)).not.toContain("test/input.test.ts:19:5")
     expect(logs.join("\n")).not.toContain("private title")
     const before = logs.length

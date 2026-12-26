@@ -633,7 +633,12 @@ longest over-budget regular target with a verified retry file. Compare
 `targetMs` for the whole target with `ms` for its discarded attempt.
 A short failure can force a long rerun. The optional `matrix` field gives
 the database and one-based case position from the storage test report.
-Older receipts can identify the file without a case number.
+When available, it also shows the category (`assertion`, `timeout` or
+`failure`) and elapsed time for that case alone. For example, in
+`postgres case 5 of 8 (timeout, 842ms)`, 842ms is already part of the
+discarded attempt. A generic failure leaves the cause open. Test titles,
+messages and stack traces stay out of the receipt. Older receipts can
+identify the file without a case number or diagnostic.
 
 A suffix like `#test/First.test.ts` names the batch. The failing file might
 be different. Each group example includes the verified repository-relative

@@ -2195,6 +2195,17 @@ test('a short discarded attempt still identifies the longest over-budget retry',
   assert.deepEqual(read().discardedTests.map(r => r.ms), [5000, 4000, 3000, 2000])
   assert.deepEqual(read().slowRetry, { name: 'target', shard: 0, file: 'pkg/test/Storage.test.ts',
     ms: 1000, targetMs: 700000, matrix: 'sqlite case 4 of 8' })
+  const item = rows[0].discardedCase
+  item.reason = 'assertion'
+  item.ms = 0
+  assert.equal(read().slowRetry.matrix, 'sqlite case 4 of 8 (assertion, 0ms)')
+  for (const ms of [-1, 1001, 0.1, true, 'private', null]) {
+    item.ms = ms
+    assert.equal(read().slowRetry.matrix, 'sqlite case 4 of 8 (assertion)')
+  }
+  item.reason = 'private'
+  item.ms = 50
+  assert.equal(read().slowRetry.matrix, 'sqlite case 4 of 8')
   assert.equal(read(700001).slowRetry, undefined)
   for (const data of [{ backend: 'private' }, { index: 0 }, { total: 3 }, { total: 1000000 }, { index: 2.5 }]) {
     rows[0].discardedCase = { backend: 'postgres', index: 4, total: 8, ...data }

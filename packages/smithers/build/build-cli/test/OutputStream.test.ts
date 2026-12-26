@@ -385,17 +385,35 @@ describe("bounded live subprocess output", () => {
     expect(lines.at(-1)).toBe("last\n")
   })
 
+  it("separates case time from the discarded attempt and reads position-only reports", () => {
+    const item = { backend: "sqlite" as const, index: 1, total: 8 }
+    expect(FailedTestFiles.caseSummary(item)).toBe("sqlite case 1 of 8")
+    const failure = { ...item, reason: "failure" as const }
+    expect(FailedTestFiles.caseSummary(failure)).toBe("sqlite case 1 of 8 (failure)")
+    for (const ms of [-1, 1.5, 86_400_000]) {
+      expect(FailedTestFiles.portableCase({ ...failure, ms })).toEqual(failure)
+    }
+    expect(FailedTestFiles.caseSummary({ ...failure, ms: 0 })).toBe("sqlite case 1 of 8 (failure, 0ms)")
+  })
+
   it("keeps only a bounded storage case tied to the first failed test file", () => {
     const file = "test/Workspace.test.ts"
     const header = "AggregateError: Storage matrix failed (sqlite) — " + file + ", test/B.test.ts · "
     const read = (detail: string) => FailedTestFiles.attemptDetails([["stderr", header + detail]])
     const report = read("file 1 case 63 of 98 (failure, 342ms), file 2 case 1 of 3 (timeout)")
-    expect(report.discardedCase).toEqual({ backend: "sqlite", index: 63, total: 98 })
+    expect(report.discardedCase).toEqual({ backend: "sqlite", index: 63, total: 98, reason: "failure", ms: 342 })
     expect(report.key).toBe(createHash("sha256").update(file).digest("hex"))
     const first = "file 1 case 1 of 1 (assertion)"
     const other = header.replace("sqlite", "postgres") + first
     expect(FailedTestFiles.attemptDetails([["stderr", other]]).discardedCase)
-      .toEqual({ backend: "postgres", index: 1, total: 1 })
+      .toEqual({ backend: "postgres", index: 1, total: 1, reason: "assertion" })
+    expect(read("file 1 case 1 of 3 (timeout, 0ms)").discardedCase).toEqual({
+      backend: "sqlite",
+      index: 1,
+      total: 3,
+      reason: "timeout",
+      ms: 0
+    })
     for (
       const detail of [
         "file 1 case 9 of 8 (failure)",
@@ -403,6 +421,8 @@ describe("bounded live subprocess output", () => {
         "file 2 case 3 of 5 (failure)",
         "file 1 case 1 of 1000000 (timeout)",
         "file 1 case 1 of 1 (private title)",
+        "file 1 case 1 of 1 (timeout, 86400000ms)",
+        "file 1 case 1 of 1 (failure, 19ms private)",
         first + " junk"
       ]
     ) expect(read(detail).discardedCase).toBeUndefined()

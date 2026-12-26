@@ -5,6 +5,7 @@
  */
 
 import { createHash } from "node:crypto"
+import type * as Executor from "../Executor.ts"
 
 /**
  * Prefix used by the observer for failures outside its retained lines.
@@ -73,7 +74,7 @@ export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stder
   // must match a failure on its own pipe, including after output folding.
   const pipes = { stdout: make(), stderr: make() }
   let frame: string | undefined
-  let discardedCase: { backend: "sqlite" | "postgres"; index: number; total: number } | undefined
+  let discardedCase: Executor.TargetReport["discardedCase"]
   for (const [stream, line] of output) {
     const row = line.trim()
     const matrix = /^(?:AggregateError: )?Storage matrix failed \((postgres|sqlite)\) — /.exec(row)
@@ -109,10 +110,18 @@ export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stder
       list.split(", ", 1)[0] === files.first()
     ) {
       const position =
-        /^file 1 case ([1-9]\d{0,5}) of ([1-9]\d{0,5}) \((?:assertion|timeout|failure)(?:, \d{1,8}ms)?\)(?:, |$)/
+        /^file 1 case ([1-9]\d{0,5}) of ([1-9]\d{0,5}) \((assertion|timeout|failure)(?:, (\d{1,8})ms)?\)(?:, |$)/
           .exec(detail)
       if (position && Number(position[1]) <= Number(position[2])) {
-        discardedCase = { backend, index: Number(position[1]), total: Number(position[2]) }
+        const ms = Number(position[4])
+        if (ms >= 86_400_000) continue
+        discardedCase = {
+          backend,
+          index: Number(position[1]),
+          total: Number(position[2]),
+          reason: position[3] as "assertion" | "timeout" | "failure",
+          ...(position[4] === undefined ? {} : { ms })
+        }
       }
     }
   }
@@ -126,9 +135,36 @@ export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stder
   }
 }
 
+type MatrixCase = NonNullable<Executor.TargetReport["discardedCase"]>
+
 /**
- * The formatted list for existing callers. Only the separate key from
- * `attemptDetails` may cross the portable receipt boundary.
+ * Project only the position and bounded diagnostic. Older producers only
+ * supplied a position. A bad timer never hides a known failure category.
+ * @category diagnostics
+ * @since 1.0.0
+ */
+export const portableCase = ({ backend, index, ms, reason, total }: MatrixCase): MatrixCase => {
+  const position = { backend, index, total }
+  if (reason !== "assertion" && reason !== "timeout" && reason !== "failure") return position
+  if (ms === undefined || !Number.isInteger(ms) || ms < 0 || ms >= 86_400_000) return { ...position, reason }
+  return { ...position, reason, ms }
+}
+
+/**
+ * Format the first discarded case for the runner's failure summary.
+ * @category diagnostics
+ * @since 1.0.0
+ */
+export const caseSummary = (item: MatrixCase): string => {
+  const { backend, index, ms, reason, total } = portableCase(item)
+  const position = backend + " case " + index + " of " + total
+  if (reason === undefined) return position
+  return position + " (" + reason + (ms === undefined ? "" : ", " + ms + "ms") + ")"
+}
+
+/**
+ * The formatted list for existing callers. Raw paths and frames
+ * stay local. Receipts carry the file key and optional bounded case.
  * @category diagnostics
  * @since 1.0.0
  */

@@ -2796,9 +2796,7 @@ const executeWith = (
             failedConfined,
             (denied.length === 0 ? "" : `: ${denied.join("; ")}`) +
               (files ? `; failed test files in discarded attempt: ${files}` : "") +
-              (discardedCase
-                ? `; ${discardedCase.backend} case ${discardedCase.index} of ${discardedCase.total}`
-                : "") +
+              (discardedCase ? "; " + FailedTestFiles.caseSummary(discardedCase) : "") +
               (frame ? `; first discarded test frame: ${frame}` : "") +
               `; the confined run's output is in ${evidencePath}`
           )

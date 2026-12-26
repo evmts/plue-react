@@ -72,6 +72,9 @@ export interface TargetReport {
   /** Database and one-based case position in the discarded file, when reported by the storage matrix. */
   readonly discardedCase?: {
     readonly backend: "sqlite" | "postgres"
+    /** Category and rounded case time only. The entire failed attempt has its own timer. */
+    readonly reason?: "assertion" | "timeout" | "failure"
+    readonly ms?: number
     readonly index: number
     readonly total: number
   } | undefined

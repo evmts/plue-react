@@ -57,7 +57,7 @@ function trial(scenario) {
           counts: { ran: 1, failed: 0, hit: 0, skipped: 0 }, notStored: [{ reason, count: 1 }],
           results: [{
             label: '//pkg:test', status: 'ran', durationMs: 700000, notStored: reason, discardedTestKey: key,
-            discardedCase: { backend: 'postgres', index: 5, total: 8 }, parts: { ms: { failedConfinement: 1400 } }
+            discardedCase: { backend: 'postgres', index: 5, total: 8, reason: 'timeout', ms: 842 }, parts: { ms: { failedConfinement: 1400 } }
           }]
         }
         const summary = workspaceResults(1, [{ index: 0, report }], new Map(), {
@@ -229,7 +229,7 @@ function trial(scenario) {
       assert.ok(evidence[0].references[1].url.endsWith('/job/3'))
     }
     if (scenario.name === 'storage retry case') {
-      assert.equal(evidence[0].detail, 'pkg/test/Storage.test.ts · postgres case 5 of 8 · 1400ms of 700000ms')
+      assert.equal(evidence[0].detail, 'pkg/test/Storage.test.ts · postgres case 5 of 8 (timeout, 842ms) · 1400ms of 700000ms')
     }
     if (scenario.name === 'grouped retry attribution') {
       assert.equal(evidence[0].detail, 'pkg/test/Failed.test.ts · discarded group 4100ms · timed isolation 1/1')

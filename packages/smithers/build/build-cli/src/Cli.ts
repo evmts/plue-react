@@ -39,6 +39,7 @@ import * as ApprovalBridge from "./internal/ApprovalBridge.ts"
 import { CacheCredentials } from "./internal/CacheCredentials.ts"
 import * as CacheLocation from "./internal/CacheLocation.ts"
 import * as DigestIndexFile from "./internal/DigestIndexFile.ts"
+import * as FailedTestFiles from "./internal/FailedTestFiles.ts"
 import * as GoCache from "./internal/GoCache.ts"
 import * as InstalledTree from "./internal/InstalledTree.ts"
 import type { TreeInputReads } from "./internal/PackageOptions.ts"
@@ -1547,7 +1548,7 @@ export const receiptOf = (
     ...(status === "failed" && failedTestKey !== undefined ? { failedTestKey } : {}),
     ...(discardedTestKey === undefined ? {} : { discardedTestKey }),
     ...(discardedTestKey !== undefined && discardedCase !== undefined && status === "ran"
-      ? { discardedCase: { backend: discardedCase.backend, index: discardedCase.index, total: discardedCase.total } }
+      ? { discardedCase: FailedTestFiles.portableCase(discardedCase) }
       : {}),
     ...(slowestTest === undefined ? {} : { slowestTest: { key: slowestTest.key, ms: slowestTest.ms } }),
     ...(notReused === undefined ? {} : { notReused }),
