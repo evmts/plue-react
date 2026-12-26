@@ -2206,6 +2206,28 @@ test('grouped retries identify the failing file only from a verified package ind
   assert.deepEqual(read().discardedGroups, [])
 })
 
+test('slowest test file uses measured time and a revision-bound name, never a batch suffix', () => {
+  const parent = '//pkg:test'
+  const key = 'c'.repeat(64)
+  const sample = { label: parent + '#test/Batch.test.ts', status: 'ran', durationMs: 8400, slowestTest: { key, ms: 2200 } }
+  const config = { testGroups: new Set([parent]), testFiles: new Map([['pkg', new Map([[key, 'test/Actual.test.ts']])]]) }
+  const read = (row, options = config) => workspaceResults(2, [shard(0, {
+    notStored: row.notStored ? [{ reason: row.notStored, count: 1 }] : [],
+    results: [row, { ...sample, label: '//pkg:hit', status: 'hit' }]
+  })], new Map(), options)
+  assert.deepEqual(read(sample).slowTests, [{ file: 'pkg/test/Actual.test.ts', ms: 2200, shard: 0 }])
+  assert.equal(read(sample).slowest.ms, 8400)
+  assert.deepEqual(read(sample, {}).slowTests, [])
+  assert.deepEqual(read(sample, { testFiles: config.testFiles }).slowTests, [])
+  for (const slowestTest of [undefined, null, { key, ms: 999 }, { key, ms: 1000.5 }, { key, ms: 8402 },
+    { key: 'a'.repeat(64), ms: 3000 }, { key: 'test/raw.test.ts', ms: 3000 }]) {
+    assert.deepEqual(read({ ...sample, slowestTest }).slowTests, [])
+  }
+  const retry = { ...sample, notStored: 'it passed, but failed when confined to its declared inputs',
+    parts: { ms: { failedConfinement: 7200 } } }
+  assert.deepEqual(read(retry).slowTests, [])
+})
+
 test('grouped retries and final failures on separate shards retain separate file evidence', () => {
   const reason = 'it passed, but failed when confined to its declared inputs'
   const parent = '//pkg:test'

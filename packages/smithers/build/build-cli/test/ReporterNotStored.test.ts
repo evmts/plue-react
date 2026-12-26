@@ -43,6 +43,14 @@ const unstored: Executor.Summary = {
 const line = `3 results not stored: 2 ${changed}; 1 Dprint results are not reused`
 
 describe("the count of results not stored", () => {
+  it("projects only the file fingerprint and milliseconds for a timed row", () => {
+    const slowestTest = { key: "a".repeat(64), ms: 1400, title: "private" }
+    const row = { ...stored.results[0]!, durationMs: 2000, slowestTest }
+    const receipt = receiptOf({ ...stored, results: [row, ...stored.results.slice(1)] })
+    expect(receipt.results[0]?.slowestTest).toEqual({ key: slowestTest.key, ms: 1400 })
+    expect(receipt.results[1]).not.toHaveProperty("slowestTest")
+  })
+
   it("preserves the discarded test key only on the row that supplied it", () => {
     const discardedTestKey = "a".repeat(64)
     const row = {

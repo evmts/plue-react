@@ -734,16 +734,26 @@ describe("a confined run", () => {
     expect(failed.logs.filter((line) => line.includes("run-output"))).toEqual(["//pkg:test: run-output"])
   })
 
+  posixIt("attributes the slowest test to Vitest alone", async () => {
+    const { report } = await fixture({ behaviour: "echo ' ✓ test/timed.test.ts (1 test) 1500ms'" })
+    const row = (await report("test")).results.find((result) => result.label === "//pkg:test")!
+    expect(row.slowestTest).toEqual({ key: createHash("sha256").update("test/timed.test.ts").digest("hex"), ms: 1500 })
+    const other = (await report("check")).results.find((result) => result.label === "//pkg:check")!
+    expect(other.slowestTest).toBeUndefined()
+  })
+
   confinedIt("attributes a final Vitest failure to the verdict run alone", async () => {
     const { report } = await fixture({
       behaviour: "if /bin/cat data.txt > /dev/null; then " +
         "echo ' FAIL test/verdict.test.ts > private title' >&2; " +
-        "else echo ' FAIL test/discarded.test.ts > other title'; fi; exit 1"
+        "else echo ' ❯ test/discarded.test.ts (1 test | 1 failed) 5000ms'; " +
+        "echo ' FAIL test/discarded.test.ts > other title'; fi; exit 1"
     })
     const result = (await report("test")).results.find((row) => row.label === "//pkg:test")!
     expect(result.status).toBe("failed")
     expect(result.failedTestKey).toBe(createHash("sha256").update("test/verdict.test.ts").digest("hex"))
     expect(result.discardedTestKey).toBeUndefined()
+    expect(result.slowestTest).toBeUndefined()
     const quiet = await fixture({ behaviour: "echo ' FAIL ../outside.test.ts > not a test'; exit 1" })
     const other = (await quiet.report("test")).results.find((row) => row.label === "//pkg:test")!
     expect(other.status).toBe("failed")

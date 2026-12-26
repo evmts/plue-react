@@ -69,6 +69,8 @@ export interface TargetReport {
   readonly failedTestKey?: string | undefined
   /** SHA-256 of the first recognized test path in a failed confined attempt before a passing fallback. */
   readonly discardedTestKey?: string | undefined
+  /** Longest reported Vitest file of at least one second on the final attempt. */
+  readonly slowestTest?: { readonly key: string; readonly ms: number } | undefined
   /**
    * The programs this target's run started whose file asks for rights
    * (set-user-id, set-group-id, file capabilities) that its jail and its

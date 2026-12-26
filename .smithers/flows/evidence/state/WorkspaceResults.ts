@@ -23,6 +23,8 @@ const reasons = new Map([
  * time separately and count rows including source groups, never a test pass rate.
  * Failures and confinement retries each include up to four longest examples
  * with host-approved names and zero-based shard indices for evidence links.
+ * slowTests ranks the longest reported file per final Vitest attempt, up
+ * to four distinct files. Missing or implausible samples give no attribution.
  * testFiles can identify a failure in the final run or a measured discarded attempt.
  * The host supplies a map per package directory at this revision, keyed by
  * SHA-256 of the package-relative test path. Never echo a path from a receipt.
@@ -66,6 +68,7 @@ export function workspaceResults(
   const discardedTests: Array<Sample & { file: string }> = []
   type Group = { file: string; ms: number; shard: number }
   const failedTests: Array<Group> = []
+  const slowTests: Array<Group> = []
   const discardedGroups: Array<Group> = []
   const orderGroups = (a: Group, b: Group) =>
     b.ms - a.ms || a.shard - b.shard || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)
@@ -167,6 +170,14 @@ export function workspaceResults(
           const sample = { name: displayName(row.label), ms: row.durationMs, shard: index }
           if (!longestPassing || compare(sample, longestPassing) < 0) longestPassing = sample
         }
+      }
+      // File times are rounded to milliseconds. A discarded attempt cannot
+      // contribute time to a file measured during the final attempt.
+      const sample = row.slowestTest
+      if (object(sample) && duration(sample.ms) && Number.isInteger(sample.ms) && sample.ms >= 1000 &&
+        sample.ms <= row.durationMs - (duration(timing) ? timing : 0) + 1) {
+        const file = resolveTest(row.label, sample.key)
+        if (file) rankGroup(slowTests, { file, shard: index, ms: sample.ms })
       }
       executedMs += row.durationMs
       if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
@@ -343,6 +354,7 @@ export function workspaceResults(
     confinement,
     failedAttempts,
     failedTests,
+    slowTests,
     discardedTests,
     discardedGroups,
     failedShards: failedShards.sort((a, b) => a.shard - b.shard),

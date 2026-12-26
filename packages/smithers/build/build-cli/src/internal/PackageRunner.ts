@@ -1039,6 +1039,7 @@ const executeWith = (
     /** Label → why its run found that its green result could not be stored. */
     const unstoredReasons = new Map<string, string>()
     const discardedTests = new Map<string, string>()
+    const slowTests = new Map<string, { readonly key: string; readonly ms: number }>()
     /** Label → what a stored result's run read that is no longer the same, where that is why the target ran again. */
     const unreusedReasons = new Map<string, string>()
     /** Why each green result that was not stored was not, one entry a result. */
@@ -7217,7 +7218,9 @@ const executeWith = (
                 // Each fallback starts a new attempt. Keep only a digest from the final
                 // redacted stream, including when the observer folds the failure into a summary.
                 failedTestKey = undefined
+                slowTests.delete(node.label)
                 const output = OutputStream.make({
+                  onSlowestTest: node.rule === "Vitest" ? (sample) => slowTests.set(node.label, sample) : undefined,
                   write: node.rule !== "Vitest" ? write : (stream, text) => {
                     write(stream, text)
                     if (failedTestKey === undefined && /^(?:FAIL |❯ |… failed test files)/.test(text.trimStart())) {
@@ -7631,6 +7634,7 @@ const executeWith = (
         // run found is news about this target, so only that one is put on
         // its row.
         const notStored = outcome.status === "ran" ? unstoredReasons.get(label) : undefined
+        const slowestTest = slowTests.get(label)
         const discardedTestKey = notStored === failedConfined ? discardedTests.get(label) : undefined
         const reason = outcome.status === "ran"
           ? notStored ?? (refreshedNodes.get(label) ?? node).uncachedBecause
@@ -7649,6 +7653,7 @@ const executeWith = (
             ? { failedTestKey: outcome.failedTestKey }
             : {}),
           ...(discardedTestKey === undefined ? {} : { discardedTestKey }),
+          ...(slowestTest === undefined ? {} : { slowestTest }),
           ...(rightsLost.has(label) ? { rights: rightsLost.get(label) } : {}),
           ...(unreusedReasons.has(label) ? { notReused: unreusedReasons.get(label) } : {}),
           ...(parts.of(label) === undefined ? {} : { parts: parts.of(label) }),

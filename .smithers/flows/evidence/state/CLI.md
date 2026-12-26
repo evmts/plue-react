@@ -611,6 +611,12 @@ const summary = workspaceResults(2, shards, names, {
 })
 ```
 
+Read `slowTests` for up to four distinct files ranked by the time Vitest
+reported for each file on the final attempt. Each entry has a verified
+`file`, a zero-based `shard` and a duration in `ms`. A target contributes
+at most one file. Durations can overlap. Missing samples, a missing tree
+or older receipts leave this list empty. Use `slowest` for the whole target.
+
 Read `failedTests` for a failed verdict. Each entry has a verified `file`,
 a zero-based `shard` and the total target time in `ms`. This time can include
 other files and retries. The runner emits only a `failedTestKey` fingerprint

@@ -142,6 +142,42 @@ describe("bounded live subprocess output", () => {
     expect(lines.at(-1)).toBe("failed\n")
   })
 
+  it("reports one slowest test across pipes even when omitted from the live view", () => {
+    const samples: Array<{ key: string; ms: number }> = []
+    const output = OutputStream.make({
+      environment: { API_TOKEN: "sensitive" },
+      maximumLines: 1,
+      lastLines: 1,
+      write: () => {},
+      onSlowestTest: (sample) => samples.push(sample)
+    })
+    output.onStdout(Buffer.from(" ✓ test/head.test.ts (2 tests) 3000ms\n"))
+    output.onStderr(Buffer.from(" ❯ tests\\middle.spec.vibe (2 tests | 1 failed) 41"))
+    output.onStderr(Buffer.from("10ms\n ✓ test/sensitive.test.ts (1 test) 9999ms\n"))
+    output.onStdout(Buffer.from(" ✓ test/../bad.test.ts (1 test) 9998ms\n ✓ test/tail.test.ts (1 test) 3400ms"))
+    output.close()
+    output.close()
+    expect(samples).toEqual([{ key: createHash("sha256").update("tests/middle.spec.vibe").digest("hex"), ms: 4110 }])
+  })
+
+  it("never lets a timing listener interrupt progress or report a subsecond file", () => {
+    const lines: Array<string> = []
+    const output = OutputStream.make({
+      write: (_, line) => lines.push(line),
+      onSlowestTest: () => {
+        throw new Error("listener closed")
+      }
+    })
+    output.onStdout(Buffer.from(" ✓ test/head.test.ts (1 test) 1000ms\n"))
+    output.close()
+    expect(lines).toEqual([" ✓ test/head.test.ts (1 test) 1000ms\n"])
+    const samples: Array<unknown> = []
+    const quick = OutputStream.make({ write: () => {}, onSlowestTest: (sample) => samples.push(sample) })
+    quick.onStdout(Buffer.from(" ✓ test/head.test.ts (1 test) 999ms\n"))
+    quick.close()
+    expect(samples).toEqual([])
+  })
+
   it("keeps the five longest distinct Vitest file times from each omitted pipe", () => {
     const lines: Array<string> = []
     const observer = OutputStream.make({

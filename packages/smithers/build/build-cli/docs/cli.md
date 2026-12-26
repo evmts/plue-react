@@ -166,6 +166,14 @@ milliseconds. It overlaps the target duration. A previously remembered
 failure adds `, on an earlier run` to the storage reason and has no timer.
 Older receipts without a timer cannot establish the discarded duration.
 
+A Vitest result can include `slowestTest`. Its `key` is the lowercase
+SHA-256 hex digest of the package-relative path with forward slashes.
+Its `ms` is the longest file time of at least one second reported in the
+final attempt. Match the key against files in the tested revision. This
+optional measurement excludes discarded attempts and can be absent if
+the reporter emits no recognizable file rows. File times overlap target
+time and should never be added to it.
+
 A file batch uses the first file as its target label. When another file
 fails, the terminal names the relative paths reported by Vitest before
 the original error. This hint comes from redacted output and never changes

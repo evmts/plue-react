@@ -4,6 +4,7 @@
  */
 
 import * as Redaction from "@smthrs/journal/Redaction"
+import { createHash } from "node:crypto"
 import { StringDecoder } from "node:string_decoder"
 import { stripVTControlCharacters } from "node:util"
 import * as Environment from "./Environment.ts"
@@ -72,19 +73,26 @@ const knownSecrets = (
 
 // Only accept complete, already redacted Vitest file rows. Retain bounded
 // relative paths and milliseconds, never test titles, diagnostics or source.
+const fileTiming = (line: string) => {
+  const row = line.trim()
+  if (!row.endsWith("ms")) return
+  const match =
+    /^[✓❯] +(\S{1,240}) +\(\d+ tests?(?: \| \d+ (?:failed|skipped|todo|expected fail))*\) +([1-9]\d{3,8})ms$/.exec(
+      row
+    )
+  if (!match) return
+  const path = match[1]!.replaceAll("\\", "/")
+  if (path.includes("..") || !/^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(path)) return
+  const ms = Number(match[2])
+  return { path, ms }
+}
+
 const slowFiles = () => {
   const top: Array<{ path: string; ms: number }> = []
   const add = (line: string) => {
-    const row = line.trim()
-    if (!row.endsWith("ms")) return
-    const match =
-      /^[✓❯] +(\S{1,240}) +\(\d+ tests?(?: \| \d+ (?:failed|skipped|todo|expected fail))*\) +([1-9]\d{3,8})ms$/.exec(
-        row
-      )
-    if (!match) return
-    const path = match[1]!.replaceAll("\\", "/")
-    if (path.includes("..") || !/^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(path)) return
-    const ms = Number(match[2])
+    const sample = fileTiming(line)
+    if (!sample) return
+    const { path, ms } = sample
     const previous = top.find((file) => file.path === path)
     if (previous) previous.ms = Math.max(previous.ms, ms)
     else top.push({ path, ms })
@@ -139,6 +147,8 @@ export const make = (options: {
   readonly sensitiveNames?: ReadonlyArray<string> | undefined
   readonly maximumLines?: number | undefined
   readonly lastLines?: number | undefined
+  /** Deliver only a package-relative path digest and the reported file time, once on close. */
+  readonly onSlowestTest?: ((sample: { readonly key: string; readonly ms: number }) => void) | undefined
 }): Observer => {
   const known = knownSecrets(options.environment, options.sensitiveNames)
   // Known values are a rule of the line redactor, so a value split across
@@ -148,6 +158,7 @@ export const make = (options: {
     : [{ id: "known-secret", pattern: known }, ...Redaction.diagnosticRules]
   const maximumLines = options.maximumLines ?? 200
   const lastLines = options.lastLines ?? 80
+  let longest: ReturnType<typeof fileTiming>
   let printed = 0
   let closed = false
   // The newest lines past the limit, in the order they arrived, and how many older ones were let go.
@@ -159,6 +170,10 @@ export const make = (options: {
   const emit = (stream: "stdout" | "stderr", redacted: () => ReadonlyArray<string>): void => {
     try {
       for (const clean of redacted()) {
+        if (options.onSlowestTest) {
+          const sample = fileTiming(clean)
+          if (sample && (!longest || sample.ms > longest.ms)) longest = sample
+        }
         const text = `${clean.slice(0, 1600)}${clean.length > 1600 ? " …" : ""}\n`
         // A writer that feeds output back in can move `printed` while this batch prints.
         if (printed < maximumLines) {
@@ -219,6 +234,13 @@ export const make = (options: {
       closed = true
       stdout.close()
       stderr.close()
+      if (longest) {
+        try {
+          options.onSlowestTest!({ key: createHash("sha256").update(longest.path).digest("hex"), ms: longest.ms })
+        } catch {
+          // A timing listener cannot change the verdict or suppress the remaining output.
+        }
+      }
       const kept = last.splice(0)
       const first = kept[0]
       try {

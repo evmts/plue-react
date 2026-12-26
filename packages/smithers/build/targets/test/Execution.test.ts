@@ -15,6 +15,11 @@ it("reads legacy results, preserves cancelled outcomes and omits diagnostics", (
   const keyed = { ...row, discardedTestKey: "b".repeat(64) }
   expect(decode({ ok: true, counts, results: [keyed] }).results).toEqual([keyed])
   expect(Schema.is(Execution.Result)({ ...row, discardedTestKey: "test/raw.test.ts" })).toBe(false)
+  const timed = { ...row, durationMs: 2000, slowestTest: { key: "a".repeat(64), ms: 1900 } }
+  expect(decode({ ok: true, counts, results: [timed] }).results).toEqual([timed])
+  for (const change of [{ key: "test/raw.test.ts" }, { ms: -1 }, { ms: 999 }, { ms: 1700.5 }, { ms: Infinity }]) {
+    expect(Schema.is(Execution.Result)({ ...timed, slowestTest: { ...timed.slowestTest, ...change } })).toBe(false)
+  }
   const results = [{ ...row, status: "cancelled" }] as const
   const receipt = { ok: false, counts: Execution.countsOf(results), results, version: 1 }
   expect(decode(receipt)).toEqual(receipt)

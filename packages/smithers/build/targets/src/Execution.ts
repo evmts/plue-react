@@ -250,6 +250,10 @@ export const Result = Schema.Struct({
   notStored: Schema.optionalKey(Schema.String),
   failedTestKey: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
   discardedTestKey: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
+  slowestTest: Schema.optionalKey(Schema.Struct({
+    key: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+    ms: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1000), Schema.isLessThanOrEqualTo(999_999_999))
+  })),
   rights: Schema.optionalKey(Schema.Array(Schema.String))
 })
 

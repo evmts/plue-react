@@ -57,13 +57,15 @@ function trial(scenario) {
           counts: { ran: 1, failed: 0, hit: 0, skipped: 0 }, notStored: [{ reason, count: 1 }],
           results: [{
             label: parent + '#test/First.test.ts', status: 'ran', durationMs: 6000,
+            slowestTest: { key: 'b'.repeat(64), ms: 1500 },
             notStored: reason, discardedTestKey: key, parts: { ms: { failedConfinement: 4100 } }
           }]
         }
         const summary = workspaceResults(1, [{ index: 0, report }], new Map(), {
-          testFiles: new Map([['pkg', new Map([[key, 'test/Failed.test.ts']])]]),
+          testFiles: new Map([['pkg', new Map([[key, 'test/Failed.test.ts'], ['b'.repeat(64), 'test/Slow.test.ts']])]]),
           testGroups: new Set([parent]), budgetMs: 6000
         })
+        assert.deepEqual(summary?.slowTests, [{ file: 'pkg/test/Slow.test.ts', shard: 0, ms: 1500 }])
         const group = summary?.discardedGroups[0]
         const budget = summary?.budget
         if (!group || !budget) return undefined
