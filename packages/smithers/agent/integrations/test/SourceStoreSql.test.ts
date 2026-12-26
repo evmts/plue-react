@@ -120,6 +120,7 @@ describe("SourceStore (SQLite) transactions", () => {
     const result = await run(Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
       const store = yield* SourceStore
+      if (store.checkpoint === undefined) return yield* Effect.die(new Error("SQL store must support checkpoints"))
       yield* commitPage(["before"], "c0")
       // Reproduce the row count of a competing revision change after the stream read.
       yield* Dialect.trigger(sql, {

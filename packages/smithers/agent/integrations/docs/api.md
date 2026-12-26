@@ -323,20 +323,33 @@ driver that keeps them current.
   `thread`, author, text, payload, version, deletion) with `compare`,
   `supersedes`, `tombstone`, and `reference`.
 - `SourceStore`: `layerMemory` and `layerSql` (requires `Core.Migrations`).
-  `commit` applies a page and advances its cursor atomically. Pass the
-  result of `checkpoint(connectionId, stream)` as `expected` to reject a
-  delayed page. Sync cursors now live on stream rows. Migration 8004
+  `commit` applies a page and advances its cursor atomically. Both built-in
+  stores implement `Core.SourceStore.CheckpointedSourceStore`. When calling
+  `commit` directly, pass the result of `checkpoint(connectionId, stream)`
+  from before the fetch as `expected` to reject a delayed page.
+  Sync cursors now live on stream rows. Migration 8004
   moves matching legacy keys to their registered streams. If two
   adapters already shared a key, verify both positions before resuming
   because only the last value survived.
   The store tracks the latest observation separately so seeing identical
   content again preserves existing references. Deletion and revocation
   purge content. `retrieve` enforces grants and `validate` checks references.
-- `Sync.runSync({ adapter, maxPages })` reads a checkpoint before requesting
-  pages and checks its revision at each commit. A completed `reset` listing
-  tombstones omitted records. The driver refuses revoked connections.
+- `Sync.runSync({ adapter, maxPages })` refuses revoked connections. A
+  completed `reset` listing tombstones omitted records.
   GitHub sync restarts a numbered boundary if the page size changes or the
   preceding page moves.
+  - **Existing custom stores** can keep implementing `SourceStore` without
+    `checkpoint`. The driver reads `cursor(connectionId, stream)` once per run
+    and commits the original page shape without an `expected` field. Serialize
+    writers for each connection and stream across all processes. Overlapping
+    runs can move the cursor backwards or sweep records from a newer listing.
+  - **To support concurrent syncs**, implement `checkpoint` to read the cursor
+    and revision together. The driver reads it once per run and supplies
+    `expected` on every page. In the same transaction as the page, reject a
+    mismatch in either field before making any changes and increment the
+    revision by one on every successful commit. A null page cursor keeps the
+    prior cursor. Even an unchanged cursor needs a new revision. Checkpoint
+    and commit failures propagate without a fallback to unchecked writes.
 - `Channel.fromSource` sorts nested payload keys and keeps array order. A
   replay in the original order can match an older receipt. If the original
   order is lost, the stored fingerprint alone cannot establish equality.

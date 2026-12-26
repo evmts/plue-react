@@ -32,6 +32,9 @@
 
 ### Fixed
 
+- `Core.Sync.runSync` accepts existing cursor-only `SourceStore` implementations.
+  Keep one writer per stream with these stores. The built-in stores and custom
+  stores that implement `checkpoint` reject stale pages even if the cursor repeats.
 - `GitHub.RateLimit` gives back the write slot of a write that was refused or
   interrupted before its attempt began, so refused writes no longer count
   toward the 80 a minute and 500 an hour.

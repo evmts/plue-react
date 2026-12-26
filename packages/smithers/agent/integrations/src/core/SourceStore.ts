@@ -207,6 +207,8 @@ export interface CommitReport extends ApplyReport {
   readonly sweeping: boolean
 }
 
+type ReadCheckpoint = (connectionId: string, stream: string) => Effect.Effect<Checkpoint, IntegrationError>
+
 /**
  * The store service.
  *
@@ -236,12 +238,27 @@ export interface SourceStore {
     connectionId: string,
     containerId?: string | undefined
   ) => Effect.Effect<boolean, IntegrationError>
-  /** The position and revision read together before fetching a page. */
-  readonly checkpoint: (connectionId: string, stream: string) => Effect.Effect<Checkpoint, IntegrationError>
+  /**
+   * Read the cursor and revision together. Implement this only when `commit`
+   * checks `expected` atomically. Without it, serialize syncs per stream.
+   */
+  readonly checkpoint?: ReadCheckpoint | undefined
   /** The committed cursor of one stream, or `null` before its first page. */
   readonly cursor: (connectionId: string, stream: string) => Effect.Effect<string | null, IntegrationError>
   /** Applies one page, sweeps a completed full listing, and advances the cursor, in one transaction. */
   readonly commit: (page: Page) => Effect.Effect<CommitReport, IntegrationError>
+}
+
+/**
+ * A store that rejects a mismatched `expected` cursor or revision before
+ * changing any records. Every successful page advances the revision by one,
+ * even when the cursor stays the same.
+ *
+ * @category services
+ * @since 1.0.0
+ */
+export interface CheckpointedSourceStore extends SourceStore {
+  readonly checkpoint: ReadCheckpoint
 }
 
 /**
@@ -650,7 +667,7 @@ const memoryTables = (draft: MemoryState): Tables => ({
  * @category constructors
  * @since 1.0.0
  */
-export const makeMemory: Effect.Effect<SourceStore> = Effect.gen(function*() {
+export const makeMemory: Effect.Effect<CheckpointedSourceStore> = Effect.gen(function*() {
   const state = yield* Ref.make<MemoryState>({
     records: new Map(),
     streams: new Map(),
@@ -689,7 +706,7 @@ export const makeMemory: Effect.Effect<SourceStore> = Effect.gen(function*() {
       })
     )
 
-  return SourceStore.of({
+  return {
     apply: (records) =>
       Effect.flatMap(admitAll(records), (admitted) => transact((tables) => applyAll(tables, admitted))),
     get: (connectionId, externalId) =>
@@ -754,7 +771,7 @@ export const makeMemory: Effect.Effect<SourceStore> = Effect.gen(function*() {
         const nowMs = yield* now
         return yield* transact((tables) => commitPage(tables, page, records, nowMs))
       })
-  })
+  } satisfies CheckpointedSourceStore
 })
 
 /**
@@ -848,7 +865,11 @@ const fromRow = (row: Row): Effect.Effect<Stored, IntegrationError> =>
  * @category constructors
  * @since 1.0.0
  */
-export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | DurableWriter> = Effect.gen(function*() {
+export const makeSql: Effect.Effect<
+  CheckpointedSourceStore,
+  never,
+  SqlClient.SqlClient | DurableWriter
+> = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
   const writer = yield* DurableWriter
 
@@ -986,7 +1007,7 @@ export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | Du
     ])
   }
 
-  return SourceStore.of({
+  return {
     apply: (records) => Effect.flatMap(admitAll(records), (admitted) => transact("apply", applyAll(tables, admitted))),
     get: (connectionId, externalId) =>
       Effect.map(tables.read(connectionId, externalId), (current) => Option.fromNullishOr(current?.stored)),
@@ -1064,7 +1085,7 @@ export const makeSql: Effect.Effect<SourceStore, never, SqlClient.SqlClient | Du
         const nowMs = yield* now
         return yield* transact("commit", commitPage(tables, page, records, nowMs))
       })
-  })
+  } satisfies CheckpointedSourceStore
 })
 
 /**
