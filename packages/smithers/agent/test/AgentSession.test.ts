@@ -2139,7 +2139,8 @@ ctx.done(JSON.stringify(decision))`
       "live parked host",
       "concurrent park",
       "code drift",
-      "transient wait"
+      "transient wait",
+      "wait clears during completion"
     ] as const
   )(
     "re-enters settled module launches on the same control run: %s",
@@ -2275,10 +2276,16 @@ ctx.done(JSON.stringify(decision))`
             gate,
             notes: [],
             reenterModules: ["agents/module"],
-            wrapEngineState: timing === "transient wait"
+            wrapEngineState: timing === "transient wait" || timing === "wait clears during completion"
               ? (state) => ({
                 ...state,
-                waiting: (id) => completing && completionReads++ < 5 ? Effect.succeed(Option.none()) : state.waiting(id)
+                waiting: (id) => {
+                  if (!completing) return state.waiting(id)
+                  // First observe the real wait, then lose it at the atomic close check.
+                  const read = ++completionReads
+                  const missing = timing === "transient wait" ? read <= 5 : read === 2
+                  return missing ? Effect.succeed(Option.none()) : state.waiting(id)
+                }
               })
               : undefined,
             wrapRuntime: timing === "code drift" ?
@@ -2321,6 +2328,7 @@ ctx.done(JSON.stringify(decision))`
         }).pipe(Effect.scoped)
       )
       if (timing === "transient wait") expect(completionReads).toBeGreaterThanOrEqual(6)
+      if (timing === "wait clears during completion") expect(completionReads).toBeGreaterThanOrEqual(3)
       expect(outcome.run.status).toBe("completed")
       expect(checkpoints[0]).toEqual({ runId: retainedRunId, flowId: "agents/module", completed: 0 })
       if (timing === "code drift") expect(checkpoints).toHaveLength(1)

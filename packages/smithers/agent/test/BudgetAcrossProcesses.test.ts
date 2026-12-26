@@ -33,7 +33,7 @@ import * as AtomicFileSystem from "@smthrs/platform-node/AtomicFileSystem"
 import * as Descriptor from "@smthrs/registry/Descriptor"
 import * as Registry from "@smthrs/registry/Registry"
 import { Migrations as RunStoreMigrations, type Ownership, RunStore } from "@smthrs/run-store"
-import { Clock, Effect, Layer, Option, Schema, Stream } from "effect"
+import { Clock, Duration, Effect, Layer, Option, Schema, Stream } from "effect"
 import { mkdtempSync } from "node:fs"
 import { rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -213,9 +213,12 @@ const host = (root: string, owner: Ownership.OwnerId, engineHost: string, clock?
     )
   }
   const registration = AgentSession.layer({
-    // A later host in these cases starts only after the case has ended the one before it, so it may adopt that
-    // host's park: the case itself is the confirmation that the parking host is dead (`AgentSession.hostsPark`).
-    ...(owner === firstOwner ? {} : { confirmParkHostDead: () => Effect.succeed(true) }),
+    // The first scope has closed before the second opens. Check its death immediately,
+    // without spending the heartbeat grace period in each budget test. The default
+    // takeover boundary is exercised separately in AgentSessionFailures.test.ts.
+    ...(owner === firstOwner
+      ? {}
+      : { abandonedParkAfter: Duration.zero, confirmParkHostDead: () => Effect.succeed(true) }),
     quotaPolicy: Safety.quotaPolicy,
     budget,
     flows: [],
