@@ -352,7 +352,14 @@ const toolIndex = (state: State, call: typeof ChunkToolCall.Type): number => {
   if (call.index != null && (occupant === undefined || call.id == null)) {
     return call.index
   }
-  return Object.keys(state.callIdByIndex).reduce((next, index) => Math.max(next, Number(index) + 1), 0)
+  // Chat Completions closes all calls together at finish_reason. Until then,
+  // an anonymous argument fragment can only be placed if one call is open.
+  const indexes = Object.keys(state.callIdByIndex)
+  if (
+    indexes.length === 1 && call.index == null && call.id == null && call.function?.name == null &&
+    call.function?.arguments != null
+  ) return Number(indexes[0])
+  return indexes.reduce((next, index) => Math.max(next, Number(index) + 1), 0)
 }
 
 const stepToolCall = (
