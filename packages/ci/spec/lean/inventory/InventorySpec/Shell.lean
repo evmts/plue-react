@@ -23,4 +23,8 @@ theorem shellInput_after_terminator (input command : String) (rest : List String
     shellInput input ("--" :: command :: rest) true stdin = some command := by
   simp [shellInput]
 
+theorem shellInput_after_empty_terminator (input : String) (stdin : Bool) :
+    shellInput input ["--"] true stdin = none := by
+  simp [shellInput]
+
 end InventorySpec

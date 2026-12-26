@@ -70,3 +70,17 @@ describe("docs/troubleshooting.md", () => {
     expect([...documented()].sort()).toEqual([...declared()].sort())
   })
 })
+
+describe("SyncError.is", () => {
+  it("returns false when reading the tag throws", () => {
+    const candidate = {
+      get _tag() {
+        throw new Error("tag unavailable")
+      },
+      code: "closed",
+      message: "closed"
+    }
+
+    expect(SyncError.is(candidate)).toBe(false)
+  })
+})
