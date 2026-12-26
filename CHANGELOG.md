@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-385 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+388 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -326,6 +326,9 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(engine-store):** join crash recovery drives and verify the recording failure ([c3419f2ff4](https://github.com/smithersai/smithers/commit/c3419f2ff4ac5ff3a5cc37ebfe30c284a6185828))
+- **test:** exercise plugin decoding and bounded SQL error traversal ([9655d14417](https://github.com/smithersai/smithers/commit/9655d14417b65a40fdd5b45d845eae209b7c6dc5))
+- **test:** cover diagnostic paths, stored call results and view serialization ([f4336d80cf](https://github.com/smithersai/smithers/commit/f4336d80cfeb679afa5451588f944ef3ef096ead))
 - **test(patterns):** validate stage payloads against actual inline calls ([cf94374182](https://github.com/smithersai/smithers/commit/cf943741829b08b65af699f86139272a5abefc3e))
 - **test:** bound stream reads and verify default journal error metrics ([001b0305a6](https://github.com/smithersai/smithers/commit/001b0305a62855f7a74f87d74a41aabf0e291b43))
 - **test:** pin batch rejection, replay ordering and schema path semantics ([34a168fed6](https://github.com/smithersai/smithers/commit/34a168fed6e9a21b39a6f6a130bb867ff2552243))
