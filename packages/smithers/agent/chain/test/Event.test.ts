@@ -75,3 +75,42 @@ describe("Event", () => {
       .toEqual(Outcome.park("timer", "t"))
   })
 })
+
+describe("Event chain scoping", () => {
+  it("keeps root, child, and grandchild folds apart when links and ordinals collide", () => {
+    const child = "/0.1"
+    const grandchild = "/0.1/0.0"
+    const childScript = Script.make("return done(1)")
+    const events: ReadonlyArray<Event.Event> = [
+      { _tag: "ChainStarted", chain: child, envelope: null, goal: "child" },
+      { _tag: "LinkAuthored", chain: child, link: 1, script: childScript },
+      { _tag: "LinkAuthored", link: 1, script },
+      settledCall(1, 0, "grep"),
+      { ...settledCall(1, 0, "edit"), chain: child },
+      rejection(1, 1, "root"),
+      { ...rejection(1, 1, "child"), chain: child },
+      { _tag: "LinkEnded", chain: child, link: 0, outcome: Outcome.to(childScript) }
+    ]
+
+    expect(Event.started(events)).toBe(false)
+    expect(Event.started(events, child)).toBe(true)
+    expect(Event.started(events, grandchild)).toBe(false)
+
+    expect(Event.linkCount(events)).toBe(0)
+    expect(Event.linkCount(events, child)).toBe(1)
+
+    expect(Event.authored(events, 1)).toEqual(script)
+    expect(Event.authored(events, 1, child)).toEqual(childScript)
+    expect(Event.authored(events, 1, grandchild)).toBeUndefined()
+
+    expect(Event.settled(events, 1).get(0)?.name).toBe("grep")
+    expect(Event.settled(events, 1, child).get(0)?.name).toBe("edit")
+    expect(Event.settled(events, 1, grandchild).size).toBe(0)
+
+    expect(Event.rejected(events, 1).get(1)?.observation.message).toBe("root")
+    expect(Event.rejected(events, 1, child).get(1)?.observation.message).toBe("child")
+
+    expect(Event.observations(events, 1)).toEqual([{ kind: "catalog", message: "root" }])
+    expect(Event.observations(events, 1, child)).toEqual([{ kind: "catalog", message: "child" }])
+  })
+})

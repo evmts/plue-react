@@ -96,3 +96,17 @@ describe("Round.next refusals", () => {
       })
     }))
 })
+
+describe("Round ordinal validation", () => {
+  it.effect("rejects negative, fractional, and unsafe ordinals before deriving an id", () =>
+    withCrypto(Effect.gen(function*() {
+      for (const ordinal of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN]) {
+        const error = yield* Round.executionId({
+          rootExecutionId: "run" as FlowEngine.Round.RootExecutionId,
+          ordinal
+        }).pipe(Effect.flip)
+        expect(error).toBeInstanceOf(Round.InvalidRound)
+        expect(error.message).toBe("Round ordinal must be a non-negative safe integer")
+      }
+    })))
+})
