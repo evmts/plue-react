@@ -105,6 +105,7 @@ Smithers is completely general-purpose and is not tied to any single language, r
 
 ## Inside this monorepo
 
+- [Lean models and implementation tests](lean-projects.md) connects each executable to a proof and a comparison test.
 - [Core, clients, and hosts](core-clients-hosts.md): how the headless core, local-first clients, and hosts compose across platforms.
 - [Library catalog](../libraries.md): which `@smthrs/*` Effect package to reach for before hand-rolling runtime or UI code.
 - [Applications index](../../apps/README.md): every application under `apps/` (`apps/mvp`, `apps/sh`, `apps/site`, `apps/tui`, `apps/debugger`, and supporting sites).
