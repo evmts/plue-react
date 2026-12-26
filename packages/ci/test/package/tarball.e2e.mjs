@@ -349,22 +349,27 @@ for (const way of ways) {
       const checkedWorkflow = async (checkout, temporary) => {
         commit(checkout, "apply")
         const generated = parse(readFileSync(join(checkout, appliedPath), "utf8"))
-        const check = generated.jobs.ci.steps.find((step) => step.run?.includes(" smithers-ci apply --check"))
+        const { steps } = generated.jobs.ci
+        const setup = steps.find((step) => step.name === "Keep the CLI on its own Node")
+        const check = steps.find((step) => step.name === "Generated files are up to date")
         const spec = `smithers-ci@${packed.version}`
-        assert.equal(check?.run, `npx --yes --prefix "\${{ runner.temp }}" --package=${spec} smithers-ci apply --check`)
-        // The unscoped package has no registry override in .npmrc. Resolve its
-        // exact pin to the corresponding release tarball on our loopback server.
-        const launch = runnerStep(check, { "runner.temp": temporary }).run
-        const command = launch.replace(spec, `${registry.url}/tarballs/${packed.filename}`)
-        const drift = () => run("bash", ["-e", "-c", command], { cwd: checkout, env: environment })
+        assert.ok(setup?.run.includes(`@smthrs/cli@${packed.version} ${spec}`))
+        assert.ok(steps.indexOf(check) > steps.indexOf(setup))
+        assert.equal(check.run, 'node "$RUNNER_TEMP"/smithers-cli/node_modules/.bin/smithers-ci apply --check')
+        // Only the unscoped package needs a tarball URL. The local registry serves the CLI pin.
+        const runner = { cwd: checkout, env: { ...environment, RUNNER_TEMP: temporary } }
+        const launch = runnerStep(setup, {}).run.replace(spec, `${registry.url}/tarballs/${packed.filename}`)
+        const installed = await run("bash", ["-e", "-c", launch], runner)
+        assert.equal(installed.status, 0, installed.stdout + installed.stderr)
+        const drift = () => run("bash", ["-e", "-c", runnerStep(check, {}).run], runner)
         const result = await drift()
         assert.equal(result.status, 0, result.stdout + result.stderr)
         assert.match(result.stdout, /the generated files are up to date/)
         return { generated, drift }
       }
-      const apply = async () => {
+      const apply = async (temporary) => {
         await smithersCi("apply")
-        return checkedWorkflow(repository, environment.TMPDIR)
+        return checkedWorkflow(repository, temporary)
       }
 
       if (supportedLinux) {
@@ -397,11 +402,11 @@ for (const way of ways) {
       }
 
       it("checks the applied files, reuses a warm result, and rejects stale targets", async () => {
-        const { generated, drift } = await apply()
-        const step = generated.jobs.ci.steps.find((entry) => entry.run?.includes(" smthrs ci "))
-        assert.ok(step?.run.includes(`--package=@smthrs/cli@${packed.version} `))
         const temporary = join(root, "runner-temp")
         mkdirSync(temporary)
+        const { generated, drift } = await apply(temporary)
+        const step = generated.jobs.ci.steps.find((entry) => entry.run?.includes("/.bin/smthrs ci "))
+        assert.ok(step)
         for (const id of [1, 2]) {
           const env = runnerEnvironment(environment, temporary, repository, "push", id)
           const record = await execute(step, repository, env)
@@ -435,8 +440,8 @@ for (const way of ways) {
         const { steps } = generated.jobs.ci
         const setup = steps.find((entry) => entry.uses?.startsWith("pnpm/action-setup@"))
         assert.equal(setup?.with.version, "11.25.0")
-        const step = steps.find((entry) => entry.run?.includes(" smthrs ci "))
-        assert.ok(step?.run.includes(`--package=@smthrs/cli@${packed.version} `))
+        const step = steps.find((entry) => entry.run?.includes("/.bin/smthrs ci "))
+        assert.ok(step)
         const record = await execute(step, checkout, runnerEnvironment(environment, temporary, checkout, "push", 1))
         assert.deepEqual(record.results.map(({ status }) => status), ["ran"])
         assert.equal(git(checkout, "status", "--porcelain"), "")
@@ -523,7 +528,9 @@ for (const way of ways) {
             "packages/a/package.json": JSON.stringify({ name: "a", scripts: { test: "node -e 0" } }),
             "packages/b/package.json": JSON.stringify({ name: "b", scripts: { test: "node -e 0" } })
           })
-          const { generated } = await apply()
+          const temporary = join(root, "publish temp")
+          mkdirSync(temporary)
+          const { generated } = await apply(temporary)
           const publisher = generated.jobs["cache-publish"]
           assert.equal(publisher.environment, "cache-publish")
           assert.equal(publisher.needs, "ci")

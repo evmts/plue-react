@@ -58,14 +58,18 @@ describe("the workflow apply writes", () => {
     const documentYaml = parseYaml(workflow!) as {
       jobs: { ci: { steps: ReadonlyArray<{ run?: string }> } }
     }
-    return documentYaml.jobs.ci.steps.flatMap((step) => step.run?.startsWith("npx ") ? [step.run] : [])
+    return documentYaml.jobs.ci.steps.flatMap(({ run }) =>
+      run?.includes("npm install --prefix") || run?.includes("/smithers-cli/node_modules/.bin/") ? [run] : []
+    )
   }
 
   it("installs this release of smithers-ci and the @smthrs/cli it was released with", () => {
-    const [check, run] = commands()
+    const [setup, check, run] = commands()
     expect(manifest.dependencies["@smthrs/cli"]).toBe(manifest.version)
-    expect(run).toContain(`--package=@smthrs/cli@${manifest.version} smthrs ci `)
-    expect(check).toContain(`--package=smithers-ci@${manifest.version} smithers-ci apply --check`)
+    expect(setup).toContain(`@smthrs/cli@${manifest.version} smithers-ci@${manifest.version}`)
+    expect(setup).toContain("--ignore-scripts")
+    expect(check).toContain("/.bin/smithers-ci apply --check")
+    expect(run).toContain("/.bin/smthrs ci ")
   })
 
   it("runs both launchers in a pnpm-only checkout without asking npm to manage the checkout", () => {
@@ -81,7 +85,7 @@ describe("the workflow apply writes", () => {
       devEngines: { packageManager: { name: "pnpm", onFail: "error" } }
     }
     writeFileSync(join(cwd, "package.json"), JSON.stringify(project))
-    // Substitute one local package for both released packages. npx still reads the generated flags.
+    // Substitute one local package for both released packages. npm still reads the generated flags.
     writeFileSync(
       join(tool, "package.json"),
       JSON.stringify({
@@ -102,10 +106,12 @@ describe("the workflow apply writes", () => {
         { mode: 0o755 }
       )
     }
-    const output = commands().map((command) => {
+    const commandsToRun = commands()
+    expect(commandsToRun).toHaveLength(3)
+    const output = commandsToRun.flatMap((command, index) => {
       const script = command.replaceAll("${{ runner.temp }}", runner).replace(
-        /--package=\S+/,
-        "--package=\"file:$TOOL\""
+        /@smthrs\/cli@\S+ smithers-ci@\S+/,
+        "\"file:$TOOL\""
       )
       const result = spawnSync("bash", ["-ec", script], {
         cwd,
@@ -114,12 +120,13 @@ describe("the workflow apply writes", () => {
           HOME: root,
           PATH: process.env["PATH"],
           TOOL: tool,
+          RUNNER_TEMP: runner,
           npm_config_offline: "true",
           npm_config_cache: join(root, "npm-cache")
         }
       })
       expect(result.status, result.stderr).toBe(0)
-      return JSON.parse(result.stdout)
+      return index === 0 ? [] : [JSON.parse(result.stdout)]
     })
     expect(output).toEqual([
       { packageManager: project.packageManager, args: ["apply", "--check"] },

@@ -86,12 +86,16 @@ describe("the real program, applied twice", () => {
     const steps = ciSteps(workflow)
     const node = steps.findIndex((step) => step.uses === nodeAction)
     expect(node).toBeGreaterThanOrEqual(0)
-    expect(steps.slice(node, node + 3)).toEqual([
+    expect(steps.slice(node, node + 4)).toEqual([
       { uses: nodeAction, with: { "node-version": 26 } },
+      expect.objectContaining({
+        name: "Keep the CLI on its own Node",
+        run: expect.stringContaining(`@smthrs/cli@${releaseVersion} smithers-ci@${releaseVersion}`)
+      }),
       {
         name: "Generated files are up to date",
-        run:
-          `npx --yes --prefix "\${{ runner.temp }}" --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
+        shell: "bash",
+        run: "node \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smithers-ci apply --check"
       },
       { uses: "extractions/setup-just@v3" }
     ])

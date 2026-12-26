@@ -8,6 +8,8 @@ import { parse } from "yaml"
 import type { Ci } from "../src/contract/Inventory.vibe"
 import { files } from "../src/generate/index.vibe"
 
+const launchCommand = /"\$RUNNER_TEMP\/smithers-cli\/node" [^\n]*?--cache-dir "[^"]*"/
+
 it("stages immutable archives separately and accepts only the requested digest", () => {
   const doc = {
     version: 1,
@@ -56,7 +58,7 @@ it("stages immutable archives separately and accepts only the requested digest",
   const run = (script: string, command = "true") => {
     const output = join(cwd, "out")
     writeFileSync(output, "")
-    execFileSync("bash", ["-eo", "pipefail", "-c", script.replace(/npx --yes [^\n]*?--cache-dir "[^"]*"/, command)], {
+    execFileSync("bash", ["-eo", "pipefail", "-c", script.replace(launchCommand, command)], {
       cwd,
       env: { ...process.env, RUNNER_TEMP: cwd, GITHUB_OUTPUT: output }
     })
@@ -132,7 +134,7 @@ it("requests no more than eight known archives and rebuilds excess or evicted ou
   const names = Array.from({ length: 9 }, (_, i) => "a".repeat(32) + "-" + String(i).repeat(64))
   const keys = names.map((name) => name.slice(-64))
   const run = (script: string, command: string) =>
-    execFileSync("bash", ["-eo", "pipefail", "-c", script.replace(/npx --yes [^\n]*?--cache-dir "[^"]*"/, command)], {
+    execFileSync("bash", ["-eo", "pipefail", "-c", script.replace(launchCommand, command)], {
       cwd,
       env: { ...process.env, RUNNER_TEMP: cwd, GITHUB_OUTPUT: out }
     })

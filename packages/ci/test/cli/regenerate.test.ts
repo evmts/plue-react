@@ -26,11 +26,7 @@ afterAll(() =>
 
 const release: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version
 
-/** Each program the workflow installs with `npx`, as this checkout has it. */
-const programs: Readonly<Record<string, string>> = {
-  "smithers-ci@smithers-ci": bin,
-  "@smthrs/cli@smthrs": fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", import.meta.url))
-}
+const cli = fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", import.meta.url))
 
 interface Step {
   readonly name?: string
@@ -51,15 +47,17 @@ const commandsOf = (root: string): ReadonlyArray<{ readonly run: string; readonl
   const steps = (parseYaml(readFileSync(join(root, workflowPath), "utf8")) as {
     readonly jobs: { readonly ci: { readonly steps: ReadonlyArray<Step> } }
   }).jobs.ci.steps
+  const setup = steps.find((step) => step.name === "Keep the CLI on its own Node")
+  expect(setup?.run).toContain(`@smthrs/cli@${release} smithers-ci@${release}`)
   return steps.flatMap((step) => {
-    if (step.run === undefined || step.if !== undefined) return []
-    // Only the program differs: this checkout's for the published release the workflow names.
-    const installed = /^npx --yes --prefix "\$\{\{ runner\.temp }}" --package=(\S+)@(\S+) (\S+) /.exec(step.run)
-    expect(installed, step.run).not.toBeNull()
-    const [whole, name, version, program] = installed as unknown as [string, string, string, string]
-    expect(version).toBe(release)
-    const entry = programs[`${name}@${program}`]
-    expect(entry, whole).toBeDefined()
+    if (step === setup || step.run === undefined || step.if !== undefined) return []
+    // Substitute the checkout entries for the two exact packages installed by setup.
+    const checker = "node \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smithers-ci "
+    const runner = "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs "
+    const check = step.run.startsWith(checker)
+    const prefix = check ? checker : runner
+    expect(step.run.startsWith(prefix), step.run).toBe(true)
+    const entry = check ? bin : cli
     // The runner's temporary directory is one of this test's own. Any other value GitHub fills is from the
     // repository's settings and is empty: this repository sets none.
     const onRunner = (text: string): string => text.replaceAll("${{ runner.temp }}", runnerOf(root))
@@ -68,7 +66,7 @@ const commandsOf = (root: string): ReadonlyArray<{ readonly run: string; readonl
         [key, value]
       ) => [key, onRunner(value).includes("${{") ? "" : onRunner(value)])
     )
-    return [{ run: `"$NODE" "${entry}" ${onRunner(step.run.slice(whole.length))}`, env }]
+    return [{ run: `"$NODE" "${entry}" ${onRunner(step.run.slice(prefix.length))}`, env }]
   })
 }
 

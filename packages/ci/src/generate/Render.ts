@@ -1244,8 +1244,15 @@ const renderWorkflow = (
     ? portablePlan(plan, rows, plannerSetup, pinned(cacheAction, refs), workspacePath)
     : undefined
   const projectNode = plan.toolchains.some((toolchain) => toolchain.name === "node")
+  // A job that checks and executes can share the install even without a project Node.
+  // The local launchers need POSIX symlinks. Leave unknown hosts and split jobs on npx.
+  const posix = plan.runners.every((runner) => {
+    const host = hostOf(runner)
+    return host === "linux" || host === "darwin"
+  })
+  const localCli = projectNode || (preflight === undefined && posix)
   const installed = "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs"
-  const cli = projectNode
+  const cli = localCli
     ? installed
     : `${npx} --package=@smthrs/cli@${release} smthrs`
   const command = `${cli} ci ${selection}${
@@ -1321,8 +1328,8 @@ const renderWorkflow = (
                 "steps",
                 steps([
                   ...setup,
-                  ...(projectNode ? [installCli(preflight === undefined)] : []),
-                  ...(preflight === undefined ? [upToDate(cache, allowDocker, projectNode)] : []),
+                  ...(localCli ? [installCli(preflight === undefined)] : []),
+                  ...(preflight === undefined ? [upToDate(cache, allowDocker, localCli)] : []),
                   ...tools,
                   // The read sandbox's step installs what keeps the token from a step, and what gives a job its own
                   // `/tmp`, too. So does the step for a job's own `/tmp`: bubblewrap is set up once, by one step.

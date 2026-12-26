@@ -52,7 +52,8 @@ import { isTrustedGeneratedDeclaration } from "../src/replay/CoordinatorTrust.ts
 import { compiledCode as replayed } from "../src/replay/index.vibe"
 import { ciSteps, smthrsRun } from "./generate/workflow.ts"
 
-const launcher = "npx --yes --prefix \"${{ runner.temp }}\""
+const launcher = "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs"
+const checker = "node \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smithers-ci apply --check"
 const nodeAction = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
 const pnpmAction = "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1"
 const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
@@ -308,26 +309,27 @@ describe("files", () => {
     })
     const stepsOf = (workflow: string) =>
       (parseYaml(workflow) as { jobs: { ci: { steps: ReadonlyArray<Record<string, unknown>> } } }).jobs.ci.steps
-    const check = `${launcher} --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
     // An `apply` that took the jobs that run Docker is checked the same way.
-    expect(stepsOf(content(generate(document, { allowDocker: true }), workflowPath))[2]).toEqual({
+    expect(stepsOf(content(generate(document, { allowDocker: true }), workflowPath))[3]).toEqual({
       name: "Generated files are up to date",
-      run: `${check} --allow-docker`
+      shell: "bash",
+      run: `${checker} --allow-docker`
     })
     // After the checkout and the Node smithers-ci runs on, and before the repository's tools, the sandbox and the
     // cache: a pull request that changes the repository's shape fails here, before anything else runs.
-    expect(stepsOf(content(generate(document), workflowPath)).slice(0, 4)).toEqual([
+    expect(stepsOf(content(generate(document), workflowPath)).slice(0, 5)).toEqual([
       { uses: checkoutAction, with: { "persist-credentials": false } },
       { uses: nodeAction, with: { "node-version": 26 } },
-      { name: "Generated files are up to date", run: check },
+      expect.objectContaining({ name: "Keep the CLI on its own Node", shell: "bash" }),
+      { name: "Generated files are up to date", shell: "bash", run: checker },
       { uses: pnpmAction, with: { version: "9.0.0" } }
     ])
     // A URL apply was given is in the workflow, so the check is given it too, as one word whatever it holds.
     const url = "https://cache.example.com/a b/it's?x=$HOME#c"
     const cached = stepsOf(content(Effect.runSync(files(given(document), { cache: url })), workflowPath))
-    const run = String(cached[2]?.["run"])
-    expect(run).toBe(`${check} --cache 'https://cache.example.com/a b/it'\\''s?x=$HOME#c'`)
-    const words = spawnSync("bash", ["-c", `set -- ${run.slice(check.length)}; printf '%s\\n' "$@"`], {
+    const run = String(cached[3]?.["run"])
+    expect(run).toBe(`${checker} --cache 'https://cache.example.com/a b/it'\\''s?x=$HOME#c'`)
+    const words = spawnSync("bash", ["-c", `set -- ${run.slice(checker.length)}; printf '%s\\n' "$@"`], {
       encoding: "utf8"
     })
     expect(words.stdout).toBe(`--cache\n${url}\n`)
@@ -1051,7 +1053,7 @@ describe("how many targets run at once", () => {
       "      # Targets that can write the same files run one at a time.\n      - run: >-\n"
     )
     expect(smthrsRun(workflowOf(two))).toBe(
-      `${launcher} --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' --jobs 1 --cache-dir "${stateDirectory}"`
+      `${launcher} ci '//...' --jobs 1 --cache-dir "${stateDirectory}"`
     )
     // A shared-tree writer beside a target held to its inputs: the held one could read a half-written file.
     const beside = inventory([
@@ -1128,7 +1130,7 @@ describe("how many targets run at once", () => {
     // Global `--jobs 1` is replaced by per-writer exclusion so all 8 confined checks run in parallel.
     expect(map.maxJobs).toBeUndefined()
     expect(smthrsRun(workflow)).toBe(
-      `${launcher} --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' ` +
+      `${launcher} ci '//...' ` +
         `--cache-dir "${stateDirectory}"`
     )
     expect(workflow).toContain(
@@ -1718,9 +1720,20 @@ describe("matrix and systems", () => {
     expect(source).toContain("// a: runs only on Windows")
   })
 
+  it.each(["ubuntu-latest", "macos-latest"])("shares one install without a project Node on %s", (runsOn) => {
+    const generated = generate(inventory([job("a", [step("a:1", "make")], { runsOn })]))
+    const workflow = content(generated, workflowPath)
+    expect(workflow.match(/npm install --prefix/g)).toHaveLength(1)
+    expect(workflow).toContain(`@smthrs/cli@${releaseVersion} smithers-ci@${releaseVersion}`)
+    expect(ciSteps(workflow).map((step) => step.run)).toContain(checker)
+    expect(smthrsRun(workflow)).toContain(launcher)
+    expect(workflow).not.toContain("npx --yes")
+  })
+
   it("leaves a runner it does not recognise unrestricted", () => {
     const generated = generate(inventory([job("a", [step("a:1", "t")], { runsOn: "self-hosted" })]))
     expect(declaration(content(generated, packagePath), "a-1")).not.toContain("hosts:")
+    expect(content(generated, workflowPath).match(/npx --yes/g)).toHaveLength(2)
     expect(content(generated, workflowPath)).toContain(`os:\n          - self-hosted\n`)
   })
 
@@ -1995,12 +2008,10 @@ describe("the workspace and workflow", () => {
     const steps = ciSteps(content(first, workflowPath))
     const node = steps.findIndex((step) => step.uses === nodeAction)
     expect(node).toBeGreaterThanOrEqual(0)
-    expect(steps.slice(node, node + 3)).toEqual([
+    expect(steps.slice(node, node + 4)).toEqual([
       { uses: nodeAction, with: { "node-version": 26 } },
-      {
-        name: "Generated files are up to date",
-        run: `${launcher} --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
-      },
+      expect.objectContaining({ name: "Keep the CLI on its own Node", shell: "bash" }),
+      { name: "Generated files are up to date", shell: "bash", run: checker },
       { uses: "extractions/setup-just@v3" }
     ])
   })
@@ -2162,7 +2173,7 @@ describe("tool versions", () => {
       const toolchains = readToolFile(".tool-versions", text)
       const workflow = content(generate(inventory([lint], { toolchains })), workflowPath)
       expect(workflow.match(/node-version:/g)).toHaveLength(1)
-      expect(workflow).not.toContain("Keep the CLI on its own Node")
+      expect(workflow).toContain("Keep the CLI on its own Node")
     }
   })
 
