@@ -5,6 +5,14 @@ The [1.0 rewrite notes](https://smithers.sh/changelogs/1.0.0-rc.0) cover the mov
 
 ## Unreleased
 
+When handling errors across module copies, `hasSmithersErrorShape` now checks
+and narrows to `SmithersErrorShape`. Use `isSmithersError` before calling
+class methods such as `toJSON()`.
+
+Smithers CI now fails replay before running job steps if a required keeper
+cannot start. The new `requiredKeeperIn` helper reports the failure through
+the replay error channel.
+
 ## 1.0.0-rc.30 (2026-12-25)
 
 Smithers CI starts onboarding with a build graph review. Use `apply --check --json` to inspect the generated targets, omissions and planning times without writing files. Local replay, saved benchmarks and MCP now default to one measured commit after warmup. Pass `--commits 10` for a longer comparison. Eligible Vitest suites split into observed shards by default. Set `smithersCi.vitestShards` to `false` in package.json to keep a suite together.
