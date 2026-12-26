@@ -226,6 +226,16 @@ describe("inspectVitestConfig and discoverTestFiles", () => {
     expect(discoverTestFiles("", files, config.include, config.exclude)).toContain("test/integration/failing.test.ts")
   })
 
+  it("applies default directory exclusions to whole segments relative to the suite", () => {
+    const kept = ["pkg/.git-data/a.test.ts", "pkg/node_modules-old/b.spec.mjs"]
+    const hidden = ["pkg/.git/a.test.ts", "pkg/src/node_modules/b.spec.mjs"]
+    const files = new Set([...kept, ...hidden, "pkg/a.ts", "pkg2/outside.test.ts"])
+    expect(discoverTestFiles("pkg", files, undefined, undefined)).toEqual(kept)
+    expect(discoverTestFiles("pkg", files, undefined, [])).toEqual([...kept, ...hidden].sort())
+    expect(discoverTestFiles("pkg", files, ["**/*.ts"], undefined)).toEqual([kept[0], "pkg/a.ts"])
+    expect(discoverTestFiles("pkg/.git", files, undefined, undefined)).toEqual([hidden[0]])
+  })
+
   it("keeps all explicitly included tests even under build output directories", () => {
     const files = new Set(["a.test.ts", "b.test.ts", "build/failing.test.ts", "dist/also.test.ts"])
     expect(discoverTestFiles("", files, ["**/*.test.ts"], [])).toEqual([...files])

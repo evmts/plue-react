@@ -87,7 +87,7 @@ const defaultConfigNames = [
   "vite.config.cjs"
 ]
 
-const defaultExcludedSegment = new Set(["node_modules", ".git"])
+const defaultExcludedPath = /(?:^|\/)(?:node_modules|\.git)(?:\/|$)/
 const defaultTestSuffix = /\.(?:test|spec)\.[cm]?[jt]sx?$/
 
 const dirnameOf = (path: string): string => {
@@ -529,8 +529,14 @@ export const discoverTestFiles = (
   for (const file of files) {
     if (prefix !== "" && !file.startsWith(prefix)) continue
     const rel = prefix === "" ? file : file.slice(prefix.length)
-    if (exclude === undefined && rel.split("/").some((segment) => defaultExcludedSegment.has(segment))) continue
-    if (excludes !== undefined && excludes.some((pattern) => pattern.test(rel))) continue
+    if (excludes === undefined) {
+      // Most repository paths are not tests. Check the suffix first on the default path.
+      if (includes === undefined) {
+        if (defaultTestSuffix.test(rel) && !defaultExcludedPath.test(rel)) matched.push(file)
+        continue
+      }
+      if (defaultExcludedPath.test(rel)) continue
+    } else if (excludes.some((pattern) => pattern.test(rel))) continue
     const ok = includes === undefined ? defaultTestSuffix.test(rel) : includes.some((pattern) => pattern.test(rel))
     if (ok) matched.push(file)
   }
