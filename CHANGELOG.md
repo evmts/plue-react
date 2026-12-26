@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-479 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+482 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **build-cli:** preserve unread cache responses and infer the stream reader across Node and Bun ([11474812c8](https://github.com/smithersai/smithers/commit/11474812c82d40f4ec5305c113d88481481d4ac8))
 - **cli:** synchronize runner restart checks on the persisted agent session ([ba524ebfb8](https://github.com/smithersai/smithers/commit/ba524ebfb86a75c0971313f2e4ec5b338121acf3))
 - **build:** check machine directory modes before reusing recorded results ([48493065e0](https://github.com/smithersai/smithers/commit/48493065e041690eec99171e5fd07974c2060d2d))
 - **build-cli:** verify unreadable files with and without exclusive creation ([23896d9865](https://github.com/smithersai/smithers/commit/23896d98653328b1adf75ff31656eb6c8380e730))
@@ -255,6 +256,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** schedule eight release checks in one bounded Smithers plan ([a202263869](https://github.com/smithersai/smithers/commit/a202263869736eeebf557f57b3064441c701a8ba))
+- **build:** reduce path work in Git machine preflight ([542d140791](https://github.com/smithersai/smithers/commit/542d14079108f38be237ac1a9c9f3a1317295ee4))
 - **build:** batch independent directories in fresh machine checkouts ([f5373d4714](https://github.com/smithersai/smithers/commit/f5373d4714c45a7d4e82a3836574e3c10834ccaf))
 - **build:** restore matching observed files with one supervisor ([c7a88e8bcb](https://github.com/smithersai/smithers/commit/c7a88e8bcbe29185a4cf2bee5c7a974afb5a45ac))
 - **ci:** reuse question digests within each classifier scoring call ([4c37671742](https://github.com/smithersai/smithers/commit/4c3767174271d6bc27abc8b88e7d0b6ce3f9a0f9))
