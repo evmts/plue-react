@@ -346,8 +346,11 @@ decided with the [cache contract](../workspace/caching.md).
   lookup can observe a file that no static import mentions. A documentation comment about
   that lookup before a top-level statement does not by itself force grouping.
   If the shared config has unresolved imports or unbounded runtime reads, the
-  planner keeps the entire target together. The same applies if the filter list
-  exceeds the command size limit. Windows also runs the target whole.
+  planner keeps the entire target together. Declare shared setup scripts as
+  explicit files so that every unit tracks them. The planner checks the 16 KiB
+  limit separately for each batch’s file list and for the list of reports
+  passed to the merge. If any list exceeds the limit, Smithers runs the suite
+  together. Windows also runs the target whole.
 
 ## Measured
 

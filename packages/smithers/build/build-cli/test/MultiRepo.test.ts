@@ -2,56 +2,24 @@
  * Opaque local-repository acceptance: discovery and glob boundaries, child
  * query metadata/refusals, real nested execution, and clean-tree caching.
  */
-import * as ExecSandbox from "@smthrs/targets/ExecSandbox"
 import * as Input from "@smthrs/targets/Input"
 import * as RepoTarget from "@smthrs/targets/RepoTarget"
-import { Effect } from "effect"
 import { execFile } from "node:child_process"
 import * as Fs from "node:fs/promises"
-import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { promisify } from "node:util"
-import { afterAll, describe, expect, it } from "vitest"
-import { approvalRevision, openPackageIndex } from "../src/Cli.ts"
-import {
-  executeEffect,
-  ExecutionServices,
-  executionServicesLive,
-  sandboxRequest
-} from "../src/internal/PackageRunner.ts"
+import { describe, expect, it } from "vitest"
+import { openPackageIndex } from "../src/Cli.ts"
 import * as PackageDiscovery from "../src/PackageDiscovery.ts"
 import { isPackageError } from "../src/PackageError.ts"
-import * as PackageExec from "../src/PackageExec.ts"
 import * as PackageLoader from "../src/PackageLoader.ts"
 import * as RepoResolution from "../src/RepoResolution.ts"
+import { git, serveCli, workspace } from "./helpers/MultiRepoWorkspace.ts"
 import { serve } from "./helpers/ServeCli.ts"
 
 const executeFile = promisify(execFile)
-const fixture = NodePath.join(import.meta.dirname, "fixtures", "multi-repo")
 const credentialsFixture = NodePath.join(import.meta.dirname, "fixtures", "multi-repo-credentials")
 const cli = NodePath.resolve(import.meta.dirname, "../src/main.js")
-const temporaryDirectories: Array<string> = []
-
-afterAll(async () => {
-  await Promise.all(temporaryDirectories.map((directory) => Fs.rm(directory, { recursive: true, force: true })))
-})
-
-const git = async (root: string, args: ReadonlyArray<string>): Promise<void> => {
-  await executeFile("git", ["-C", root, ...args])
-}
-
-const workspace = async (source: string = fixture): Promise<string> => {
-  const root = await Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-multi-repo-")))
-  temporaryDirectories.push(root)
-  await Fs.cp(source, root, { recursive: true })
-  const child = NodePath.join(root, "child")
-  await git(child, ["init", "--quiet"])
-  await git(child, ["config", "user.name", "Smithers Test"])
-  await git(child, ["config", "user.email", "smithers@example.invalid"])
-  await git(child, ["add", "."])
-  await git(child, ["commit", "--quiet", "-m", "test fixture"])
-  return root
-}
 
 const runCli = async (
   cwd: string,
@@ -73,15 +41,6 @@ const runCli = async (
       stderr: typeof failed.stderr === "string" ? failed.stderr : ""
     }
   }
-}
-
-/** The in-process CLI, read in the same shape as {@link runCli}. */
-const serveCli = async (
-  root: string,
-  args: ReadonlyArray<string>
-): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> => {
-  const { exitCode, output, logs } = await serve(root, args)
-  return { exitCode, stdout: output, stderr: logs }
 }
 
 /** Every credential the parent workspace holds; none may reach the child. */
@@ -286,181 +245,5 @@ describe("opaque local repositories", () => {
     expect(`${plan.stdout}\n${plan.stderr}`).toContain("pattern: \"//:test\"")
     // Three cold CLI processes; 31 s on an idle developer machine, past 60 s
     // on a two-core hosted runner. Same reasoning as the case above.
-  }, 240_000)
-
-  it("executes a parent suite through the child and hits cache on the second clean run", async () => {
-    const root = await workspace()
-    const first = await serveCli(root, ["//:suite"])
-    expect(first.exitCode).toBe(0)
-    expect(`${first.stdout}\n${first.stderr}`).toContain("child repository echo")
-    const second = await serveCli(root, ["//:suite"])
-    expect(second.exitCode).toBe(0)
-    expect(`${second.stdout}\n${second.stderr}`).toContain("//:childTest  hit")
-    // Both plans query a cold child CLI; the first run also executes one.
-    // This three-launch case exceeded 60 s in the suite and in isolation
-    // under host contention. Match the adjacent three-launch query budget.
-  }, 240_000)
-
-  it("re-executes the child on a second run while its working tree is dirty", async () => {
-    const root = await workspace()
-    const first = await serveCli(root, ["//:suite"])
-    expect(first.exitCode).toBe(0)
-    await Fs.writeFile(NodePath.join(root, "child", "dirty.txt"), "uncommitted")
-    const second = await serveCli(root, ["//:suite"])
-    expect(second.exitCode).toBe(0)
-    expect(`${second.stdout}\n${second.stderr}`).toContain("//:childTest  ran")
-    // Both plans query and execute the child: four cold CLI launches. This
-    // exceeded 120 s with host load near 149, then took 92 s in isolation.
-    // Use the same bounded envelope as the other child CLI integration cases.
-  }, 240_000)
-
-  it("accepts repository targets through Alias and gates", async () => {
-    const root = await workspace()
-    const query = await serveCli(root, ["query", "//:alias", "--format", "json"])
-    expect(query.exitCode).toBe(0)
-    expect(query.stdout).toContain("\"test\"")
-    const alias = await serveCli(root, ["//:alias"])
-    expect(alias.exitCode).toBe(0)
-    const gated = await serveCli(root, ["//:gated"])
-    expect(gated.exitCode).toBe(0)
-    expect(`${gated.stdout}\n${gated.stderr}`).toContain("//:gated  ran")
-    // Query, alias execution, and the gated run each launch a cold child CLI.
-    // The full coverage gate exceeded 60 s under host contention; use the
-    // same bounded budget as the three-launch metadata case above.
-  }, 240_000)
-
-  it("admits a parent file input that explicitly enters the child", async () => {
-    const root = await workspace()
-    const result = await serveCli(root, ["//:parentReadme"])
-    expect(result.exitCode).toBe(0)
-  }, 30_000)
-
-  it("surfaces a child refusal without breaking the parent load", async () => {
-    const root = await workspace()
-    const result = await serveCli(root, ["query", "//...", "--format", "json"])
-    expect(result.exitCode).toBe(0)
-    const decoded = JSON.parse(result.stdout) as {
-      readonly targets: ReadonlyArray<{ readonly label: string; readonly refusal?: string | undefined }>
-    }
-    expect(decoded.targets.some((target) => target.label === "//:childTest")).toBe(true)
-    const broken = decoded.targets.find((target) => target.label === "//:broken")
-    expect(broken?.refusal).toContain("deliberate child workspace refusal")
-    const execution = await serveCli(root, ["//:broken"])
-    expect(execution.exitCode).toBe(1)
-    expect(`${execution.stdout}\n${execution.stderr}`).toContain("deliberate child workspace refusal")
-    // The parent query starts healthy and broken child CLIs, then execution
-    // starts the broken child again. The old 30 s budget expired in isolation
-    // on a contended host, like the three-launch metadata case above.
-  }, 240_000)
-
-  it("runs an approval-required child target against the parent's approval store", async () => {
-    const root = await workspace()
-    const child = NodePath.join(root, "child")
-    await Fs.writeFile(
-      NodePath.join(child, "PACKAGE.ts"),
-      `import { Smithers as S } from "@smthrs/targets"
-
-export const Package = S.Package({
-  targets: {
-    deploy: S.Shell.Run({
-      bin: S.Runtime.bin,
-      args: ["-e", "console.log('child deployed')"],
-      approval: "required",
-      sandbox: "none"
-    })
-  }
-})
-`
-    )
-    await Fs.writeFile(
-      NodePath.join(root, "PACKAGE.ts"),
-      `import { Smithers as S } from "@smthrs/targets"
-
-export const Package = S.Package({ targets: { childDeploy: S.Repo.Target("child", "//:deploy") } })
-`
-    )
-    const revision = await approvalRevision("//:deploy", { workspace: child }, {})
-    const asked: Array<PackageExec.TargetApprovalRequest> = []
-    const approved = new Set<string>()
-    const approvals: PackageExec.TargetApprovals = {
-      granted: async (request) => {
-        asked.push(request)
-        return approved.has(request.digest)
-      }
-    }
-    const refused = await serve(root, ["run", "//:childDeploy"], { approvals })
-    expect(refused.exitCode).toBe(1)
-    expect(`${refused.output}${refused.logs}`).toContain("is not approved")
-    expect(`${refused.output}${refused.logs}`).not.toContain("child deployed")
-    // The child asked the parent's store, for its own root and revision.
-    expect(asked).toContainEqual(revision)
-
-    approved.add(revision.digest)
-    const ran = await serve(root, ["run", "//:childDeploy"], { approvals })
-    expect(ran.exitCode, `${ran.output}${ran.logs}`).toBe(0)
-    expect(`${ran.output}${ran.logs}`).toContain("child deployed")
-    // Two cold child CLIs per run (query, then execution).
-  }, 240_000)
-})
-
-describe("explicit child CLI sandbox policy", () => {
-  it("executes an explicitly unconfined child while the child enforces its own sandbox", async () => {
-    const root = await workspace()
-    const file = NodePath.join(root, "PACKAGE.ts")
-    await Fs.writeFile(
-      file,
-      (await Fs.readFile(file, "utf8")).replace(
-        "S.Repo.Target(\"child\", \"//:test\")",
-        "S.Repo.Target(\"child\", \"//:test\", { sandbox: \"none\" })"
-      )
-    )
-    const result = await serveCli(root, ["//:childTest"])
-    expect(result.exitCode, result.stdout + result.stderr).toBe(0)
-    expect(result.stderr).toContain("child repository echo")
-    expect(result.stderr).not.toContain("outer child CLI runs unconfined")
-  })
-})
-
-describe("repository target publication", () => {
-  it("keeps a repository result local even when the node's sandbox request is enforceable (#5104)", async () => {
-    const root = await workspace()
-    const index = await openPackageIndex({ workspace: root })
-    const options = { index, cacheDirectory: ".flows", verb: "auto" as const, patterns: ["//:childTest"] }
-    const plan = await PackageExec.plan(options)
-    const node = plan.nodes.get("//:childTest")!
-    expect(node.rule).toBe("Repo.Target")
-    // Without an enforceable request every result stays local and this proves nothing.
-    expect(ExecSandbox.enforceable(sandboxRequest(node, plan.nodes, index.workspace, ".flows"), ExecSandbox.host()))
-      .toBe(true)
-    const shares = new Map<string, boolean | undefined>()
-    const notes: Array<string> = []
-    const result = await Effect.runPromise(
-      executeEffect(plan, {
-        ...options,
-        log: (line) => notes.push(line),
-        // Present so the publisher reports what it withholds; the store below never reaches it.
-        remoteCache: {
-          endpoint: "http://127.0.0.1:9/cache",
-          credentials: { _tag: "shared", tokenEnv: "FIXTURE_CACHE_TOKEN" },
-          readToken: () => undefined,
-          writeToken: () => undefined,
-          publishNamespace: undefined
-        }
-      }).pipe(Effect.provideService(ExecutionServices, {
-        ...executionServicesLive,
-        cache: (settings) =>
-          executionServicesLive.cache({ ...settings, endpoint: undefined }).pipe(Effect.map((store) => ({
-            ...store,
-            put: (key, value, putOptions) => {
-              shares.set(value.label, putOptions?.shared)
-              return store.put(key, value, putOptions)
-            }
-          })))
-      }))
-    )
-    expect(result.ok, JSON.stringify(result.results)).toBe(true)
-    expect(Object.fromEntries(shares)).toEqual({ "//:childTest": false })
-    expect(notes.join("\n")).toContain("smthrs: remote cache publication skipped: //:childTest ran unconfined")
-    // One child query to plan and one child execution.
   }, 240_000)
 })

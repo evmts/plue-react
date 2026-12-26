@@ -123,6 +123,26 @@ const tuiSources = Smithers.Filegroup({
   srcs: [Smithers.glob("src/**/*.ts"), Smithers.glob("src/**/*.tsx")]
 })
 
+// Bin runs the help generator in check mode, including its stale-page checks.
+// UnifiedMcp reads the generated help and SkillsPaths checks the linked script.
+const cliSiteInputs = Smithers.Filegroup({
+  cwd: "apps/site",
+  srcs: [
+    Smithers.file("scripts/gen-cli-data.mjs"),
+    Smithers.file("scripts/migration-guide.mjs"),
+    Smithers.file("scripts/generate-project-copy.mjs"),
+    Smithers.glob("src/data/help/**/*.txt"),
+    Smithers.file("src/data/versions.json"),
+    Smithers.file("src/data/cli-commands.json"),
+    Smithers.file("src/data/removed-commands.json"),
+    Smithers.file("src/data/cli-reference-extra.json"),
+    // The current guide always exists. The other two paths must stay absent.
+    Smithers.glob(
+      "src/{pages/migration/1.0.md,content/docs/docs/migration/1.0.mdx,content/docs/docs/reference/cli/**/*}"
+    )
+  ]
+})
+
 // The CLI imports the product catalog and the Node daemon from TypeScript.
 // Give every reader the same inputs without passing JSON or VibeLang to ESLint.
 const runtimeSources = Smithers.Filegroup({
@@ -259,8 +279,10 @@ const test = Smithers.Shell.Test({
     Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/effect-property.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/effect-property.d.mts"),
-    // `EvaluationCli.test.ts` lists the repository's shipped suites.
-    repoTargetsPackage.repositoryInputs,
+    repoTargetsPackage.cliRepositoryInputs,
+    cliSiteInputs,
+    // SkillsPaths follows the worker build link from the checked-in skills.
+    Smithers.file("//apps/mvp/infra/WorkerBuild.ts"),
     // `ProductApi.test.ts` checks the generated client against the operations it was generated from.
     Smithers.file("test/fixtures/product-api-operations.json")
   ],
@@ -648,6 +670,7 @@ export const Package = Smithers.Package({
     serveStartup,
     nodeRuntimeMatrix,
     tuiSources,
+    cliSiteInputs,
     bench,
     check,
     circular,
