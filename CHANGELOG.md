@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-503 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+504 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -262,6 +262,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** distribute CLI contracts and failure replays across Vitest workers ([0f744ad740](https://github.com/smithersai/smithers/commit/0f744ad7403b799b1ac0cb0db730afad9cde0a05))
 - **build:** index omitted paths during virtual output checks ([ee27be0b8d](https://github.com/smithersai/smithers/commit/ee27be0b8d3add6d315b50a58641e2c068ea95cc))
 - **ci:** read preflight Git metadata in one process ([93294bc548](https://github.com/smithersai/smithers/commit/93294bc54840dd9a1a226df547ea22e5ad7234fa))
 - **ci:** schedule repository and app tests in one Smithers plan ([32716f9f1f](https://github.com/smithersai/smithers/commit/32716f9f1f67739b6a26de24f30bd5c1850e74aa))
