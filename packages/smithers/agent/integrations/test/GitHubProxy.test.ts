@@ -827,6 +827,22 @@ describe("GitHub proxy control endpoints", () => {
 })
 
 describe("GitHub proxy rate limit", () => {
+  it.each([true, false])("shares only whole-operation GraphQL refusals (partial=%s)", async (partial) => {
+    const upstream = await github((request, response) => request.url === "/graphql"
+      ? json(response, 200, {
+        data: partial ? { viewer: { login: "example" } } : null,
+        errors: [{ type: "RATE_LIMITED", message: "limited" }]
+      }, { "retry-after": "120" })
+      : json(response, 200, {}))
+    const origin = await proxy(upstream)
+    const first = await fetch(`${origin}/graphql`, {
+      method: "POST", body: JSON.stringify({ query: "query { viewer { login } }" })
+    })
+    expect(first.status).toBe(200)
+    expect((await fetch(`${origin}/repos/o/r`)).status).toBe(partial ? 200 : 429)
+    expect(upstream.requests).toHaveLength(partial ? 2 : 1)
+  })
+
   it("pauses every caller of a principal after GitHub's secondary limit, and only that principal", async () => {
     let refuse = true
     const upstream = await github((_request, response) =>

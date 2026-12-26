@@ -214,6 +214,23 @@ it.effect("a failed install revokes the token it was handed instead of stranding
     expect(f.revoked).toEqual(["private-github-token"])
   })
 })
+it.effect("a callback nine minutes in cannot extend the original connection deadline", () => effect {
+  const f = try fixture()
+  try TestClock.adjust("9 minutes")
+  const location = try f.broker.callback(f.state, "code", f.start.cookie)
+  const consent = new URL(location).searchParams.get("consent")!
+  const browser = try f.broker.consentCookie(consent)
+  try TestClock.adjust("2 minutes")
+  const outcome = try exit(f.broker.consent(consent, "connect", browser))
+  const signIn = try f.client.begin()
+  const start = try f.broker.start(origin, signIn.returnTo)
+  try f.broker.callback(new URL(start.location).searchParams.get("state")!, "code", start.cookie)
+  try Effect.try(() => {
+    expect(outcome._tag).toBe("Failure")
+    expect(f.installed).toEqual([])
+    expect(f.revoked).toHaveLength(2)
+  })
+})
 it.effect("an unanswered consent's token is revoked by the next callback once the consent expires", () => effect {
   const f = try atConsent()
   try TestClock.adjust("11 minutes")

@@ -20,6 +20,7 @@ import { faultingTransport, gitHubLayer, gitHubLayerOver } from "./Http.ts"
 type Raw = Record<string, unknown>
 
 interface FakeGitHub {
+  listingBody: string | undefined
   readonly fixture: Fixture
   readonly issues: Array<Raw>
   /** The repository's labels. */
@@ -104,6 +105,7 @@ const rawComment = (id: number, issue: number, body: string | null): Raw => {
 const startGitHub = async (): Promise<FakeGitHub> => {
   let nextId = 5000
   const state = {
+    listingBody: undefined as string | undefined,
     issues: [] as Array<Raw>,
     labels: [] as Array<Raw>,
     comments: new Map<number, Array<Raw>>(),
@@ -134,6 +136,11 @@ const startGitHub = async (): Promise<FakeGitHub> => {
   }
   const fixture: Fixture = await startFixture((request, response) => {
     const url = new URL(request.url, "http://github.test")
+    if (request.method === "GET" && state.listingBody !== undefined) {
+      response.writeHead(200)
+      response.end(state.listingBody)
+      return
+    }
     const path = url.pathname
     const body = request.body.length > 0 ? JSON.parse(request.body) : undefined
     if (path === "/repos/o/r/issues") {
@@ -488,6 +495,15 @@ describe("findIssueByWrite", () => {
     expect(Option.getOrThrow(found)).toMatchObject({ number: 2, body: "original\n\n<!-- smithers:write=w-1 -->" })
   })
 
+  it.each(["", "null", "{}"])("rejects a malformed reconciliation page (%s)", async (body) => {
+    github = await startGitHub()
+    github.listingBody = body
+    const options = { writeId: "w-1", since: SINCE }
+    expect((await failure(Issues.findIssueByWrite("o", "r", options))).reason).toBe("decode-failed")
+    expect((await failure(Issues.findCommentByWrite("o", "r", 7, options))).reason).toBe("decode-failed")
+    expect(github.writes()).toEqual([])
+  })
+
   it("with an author, ignores a copied marker on an older issue someone else wrote", async () => {
     github = await startGitHub()
     github.issues.push(
@@ -495,7 +511,7 @@ describe("findIssueByWrite", () => {
       rawIssue(2, Issues.withWriteMarker("original", "w-1"), { user: { id: 7, login: "app[bot]" } }),
       rawIssue(3, Issues.withWriteMarker("author deleted", "w-1"), { user: null })
     )
-    const found = await run(Issues.findIssueByWrite("o", "r", { writeId: "w-1", since: SINCE, author: "app[bot]" }))
+    const found = await run(Issues.findIssueByWrite("o", "r", { writeId: "w-1", since: SINCE, author: "APP[bot]" }))
     expect(Option.getOrThrow(found).number).toBe(2)
   })
 
@@ -573,7 +589,7 @@ describe("findCommentByWrite", () => {
       { ...rawComment(2, 7, Issues.withWriteMarker("original", "w-1")), user: { id: 7, login: "app[bot]" } }
     ])
     const found = await run(
-      Issues.findCommentByWrite("o", "r", 7, { writeId: "w-1", since: SINCE, author: "app[bot]" })
+      Issues.findCommentByWrite("o", "r", 7, { writeId: "w-1", since: SINCE, author: "APP[bot]" })
     )
     expect(Option.getOrThrow(found).id).toBe(2)
   })

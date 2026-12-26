@@ -27,6 +27,7 @@
  * @since 1.0.0
  */
 
+import { canonicalize } from "@smthrs/canonical"
 import { type Channel, Channels, type InboundResult, type RawInbound } from "@smthrs/control/Channels"
 import { type ControlError, InvalidInput, Unauthorized } from "@smthrs/control/ControlError"
 import type { FlowId, Receipt, RunId, RunSummary } from "@smthrs/control/ControlSchema"
@@ -363,28 +364,39 @@ export const fromSource = (config: SourceConfig): SourceDoor => {
 
   const ingest: SourceDoor["ingest"] = (event) =>
     Effect.try({
-      // The key order is fixed here, not taken from the event, so a journaled
-      // copy and a freshly polled copy of one event are the same bytes.
-      try: () =>
-        sourceEncoder.encode(JSON.stringify({
+      try: () => {
+        const envelope = {
           source: event.source,
           eventName: event.eventName,
           correlationId: event.correlationId,
           payload: event.payload,
           dedupeKey: event.dedupeKey
-        })),
+        }
+        const legacy = JSON.stringify(envelope)
+        // Keep the envelope's historical order. Canonicalize only the
+        // payload from this snapshot, including objects nested in arrays.
+        const snapshot: Omit<ExternalEvent, "receivedAtMs"> = JSON.parse(legacy)
+        const payload: unknown = JSON.parse(canonicalize(snapshot.payload, { loneSurrogates: "escape" }))
+        const canonical = JSON.stringify({ ...snapshot, payload })
+        return { legacy, canonical }
+      },
       catch: () => refused("decode-failed", `${config.name} source event is not JSON.`, { retryable: false })
     }).pipe(
-      Effect.flatMap((body) =>
-        Effect.flatMap(Channels, (channels) =>
-          channels.ingest({
+      Effect.flatMap(({ legacy, canonical }) =>
+        Effect.flatMap(Channels, (channels) => {
+          const deliver = (text: string) => channels.ingest({
             channel: config.name,
             raw: {
-              body,
+              body: sourceEncoder.encode(text),
               headers: { [SOURCE_PASS_HEADER]: pass, [SOURCE_RECEIVED_HEADER]: String(event.receivedAtMs) },
               idempotencyKey: event.dedupeKey
             }
-          })).pipe(Effect.mapError(controlFailure))
+          })
+          // A pre-upgrade receipt may fingerprint the original insertion
+          // order. Only an exact match at the same durable key can adopt it.
+          return Effect.flatMap(deliver(canonical), (receipt) =>
+            receipt._tag === "Conflict" && canonical !== legacy ? deliver(legacy) : Effect.succeed(receipt))
+        }).pipe(Effect.mapError(controlFailure))
       ),
       Effect.withSpan("integrations.source.ingest", { attributes: { "smithers.channel": config.name } })
     )

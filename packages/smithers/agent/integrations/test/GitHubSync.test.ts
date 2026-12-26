@@ -260,10 +260,74 @@ const contract = (name: string, layer: Layer.Layer<SourceStore>) => {
         ["issues", since(9), null],
         // A full page inside that second moves on by page number.
         ["issues", since(9), "2"],
+        ["issues", since(9), null], // Verify the page before the offset.
         ["issues", since(39), null],
         ["comments", null, null]
       ])
       expect(report).toMatchObject({ pages: 5, inserted: 5, done: true })
+    })
+
+    it.each([false, true])("rechecks a dense timestamp after an edit (full=%s)", async (fullListing) => {
+      const issues = [issue(1, 10), issue(2, 10), issue(3, 10)]
+      const server = await serve({ repository: { id: REPO_ID, private: true }, issues, comments: [], rateLimited: 0 })
+      const found = await run(Effect.gen(function*() {
+        const adapter = adapterFor(server.origin, { perPage: 2, fullListing })
+        const paused = yield* runSync({ adapter, maxPages: 2 })
+        issues[0] = issue(1, 20)
+        const resumed = yield* runSync({ adapter })
+        const store = yield* SourceStore
+        const third = Option.getOrThrow(yield* store.get(CONNECTION, issueId(REPO_ID, 3)))
+        return { paused, resumed, third }
+      }))
+      expect(found.paused.done).toBe(false)
+      expect(found.resumed.done).toBe(true)
+      expect(found.third.record.deleted).toBe(false)
+    })
+
+    it("restarts the boundary if the page size changes or the cursor predates page sizes", async () => {
+      const server = await serve({
+        repository: { id: REPO_ID, private: true }, issues: [issue(1, 10), issue(2, 10), issue(3, 10)],
+        comments: [], rateLimited: 0
+      })
+      const result = await run(Effect.gen(function*() {
+        const original = adapterFor(server.origin, { perPage: 2, fullListing: true })
+        const paused = yield* runSync({ adapter: original, maxPages: 2 })
+        const adapter = adapterFor(server.origin)
+        const legacy = yield* adapter.changes(JSON.stringify({
+          v: 1, phase: "issues", full: true, issues: { since: since(9), page: 2 }, comments: { since: null, page: 1 }
+        }))
+        return { paused, legacy, resumed: yield* runSync({ adapter }) }
+      }))
+      expect(JSON.parse(result.paused.cursor!)).toMatchObject({ v: 2, perPage: 2, issues: { page: 2 } })
+      expect(result.legacy.records).toHaveLength(3)
+      expect(result.resumed).toMatchObject({ inserted: 1, done: true, swept: 0 })
+    })
+
+    it.each(["", "null", "{}"])("does not sweep or advance on a malformed listing (%s)", async (body) => {
+      let broken = false
+      fixture = await startFixture((request, response) => {
+        const url = new URL(request.url, "http://fixture")
+        if (url.pathname === `/repos/${OWNER}/${REPO}`) return json(response, 200, { id: REPO_ID, private: true })
+        if (broken) {
+          response.writeHead(200)
+          response.end(body)
+          return
+        }
+        return json(response, 200, url.pathname.endsWith("/issues") ? [issue(1, 10)] : [])
+      })
+      const adapter = adapterFor(fixture.origin, { fullListing: true })
+      const result = await run(Effect.gen(function*() {
+        const store = yield* SourceStore
+        const original = yield* runSync({ adapter })
+        broken = true
+        const failure = yield* Effect.flip(runSync({ adapter }))
+        const after = yield* store.cursor(CONNECTION, adapter.stream)
+        const copy = Option.getOrThrow(yield* store.get(CONNECTION, issueId(REPO_ID, 1)))
+        return { original, failure, after, copy }
+      }))
+      expect(result.failure.reason).toBe("decode-failed")
+      expect(result.after).toBe(result.original.cursor)
+      expect(result.copy.record.deleted).toBe(false)
     })
 
     it("pages the comment listing the same way", async () => {
@@ -393,8 +457,8 @@ const contract = (name: string, layer: Layer.Layer<SourceStore>) => {
       const server = fixture
       const report = await run(runSync({ adapter: adapterFor(server.origin) }))
       expect(report).toMatchObject({ pages: 3, inserted: 0, done: true })
-      expect(listingRequests(server).map((url) => url.searchParams.get("page"))).toEqual([null, "2", null])
-      expect(served).toBe(3)
+      expect(listingRequests(server).map((url) => url.searchParams.get("page"))).toEqual([null, "2", null, null])
+      expect(served).toBe(4)
     })
 
     it("refuses a stored cursor it did not write instead of restarting the listing", async () => {

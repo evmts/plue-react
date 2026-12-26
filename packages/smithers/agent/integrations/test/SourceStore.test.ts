@@ -99,6 +99,23 @@ const contract = (name: string, layer: Layer.Layer<SourceStore>) => {
     // Two edits inside the provider's clock resolution carry the same change
     // time. The fresher observation with different content wins; an older one
     // arriving late does not.
+    it("remembers unchanged observations across all delivery orders", async () => {
+      const observations = [
+        record({ text: "A", retrievedAtMs: 1000 }),
+        record({ text: "B", retrievedAtMs: 2000 }),
+        record({ text: "A", retrievedAtMs: 3000 })
+      ]
+      for (const order of ["012", "021", "102", "120", "201", "210"]) {
+        const copy = await run(Effect.gen(function*() {
+          const s = yield* store
+          yield* s.apply([...order].map((index) => observations[Number(index)]!))
+          return Option.getOrThrow(yield* s.get("team-chat", "m-1")).record
+        }))
+        expect(copy.text).toBe("A")
+        if (order === "021") expect(copy.retrievedAtMs).toBe(1000)
+      }
+    })
+
     it("takes a fresher, different observation of an equal copy and ignores a staler one", async () => {
       const [fresher, stale] = await run(Effect.gen(function*() {
         const s = yield* store

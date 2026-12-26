@@ -56,13 +56,15 @@ const SHA = /^[0-9a-f]{40}$/
  * Whether `name` is a branch name this module sends: 1 to
  * {@link MAX_BRANCH_LENGTH} characters of letters, digits, `.`, `_`, `-` and
  * `/`, in segments that are not empty, do not start with `.` and do not end
- * with `.lock`, with no `..` anywhere: a subset of git's `check-ref-format`.
+ * with `.lock`. Neither a terminal dot nor `..` anywhere is valid.
  *
  * @category predicates
  * @since 1.0.0
+ * @throws {never}
  */
 export const isBranch = (name: unknown): name is string =>
-  typeof name === "string" && name.length > 0 && name.length <= MAX_BRANCH_LENGTH && !name.includes("..") &&
+  typeof name === "string" && name.length > 0 && name.length <= MAX_BRANCH_LENGTH &&
+  !name.endsWith(".") && !name.includes("..") &&
   name.split("/").every((segment) => SEGMENT.test(segment) && !segment.startsWith(".") && !segment.endsWith(".lock"))
 
 /**
@@ -136,7 +138,7 @@ export const listBranches = (
     // A prefix is a branch name cut short: `smithers/t12-` is valid once its last segment is completed.
     const valid = yield* requireBranch(`${prefix}x`)
     const path = `/repos/${repository}/git/matching-refs/heads/${valid.slice(0, -1)}`
-    const page = yield* client.paginate(path, { maxPages: options?.maxPages })
+    const page = yield* client.paginate(path, { requireArray: true, maxPages: options?.maxPages })
     const items: Array<Branch> = []
     for (const item of page.items) {
       const ref = yield* Schema.decodeUnknownEffect(RefAnswer)(item).pipe(

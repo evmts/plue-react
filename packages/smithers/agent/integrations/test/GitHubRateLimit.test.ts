@@ -205,6 +205,34 @@ describe("RateLimit limit responses", () => {
 })
 
 describe("RateLimit concurrency", () => {
+  it("spaces actual starts after two bookings waited behind a long read", async () => {
+    const starts: Array<number> = []
+    await run(Effect.gen(function*() {
+      const rate = yield* limiter({ maxConcurrent: 1 })
+      const read = yield* Effect.forkChild(call(rate, "GET", [], { takes: "3 seconds" }))
+      yield* TestClock.adjust("1 millis")
+      const writes = Effect.all([call(rate, "POST", starts), call(rate, "POST", starts)], { concurrency: 2 })
+      yield* after(writes, "5 seconds")
+      yield* Fiber.join(read)
+    }))
+    expect(starts).toEqual([3000, 4000])
+  })
+
+  it("expires a queued permit without timing out the running exchange", async () => {
+    const starts: Array<number> = []
+    await run(Effect.gen(function*() {
+      const rate = yield* limiter({ maxConcurrent: 1 }, "1 second")
+      const read = yield* Effect.forkChild(call(rate, "GET", starts, { takes: "3 seconds" }))
+      yield* TestClock.adjust("1 millis")
+      const exit = yield* after(Effect.exit(call(rate, "POST", starts)), "2 seconds")
+      expect(failure(exit).details?.["reason"]).toBe("concurrency")
+      yield* TestClock.adjust("1 second")
+      yield* Fiber.join(read)
+      yield* call(rate, "POST", starts)
+    }))
+    expect(starts).toEqual([0, 3001])
+  })
+
   it("never has more than maxConcurrent requests in flight", async () => {
     let inFlight = 0
     let peak = 0
@@ -226,6 +254,21 @@ describe("RateLimit concurrency", () => {
     }))
     expect(peak).toBe(2)
     expect([...finished].sort((a, b) => a - b)).toEqual([1000, 1000, 2000, 2000, 3000])
+  })
+
+  it("releases a cancelled booking while it waits for the concurrency permit", async () => {
+    const starts: Array<number> = []
+    await run(Effect.gen(function*() {
+      const rate = yield* limiter({ maxConcurrent: 1 })
+      const read = yield* Effect.forkChild(call(rate, "GET", starts, { takes: "100 millis" }))
+      yield* TestClock.adjust("1 millis")
+      const queued = yield* Effect.forkChild(call(rate, "POST", starts))
+      yield* TestClock.adjust("1 millis")
+      yield* Fiber.interrupt(queued)
+      yield* after(call(rate, "POST", starts), "2 seconds")
+      yield* Fiber.join(read)
+    }))
+    expect(starts).toEqual([0, 100])
   })
 
   it("returns the permit when the request is interrupted", async () => {

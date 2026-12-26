@@ -167,6 +167,8 @@ export interface RequestOptions {
 export interface DecodedRequestOptions<A> extends RequestOptions {
   /** Decodes the response body, failing `decode-failed` when it does not fit. */
   readonly schema: Schema.Schema<A>
+  /** For endpoints with an explicit 204 alternative, only that status permits null. */
+  readonly nullOnlyOn204?: boolean
 }
 
 /**
@@ -230,6 +232,8 @@ export interface GitHubClient {
     options?: {
       readonly perPage?: number | undefined
       readonly maxPages?: number | undefined
+      /** Reject an invalid listing before flattening any page. */
+      readonly requireArray?: boolean
       readonly withNext?: boolean | undefined
     }
   ) => Effect.Effect<Page, IntegrationError>
@@ -239,7 +243,7 @@ export interface GitHubClient {
    * It starts at page one with one item (`page=1`, `per_page=1`), overriding
    * caller pagination, so the `rel="last"` link's
    * `page` is the count: a repository's branches, tags, commits or
-   * contributors without walking them. A list with no `last` link holds what
+   * contributors without walking them. A list with neither `next` nor `last` holds what
    * its one page holds, zero or one item. `first` is that page's item, as
    * parsed JSON, or `undefined` for an empty list.
    */
@@ -279,7 +283,15 @@ export const GitHubClient: Context.Service<GitHubClient, GitHubClient> = Context
  * @category refinements
  * @since 1.0.0
  */
-export const isRateLimitResponse = (status: number, headers: Headers, body: unknown): boolean => {
+export const isRateLimitResponse = (status: number, headers: Headers, body: unknown, path?: string): boolean => {
+  // GraphQL can refuse the whole operation with HTTP 200. Partial data
+  // might include an applied mutation, so never infer a refusal from it.
+  if ((status === 200 || status === 403) && path?.endsWith("/graphql") &&
+    typeof body === "object" && body !== null && (!("data" in body) || body.data === null) &&
+    "errors" in body && Array.isArray(body.errors) && body.errors.some((error: unknown) =>
+      isRateLimitResponse(403, headers, error) ||
+      (typeof error === "object" && error !== null && "type" in error && error.type === "RATE_LIMITED")
+    )) return true
   if (status === 429) return true
   if (status !== 403) return false
   if (headers.get("x-ratelimit-remaining") === "0") return true
@@ -543,7 +555,7 @@ const build = (
     url: string,
     body?: string,
     retryUnsafeWrites: boolean = false
-  ): Effect.Effect<{ readonly json: unknown; readonly headers: Headers }, IntegrationError> => {
+  ): Effect.Effect<Answer, IntegrationError> => {
     // A rate limit is a refusal: the request was not performed, so repeating
     // it is safe for every verb. A 5xx or a dropped connection on a write is
     // not, because GitHub may have applied it and lost the answer.
@@ -605,18 +617,9 @@ const build = (
       Effect.andThen(exchange),
       Effect.flatMap((answer) => {
         const { status, headers, json } = answer
-        // GraphQL can refuse a whole request with HTTP 200. Classify before
-        // decoding so the step retains the server's wait. Partial data may
-        // contain applied mutations, so it is not a known-safe refusal.
-        const rateLimited = isRateLimitResponse(status, headers, json) ||
-          ((status === 200 || status === 403) && /\/graphql$/.test(new URL(url).pathname) &&
-            typeof json === "object" && json !== null && (!("data" in json) || json.data === null) &&
-            "errors" in json && Array.isArray(json.errors) && json.errors.some((error: unknown) =>
-              isRateLimitResponse(403, headers, error) ||
-              (typeof error === "object" && error !== null && "type" in error && error.type === "RATE_LIMITED")
-            ))
+        const rateLimited = isRateLimitResponse(status, headers, json, new URL(url).pathname)
         if (status >= 200 && status < 300 && !rateLimited) {
-          return Effect.succeed({ json: answer.json, headers: answer.headers })
+          return Effect.succeed(answer)
         }
         // The GitHub proxy refused to wait that long: nothing was sent to
         // GitHub, and a retry before the instant it names only waits again.
@@ -676,7 +679,7 @@ const build = (
     url: string,
     body?: string,
     retryUnsafeWrites?: boolean
-  ): Effect.Effect<{ readonly json: unknown; readonly headers: Headers }, IntegrationError> =>
+  ): Effect.Effect<Answer, IntegrationError> =>
     requestOnce(method, url, body, retryUnsafeWrites).pipe(
       Effect.tapError((error) => failureAttributes(error)),
       Effect.withSpan("GitHubClient.request", {
@@ -700,22 +703,27 @@ const build = (
     method: RequestMethod,
     path: string,
     body?: unknown,
-    options?: RequestOptions & { readonly schema?: Schema.Schema<any> | undefined }
+    options?: RequestOptions & { readonly nullOnlyOn204?: boolean; readonly schema?: Schema.Schema<any> | undefined }
   ): Effect.Effect<unknown, IntegrationError> {
     return Effect.all([urlFor(path, options?.query), encodeBody(body)]).pipe(
       Effect.flatMap(([url, encoded]) => requestUrl(method, url, encoded, options?.retryUnsafeWrites)),
-      Effect.flatMap(({ json }) => {
+      Effect.flatMap(({ json, status }) => {
         const schema = options?.schema
         if (schema === undefined) return Effect.succeed(json)
+        const invalid = (cause?: unknown) => integrationError(
+          "decode-failed",
+          `GitHub response for ${method} ${path} failed schema validation.`,
+          {
+            method, path,
+            ...(UNSAFE_METHODS.includes(method)
+              ? { status, outcomeUnknown: true, retryable: options?.retryUnsafeWrites === true }
+              : {})
+          },
+          { cause }
+        )
+        if (options?.nullOnlyOn204 && json === null && status !== 204) return Effect.fail(invalid())
         return (Schema.decodeUnknownEffect(schema)(json) as Effect.Effect<unknown, unknown>).pipe(
-          Effect.mapError((cause) =>
-            integrationError(
-              "decode-failed",
-              `GitHub response for ${method} ${path} failed schema validation.`,
-              { method, path },
-              { cause }
-            )
-          )
+          Effect.mapError(invalid)
         )
       })
     )
@@ -744,6 +752,12 @@ const build = (
       let pages = 0
       while (url !== null && pages < maxPages) {
         const page: { readonly json: unknown; readonly headers: Headers } = yield* requestUrl("GET", url)
+        if (options?.requireArray && !Array.isArray(page.json)) {
+          return yield* Effect.fail(integrationError("decode-failed", "Expected a GitHub list response.", {
+            method: "GET",
+            retryable: false
+          }))
+        }
         if (Array.isArray(page.json)) items.push(...page.json)
         else if (page.json !== null) items.push(page.json)
         url = yield* resolveNext(nextPageUrl(page.headers.get("link")), url)
@@ -758,7 +772,15 @@ const build = (
       const url = yield* urlFor(path, { ...options?.query, per_page: 1, page: 1 })
       const page = yield* requestUrl("GET", url)
       const items = Array.isArray(page.json) ? page.json : page.json === null ? [] : [page.json]
-      const total = lastPageNumber(page.headers.get("link")) ?? items.length
+      const link = page.headers.get("link")
+      const last = lastPageNumber(link)
+      if ((nextPageUrl(link) !== null && (last === null || last < 2)) ||
+        (last === null && linkTarget(link, "last") !== null)) {
+        return yield* Effect.fail(integrationError("poll-failed", "GitHub did not supply an exact count.", {
+          incomplete: true, retryable: false
+        }))
+      }
+      const total = last ?? items.length
       yield* Effect.annotateCurrentSpan({ "github.count": total })
       return { total, first: items[0] }
     }).pipe(Effect.withSpan("GitHubClient.count"))

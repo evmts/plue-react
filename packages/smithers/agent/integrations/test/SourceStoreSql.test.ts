@@ -135,13 +135,13 @@ describe("SourceStore (SQLite) transactions", () => {
     expect(Option.isSome(result.first)).toBe(true)
   })
 
-  it("rolls back the records when the cursor write is what fails", async () => {
+  it("writes no records when claiming the stream checkpoint fails", async () => {
     const result = await run(Effect.gen(function*() {
       const sql = yield* SqlClient.SqlClient
       const store = yield* SourceStore
       yield* Dialect.trigger(sql, {
         name: `poison_cursor`,
-        table: `smithers_integration_cursors`,
+        table: `smithers_integration_streams`,
         event: `BEFORE INSERT`,
         reject: "deliberate cursor failure"
       })
@@ -157,7 +157,7 @@ describe("SourceStore (SQLite) transactions", () => {
     expect(result.cursor).toBeNull()
   })
 
-  it("writes the sync cursor where CursorStore reads it", async () => {
+  it("does not expose a new sync cursor to a poller", async () => {
     const cursor = await Effect.runPromise(
       Effect.gen(function*() {
         yield* commitPage(["a"], "shared")
@@ -170,7 +170,7 @@ describe("SourceStore (SQLite) transactions", () => {
         Effect.scoped
       )
     )
-    expect(cursor).toBe("shared")
+    expect(cursor).toBeNull()
   })
 
   it("fails typed, naming the operation, over an unmigrated database", async () => {
@@ -207,7 +207,7 @@ describe("SourceStore (SQLite) transactions", () => {
       ["delivery-failed", "revoke"],
       ["delivery-failed", "reinstate"],
       ["delivery-failed", "revocation read"],
-      ["delivery-failed", "read"],
+      ["delivery-failed", "stream read"],
       ["delivery-failed", "stream read"]
     ])
   })
@@ -258,6 +258,42 @@ describe("SourceStore (SQLite) durability and migrations", () => {
       )
     )
 
+  it("migrates a legacy stream and preserves independent positions and observations after reopening", async () => {
+    const filename = database()
+    const { migrations } = Migrations.set
+    await open(filename, [{
+      ...Migrations.set,
+      migrations: Object.fromEntries(Object.entries(migrations).filter(([key]) => !key.startsWith("0004")))
+    }])(Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`INSERT INTO smithers_integration_streams VALUES ('ops', 'bot', 1, 1, 0)`
+      yield* (yield* CursorStore).set("ops:bot", "legacy")
+    }))
+    const before = await open(filename)(Effect.gen(function*() {
+      const store = yield* SourceStore
+      const cursor = yield* store.cursor("ops", "bot")
+      const poll = yield* (yield* CursorStore).get("ops:bot")
+      yield* (yield* CursorStore).set("ops:bot", "42")
+      yield* store.commit({
+        connectionId: "ops", stream: "bot", provider: "example",
+        changes: { records: [], reset: false, done: true, cursor: "next" }
+      })
+      yield* store.apply([record({ text: "A", retrievedAtMs: 1000 }), record({ text: "A", retrievedAtMs: 3000 })])
+      return { cursor, poll }
+    }))
+    expect(before).toEqual({ cursor: "legacy", poll: null })
+    const result = await open(filename)(Effect.gen(function*() {
+      const store = yield* SourceStore
+      yield* store.apply([record({ text: "B", retrievedAtMs: 2000 })])
+      return {
+        copy: Option.getOrThrow(yield* store.get("team-chat", "m-1")).record,
+        poll: yield* (yield* CursorStore).get("ops:bot"),
+        sync: yield* store.cursor("ops", "bot")
+      }
+    }))
+    expect(result).toMatchObject({ copy: { text: "A", retrievedAtMs: 1000 }, poll: "42", sync: "next" })
+  })
+
   it("keeps records, cursors and revocations across a second open of the same file", async () => {
     const filename = database()
     await open(filename)(Effect.gen(function*() {
@@ -303,7 +339,8 @@ describe("SourceStore (SQLite) durability and migrations", () => {
     expect(ledger).toEqual([
       [8001, "integrations_integration_cursors"],
       [8002, "integrations_integration_records"],
-      [8003, "integrations_integration_records_swept"]
+      [8003, "integrations_integration_records_swept"],
+      [8004, "integrations_integration_checkpoints"]
     ])
   })
 })

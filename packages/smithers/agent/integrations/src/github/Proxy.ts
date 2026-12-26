@@ -399,7 +399,7 @@ export const make = (
             Exit.isSuccess(exit)
               ? {
                 headers: exit.value.headers,
-                limited: isRateLimitResponse(exit.value.status, exit.value.headers, parsed(exit.value.body))
+                limited: isRateLimitResponse(exit.value.status, exit.value.headers, parsed(exit.value.body), pathname)
               }
               : { limited: false }
         ).pipe(Effect.map(respond), Effect.catch(refused))

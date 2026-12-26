@@ -1,6 +1,6 @@
 import * as Dialect from "@smthrs/database/Dialect"
 import * as TestDatabase from "@smthrs/database/test/TestDatabase"
-import { Effect, Layer, Option } from "effect"
+import { Deferred, Effect, Fiber, Layer, Option } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import { describe, expect, it } from "vitest"
 import { IntegrationError } from "../src/core/IntegrationError.ts"
@@ -45,6 +45,35 @@ const contract = (name: string, layer: Layer.Layer<SourceStore>) => {
   const run = runWith(layer)
 
   describe(name, () => {
+    it("rejects a delayed final page even when the reset reuses the same cursor", async () => {
+      const result = await run(Effect.gen(function*() {
+        const store = yield* SourceStore
+        yield* runSync({ adapter: scripted({ "<start>": changes(["a", "b"], "same", { done: true }) }).adapter })
+        const started = yield* Deferred.make<void>()
+        const finish = yield* Deferred.make<Changes>()
+        const older = scripted({}, {
+          changes: () => Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(finish))
+        }).adapter
+        const delayed = yield* Effect.forkChild(Effect.flip(runSync({ adapter: older })))
+        yield* Deferred.await(started)
+        const { adapter } = scripted({ same: changes(["a"], "same", { reset: true }) })
+        const maxPages = 1
+        yield* runSync({ adapter, maxPages })
+        yield* Deferred.succeed(finish, changes(["stale"], "old", { done: true }))
+        const failure = yield* Fiber.join(delayed)
+        const cursor = yield* store.cursor("team-chat", "c-general")
+        const b = Option.getOrThrow(yield* store.get("team-chat", "b"))
+        const stale = yield* store.get("team-chat", "stale")
+        const resumed = yield* runSync({ adapter: scripted({ same: changes(["b"], "end", { done: true }) }).adapter })
+        return { failure, cursor, b, stale, resumed }
+      }))
+      expect(result.failure.details).toMatchObject({ retryable: true })
+      expect(result.cursor).toBe("same")
+      expect(result.b.record.deleted).toBe(false)
+      expect(Option.isNone(result.stale)).toBe(true)
+      expect(result.resumed.swept).toBe(0)
+    })
+
     it("commits page after page until the adapter is done, and reports the counts", async () => {
       const { adapter, asked } = scripted({
         "<start>": changes(["a", "b"], "p1"),

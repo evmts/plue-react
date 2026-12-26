@@ -155,7 +155,7 @@ export const runSync = (options: RunOptions): Effect.Effect<Report, IntegrationE
         )
       )
     }
-    let cursor = yield* store.cursor(adapter.connectionId, adapter.stream)
+    let { cursor, revision } = yield* store.checkpoint(adapter.connectionId, adapter.stream)
     let report: Report = {
       ...scope,
       pages: 0,
@@ -181,7 +181,8 @@ export const runSync = (options: RunOptions): Effect.Effect<Report, IntegrationE
           )
         )
       }
-      const committed = yield* store.commit({ ...scope, changes })
+      const committed = yield* store.commit({ ...scope, changes, expected: { cursor, revision } })
+      revision += 1
       if (changes.cursor !== null) cursor = changes.cursor
       report = {
         ...report,

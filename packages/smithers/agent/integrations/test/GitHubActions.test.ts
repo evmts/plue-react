@@ -168,11 +168,24 @@ describe("AddLabels", () => {
       owner: "o",
       repo: "r",
       issueNumber: 7,
-      labels: ["bug", "triage", "triage"]
+      labels: ["bug", "triage", "TRIAGE", "triage"]
     })
     expect(added).toEqual({ added: ["triage"], labels: ["Bug", "triage"] })
     expect(github.writes()).toEqual(["POST /repos/o/r/issues/7/labels"])
     expect(JSON.parse(github.fixture.requests[1]?.body ?? "{}")).toEqual({ labels: ["triage"] })
+  })
+
+  it("refuses a truncated label list before posting", async () => {
+    github = await startGitHub()
+    const { transport } = faultingTransport(({ method }) => method === "GET" ? {
+      status: 200, body: [], headers: { link: `<${github!.fixture.origin}/next>; rel="next"` }
+    } : undefined)
+    const client = gitHubLayerOver(transport, { token: "t", apiBaseUrl: github.fixture.origin })
+    const failure = await rejected(
+      runAction(Actions.AddLabels, { owner: "o", repo: "r", issueNumber: 7, labels: ["Bug"] }, client)
+    )
+    expect(failure).toBeInstanceOf(IntegrationFailure)
+    expect(github.writes()).toEqual([])
   })
 
   it("writes nothing when every label is already there", async () => {
@@ -368,6 +381,19 @@ describe("UpsertComment", () => {
     expect(sticky).toMatchObject({ outcome: "updated", id: 5 })
     expect(github.comments).toHaveLength(1)
     expect(github.writes()).toEqual(["PATCH /repos/o/r/issues/comments/5"])
+  })
+
+  it("reconciles a malformed 201 and leaves an unkeyed comment ambiguous", async () => {
+    github = await startGitHub()
+    github.malformedComment = true
+    const sticky = await runAction(Actions.UpsertComment, payload)
+    expect(sticky.outcome).toBe("unchanged")
+    expect(github.comments).toHaveLength(1)
+    const failure = await rejected(runAction(Actions.CommentOnIssue, {
+      owner: "o", repo: "r", issueNumber: 7, body: "another"
+    }))
+    expect(failure).toMatchObject({ outcomeUnknown: true, retryable: false })
+    expect(github.comments).toHaveLength(2)
   })
 
   it("replays a lost POST as a find of the same sticky comment", async () => {
@@ -623,6 +649,10 @@ describe("LinkPullRequest", () => {
         }
       }
     }],
+    ["a null query result", { data: null }],
+    ["an inaccessible issue repository", { data: { ...targets.data, issueRepository: null } }],
+    ["an inaccessible pull request", { data: { ...targets.data, pullRepository: { pullRequest: null } } }],
+    ["an inaccessible issue", { data: { ...targets.data, issueRepository: { issue: null } } }],
     ["an inaccessible repository", { data: { ...targets.data, pullRepository: null } }]
   ])("refuses %s without a mutation or a body edit", async (_name, body) => {
     github = await startGitHub()

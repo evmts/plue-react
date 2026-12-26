@@ -236,6 +236,21 @@ describe("GitDatabase objects", () => {
     ])
   })
 
+  it("preserves a leading BOM and fails typed on corrupt blob data", async () => {
+    await startGitHub()
+    const repo = await repository()
+    const text = "\uFEFFhello"
+    const id = await run(repo.writeBlob(text))
+    for (const content of ["77u/\naGVsbG8=", "bad!", "/w=="]) {
+      github!.canned.push({ match: /GET .*blobs/, status: 200, body: { encoding: "base64", content, sha: id } })
+      if (content.startsWith("77u")) {
+        const read = await run(repo.readBlob(id))
+        expect(read).toBe(text)
+        expect(await run(repo.writeBlob(read))).toBe(id)
+      } else expect((await failure(repo.readBlob(id))).code).toBe("unavailable")
+    }
+  })
+
   it("answers a submodule and a tree entry with their types, and a blob GitHub sends as text", async () => {
     await startGitHub()
     const repo = await repository()
@@ -456,6 +471,32 @@ describe("GitDatabase refs", () => {
       )).code
     )
       .toBe("unavailable")
+  })
+
+  it("requires a complete ref lookup before accepting a deletion", async () => {
+    await startGitHub()
+    const repo = await repository()
+    const remove = () => repo.updateRefs({
+      operation: "delete", updates: [{ ref: MYTHICAL, before: "a".repeat(40), after: null }]
+    })
+    for (const body of [
+      { data: { repository: {} } },
+      { data: { repository: { r0: { target: null } } } },
+      { data: { repository: { r0: { target: { oid: "" } } } } },
+      { data: { repository: { r0: null } }, errors: [{ message: "resolver failed" }] }
+    ]) {
+      github!.canned.push(
+        { match: /updateRefs/, status: 502, body: {}, headers: { "retry-after": "90" } },
+        { match: /ref\(qualifiedName/, status: 200, body }
+      )
+      expect(await failure(remove())).toMatchObject({ code: "unavailable", retryAfterMillis: 90000 })
+    }
+    github!.canned.push({ match: /updateRefs/, status: 502, body: {} })
+    await run(remove())
+    const count = github!.fixture.requests.length
+    github!.canned.push({ match: /updateRefs/, status: 429, body: {}, headers: { "retry-after": "90" } })
+    expect(await failure(remove())).toMatchObject({ code: "unavailable", retryAfterMillis: 90000 })
+    expect(github!.fixture.requests).toHaveLength(count + 1)
   })
 
   it("fails unsupported when GitHub has no updateRefs mutation", async () => {

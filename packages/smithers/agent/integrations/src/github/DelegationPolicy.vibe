@@ -1,4 +1,7 @@
 // What a hosted site may ask smithers.sh to do on a person's behalf. Pure: the only authority on an operation's meaning.
+import { branchName, BRANCH_KEY_LENGTH } from "./Once.ts"
+import { isBranch, MAX_BRANCH_LENGTH } from "./Refs.ts"
+
 export type Scope = "issues" | "proposals"
 export interface Grant {
   readonly repository: string
@@ -40,12 +43,9 @@ const extending = (prefix: string, value: string) => folder(prefix) && value.len
 /** `value` lies strictly inside the folder `prefix`, compared by whole segments: `proposals/../main` is inside nothing. */
 const inside = (prefix: string, value: string) => safePath(value) && extending(prefix, value)
 const underGrant = (grant: Grant, path: string) => grant.paths.some((prefix) => inside(prefix, path))
-const REF_SEGMENT = /^[A-Za-z0-9._-]+$/
-export const MAX_BRANCH = 200
-/** A branch name as `GitHub.Refs` sends one: git's ref rules, so no `..`, no `.lock`, no leading dot, nothing a URL would reread. */
-const branchNamed = (name: string) => name.length <= MAX_BRANCH && name.split("/").every((segment) => REF_SEGMENT.test(segment) && !segment.startsWith(".") && !segment.endsWith(".lock") && !segment.includes(".."))
+export const MAX_BRANCH = MAX_BRANCH_LENGTH
 /** `name` is a branch inside the grant's branch folder. */
-const branchUnder = (grant: Grant, name: string) => branchNamed(name) && inside(grant.branchPrefix, name)
+const branchUnder = (grant: Grant, name: string) => isBranch(name) && inside(grant.branchPrefix, name)
 const labelled = (grant: Grant, label: string) => grant.labelPrefix.length > 0 && label.length > grant.labelPrefix.length && label.startsWith(grant.labelPrefix)
 
 /**
@@ -65,7 +65,7 @@ export function permits(grants: ReadonlyArray<Grant>, login: string, operation: 
   switch (operation.kind) {
     case "branch.create":
       // The name GitHub.Once.branch makes is the prefix, the label and a `-`, then hex: judged whole, so a label cannot leave the folder.
-      return grant.scopes.includes("proposals") && extending(grant.branchPrefix, operation.prefix) && branchUnder(grant, `${operation.prefix}${operation.label === "" ? "" : operation.label + "-"}0`)
+      return grant.scopes.includes("proposals") && extending(grant.branchPrefix, operation.prefix) && branchUnder(grant, branchName(operation.prefix, operation.label, "0".repeat(BRANCH_KEY_LENGTH)))
     case "commit.create":
       return grant.scopes.includes("proposals") && branchUnder(grant, operation.branch) && operation.deletions.length === 0 && operation.additions.length > 0 && operation.additions.every((file) => underGrant(grant, file.path))
     case "pull.create": {

@@ -329,9 +329,23 @@ describe("execute", () => {
       body: "updated"
     })
     await run(flow, { path: { petId: "café" }, query: { dry: true }, body: [1, 2] }, client)
+    expect(sent[1]!.headers["content-type"]).toBe("application/merge-patch+json")
     expect(sent.map((s) => [s.method, s.url, s.body])).toEqual([
       ["PUT", "https://api.example.test/v1/pets/a%20b?dry=false", undefined],
       ["PUT", "https://api.example.test/v1/pets/caf%C3%A9?dry=true", "[1,2]"]
+    ])
+  })
+
+  it("uses the declared vendor type unless the host binds a static content type", async () => {
+    const requestBody = { required: true, content: { "application/vnd.test+json": {} } }
+    const spec = { openapi: "3.1.0", paths: { "/item": { patch: { operationId: "edit", requestBody } } } }
+    const { sent, client } = transport(() => json({}))
+    await run(byId(build(spec), "edit"), { body: {} }, client)
+    const header = { "Content-Type": "application/host+json" }
+    await run(byId(build(spec, { headers: header }), "edit"), { body: {} }, client)
+    expect(sent.map((item) => item.headers["content-type"])).toEqual([
+      "application/vnd.test+json",
+      "application/host+json"
     ])
   })
 
@@ -505,6 +519,15 @@ describe("execute", () => {
       retryable: true,
       message: expect.stringContaining("20 ms")
     })
+  })
+
+  it("treats HEAD content length as representation metadata", async () => {
+    const list = build({ openapi: "3.1.0", paths: { "/file": {
+      head: { operationId: "headFile" }, get: { operationId: "getFile" }
+    } } })
+    const { client } = transport(() => new Response(null, { headers: { "content-length": "5000000" } }))
+    expect(await run(byId(list, "headFile"), {}, client)).toEqual({ status: 200, body: null })
+    expect(await runFailure(byId(list, "getFile"), {}, client)).toMatchObject({ code: "response_too_large" })
   })
 
   it("caps the response body", async () => {

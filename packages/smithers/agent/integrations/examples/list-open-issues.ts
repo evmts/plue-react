@@ -33,3 +33,14 @@ export const listOpenIssueTitles = (
     )
     return { titles: issues.map((issue) => issue.title), truncated: page.truncated }
   })
+
+/**
+ * Commit at most `maxPages` pages to the source store, resuming at its checkpoint.
+ *
+ * @param adapter - The provider to sync.
+ * @param maxPages - The page budget for this run.
+ * @returns The sync report, including its committed cursor.
+ * @since 1.0.0
+ */
+export const syncPages = (adapter: Core.Sync.SyncAdapter, maxPages: number) =>
+  Core.Sync.runSync({ adapter, maxPages })
