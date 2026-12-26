@@ -149854,6 +149854,14 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/ui/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/ui/src/status.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/flows/package.json"
       },
       {
@@ -149949,8 +149957,58 @@
       "//packages/smithers/migrate:sources-packages-smithers-flows-step-cache",
       "//packages/smithers/migrate:sources-packages-smithers-flows-sync",
       "//packages/smithers/migrate:sources-packages-smithers-flows-time-travel",
-      "//packages/smithers/migrate:sources-packages-smithers-notifications"
+      "//packages/smithers/migrate:sources-packages-smithers-notifications",
+      "//packages/smithers/migrate:ui-css",
+      "//packages/smithers/migrate:ui-styleguide"
     ],
+    "source": {
+      "file": "packages/smithers/migrate/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/migrate:ui-css",
+    "package": "packages/smithers/migrate",
+    "name": "ui-css",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/smithers/ui/ui-css/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/ui/ui-css/src/**/*.ts",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/migrate/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/migrate:ui-styleguide",
+    "package": "packages/smithers/migrate",
+    "name": "ui-styleguide",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/smithers/ui/ui-styleguide/package.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/ui/ui-styleguide/src/**/*.ts",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
     "source": {
       "file": "packages/smithers/migrate/PACKAGE.ts"
     }

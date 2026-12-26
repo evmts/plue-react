@@ -16,17 +16,33 @@ import * as Input from "@smthrs/targets/Input"
 const cwd = "packages/smithers/migrate"
 const workspaceSources = WorkspaceSources({ cwd })
 
+// CurrentUi links the checkout into its temporary project. Bun resolves
+// the status export through both style packages outside the fixture.
+const uiSources = {
+  "ui-css": Smithers.Filegroup({
+    cwd: "packages/smithers/ui/ui-css",
+    srcs: [Smithers.file("package.json"), Smithers.glob("src/**/*.ts")]
+  }),
+  "ui-styleguide": Smithers.Filegroup({
+    cwd: "packages/smithers/ui/ui-styleguide",
+    srcs: [Smithers.file("package.json"), Smithers.glob("src/**/*.ts")]
+  })
+}
+
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   buildExtraDirs: ["vendor"],
   // Scanners copy entire legacy projects, including hidden workflow trees.
   // Docs and the facade generator are exercised directly by the suite.
   testTools: [Smithers.Host.bin("git"), Smithers.Host.bin("jj")],
+  testDeps: Object.values(uiSources),
   testData: [
     "package.json",
     "README.md",
     "docs/**/*.md",
     "scripts/generate-facade-exports.mjs",
     "test/fixtures/**",
+    Smithers.file("//packages/smithers/ui/package.json"),
+    Smithers.file("//packages/smithers/ui/src/status.ts"),
     // Both Dependencies suites import the adapter validator at runtime. The version
     // contract also loads release helpers. The lib output grants access to neither.
     Smithers.file("//.smithers/flows/package.json"),
@@ -260,6 +276,7 @@ export const Package = Smithers.Package({
     reviewDocsAgainstCode,
     reviewJsdocAgainstCode,
     test,
+    ...uiSources,
     ...securityReview,
     ...workspaceSources
   }
