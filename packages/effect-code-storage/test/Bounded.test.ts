@@ -27,3 +27,25 @@ test("zero and exact caps preserve bounded bytes", async () => {
     truncated: false
   })
 })
+
+test("a zero packet budget stops before the first pull", async () => {
+  const stream = Stream.fromEffect(Effect.die(new Error("unexpected pull")))
+  expect(await Effect.runPromise(readPackets(stream, 0, () => true))).toEqual({ truncated: true, invalid: false })
+})
+
+test("only an unanswered reader is truncated at the final permitted byte", async () => {
+  const bytes = new TextEncoder().encode("0005a0000")
+  for (const more of [true, false]) {
+    const seen: Array<string | null> = []
+    const result = await Effect.runPromise(readPackets(
+      Stream.make(new Uint8Array(), bytes.slice(0, 2), bytes.slice(2)).pipe(Stream.concat(Stream.fail("extra pull"))),
+      bytes.length,
+      (payload) => {
+        seen.push(payload === null ? null : new TextDecoder().decode(payload))
+        return payload !== null || more
+      }
+    ))
+    expect(seen).toEqual(["a", null])
+    expect(result).toEqual({ truncated: more, invalid: false })
+  }
+})

@@ -4,6 +4,15 @@
 
 ### Fixed
 
+- Listing responses reject repeated continuation cursors, malformed UTF-8,
+  invalid commit IDs and invalid timestamps.
+- File reads reject partial responses and enforce preview limits on decoded
+  bytes. Discarded bodies are released unread. Streamed bytes and transfer
+  outcomes are recorded in the opening metric registry.
+- Smart HTTP reads stop at the exact packet budget, validate service and
+  media types and classify opaque redirects as unavailable. Discovery rejects
+  extra parameters. The scoped proxy accepts optional packet newlines and
+  rejects SHA-256 tips before advertising them.
 - `gitRemote` builds its URL on the new `Credentials.gitUrl`
   (`CODE_STORAGE_GIT_URL`), so a host on another deployment no longer gets a
   production git URL with a freshly signed token. It defaults to
@@ -46,8 +55,8 @@
   `git_remote_requests`.
 - `code_storage_bytes_read` by `operation`, and `bytesRead` on each page: the
   outbound transfer Code Storage bills, which its API doesn't report.
-- `CodeStorageError.retryAfterMs` is now `retryAfterMillis`, the name
-  `@smthrs/flow`'s `RetryPolicy` reads, so a flow waits Code Storage's
-  `Retry-After`.
+- `CodeStorageError.retryAfterMs` is now `retryAfterMillis`. The flow's
+  `RetryPolicy` uses it as a floor under backoff within the policy maximum
+  and remaining expiration.
 - An undocumented error code becomes its status's generic code, as the docs
   say, and stays on the error as `unknownCode`.

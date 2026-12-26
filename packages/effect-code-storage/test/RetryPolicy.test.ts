@@ -11,22 +11,30 @@ beforeAll(async () => {
   ;({ pem, publicKey } = await keyPair())
 })
 
-test("a durable flow's RetryPolicy waits a rate limit's Retry-After instead of its own backoff", async () => {
+test("Retry-After raises backoff within the policy maximum and remaining expiration", async () => {
   const service = codeStorage(publicKey)
-  service.faults.push(Response.json({ code: "rate_limited" }, { status: 429, headers: { "retry-after": "7" } }))
-  const error = await Effect.runPromise(
-    Effect.flip(CodeStorage.CodeStorage.use((client) => client.listFiles("r"))).pipe(
-      Effect.provide(
-        CodeStorage.CodeStorage.layer({ org: ORG, key: Redacted.make(pem) }).pipe(
-          Layer.provide(httpClient(service.fetch))
-        )
-      )
-    )
+  const layer = CodeStorage.CodeStorage.layer({ org: ORG, key: Redacted.make(pem) }).pipe(
+    Layer.provide(httpClient(service.fetch))
   )
-  const policy = RetryPolicy.make({ initialMs: 100, factor: 2, maxMs: 60_000 })
-  // The engine hands an action's failure to `decide` and sleeps the delay it returns.
-  expect(RetryPolicy.decide(policy, { attempt: 1, error })).toEqual({ _tag: "RetryAfter", delayMs: 7_000 })
-  // Without a Retry-After, the policy's own backoff applies.
-  const unhinted = new CodeStorage.CodeStorageError({ operation: "listFiles", code: "rate_limited", status: 429 })
-  expect(RetryPolicy.decide(policy, { attempt: 1, error: unhinted })).toEqual({ _tag: "RetryAfter", delayMs: 100 })
+  const policy = RetryPolicy.make({ initialMs: 2_000, factor: 2, maxMs: 30_000, expirationMs: 120_000 })
+  for (
+    const [seconds, elapsedMs, delayMs] of [
+      [undefined, 0, 2_000],
+      ["0", 0, 2_000],
+      ["1", 0, 2_000],
+      ["7", 0, 7_000],
+      ["90", 0, 30_000],
+      ["7", 117_000, 3_000]
+    ] as const
+  ) {
+    service.faults.push(Response.json({ code: "rate_limited" }, {
+      status: 429,
+      headers: seconds === undefined ? {} : { "retry-after": seconds }
+    }))
+    const error = await Effect.runPromise(
+      CodeStorage.CodeStorage.use((client) => client.listFiles("r")).pipe(Effect.flip, Effect.provide(layer))
+    )
+    expect(error.retryAfterMillis).toBe(seconds === undefined ? undefined : Number(seconds) * 1000)
+    expect(RetryPolicy.decide(policy, { attempt: 1, error, elapsedMs })).toEqual({ _tag: "RetryAfter", delayMs })
+  }
 })

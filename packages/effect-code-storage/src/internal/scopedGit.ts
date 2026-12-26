@@ -48,20 +48,20 @@ export const negotiation = (bytes: Uint8Array, tip: string): string | undefined 
     }
     let line: string
     try {
-      line = decoder.decode(bytes.subarray(offset, offset + size - 4))
+      line = decoder.decode(bytes.subarray(offset, offset + size - 4)).replace(/\n$/, "")
     } catch {
       return undefined
     }
     offset += size - 4
     if (phase === "want") {
-      const match = /^want ([0-9a-f]{40}|[0-9a-f]{64})((?: (?:side-band-64k|ofs-delta))*)\n$/.exec(line)
+      const match = /^want ([0-9a-f]{40})((?: (?:side-band-64k|ofs-delta))*)$/.exec(line)
       if (match === null || match[1] !== tip || (wants > 0 && match[2] !== "")) return undefined
       wants++
-      result += packet(line)
-    } else if (line === "done\n") {
+      result += packet(`${line}\n`)
+    } else if (line === "done") {
       phase = "end"
-      result += packet(line)
-    } else if (!/^have ([0-9a-f]{40}|[0-9a-f]{64})\n$/.test(line)) {
+      result += packet("done\n")
+    } else if (!/^have [0-9a-f]{40}$/.test(line)) {
       return undefined
     }
   }

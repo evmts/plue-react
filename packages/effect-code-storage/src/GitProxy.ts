@@ -45,10 +45,12 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Metric from "effect/Metric"
 import * as Redacted from "effect/Redacted"
+import * as Result from "effect/Result"
 import * as Stream from "effect/Stream"
 import * as GitRemote from "./GitRemote.ts"
 import { readAtMost } from "./internal/bounded.ts"
 import { isRedirect, withoutRedirects } from "./internal/redirects.ts"
+import { execute, openStream } from "./internal/response.ts"
 import { negotiation, packet, validBranch } from "./internal/scopedGit.ts"
 
 /**
@@ -104,7 +106,8 @@ export interface UploadPackOptions {
  * `git_proxy_requests`, by `service` (`info-refs`, `upload-pack`, or
  * `refused`) and `outcome` (`ok`, `refused`, the upstream's status class
  * such as `4xx`, `transport` when it didn't answer, `redirect` when it
- * answered 3xx, or `broken` when its answer broke off), once the answer's
+ * answered with a redirect, `unsupported_format` for a scoped SHA-256 tip,
+ * or `broken` when its answer broke off), once the answer's
  * body has ended.
  *
  * @category observability
@@ -133,7 +136,9 @@ export const classify = (method: string, url: string): Service | undefined => {
   if (!URL.canParse(url, "http://proxy")) return undefined
   const parsed = new URL(url, "http://proxy")
   if (method === "GET" && parsed.pathname.endsWith("/info/refs")) {
-    return parsed.searchParams.getAll("service").join(",") === "git-upload-pack" ? "info-refs" : undefined
+    return parsed.searchParams.size === 1 && parsed.searchParams.get("service") === "git-upload-pack"
+      ? "info-refs"
+      : undefined
   }
   if (method === "POST" && parsed.pathname.endsWith("/git-upload-pack") && parsed.search === "") {
     return "upload-pack"
@@ -147,7 +152,8 @@ const statusClass = (status: number) => `${Math.floor(status / 100)}xx`
  * Answers one request from a guest by sending it to `upstream` with its
  * credential, or refuses it with 403. An optional `branch` confines the guest
  * to that branch: discovery negotiates protocol v0 and synthesizes HEAD and
- * that ref only; fetch permits only its current tip. Scoped requests are
+ * that ref only. Fetch permits only its current tip. Scoped access requires
+ * a SHA-1 repository. Scoped requests are
  * bounded to 1 MiB after gzip decoding, accept protocol v0 only, and strip haves to
  * avoid exposing other objects through ACKs. Shallow, partial, and thin packs
  * and arbitrary capabilities are refused. A failed scoped ref read is 502.
@@ -213,6 +219,11 @@ export const uploadPack = (
         yield* done("transport", 502)
         return HttpServerResponse.empty({ status: 502 })
       }
+      // The scoped v0 advertisement and v2 lookup use Git's default object format (SHA-1).
+      if (tip.value.length !== 40) {
+        yield* done("unsupported_format", 502)
+        return HttpServerResponse.empty({ status: 502 })
+      }
       if (service === "info-refs") {
         yield* done("ok", 200)
         return HttpServerResponse.text(
@@ -261,16 +272,18 @@ export const uploadPack = (
       outgoing = HttpClientRequest.setHeader(outgoing, "authorization", Redacted.value(upstream.authorization))
     }
     const client = yield* HttpClient.HttpClient
-    const response = yield* client.execute(outgoing).pipe(withoutRedirects, Effect.option)
-    if (response._tag === "None") {
-      yield* done("transport", 502)
+    const response = yield* execute(client, outgoing).pipe(
+      withoutRedirects,
+      Effect.mapError(() => "transport"),
+      Effect.flatMap((answer) => isRedirect(answer.status) ? Effect.fail("redirect") : Effect.succeed(answer)),
+      openStream,
+      Effect.result
+    )
+    if (Result.isFailure(response)) {
+      yield* done(response.failure, 502)
       return HttpServerResponse.empty({ status: 502 })
     }
-    const answer = response.value
-    if (isRedirect(answer.status)) {
-      yield* done("redirect", 502)
-      return HttpServerResponse.empty({ status: 502 })
-    }
+    const answer = response.success
     yield* annotate(answer.status)
     const headers: Record<string, string> = {}
     for (const name of forwardedResponseHeaders) {

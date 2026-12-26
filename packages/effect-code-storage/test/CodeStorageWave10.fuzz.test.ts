@@ -647,35 +647,38 @@ describe("@smthrs/effect-code-storage Wave 10 deep fuzz", () => {
             )
           ))
         }
-        if (url.pathname.includes("/weird-status")) {
+        const route = /^\/api\/repos\/([^/]+)\/files$/.exec(url.pathname)
+        if (route === null) return Effect.die(new Error("Unexpected fixture route"))
+        const repo = decodeURIComponent(route[1]!)
+        if (repo === "org/weird-status") {
           return Effect.succeed(
-            HttpClientResponse.fromWeb(req, new Response(JSON.stringify({ error: "teapot_err" }), { status: 418 }))
+            HttpClientResponse.fromWeb(req, Response.json({ code: "teapot_err" }, { status: 418 }))
           )
         }
-        if (url.pathname.includes("/no-body-err")) {
-          return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("plain", { status: 418 })))
+        if (repo === "org/no-body-err") {
+          return Effect.succeed(HttpClientResponse.fromWeb(req, new Response(null, { status: 418 })))
         }
-        if (url.pathname.includes("/redirect-err")) {
+        if (repo === "org/redirect-err") {
           return Effect.succeed(
             HttpClientResponse.fromWeb(req, new Response("", { status: 302, headers: { location: "https://x" } }))
           )
         }
-        if (url.pathname.includes("/bad-json")) {
+        if (repo === "org/bad-json") {
           return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("{bad", { status: 200 })))
         }
-        if (url.pathname.includes("/bad-schema")) {
+        if (repo === "org/bad-schema") {
           return Effect.succeed(
             HttpClientResponse.fromWeb(req, new Response(JSON.stringify({ wrong: 1 }), { status: 200 }))
           )
         }
-        if (url.pathname.includes("/transport-fail")) {
+        if (repo === "org/transport-fail") {
           return Effect.fail(
             new HttpClientError.HttpClientError({
               reason: new HttpClientError.TransportError({ request: req, cause: new Error("drop") })
             })
           )
         }
-        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response(JSON.stringify({}), { status: 200 })))
+        return Effect.die(new Error("Unexpected fixture repository"))
       })
 
       const envProvider = ConfigProvider.fromEnv({
@@ -713,17 +716,19 @@ describe("@smthrs/effect-code-storage Wave 10 deep fuzz", () => {
 
           // Error classification paths
           for (
-            const badRepo of [
-              "org/weird-status",
-              "org/no-body-err",
-              "org/redirect-err",
-              "org/bad-json",
-              "org/bad-schema",
-              "org/transport-fail"
-            ]
+            const [repo, code, status] of [
+              ["org/weird-status", "teapot_err", 418],
+              ["org/no-body-err", "http_418", 418],
+              ["org/redirect-err", "redirect", 302],
+              ["org/bad-json", "invalid_response", 200],
+              ["org/bad-schema", "invalid_response", 200],
+              ["org/transport-fail", "transport", undefined]
+            ] as const
           ) {
-            const r = yield* Effect.result(cs.listFiles(badRepo))
-            expect(Result.isFailure(r)).toBe(true)
+            const error = yield* Effect.flip(cs.listFiles(repo))
+            expect(error.operation, repo).toBe("listFiles")
+            expect(error.code, repo).toBe(code)
+            expect(error.status, repo).toBe(status)
           }
 
           // Invalid repo name defect

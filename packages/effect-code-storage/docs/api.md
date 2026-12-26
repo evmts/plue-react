@@ -57,9 +57,9 @@ interface Client {
   `CodeStorageError`s. No errors are swallowed or retried. A `transport` failure
   may hide an accepted deletion. Records the `CodeStorage.deleteRepo` span,
   request outcome count and bytes read from bounded error bodies; the success
-  body is not consumed. Contract: [Code Storage OpenAPI](https://code.storage/docs/openapi.json),
+  body is released unread. Contract: [Code Storage OpenAPI](https://code.storage/docs/openapi.json),
   `repos-delete`, verified 2026-10-23.
-- `pullUpstream` starts a sync from the upstream. While one runs, calls on the
+- `pullUpstream` starts a sync and releases the success body unread. While a sync runs, calls on the
   repository fail `sync_in_progress`.
 - `listFiles` lists one page of the tree. `nextCursor` is set when there is
   another page.
@@ -67,7 +67,8 @@ interface Client {
 - `streamFile` returns `{ stream, blobSha }` without buffering or a preview cap.
   Its Effect stream consumes chunks on demand, counts consumed bytes and fails
   with `CodeStorageError` code `transport` if the body breaks off. The consumer
-  owns its byte budget and cancellation; stopping the stream cancels the body.
+  owns its byte budget and cancellation. Stopping the stream cancels the body.
+  A declared length mismatch at EOF fails with `invalid_response`.
   See [stream an original file](guides/stream-file.md).
 - `listCommits` lists one page of commits, newest first.
 - `listBranches` lists one page of branches, each with its head commit.
@@ -222,9 +223,21 @@ interface TagsPage {
 - `listFiles` sends only the options given. Code Storage's `limit` defaults to
   1,000 and allows up to 5,000. `paths` lists blobs only; `entries` also has
   trees, symlinks and submodules, with `type` and git's six-digit `mode`.
-- A `readFile` whose declared size is over `maxBytes` fails `too_large` with
-  `size` and its body is not read. An undeclared body that passes the cap
-  fails `too_large` without `size`, read no further than the cap.
+- When a listing advertises another page, it must supply a cursor different
+  from the one requested. Empty pages can advance.
+- Commit IDs, parent IDs, branch heads and tag targets must be nonzero
+  lowercase hexadecimal Git IDs of 40 or 64 digits. A branch creation
+  response may omit `commit_sha`. Commit and branch timestamps include a
+  calendar date, time with seconds and a UTC designator or numeric offset.
+- Both file methods require a complete HTTP 200 response without
+  `Content-Range`. A partial response fails with `invalid_response`.
+  For uncompressed responses, a declared length above `maxBytes` makes
+  `readFile` fail `too_large` with `size` before reading the body.
+  A clean EOF with a different byte count from the declared length fails
+  either file method with `invalid_response`.
+  For encoded responses the declared length describes the wire bytes.
+  `readFile` enforces the limit on delivered chunks and reports `too_large`
+  without `size` when they exceed it.
 - `bytesRead` is the size of a page's answer in bytes; a file's is
   `bytes.length`. Code Storage bills outbound transfer and reports no usage
   through its API, so a host that keeps a spend budget adds these up itself.
@@ -255,17 +268,19 @@ const isTransient: (error: CodeStorageError) => boolean
     `http_<status>` without one.
   - One of the client's own:
     - `transport`: no answer, or a body that broke off;
-    - `invalid_response`: a body over 8 MiB, not JSON, or not the documented
-      shape;
-    - `redirect`: a 3xx answer, which the client never follows;
+    - `invalid_response` covers JSON over 8 MiB, malformed UTF-8 or JSON,
+      invalid metadata, a missing or repeated continuation cursor and partial file responses.
+    - `redirect` indicates a 3xx answer or opaque redirect (status 0).
     - `too_large`;
     - `invalid_argument`: a malformed repository name (an unpaired surrogate,
       or an empty, `.` or `..` segment) or invalid `readFile` `maxBytes` (not
       a finite, non-negative safe integer);
     - `invalid_key`.
 - **`retryAfterMillis`** is the server's `Retry-After` in milliseconds, from
-  delta-seconds or an HTTP date. `@smthrs/flow`'s `RetryPolicy` reads this
-  field and waits it instead of its own backoff.
+  delta-seconds or an HTTP date. For a retry, `@smthrs/flow`'s `RetryPolicy`
+  takes the larger of its backoff and the hint, then caps the delay at
+  `maxMs` and the remaining `expirationMs`. A zero hint leaves backoff intact.
+  To honor a server minimum, both limits must allow that delay.
 - **`unknownCode`** is the undocumented code that `code` replaced, kept for
   diagnosis. Branch on `code`, never on `unknownCode`.
 - **`message`** is `Code Storage <operation> failed: <code> (<status>)`, or
@@ -281,7 +296,20 @@ const isTransient: (error: CodeStorageError) => boolean
 const requests: Metric.Counter<number>
 ```
 
-`code_storage_requests`: one count per call, by `operation` and `outcome` (`ok`, `defect`, `interrupted`, or the failure's code).
+`code_storage_requests` records one count per call by `operation` and `outcome` (`ok`, `defect`, `interrupted`, or the failure's code).
+For `streamFile`, `readFile/ok` means the stream has been opened.
+
+### `CodeStorage.fileTransfers`
+
+```ts
+const fileTransfers: Metric.Counter<number>
+```
+
+When consumption of a file stream ends, `code_storage_file_transfers` counts
+its `outcome` as `ok` on completion, `transport` on body failure,
+`invalid_response` on a length mismatch or `cancelled` on early stop.
+This count and streamed byte counts use the registry that opened
+the file, even when another context reads it.
 
 ### `CodeStorage.bytesRead`
 
@@ -355,8 +383,11 @@ const ref: (upstream: Upstream, branch: string) => Effect.Effect<string, GitRemo
   the branch's line or the flush fails `too_large`. A branch whose
   `ref-prefix` line passes git's largest pkt-line (65,520 bytes, so a branch
   over 65,493 UTF-8 bytes) fails `invalid_argument` and sends nothing.
-- **Redirects:** a request that carries a credential never follows a redirect;
-  the 3xx is `unavailable`. `head` of a plain URL, with no credential, leaves
+- Both Git readers expect HTTP 200 and the exact upload-pack media type,
+  ignoring case and media type parameters. Discovery requires the exact
+  upload-pack service line. A null object ID in a ref listing is invalid.
+- **Redirects** with a credential are never followed. A 3xx or opaque
+  redirect (status 0) is `unavailable`. `head` of a plain URL, with no credential, leaves
   redirects to the transport, as `git clone` follows a renamed repository.
 
 ### `GitRemote.GitRemoteError`
@@ -422,7 +453,8 @@ const uploadPack: (
 ```
 
 - **What it admits:** `GET <path>/info/refs?service=git-upload-pack` and
-  `POST <path>/git-upload-pack`, whatever `<path>` is. Anything else is 403 and
+  `POST <path>/git-upload-pack`, whatever `<path>` is. Additional query
+  parameters are refused. Anything else is 403 and
   nothing is sent.
 - **What it sends:** the same request to `upstream.url`, with only the guest's
   `Content-Type`, `Content-Encoding`, `Accept` and `Git-Protocol` headers and
@@ -457,8 +489,8 @@ const requests: Metric.Counter<number>
 
 `git_proxy_requests`: one count per request, by `service` (`info-refs`,
 `upload-pack` or `refused`) and `outcome` (`ok`, `refused`, the upstream's
-status class such as `4xx`, `transport`, `redirect` for a 3xx it refused to
-follow, or `broken` for an answer that broke off), counted once the answer's
+status class such as `4xx`, `transport`, `unsupported_format` for a scoped SHA-256 tip,
+`redirect` for a redirect it refused to follow, or `broken` for an answer that broke off), counted once the answer's
 body has ended. The count and the log line run with the request's services,
 whichever services the server streams the body with. Each request is also one span,
 `GitProxy.uploadPack`, annotated with `git.proxy.service` and
@@ -490,7 +522,12 @@ only HEAD and `refs/heads/<branch>`; even a protocol-v2 discovery request
 receives a valid protocol-v0 advertisement. No upstream ref list or capability
 list reaches the guest. The namespace remains part of the host's `upstream`.
 
-Scoped upload-pack accepts protocol-v0 pkt-lines, uncompressed or with
+Scoped access uses Git's default SHA-1 format. A 64-digit tip returns 502
+before the proxy advertises a branch or forwards a pack request. The proxy
+does not negotiate SHA-256 with the upstream.
+
+Scoped upload-pack accepts protocol-v0 pkt-lines with or without a terminal
+LF on each text packet, uncompressed or with
 `Content-Encoding: gzip` or `x-gzip`. The 1 MiB limit applies to the decoded
 bytes; malformed gzip and larger decoded bodies return 403.
 Every want must equal the selected branch's current tip. Have lines are

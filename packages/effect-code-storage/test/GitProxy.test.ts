@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net"
 import { gzipSync } from "node:zlib"
 import { describe, expect, test } from "vitest"
 import { GitProxy } from "../src/index.ts"
-import { brokenBody, httpClient, telemetry } from "./fixtures.ts"
+import { brokenBody, httpClient, pendingBody, telemetry } from "./fixtures.ts"
 
 // The read-only git proxy a sandbox clones through, against a scripted git host on the `fetch` seam. The guest's
 // requests arrive as a Worker would hand them to the host: web Requests, here from `forge.smithers.internal`.
@@ -87,6 +87,27 @@ describe("GitProxy.classify", () => {
 })
 
 describe("GitProxy.uploadPack", () => {
+  test.each(["trace=1&service=git-upload-pack", "service=git-upload-pack&trace=1", "service=git-upload-pack&x"])(
+    "refuses additional discovery parameters without contacting the upstream (%s)",
+    async (query) => {
+      const request = new Request(`${GUEST}/info/refs?${query}`)
+      expect(GitProxy.classify(request.method, request.url)).toBeUndefined()
+      const { response, seen } = await proxy(request)
+      expect(response.status).toBe(403)
+      expect(seen).toEqual([])
+    }
+  )
+
+  test("cancels a discarded redirect without pulling its body", async () => {
+    const { body, counts } = pendingBody()
+    const { response } = await proxy(
+      new Request(`${GUEST}/info/refs?service=git-upload-pack`),
+      () => new Response(body, { status: 302 })
+    )
+    expect(response.status).toBe(502)
+    expect(counts).toEqual({ pulls: 0, cancellations: 1 })
+  })
+
   test("refuses a malformed guest URL with a counted, logged 403", async () => {
     const { response, seen, recorded } = await proxy(new Request("http://forge.smithers.internal//"))
     expect(response.status).toBe(403)
@@ -339,6 +360,54 @@ const listing = () =>
   })
 
 describe("branch scoped proxy", () => {
+  test.each(["GET", "POST"])("rejects a SHA-256 tip before scoped %s advertisement or forwarding", async (method) => {
+    const sha = "a".repeat(64)
+    const request = method === "GET"
+      ? new Request(`${GUEST}/info/refs?service=git-upload-pack`)
+      : new Request(`${GUEST}/git-upload-pack`, { method, body: pkt(`want ${sha}\n`) + "0000" + pkt("done\n") })
+    const result = await proxy(
+      request,
+      () =>
+        new Response(pkt(`${sha} refs/heads/conversation\n`) + "0000", {
+          headers: { "content-type": "application/x-git-upload-pack-result" }
+        }),
+      UPSTREAM,
+      "conversation"
+    )
+    expect(result.response.status).toBe(502)
+    expect(result.body).toBe("")
+    expect(result.seen).toHaveLength(1)
+    expect(result.seen[0]!.headers.get("git-protocol")).toBe("version=2")
+    expect(result.recorded.count(GitProxy.requests, {
+      service: method === "GET" ? "info-refs" : "upload-pack",
+      outcome: "unsupported_format"
+    })).toBe(1)
+  })
+
+  test.each(
+    [
+      ["", "", "", false],
+      ["\n", "", "\n", false],
+      ["", "\n", "", true],
+      ["", "", "", true]
+    ] as const
+  )("normalizes optional packet LFs (%j, %j, %j, gzip=%s)", async (want, have, done, gzip) => {
+    const line = `want ${tip} side-band-64k ofs-delta`
+    const input = pkt(line + want) + "0000" + pkt(`have ${other}${have}`) + pkt("done" + done)
+    const result = await proxy(
+      new Request(`${GUEST}/git-upload-pack`, {
+        method: "POST",
+        ...(gzip ? { body: gzipSync(input), headers: { "content-encoding": "gzip" } } : { body: input })
+      }),
+      (request) => request.headers.get("git-protocol") === "version=2" ? listing() : new Response("PACK"),
+      UPSTREAM,
+      "conversation"
+    )
+    expect(result.response.status).toBe(200)
+    expect(result.body).toBe("PACK")
+    expect(result.seen[1]!.body).toBe(pkt(line + "\n") + "0000" + pkt("done\n"))
+  })
+
   test("negotiates v0 and advertises only the selected branch, with no upstream capabilities", async () => {
     const result = await proxy(
       new Request(`${GUEST}/info/refs?service=git-upload-pack`, {
@@ -424,6 +493,11 @@ describe("branch scoped proxy", () => {
   })
 
   test.each([
+    pkt(`want ${tip}`) + "0000" + pkt("done") + pkt("done"),
+    pkt(`want ${tip}\n\n`) + "0000" + pkt("done"),
+    pkt(`want ${tip}`) + "0000" + pkt("done\n\n"),
+    pkt(`want ${tip}`) + "0000" + pkt(`have ${other}\n\n`) + pkt("done"),
+    pkt(`want ${tip} multi_ack_detailed side-band-64k\n`) + "0000" + pkt("done\n"),
     pkt(`want ${other}\n`) + "0000" + pkt("done\n"),
     pkt(`want ${tip}\n`) + pkt(`want ${other}\n`) + "0000" + pkt("done\n"),
     pkt("command=fetch\n") + "0001" + pkt(`want ${other}\n`) + "0000",

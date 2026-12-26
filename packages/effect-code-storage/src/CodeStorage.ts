@@ -42,10 +42,12 @@ import * as Metric from "effect/Metric"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import type * as GitRemote from "./GitRemote.ts"
 import { isReadLimit, readAtMost } from "./internal/bounded.ts"
 import { isRedirect, withoutRedirects } from "./internal/redirects.ts"
+import { execute, openStream } from "./internal/response.ts"
 import * as Token from "./internal/token.ts"
 
 /**
@@ -85,7 +87,8 @@ export type Operation =
  *   on `code`.
  * - `status` is the HTTP status, when there was one.
  * - `retryAfterMillis` is the server's `Retry-After` in milliseconds, when it
- *   sent one. `@smthrs/flow`'s `RetryPolicy` waits it instead of its backoff.
+ *   sent one. `@smthrs/flow` uses it as a floor under backoff, bounded by
+ *   the policy maximum and remaining expiration.
  * - `size` is a too-large file's size, when the server declared it.
  *
  * @category errors
@@ -554,6 +557,7 @@ export interface Client {
 /**
  * The counter every call updates once: `code_storage_requests`, by
  * `operation` and `outcome` (`ok`, `defect`, `interrupted`, or the failure's code).
+ * For `streamFile` this records acquisition. See {@link fileTransfers} for the body.
  *
  * @category observability
  * @since 0.1.0
@@ -574,6 +578,19 @@ export const requests: Metric.Counter<number> = Metric.counter("code_storage_req
  */
 export const bytesRead: Metric.Counter<number> = Metric.counter("code_storage_bytes_read", {
   description: "Code Storage response body bytes received, by operation",
+  incremental: true
+})
+
+/**
+ * One count per consumed file stream, by outcome (`ok` at EOF, `transport`
+ * for a broken body, `invalid_response` for a length mismatch, `cancelled`
+ * when the consumer stops early).
+ *
+ * @category observability
+ * @since 0.2.0
+ */
+export const fileTransfers: Metric.Counter<number> = Metric.counter("code_storage_file_transfers", {
+  description: "Streamed file transfers, by outcome",
   incremental: true
 })
 
@@ -665,7 +682,21 @@ const retryAfterMillis = (value: string | undefined, now: number): number | unde
   return Number.isNaN(at) ? undefined : Math.max(0, at - now)
 }
 
-const decoder = new TextDecoder()
+const decoder = new TextDecoder("utf-8", { fatal: true })
+
+// A malformed answer must not turn into a different, valid path or commit message.
+const decodeText = (bytes: Uint8Array) => Effect.try(() => decoder.decode(bytes))
+
+// Fetch may decode the body while retaining the encoded Content-Length.
+const fileSize = (headers: HttpClientResponse.HttpClientResponse["headers"]): number | undefined => {
+  const encoding = headers["content-encoding"]?.trim().toLowerCase()
+  const length = headers["content-length"]
+  if (encoding !== undefined && encoding !== "identity") return undefined
+  return length !== undefined && /^\d+$/.test(length) ? Number(length) : undefined
+}
+
+const invalidFile = (status: number) =>
+  new CodeStorageError({ operation: "readFile", code: "invalid_response", status })
 
 /**
  * Whether a repository name can be put in a URL as itself: well-formed UTF-16,
@@ -690,30 +721,41 @@ const FilesJson = Schema.fromJsonString(Schema.Struct({
   has_more: Schema.Boolean,
   next_cursor: Schema.optional(Schema.String)
 }))
+const ObjectId = Schema.String.check(Schema.isPattern(/^(?!0+$)(?:[0-9a-f]{40}|[0-9a-f]{64})$/))
+
+// Require a zoned timestamp. Check the calendar separately since Date.parse normalizes e.g. February 30.
+const Timestamp = Schema.String.check(Schema.makeFilter((value: string) => {
+  const match = /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i
+    .exec(value)
+  if (match === null) return false
+  const day = new Date(`${match[1]}T00:00:00Z`)
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === match[1]
+}))
+
 const CommitsJson = Schema.fromJsonString(Schema.Struct({
   commits: Schema.Array(Schema.Struct({
-    sha: Schema.String,
-    parent_shas: Schema.Array(Schema.String),
+    sha: ObjectId,
+    parent_shas: Schema.Array(ObjectId),
     message: Schema.String,
     author_name: Schema.String,
     author_email: Schema.String,
-    date: Schema.String
+    date: Timestamp
   })),
   has_more: Schema.Boolean,
   next_cursor: Schema.optional(Schema.String)
 }))
 
 const BranchesJson = Schema.fromJsonString(Schema.Struct({
-  branches: Schema.Array(Schema.Struct({ name: Schema.String, head_sha: Schema.String, created_at: Schema.String })),
+  branches: Schema.Array(Schema.Struct({ name: Schema.String, head_sha: ObjectId, created_at: Timestamp })),
   has_more: Schema.Boolean,
   next_cursor: Schema.optional(Schema.String)
 }))
 const CreatedBranchJson = Schema.fromJsonString(Schema.Struct({
   target_branch: Schema.String,
-  commit_sha: Schema.optional(Schema.String)
+  commit_sha: Schema.optional(ObjectId)
 }))
 const TagsJson = Schema.fromJsonString(Schema.Struct({
-  tags: Schema.Array(Schema.Struct({ name: Schema.String, sha: Schema.String })),
+  tags: Schema.Array(Schema.Struct({ name: Schema.String, sha: ObjectId })),
   has_more: Schema.Boolean,
   next_cursor: Schema.optional(Schema.String)
 }))
@@ -742,7 +784,9 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
     const failure = (operation: Operation, response: HttpClientResponse.HttpClientResponse) =>
       Effect.gen(function*() {
         const body = yield* read(operation, response, maxProblemBytes).pipe(
-          Effect.map(({ bytes, truncated }) => (truncated ? undefined : problemCode(decoder.decode(bytes)))),
+          Effect.flatMap(({ bytes, truncated }) =>
+            truncated ? Effect.succeed(undefined) : decodeText(bytes).pipe(Effect.map(problemCode))
+          ),
           Effect.orElseSucceed(() => undefined)
         )
         const now = yield* Clock.currentTimeMillis
@@ -773,7 +817,7 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
           issuedAt: Math.floor(now / 1000),
           ttlSeconds: tokenTtlSeconds
         })
-        const response = yield* client.execute(HttpClientRequest.bearerToken(request, Redacted.make(token))).pipe(
+        const response = yield* execute(client, HttpClientRequest.bearerToken(request, Redacted.make(token))).pipe(
           withoutRedirects,
           Effect.mapError(() => new CodeStorageError({ operation, code: "transport" }))
         )
@@ -799,7 +843,8 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
         Effect.flatMap(({ bytes, truncated }) =>
           truncated ?
             Effect.fail(new CodeStorageError({ operation, code: "invalid_response", status: response.status })) :
-            Schema.decodeUnknownEffect(schema)(decoder.decode(bytes)).pipe(
+            decodeText(bytes).pipe(
+              Effect.flatMap(Schema.decodeUnknownEffect(schema)),
               Effect.map((body) => ({ body, bytesRead: bytes.length })),
               Effect.mapError(() =>
                 new CodeStorageError({ operation, code: "invalid_response", status: response.status })
@@ -811,11 +856,12 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
     const nextCursor = (
       operation: Operation,
       status: number,
-      page: { readonly has_more: boolean; readonly next_cursor?: string | undefined }
+      page: { readonly has_more: boolean; readonly next_cursor?: string | undefined },
+      requested: string | undefined
     ) =>
       !page.has_more ?
         Effect.succeed(undefined) :
-        page.next_cursor === undefined ?
+        page.next_cursor === undefined || page.next_cursor === requested ?
         Effect.fail(new CodeStorageError({ operation, code: "invalid_response", status })) :
         Effect.succeed(page.next_cursor)
 
@@ -823,10 +869,11 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
      * One span and one count per call; the span names only the repository. A malformed repository name fails
      * `invalid_argument` here, before a token is signed or a request sent.
      */
-    const observe = <A>(operation: Operation, repo: string, effect: Effect.Effect<A, CodeStorageError>) =>
+    const observe = <A>(operation: Operation, repo: string, effect: Effect.Effect<A, CodeStorageError, Scope.Scope>) =>
       Effect.suspend(() =>
         validRepo(repo) ? effect : Effect.fail(new CodeStorageError({ operation, code: "invalid_argument" }))
       ).pipe(
+        Effect.scoped,
         Effect.onExit((exit) =>
           Metric.update(
             Metric.withAttributes(requests, {
@@ -849,6 +896,21 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
       Object.fromEntries(
         Object.entries(entries).flatMap(([name, value]) => (value === undefined ? [] : [[name, String(value)]]))
       )
+
+    const fileResponse = (repo: string, options: Omit<ReadFileOptions, "maxBytes">) =>
+      Effect.gen(function*() {
+        const request = HttpClientRequest.get(url(repo, "/file")).pipe(HttpClientRequest.setUrlParams(params({
+          path: options.path,
+          ref: options.ref,
+          ephemeral: options.namespace === undefined ? undefined : options.namespace === "ephemeral"
+        })))
+        const response = yield* send("readFile", repo, ["git:read"], request)
+        // Neither file operation requests a range. A fragment is never a complete cache entry or download.
+        if (response.status !== 200 || response.headers["content-range"] !== undefined) {
+          return yield* invalidFile(response.status)
+        }
+        return response
+      })
 
     const gitBase = (credentials.gitUrl ?? `https://${credentials.org}.code.storage`).replace(/\/+$/, "")
 
@@ -961,7 +1023,7 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
               ref: page.ref,
               paths: page.paths,
               entries: page.entries,
-              nextCursor: yield* nextCursor("listFiles", response.status, page),
+              nextCursor: yield* nextCursor("listFiles", response.status, page, options.cursor),
               bytesRead
             }
           })
@@ -975,18 +1037,9 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
             if (!isReadLimit(options.maxBytes)) {
               return yield* new CodeStorageError({ operation: "readFile", code: "invalid_argument" })
             }
-            const request = HttpClientRequest.get(url(repo, "/file")).pipe(
-              HttpClientRequest.setUrlParams(
-                params({
-                  path: options.path,
-                  ref: options.ref,
-                  ephemeral: options.namespace === undefined ? undefined : options.namespace === "ephemeral"
-                })
-              )
-            )
-            const response = yield* send("readFile", repo, ["git:read"], request)
-            const declared = Number(response.headers["content-length"] ?? Number.NaN)
-            if (declared > options.maxBytes) {
+            const response = yield* fileResponse(repo, options)
+            const declared = fileSize(response.headers)
+            if (declared !== undefined && declared > options.maxBytes) {
               return yield* new CodeStorageError({
                 operation: "readFile",
                 code: "too_large",
@@ -1002,6 +1055,7 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
             if (truncated) {
               return yield* new CodeStorageError({ operation: "readFile", code: "too_large", status: response.status })
             }
+            if (declared !== undefined && declared !== bytes.length) return yield* invalidFile(response.status)
             return { bytes, blobSha: response.headers["x-blob-sha"] }
           })
         ),
@@ -1011,22 +1065,40 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
           "readFile",
           repo,
           Effect.gen(function*() {
-            const request = HttpClientRequest.get(url(repo, "/file")).pipe(HttpClientRequest.setUrlParams(params({
-              path: options.path,
-              ref: options.ref,
-              ephemeral: options.namespace === undefined ? undefined : options.namespace === "ephemeral"
-            })))
-            const response = yield* send("readFile", repo, ["git:read"], request)
+            const context = yield* Effect.context<never>()
+            const response = yield* openStream(fileResponse(repo, options))
+            const declared = fileSize(response.headers)
+            const bytes = Metric.withAttributes(bytesRead, { operation: "readFile" })
             return {
               blobSha: response.headers["x-blob-sha"],
-              stream: response.stream.pipe(
-                Stream.tap((chunk) =>
-                  Metric.update(Metric.withAttributes(bytesRead, { operation: "readFile" }), chunk.length)
-                ),
-                Stream.mapError(() =>
-                  new CodeStorageError({ operation: "readFile", code: "transport", status: response.status })
+              stream: Stream.suspend(() => {
+                // A downstream take can succeed without reaching EOF. Only the end marker proves completion.
+                let outcome = "cancelled"
+                let received = 0
+                return response.stream.pipe(
+                  Stream.tap((chunk) => {
+                    received += chunk.length
+                    return Metric.update(bytes, chunk.length).pipe(Effect.provideContext(context))
+                  }),
+                  Stream.mapError(() => {
+                    outcome = "transport"
+                    return new CodeStorageError({ operation: "readFile", code: "transport", status: response.status })
+                  }),
+                  Stream.concat(Stream.suspend(() => {
+                    if (declared !== undefined && received !== declared) {
+                      outcome = "invalid_response"
+                      return Stream.fail(invalidFile(response.status))
+                    }
+                    outcome = "ok"
+                    return Stream.empty
+                  })),
+                  Stream.onExit(() =>
+                    Metric.update(Metric.withAttributes(fileTransfers, { outcome }), 1).pipe(
+                      Effect.provideContext(context)
+                    )
+                  )
                 )
-              )
+              })
             }
           })
         ),
@@ -1056,7 +1128,7 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
                 authorEmail: commit.author_email,
                 date: commit.date
               })),
-              nextCursor: yield* nextCursor("listCommits", response.status, page),
+              nextCursor: yield* nextCursor("listCommits", response.status, page, options.cursor),
               bytesRead
             }
           })
@@ -1084,7 +1156,7 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
                 sha: branch.head_sha,
                 createdAt: branch.created_at
               })),
-              nextCursor: yield* nextCursor("listBranches", response.status, page),
+              nextCursor: yield* nextCursor("listBranches", response.status, page, options.cursor),
               bytesRead
             }
           })
@@ -1102,7 +1174,7 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
             const { body: page, bytesRead } = yield* readJson("listTags", response, TagsJson)
             return {
               tags: page.tags.map((tag) => ({ name: tag.name, sha: tag.sha })),
-              nextCursor: yield* nextCursor("listTags", response.status, page),
+              nextCursor: yield* nextCursor("listTags", response.status, page, options.cursor),
               bytesRead
             }
           })
