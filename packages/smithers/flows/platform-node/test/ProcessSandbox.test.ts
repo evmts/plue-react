@@ -1534,6 +1534,20 @@ describe("wrap and environment", () => {
 })
 
 describe("diagnose", () => {
+  it("ignores quoted error codes from a printed program and retains the actual file error", () => {
+    const plan = planned(linux)
+    const source = [
+      "answer({ code: error.code === \"ENOENT\" ? 127 : 126, signal: null }); child.on(\"exit\", finish)",
+      "if (error.code === \"EACCES\" || error.code === \"EPERM\") log(\"denied\")",
+      "if (code === 'EROFS') log('read only')"
+    ].join("\n")
+    expect(ProcessSandbox.diagnose(plan, source)).toBeUndefined()
+    const actual = "Error: ENOENT: no such file or directory, open 'missing file.txt'"
+    const note = ProcessSandbox.diagnose(plan, source + "\n" + actual)
+    expect(note).toContain("sandbox: pkg/missing file.txt is outside the declared read set")
+    expect(note).toBe(ProcessSandbox.diagnose(plan, actual))
+  })
+
   it.each(["mkdir: notes: Operation not permitted", "touch: notes: Permission denied"])(
     "classifies write-tool denials: %s",
     (message) => {

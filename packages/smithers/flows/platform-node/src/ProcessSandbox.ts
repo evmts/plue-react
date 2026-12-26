@@ -2207,8 +2207,10 @@ const denialPatterns: ReadonlyArray<{ readonly pattern: RegExp; readonly write: 
     write: true
   },
 
-  { pattern: /\b(?:EACCES|EPERM|ENOENT)\b[^'"\n]*['"]([^'"\n]+)['"]/g, write: false },
-  { pattern: /\bEROFS\b[^'"\n]*['"]([^'"\n]+)['"]/g, write: true },
+  // A printed program can compare error.code with "ENOENT". Its closing
+  // quote must not open a path that consumes the rest of the program.
+  { pattern: /\b(?:EACCES|EPERM|ENOENT)\b(?!['"])[^'"\n]*['"]([^'"\n]+)['"]/g, write: false },
+  { pattern: /\bEROFS\b(?!['"])[^'"\n]*['"]([^'"\n]+)['"]/g, write: true },
   {
     pattern:
       /(?:^|[\s:])((?:\/|\.{0,2}\/?)[^\s:'"]+): (?:Operation not permitted|Permission denied|No such file or directory|Directory nonexistent|Not a directory)/gm,
