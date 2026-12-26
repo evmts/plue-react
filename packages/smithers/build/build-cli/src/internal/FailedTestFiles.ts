@@ -73,9 +73,10 @@ export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stder
   // must match a failure on its own pipe, including after output folding.
   const pipes = { stdout: make(), stderr: make() }
   let frame: string | undefined
+  let discardedCase: { backend: "sqlite" | "postgres"; index: number; total: number } | undefined
   for (const [stream, line] of output) {
     const row = line.trim()
-    const matrix = /^(?:AggregateError: )?Storage matrix failed \((?:postgres|sqlite)\) — /.exec(row)
+    const matrix = /^(?:AggregateError: )?Storage matrix failed \((postgres|sqlite)\) — /.exec(row)
     const start = matrix?.[0] ?? (row.startsWith(omittedPrefix) ? omittedPrefix : undefined)
     if (start === undefined) {
       files.add(line)
@@ -93,16 +94,33 @@ export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stder
       }
       continue
     }
-    const list = row.slice(start.length).split(" · ", 1)[0]!.replace(/ \(\+\d+ more\)$/, "")
+    const [paths, detail] = row.slice(start.length).split(" · ", 2)
+    const list = paths!.replace(/ \(\+\d+ more\)$/, "")
     for (const name of list.split(", ")) {
       files.addPath(name)
       if (frame === undefined) pipes[stream].addPath(name)
+    }
+    // The storage runner numbers the files in this row, independently of
+    // Vitest output on either pipe. Only associate its first case when the
+    // corresponding path is the one that will supply the portable key.
+    const backend = matrix?.[1]
+    if (
+      !discardedCase && (backend === "postgres" || backend === "sqlite") && detail &&
+      list.split(", ", 1)[0] === files.first()
+    ) {
+      const position =
+        /^file 1 case ([1-9]\d{0,5}) of ([1-9]\d{0,5}) \((?:assertion|timeout|failure)(?:, \d{1,8}ms)?\)(?:, |$)/
+          .exec(detail)
+      if (position && Number(position[1]) <= Number(position[2])) {
+        discardedCase = { backend, index: Number(position[1]), total: Number(position[2]) }
+      }
     }
   }
   // Never put a tool-provided path or test title in a portable receipt.
   const first = files.first()
   return {
     summary: files.summary(),
+    ...(discardedCase === undefined ? {} : { discardedCase }),
     ...(frame === undefined ? {} : { frame }),
     key: first === undefined ? undefined : createHash("sha256").update(first).digest("hex")
   }

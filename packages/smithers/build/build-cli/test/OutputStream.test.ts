@@ -385,6 +385,33 @@ describe("bounded live subprocess output", () => {
     expect(lines.at(-1)).toBe("last\n")
   })
 
+  it("keeps only a bounded storage case tied to the first failed test file", () => {
+    const file = "test/Workspace.test.ts"
+    const header = "AggregateError: Storage matrix failed (sqlite) — " + file + ", test/B.test.ts · "
+    const read = (detail: string) => FailedTestFiles.attemptDetails([["stderr", header + detail]])
+    const report = read("file 1 case 63 of 98 (failure, 342ms), file 2 case 1 of 3 (timeout)")
+    expect(report.discardedCase).toEqual({ backend: "sqlite", index: 63, total: 98 })
+    expect(report.key).toBe(createHash("sha256").update(file).digest("hex"))
+    const first = "file 1 case 1 of 1 (assertion)"
+    const other = header.replace("sqlite", "postgres") + first
+    expect(FailedTestFiles.attemptDetails([["stderr", other]]).discardedCase)
+      .toEqual({ backend: "postgres", index: 1, total: 1 })
+    for (
+      const detail of [
+        "file 1 case 9 of 8 (failure)",
+        "file 1 case 0 of 2 (failure)",
+        "file 2 case 3 of 5 (failure)",
+        "file 1 case 1 of 1000000 (timeout)",
+        "file 1 case 1 of 1 (private title)",
+        first + " junk"
+      ]
+    ) expect(read(detail).discardedCase).toBeUndefined()
+    for (const line of [other, other.replace(file, "../bad.test.ts")]) {
+      const result = FailedTestFiles.attemptDetails([["stdout", "FAIL test/Other.test.ts > first"], ["stderr", line]])
+      expect(result.discardedCase).toBeUndefined()
+    }
+  })
+
   it("limits discarded attempts to distinct relative test paths from the head, omitted middle and tail", () => {
     const lines: Array<readonly ["stdout" | "stderr", string]> = []
     const observer = OutputStream.make({

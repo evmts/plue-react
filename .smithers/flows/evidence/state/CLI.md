@@ -628,7 +628,13 @@ other files and retries. The runner emits only a `failedTestKey` fingerprint
 from the final Vitest attempt. Older results can lack that fingerprint.
 
 When a retry passes, read `discardedTests` for regular targets and
-`discardedGroups` for batches.
+`discardedGroups` for batches. With a budget, `slowRetry` identifies the
+longest over-budget regular target with a verified retry file. Compare
+`targetMs` for the whole target with `ms` for its discarded attempt.
+A short failure can force a long rerun. The optional `matrix` field gives
+the database and one-based case position from the storage test report.
+Older receipts can identify the file without a case number.
+
 A suffix like `#test/First.test.ts` names the batch. The failing file might
 be different. Each group example includes the verified repository-relative
 `file`, zero-based `shard` and `ms` spent on the discarded group as a whole.

@@ -1038,7 +1038,7 @@ const executeWith = (
     const notGreen = new Set<string>()
     /** Label → why its run found that its green result could not be stored. */
     const unstoredReasons = new Map<string, string>()
-    const discardedTests = new Map<string, string>()
+    const discardedTests = new Map<string, Pick<Executor.TargetReport, "discardedTestKey" | "discardedCase">>()
     const slowTests = new Map<string, { readonly key: string; readonly ms: number }>()
     /** Label → what a stored result's run read that is no longer the same, where that is why the target ran again. */
     const unreusedReasons = new Map<string, string>()
@@ -2777,8 +2777,13 @@ const executeWith = (
           // the line limit of the live view, with the sandbox's reading of it.
           const failure = Executor.describeFailure(Cause.squash(attempt.cause))
           const denied = CacheEvidence.deniedLines(failure)
-          const { frame, key, summary: files } = FailedTestFiles.attemptDetails(buffered)
-          if (key !== undefined) discardedTests.set(node.label, key)
+          const { discardedCase, frame, key, summary: files } = FailedTestFiles.attemptDetails(buffered)
+          if (key !== undefined) {
+            discardedTests.set(node.label, {
+              discardedTestKey: key,
+              ...(discardedCase === undefined ? {} : { discardedCase })
+            })
+          }
           yield* joined(() =>
             CacheEvidence.rememberFailedAttempt(root, cacheDirectory, identity, writer, {
               label: node.label,
@@ -2791,6 +2796,9 @@ const executeWith = (
             failedConfined,
             (denied.length === 0 ? "" : `: ${denied.join("; ")}`) +
               (files ? `; failed test files in discarded attempt: ${files}` : "") +
+              (discardedCase
+                ? `; ${discardedCase.backend} case ${discardedCase.index} of ${discardedCase.total}`
+                : "") +
               (frame ? `; first discarded test frame: ${frame}` : "") +
               `; the confined run's output is in ${evidencePath}`
           )
@@ -7635,7 +7643,7 @@ const executeWith = (
         // its row.
         const notStored = outcome.status === "ran" ? unstoredReasons.get(label) : undefined
         const slowestTest = slowTests.get(label)
-        const discardedTestKey = notStored === failedConfined ? discardedTests.get(label) : undefined
+        const discarded = notStored === failedConfined ? discardedTests.get(label) : undefined
         const reason = outcome.status === "ran"
           ? notStored ?? (refreshedNodes.get(label) ?? node).uncachedBecause
           : undefined
@@ -7652,7 +7660,7 @@ const executeWith = (
           ...(outcome.status === "failed" && outcome.failedTestKey !== undefined
             ? { failedTestKey: outcome.failedTestKey }
             : {}),
-          ...(discardedTestKey === undefined ? {} : { discardedTestKey }),
+          ...discarded,
           ...(slowestTest === undefined ? {} : { slowestTest }),
           ...(rightsLost.has(label) ? { rights: rightsLost.get(label) } : {}),
           ...(unreusedReasons.has(label) ? { notReused: unreusedReasons.get(label) } : {}),

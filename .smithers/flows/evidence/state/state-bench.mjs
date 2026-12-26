@@ -18,6 +18,7 @@ const ttlMs = 60_000
 const samples = 40
 const budgetMs = { cold: 60_000, warm: 30_000 }
 const cases = [
+  { name: 'storage retry case', verdict: 'verified', status: 'pass' },
   { name: 'grouped retry attribution', verdict: 'verified', status: 'pass' },
   { name: 'matching failures in replay', verdict: 'blocked', status: 'fail' },
   { name: 'cancelled pushes without jobs', verdict: 'blocked', status: 'fail' },
@@ -48,6 +49,24 @@ function trial(scenario) {
     const good = { at, status: 'pass', detail: id, subject: scenario.name === 'missing CLI alias' ? '1.0.0' : 'revision-a' }
     if (i > 0) return good
     switch (scenario.name) {
+      case 'storage retry case': {
+        const key = 'c'.repeat(64)
+        const reason = 'it passed, but failed when confined to its declared inputs'
+        const report = {
+          version: 1, ok: true, shard: { index: 0, count: 1 },
+          counts: { ran: 1, failed: 0, hit: 0, skipped: 0 }, notStored: [{ reason, count: 1 }],
+          results: [{
+            label: '//pkg:test', status: 'ran', durationMs: 700000, notStored: reason, discardedTestKey: key,
+            discardedCase: { backend: 'postgres', index: 5, total: 8 }, parts: { ms: { failedConfinement: 1400 } }
+          }]
+        }
+        const summary = workspaceResults(1, [{ index: 0, report }], new Map(), {
+          testFiles: new Map([['pkg', new Map([[key, 'test/Storage.test.ts']])]]), budgetMs: 300000
+        })
+        const retry = summary?.slowRetry
+        if (!retry) return undefined
+        return { ...good, detail: retry.file + ' · ' + retry.matrix + ' · ' + retry.ms + 'ms of ' + retry.targetMs + 'ms' }
+      }
       case 'grouped retry attribution': {
         const parent = '//pkg:test'
         const key = 'a'.repeat(64)
@@ -208,6 +227,9 @@ function trial(scenario) {
       assert.equal(evidence[0].references[2].label, 'Workflow age · 5 min')
       assert.equal(evidence[0].references[1].label, 'Running job · Linux · 4 min · Install · 3 min')
       assert.ok(evidence[0].references[1].url.endsWith('/job/3'))
+    }
+    if (scenario.name === 'storage retry case') {
+      assert.equal(evidence[0].detail, 'pkg/test/Storage.test.ts · postgres case 5 of 8 · 1400ms of 700000ms')
     }
     if (scenario.name === 'grouped retry attribution') {
       assert.equal(evidence[0].detail, 'pkg/test/Failed.test.ts · discarded group 4100ms · timed isolation 1/1')

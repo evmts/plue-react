@@ -15,6 +15,12 @@ it("reads legacy results, preserves cancelled outcomes and omits diagnostics", (
   const keyed = { ...row, discardedTestKey: "b".repeat(64) }
   expect(decode({ ok: true, counts, results: [keyed] }).results).toEqual([keyed])
   expect(Schema.is(Execution.Result)({ ...row, discardedTestKey: "test/raw.test.ts" })).toBe(false)
+  const discardedCase = { backend: "postgres", index: 1, total: 5 }
+  const matrix = { ...keyed, discardedCase }
+  expect(decode({ ok: true, counts, results: [matrix] }).results).toEqual([matrix])
+  for (const patch of [{ index: 0 }, { index: 6 }, { total: 1_000_000 }, { backend: "private" }]) {
+    expect(Schema.is(Execution.Result)({ ...keyed, discardedCase: { ...discardedCase, ...patch } })).toBe(false)
+  }
   const timed = { ...row, durationMs: 2000, slowestTest: { key: "a".repeat(64), ms: 1900 } }
   expect(decode({ ok: true, counts, results: [timed] }).results).toEqual([timed])
   for (const change of [{ key: "test/raw.test.ts" }, { ms: -1 }, { ms: 999 }, { ms: 1700.5 }, { ms: Infinity }]) {

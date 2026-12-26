@@ -250,6 +250,13 @@ export const Result = Schema.Struct({
   notStored: Schema.optionalKey(Schema.String),
   failedTestKey: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
   discardedTestKey: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
+  discardedCase: Schema.optionalKey(
+    Schema.Struct({
+      backend: Schema.Literals(["sqlite", "postgres"]),
+      index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+      total: Schema.Int.check(Schema.isLessThanOrEqualTo(999_999))
+    }).check(Schema.makeFilter((item) => item.index <= item.total, { expected: "a case within the reported file" }))
+  ),
   slowestTest: Schema.optionalKey(Schema.Struct({
     key: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
     ms: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1000), Schema.isLessThanOrEqualTo(999_999_999))

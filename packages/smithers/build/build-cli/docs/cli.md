@@ -190,6 +190,10 @@ the verdict. A remembered failure has no new test output to report.
 If a path was recognized, `discardedTestKey` is the lowercase hex SHA-256
 of the first such package-relative path (UTF-8 with forward slashes).
 Match it only against tests in the target package at the recorded revision.
+When the storage matrix identifies a case for that file, `discardedCase`
+adds the `backend` (`sqlite` or `postgres`), one-based `index` and `total`
+cases reported for the file. Use the same revision and backend when
+reproducing the failure. Case positions can change between revisions.
 This diagnostic identifies a reported file. It does not establish a cause
 or change the verdict. No path, assertion or title is copied into this field.
 

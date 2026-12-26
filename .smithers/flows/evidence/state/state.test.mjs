@@ -2180,6 +2180,30 @@ test('a final failure resolves only through the matching package and approved gr
   assert.deepEqual(read().failedTests, [])
 })
 
+test('a short discarded attempt still identifies the longest over-budget retry', () => {
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const key = 'd'.repeat(64)
+  const rows = [1, 2, 3, 4, 5].map(n => ({
+    label: '//pkg:test' + n, durationMs: 700000 / n, status: 'ran', notStored: reason, discardedTestKey: key,
+    parts: { ms: { failedConfinement: n * 1000 } }
+  }))
+  const part = shard(0, { results: rows, counts: { ran: 5, failed: 0, skipped: 0, hit: 0 },
+    notStored: [{ reason, count: 5 }] })
+  const testFiles = new Map([['pkg', new Map([[key, 'test/Storage.test.ts']])]])
+  const read = (budgetMs = 300000) => workspaceResults(2, [part], new Map(), { testFiles, budgetMs })
+  rows[0].discardedCase = { backend: 'sqlite', index: 4, total: 8, title: 'private' }
+  assert.deepEqual(read().discardedTests.map(r => r.ms), [5000, 4000, 3000, 2000])
+  assert.deepEqual(read().slowRetry, { name: 'target', shard: 0, file: 'pkg/test/Storage.test.ts',
+    ms: 1000, targetMs: 700000, matrix: 'sqlite case 4 of 8' })
+  assert.equal(read(700001).slowRetry, undefined)
+  for (const data of [{ backend: 'private' }, { index: 0 }, { total: 3 }, { total: 1000000 }, { index: 2.5 }]) {
+    rows[0].discardedCase = { backend: 'postgres', index: 4, total: 8, ...data }
+    assert.equal(read().slowRetry.matrix, undefined)
+  }
+  delete rows[0].parts
+  assert.equal(read(400000).slowRetry, undefined)
+})
+
 test('discarded test names come only from the recorded package and measured retry', () => {
   const reason = 'it passed, but failed when confined to its declared inputs'
   const key = 'b'.repeat(64)

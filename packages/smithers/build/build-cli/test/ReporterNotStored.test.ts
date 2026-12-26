@@ -57,10 +57,13 @@ describe("the count of results not stored", () => {
       ...stored.results[0]!,
       notStored: "it passed, but failed when confined to its declared inputs",
       parts: { ms: { failedConfinement: 2 } },
-      discardedTestKey
+      discardedTestKey,
+      discardedCase: { backend: "sqlite" as const, index: 2, total: 9, extra: "private" }
     }
     const receipt = receiptOf({ ...stored, results: [row, ...stored.results.slice(1)] })
     expect(receipt.results[0]?.discardedTestKey).toBe(discardedTestKey)
+    expect(receipt.results[0]?.discardedCase).toEqual({ backend: "sqlite", index: 2, total: 9 })
+    expect(receipt.results[1]).not.toHaveProperty("discardedCase")
     expect(receipt.results[1]).not.toHaveProperty("discardedTestKey")
   })
 

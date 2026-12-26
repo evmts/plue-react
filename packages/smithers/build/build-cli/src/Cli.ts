@@ -1540,6 +1540,7 @@ export const receiptOf = (
       notStored,
       failedTestKey,
       discardedTestKey,
+      discardedCase,
       slowestTest,
       notReused,
       parts,
@@ -1557,6 +1558,9 @@ export const receiptOf = (
     ...(notStored === undefined ? {} : { notStored }),
     ...(status === "failed" && failedTestKey !== undefined ? { failedTestKey } : {}),
     ...(discardedTestKey === undefined ? {} : { discardedTestKey }),
+    ...(discardedTestKey !== undefined && discardedCase !== undefined && status === "ran"
+      ? { discardedCase: { backend: discardedCase.backend, index: discardedCase.index, total: discardedCase.total } }
+      : {}),
     ...(slowestTest === undefined ? {} : { slowestTest: { key: slowestTest.key, ms: slowestTest.ms } }),
     ...(notReused === undefined ? {} : { notReused }),
     ...(parts === undefined ? {} : { parts: timing(parts) }),

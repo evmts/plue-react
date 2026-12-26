@@ -65,7 +65,9 @@ export function workspaceResults(
   const failures: Array<Sample> = []
   const failedShards: Array<{ shard: number; count: number; examples: Array<Sample> }> = []
   const failedAttempts: Array<Sample> = []
-  const discardedTests: Array<Sample & { file: string }> = []
+  type Retry = Sample & { file: string; matrix?: string }
+  const discardedTests: Array<Retry> = []
+  let slowRetry: Retry & { targetMs: number } | undefined
   type Group = { file: string; ms: number; shard: number }
   const failedTests: Array<Group> = []
   const slowTests: Array<Group> = []
@@ -174,8 +176,10 @@ export function workspaceResults(
       // File times are rounded to milliseconds. A discarded attempt cannot
       // contribute time to a file measured during the final attempt.
       const sample = row.slowestTest
-      if (object(sample) && duration(sample.ms) && Number.isInteger(sample.ms) && sample.ms >= 1000 &&
-        sample.ms <= row.durationMs - (duration(timing) ? timing : 0) + 1) {
+      if (
+        object(sample) && duration(sample.ms) && Number.isInteger(sample.ms) && sample.ms >= 1000 &&
+        sample.ms <= row.durationMs - (duration(timing) ? timing : 0) + 1
+      ) {
         const file = resolveTest(row.label, sample.key)
         if (file) rankGroup(slowTests, { file, shard: index, ms: sample.ms })
       }
@@ -205,7 +209,24 @@ export function workspaceResults(
           const file = resolveTest(row.label, row.discardedTestKey)
           if (file) {
             if (row.label.includes("#")) rankGroup(discardedGroups, { file, shard: index, ms })
-            else rank(discardedTests, { ...sample, file })
+            else {
+              const retry: Retry = { ...sample, file }
+              const item = row.discardedCase
+              if (
+                object(item) && (item.backend === "sqlite" || item.backend === "postgres") &&
+                typeof item.index === "number" && Number.isInteger(item.index) && item.index > 0 &&
+                typeof item.total === "number" && Number.isInteger(item.total) &&
+                item.index <= item.total && item.total <= 999999
+              ) retry.matrix = item.backend + " case " + item.index + " of " + item.total
+              rank(discardedTests, retry)
+              // A short discarded attempt can prevent reuse of a long passing
+              // target. Rank by total time separately from the discarded time.
+              if (
+                budgetMs !== undefined && row.durationMs >= budgetMs &&
+                (!slowRetry || row.durationMs > slowRetry.targetMs ||
+                  (row.durationMs === slowRetry.targetMs && compare(retry, slowRetry) < 0))
+              ) slowRetry = { ...retry, targetMs: row.durationMs }
+            }
           }
         }
         confined++
@@ -356,6 +377,7 @@ export function workspaceResults(
     failedTests,
     slowTests,
     discardedTests,
+    ...(slowRetry ? { slowRetry } : {}),
     discardedGroups,
     failedShards: failedShards.sort((a, b) => a.shard - b.shard),
     failures
