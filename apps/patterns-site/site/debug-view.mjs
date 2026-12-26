@@ -76,7 +76,16 @@ export function mountDebug({ ctx, debug, timeline, panel, showPanel, closePanel,
     schedule()
   })
 
-  document.querySelector("#playback").addEventListener("close", () => {
+  const playback = document.querySelector("#playback")
+  // Closing the sheet moves the timeline before the deferred close event.
+  // Fit the restored canvas before the first frame can hide the last step.
+  new MutationObserver(() => {
+    if (active && !playback.open && matchMedia("(max-width: 760px)").matches) {
+      canvasHeight()
+      ctx.fit()
+    }
+  }).observe(playback, { attributeFilter: ["open"] })
+  playback.addEventListener("close", () => {
     if (!active) return
     render()
     find("[data-start]").focus({ preventScroll: true })

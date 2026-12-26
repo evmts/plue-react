@@ -156,12 +156,22 @@ for (const [width, height] of [[1366, 768], [1024, 400], [800, 560], [844, 390],
     const page = await open(t, width, height)
     await press(page, "#new-flow")
     await press(page, ".tools [data-action=guide]")
-    for (const selector of ["#search", "#guide [data-action=close]", "[data-filter=all]", "[data-topic=all]", "[data-trigger=all]"]) {
+    for (const selector of ["#search", "#guide [data-action=close]", "[data-filter=all]"]) {
       assert.ok(await hit(page, selector), selector + " is reachable on open")
+    }
+    const compact = await page.isVisible("#filter-toggle")
+    if (compact) {
+      assert.ok(await page.isHidden("#facets"))
+      await press(page, "#filter-toggle")
+    }
+    for (const selector of ["[data-topic=all]", "[data-trigger=all]"]) {
+      if (compact) await page.locator(selector).scrollIntoViewIfNeeded()
+      assert.ok(await hit(page, selector), selector + " is reachable in the panel")
     }
     const clipped = await page.locator("#guide .pills, #guide .filters").evaluateAll(rows =>
       rows.filter(row => row.scrollWidth > row.clientWidth).map(row => row.lastElementChild.textContent))
     assert.deepEqual(clipped, [], "all filters are reachable without sideways scrolling")
+    if (compact) await press(page, "#filter-toggle")
     const box = await page.locator("#guide").boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 20)
     await page.mouse.wheel(0, 900)
@@ -279,6 +289,10 @@ test("short screens keep every filter reachable from the keyboard",async t => {
   await press(page, ".tools [data-action=guide]")
   const count = await page.locator("#guide :is(.filter, .pills button)").count()
   assert.ok(count > 10)
+  await page.keyboard.press("Tab")
+  assert.ok(await page.locator("#filter-toggle").evaluate(el => el === document.activeElement))
+  await page.keyboard.press("Enter")
+  assert.ok(await page.isVisible("#facets"))
   for (let i = 0; i < count; i++) {
     await page.keyboard.press("Tab")
     const seen = await page.evaluate(() => {
@@ -290,6 +304,11 @@ test("short screens keep every filter reachable from the keyboard",async t => {
   }
   await page.keyboard.press("Enter")
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-pressed")), "true")
+  await page.keyboard.press("Tab")
+  assert.ok(await hit(page, "#show-results"))
+  await page.keyboard.press("Enter")
+  assert.ok(await page.isHidden("#facets"))
+  assert.ok(await page.evaluate(() => document.activeElement.matches(".card [data-pattern=open]")))
 })
 
 test("closing a command dialog returns keyboard focus to its menu button", async t => {
