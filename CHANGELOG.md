@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-484 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+487 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** mirror grouped release tests in the local runner ([e1415f2ee8](https://github.com/smithersai/smithers/commit/e1415f2ee899c5d3084917c5a5bf30e0bd804308))
 - **build-cli:** keep stream types portable and record reviewed retry diagnostics ([91bc85da0d](https://github.com/smithersai/smithers/commit/91bc85da0d18e6ecd07efd5be75d5c1a0cfbe026))
 - **build-cli:** preserve unread cache responses and infer the stream reader across Node and Bun ([11474812c8](https://github.com/smithersai/smithers/commit/11474812c82d40f4ec5305c113d88481481d4ac8))
 - **cli:** synchronize runner restart checks on the persisted agent session ([ba524ebfb8](https://github.com/smithersai/smithers/commit/ba524ebfb86a75c0971313f2e4ec5b338121acf3))
@@ -257,6 +258,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** stage the release CLI once for native warm-start replays ([8f95562e85](https://github.com/smithersai/smithers/commit/8f95562e853f262969c50e92fdd21fd088c90cde))
+- **build:** skip unused toolchain scans on complete machine cache hits ([0ec8cf79b9](https://github.com/smithersai/smithers/commit/0ec8cf79b92e677d05423f4ee14571ec58a4caa0))
 - **targets:** reduce worker round trips in confined directory walks ([018c982b70](https://github.com/smithersai/smithers/commit/018c982b70cf3cf3e740f8c121275b45b988f46e))
 - **ci:** schedule eight release checks in one bounded Smithers plan ([a202263869](https://github.com/smithersai/smithers/commit/a202263869736eeebf557f57b3064441c701a8ba))
 - **build:** reduce path work in Git machine preflight ([542d140791](https://github.com/smithersai/smithers/commit/542d14079108f38be237ac1a9c9f3a1317295ee4))
