@@ -25,6 +25,9 @@ const standard = BuildAndCheckTypeScriptPackage({
   testData: [
     "package.json",
     "test/fixtures/*Journals.json",
+    // Vitest discovers the benchmark regression even though it lives in a nested package.
+    Smithers.file("//packages/smithers/agent/harness/benchmarks/swebench/lib/format-money.test.mjs"),
+    Smithers.file("//packages/smithers/agent/harness/benchmarks/swebench/lib/format-money.mjs"),
     // PackageConventions checks every shipped page. Calibration reads both committed JSON files.
     "README.md",
     "CHANGELOG.md",

@@ -85733,6 +85733,14 @@
         "exclude": []
       },
       {
+        "kind": "file",
+        "path": "packages/smithers/agent/harness/benchmarks/swebench/lib/format-money.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/harness/benchmarks/swebench/lib/format-money.mjs"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/smithers/agent/harness/README.md",
         "exclude": []
