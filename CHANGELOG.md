@@ -52,7 +52,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-463 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+465 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -79,6 +79,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** keep nested CLI replays runnable in confined Linux checks ([1f4defbb19](https://github.com/smithersai/smithers/commit/1f4defbb19f3723935e345df49022ef055587b2e))
 - **build-cli:** include fetch snapshots and CLI metadata in confined tests ([73f4db73d0](https://github.com/smithersai/smithers/commit/73f4db73d032a42f10a6a3ee62e018e76425e3e8))
 - **ci:** keep path reuse inside the existing history cache field ([54af4d5742](https://github.com/smithersai/smithers/commit/54af4d5742b271be3857af961240f724b3bd9307))
 - **ci:** honor stop while loading a saved benchmark ([878adcac2a](https://github.com/smithersai/smithers/commit/878adcac2ab72a7a32eab5ade916adafe2c13806))
@@ -239,6 +240,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **build:** index tracked paths only when a record asks for them ([a77391e459](https://github.com/smithersai/smithers/commit/a77391e459b17fa930e6e88ea04fe25065a0f430))
 - **cli:** overlap isolated quickstart checks within the CPU budget ([7b28be177b](https://github.com/smithersai/smithers/commit/7b28be177bfbf74d973b8cfc24abc429cf5928a1))
 - **build:** bound package discovery and reduce metadata overhead ([54556844d9](https://github.com/smithersai/smithers/commit/54556844d9ccc3d49d9fc64903a93119a98785f2))
 - **build:** load file digests without a second row array ([c69668438b](https://github.com/smithersai/smithers/commit/c69668438b88dcc30d4591fcb6b54f338fabd00c))
