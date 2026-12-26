@@ -1,14 +1,13 @@
 ---
 title: "Quickstart"
-description: "From install to a first API call and a durable GitHub comment posted by a flow."
+description: "From install to a first API call and a GitHub comment posted by an in-memory flow."
 sidebar:
   order: 1
 ---
 
 This tutorial takes you from an empty directory to two working results: an
 authenticated call to the GitHub API through `GitHubClient`, and a comment on
-an issue posted as a durable flow step, journaled so a restart replays the
-recorded result instead of posting twice. Each step below is TypeScript; the
+an issue posted by an in-memory flow. Each step below is TypeScript. The
 [VibeLang tab](#the-same-walkthrough-in-vibelang) runs steps 3 and 4 as Effect
 code.
 
@@ -68,12 +67,12 @@ failure rejects with an `IntegrationError` whose `reason` is machine-readable
 and whose `details` say whether another attempt may help;
 [troubleshooting](./troubleshooting.md) reads them.
 
-## 4. Post a comment as a durable flow step
+## 4. Post a comment from a flow
 
-A client call is an Effect. An action is the same call made a step of a
-durable flow: `CommentOnIssue.call(payload)` records a plan node, the engine
-journals the result, and a restart replays the journal instead of posting a
-second comment.
+`CommentOnIssue.call(payload)` records a step in the flow plan. The engine
+journals the result under the execution ID. This example uses
+`FlowEngine.layerMemory`, so the journal lasts only as long as the layer.
+Use a persistent engine to replay recorded results across restarts.
 
 ```ts
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
@@ -125,7 +124,8 @@ Three things in the wiring are load-bearing:
   first run wants. Production flows use a durable engine; see
   [the engine API](/api/engine).
 
-Run it:
+Run it once. Each invocation starts with an empty journal and can post
+another comment, even with the same `executionId`.
 
 ```bash
 node comment.ts

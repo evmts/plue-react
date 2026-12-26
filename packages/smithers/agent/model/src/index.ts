@@ -3,8 +3,9 @@
  * one side, protocol, endpoint, authentication and transport on the other.
  *
  * Modules are re-exported as namespaces, following `effect`'s index style,
- * so provider contracts and their constructors remain unambiguous. Every
- * namespace is also importable on its own subpath, `@smthrs/model/Route`.
+ * so provider contracts and their constructors remain unambiguous. Import
+ * `ModelProxy` from the root. The other namespaces also have subpaths such
+ * as `@smthrs/model/Route`.
  *
  * @since 0.1.0
  */

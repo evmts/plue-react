@@ -25,61 +25,53 @@ Model.stream ──POST ModelRequest──▶ ModelProxy.serve
 
 ## Serve from a Cloudflare Worker
 
-`ModelProxy.serve` is an Effect, not a request handler function: it reads the
-current `HttpServerRequest` and answers an `HttpServerResponse`. Alchemy runs a
-Worker's `fetch` Effect per request, so the handler drops in as is.
-`HostModel.layerConfig` from `@smthrs/model-host` picks the host's model and
-key from the Worker's bindings, and `prepare` hands it to the proxy:
+Set `CEREBRAS_API_KEY` as a Worker secret. The Worker handles `/api/chat`
+with `HttpEffect.toWebHandler`, which supplies the current HTTP request to
+`ModelProxy.serve`. The host picks the model, system prompt and parameters.
+Only the messages come from the caller. Before exposing this endpoint, check
+the caller's session as shown [below](#decide-what-the-caller-may-choose).
 
 ```ts
-import { ModelProxy, ModelRequest } from "@smthrs/model"
-import { HostModel } from "@smthrs/model-host"
-import * as Cloudflare from "alchemy/Cloudflare"
-import { Effect } from "effect"
-import { HttpServerRequest, HttpServerResponse } from "effect/http"
+import { ModelProxy, ModelRequest, RequestExecutor, Route } from "@smthrs/model"
+import { Effect, Redacted, Result } from "effect"
+import { FetchHttpClient, HttpEffect } from "effect/http"
 
-// Used when the CHAT_MODEL binding is unset.
-const DEFAULT_CHAT_MODEL = {
-  protocol: "openai-chat",
-  baseUrl: "https://api.cerebras.ai",
-  modelId: "qwen-3.8-27b",
-  credential: "CEREBRAS_API_KEY"
-}
+export default {
+  async fetch(request: Request, env: { CEREBRAS_API_KEY: string }) {
+    if (new URL(request.url).pathname !== "/api/chat") return new Response(null, { status: 404 })
 
-export default class ChatApi extends Cloudflare.Worker<ChatApi>()(
-  "ChatApi",
-  { main: "worker/ChatApi.ts", compatibility: { date: "2026-10-01", flags: ["enable_request_signal"] } },
-  Effect.gen(function*() {
-    const { model, modelId } = yield* HostModel
+    const route = Result.getOrThrow(Route.openaiChatCompatible({
+      id: "cerebras",
+      providerName: "cerebras",
+      baseUrl: "https://api.cerebras.ai",
+      apiKey: Redacted.make(env.CEREBRAS_API_KEY)
+    }))
+    const hosted = Route.toModel(route).pipe(
+      Effect.provide(RequestExecutor.layer),
+      Effect.provide(FetchHttpClient.layer)
+    )
     const chat = ModelProxy.serve({
-      prepare: (request) =>
-        Effect.succeed({
+      prepare: (incoming) =>
+        Effect.map(hosted, (model) => ({
           model,
           request: ModelRequest.ModelRequest.make({
-            modelId,
+            modelId: "qwen-3.8-27b",
             system: [ModelRequest.SystemPart.make({ text: "Answer briefly and plainly." })],
-            messages: request.messages,
+            messages: incoming.messages,
             tools: [],
             params: ModelRequest.GenerationParams.make({ reasoningEffort: "low" })
           })
-        }),
+        })),
       maxBodyBytes: 512 * 1024
     })
 
-    return {
-      fetch: Effect.gen(function*() {
-        const request = yield* HttpServerRequest.HttpServerRequest
-        if (request.url !== "/api/chat") return HttpServerResponse.empty({ status: 404 })
-        return yield* chat
-      })
-    }
-  }).pipe(Effect.provide(HostModel.layerConfig("CHAT_MODEL", DEFAULT_CHAT_MODEL)))
-) {}
+    return HttpEffect.toWebHandler(chat)(request)
+  }
+}
 ```
 
-The `enable_request_signal` flag lets the Worker see a browser that goes away,
-so a closed tab stops the provider call instead of paying for the rest of the
-answer.
+Set the `enable_request_signal` compatibility flag so the Worker can stop
+the provider call when the browser disconnects.
 
 ## Decide what the caller may choose
 
