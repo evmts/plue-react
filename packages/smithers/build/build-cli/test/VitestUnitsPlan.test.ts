@@ -724,6 +724,50 @@ describe.skipIf(process.platform === "win32")("PackageExec.plan Vitest file unit
     }
   })
 
+  it("budgets each coverage command independently when all paths together exceed 16 KiB", async () => {
+    const files = Array.from({ length: 96 }, (_, i) => `pkg/test/open-${"x".repeat(160)}-${i}.test.ts`)
+    expect(Buffer.byteLength(JSON.stringify(files))).toBeGreaterThan(16_384)
+    const fx = await makeFixture({
+      tests: [S.glob("test/open-*.test.ts")],
+      extraFiles: Object.fromEntries(files.map((file) => [file, "export const dir = process.cwd()\n"]))
+    })
+    const graph = await plan({
+      environment,
+      index: fx.index,
+      cacheDirectory: ".flows",
+      verb: "test",
+      patterns: ["//pkg:test"]
+    })
+    const merge = graph.nodes.get("//pkg:test")!
+    const units = merge.dependencies.filter((label) => label.includes("#")).map((label) => graph.nodes.get(label)!)
+    expect(units).toHaveLength(12)
+    const covered = units.flatMap(({ attrs }) => {
+      const { unitFile, additionalFiles } = attrs as { unitFile: string; additionalFiles: ReadonlyArray<string> }
+      return [unitFile, ...additionalFiles]
+    })
+    expect(covered.sort()).toEqual([...files].sort())
+    const blobs = units.map((unit) => (unit.attrs as { blobPath: string }).blobPath)
+    expect(new Set(blobs).size).toBe(units.length)
+    expect(merge.attrs).toMatchObject({ blobPaths: blobs })
+  })
+
+  it("keeps the whole suite if the merge would need an oversized list of blobs", async () => {
+    const files = Array.from({ length: 200 }, (_, i) => `pkg/test/closed-${i}.test.ts`)
+    const fx = await makeFixture({
+      tests: [S.glob("test/closed-*.test.ts")],
+      extraFiles: Object.fromEntries(files.map((file) => [file, "export const value = 42\n"]))
+    })
+    const graph = await plan({
+      environment,
+      index: fx.index,
+      cacheDirectory: ".flows",
+      verb: "test",
+      patterns: ["//pkg:test"]
+    })
+    expect(graph.nodes.get("//pkg:test")!.declaration).toBe(fx.testTarget)
+    expect([...graph.nodes.keys()].some((label) => label.includes("#"))).toBe(false)
+  })
+
   it("expands coverage: false into plain units plus a Suite root with no merge step", async () => {
     const fx = await makeFixture({
       coverage: false,
