@@ -223,14 +223,31 @@ export effect function refusals(
     // The copy keeps the repository's name, which a build can read, in a directory of its own: a repository named
     // `home` or `cache` is then never the directory Smithers build is given as its home or its cache.
     const copy = path.join(work, "repository", path.basename(root))
-    const commit = (try git(root, ["rev-parse", "--verify", "HEAD"])).trim()
-    const commonDir = path.resolve(root, (try git(root, ["rev-parse", "--git-common-dir"])).trim())
-    const objectFormat = runGit(root, root, ["rev-parse", "--show-object-format"]) catch () => ({
-      code: 1,
-      text: "",
-      diagnostic: ""
-    })
-    const format = objectFormat.code === 0 ? objectFormat.text.trim() : ""
+    // Resolve the copy's Git metadata in one process. Only the outer lines have fixed shapes:
+    // a linked worktree's common directory can itself contain newlines.
+    const metadata = effect {
+      const answer = runGit(root, root, [
+        "rev-parse", "--show-object-format", "--git-common-dir", "--verify", "HEAD"
+      ]) catch () => undefined
+      const fields = answer?.code === 0 ? answer.text.trimEnd().split("\n") : []
+      const formatName = fields[0]?.trim()
+      const head = fields.at(-1)?.trim()
+      if (fields.length >= 3 && (formatName === "sha1" || formatName === "sha256") && head !== undefined &&
+        /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) {
+        return { commit: head, commonDir: path.resolve(root, fields.slice(1, -1).join("\n").trim()), format: formatName }
+      }
+      // Preserve separate diagnostics and the default format on Git versions without the combined query.
+      const commit = (try git(root, ["rev-parse", "--verify", "HEAD"])).trim()
+      const commonDir = path.resolve(root, (try git(root, ["rev-parse", "--git-common-dir"])).trim())
+      const objectFormat = runGit(root, root, ["rev-parse", "--show-object-format"]) catch () => ({
+        code: 1,
+        text: "",
+        diagnostic: ""
+      })
+      const format = objectFormat.code === 0 ? objectFormat.text.trim() : ""
+      return { commit, commonDir, format }
+    }
+    const { commit, commonDir, format } = try metadata
     const initArgs = format !== "" && format !== "sha1"
       ? ["init", "--quiet", "--template=", `--object-format=${format}`, copy]
       : ["init", "--quiet", "--template=", copy]

@@ -143,6 +143,30 @@ describe("the jobs Smithers build refuses", { timeout: 600_000 }, () => {
     expect(git(root, "status", "--porcelain")).toBe("")
   })
 
+  it("reports a missing HEAD before asking the planner to run", async () => {
+    const root = temporary("apply-planned-unborn")
+    made.push(root)
+    git(root, "init", "--quiet", "--initial-branch=main")
+    const files = await generated(repository({ ".github/workflows/ci.yml": jobs }))
+    await expect(planWith(smthrs, root, files)).rejects.toMatchObject({
+      code: "command-failed",
+      message: expect.stringContaining("git rev-parse failed")
+    })
+  })
+
+  it("plans a detached worktree with a separate common directory", async () => {
+    const stage = temporary("apply-planned-linked")
+    made.push(stage)
+    const seed = join(stage, process.platform === "win32" ? "common directory" : "common\ndirectory")
+    const root = join(stage, "linked")
+    mkdirSync(seed)
+    git(seed, "init", "--quiet", "--initial-branch=main")
+    commit(seed, "base", { ".github/workflows/ci.yml": jobs })
+    git(seed, "worktree", "add", "--quiet", "--detach", root)
+    expect(await planWith(smthrs, root, await generated(root))).toEqual([])
+    expect(git(root, "status", "--porcelain")).toBe("")
+  })
+
   it(
     "are asked of a copy in a directory of its own, so a repository named home or cache plans as any other",
     async () => {
