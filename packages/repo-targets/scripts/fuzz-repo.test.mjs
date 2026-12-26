@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesS
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
+import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { callsHeader } from "../../smithers/build/build-cli/scripts/build-observe.mjs"
 import { ensureObserveCallsHeader, execAsync, outputLimit } from "./fuzz-repo.mjs"
@@ -123,16 +124,46 @@ test("keeps bounded tails and early native summaries for multiple loud children"
   }
 })
 
-test("applies a deadline to a subprocess that never exits", async () => {
+test("applies a deadline to a slow subprocess", async () => {
   const reply = await execAsync(
     process.execPath,
-    ["-e", "setInterval(() => {}, 1000)"],
+    ["-e", "setTimeout(() => {}, 5_000)"],
     process.cwd(),
     process.env,
     100
   )
   assert.equal(reply.code, 1)
   assert.equal(reply.diagnostic, "Timed out after 100ms")
+})
+
+test("kills a worker that ignores SIGTERM after its launcher exits on timeout", {
+  skip: process.platform === "win32",
+  timeout: 10_000
+}, async (t) => {
+  const { root } = fixture(t)
+  const marker = join(root, "worker.txt")
+  writeFileSync(marker, "waiting for SIGTERM")
+  // The worker shares the process group but keeps neither launcher pipe open.
+  // Even with a broken runner it exits on its own after writing the final marker.
+  writeFileSync(join(root, "worker.mjs"), `
+import { writeFileSync } from "node:fs"
+process.on("SIGTERM", () => {
+  setTimeout(() => writeFileSync("worker.txt", "in grace period"), 100)
+})
+setTimeout(() => writeFileSync("worker.txt", "survived"), 4_000)
+`)
+  const launcher = `
+    process.on("SIGTERM", () => process.exit(0))
+    require("node:child_process").spawn(process.execPath, ["worker.mjs"], { stdio: "ignore" })
+  `
+  const reply = await execAsync(process.execPath, ["-e", launcher], root, {}, 1_000)
+  const atReturn = readFileSync(marker, "utf8")
+  // Allow even a worker that started just before the deadline to finish.
+  await delay(Math.max(0, 5_500 - reply.ms))
+  assert.equal(reply.code, 1)
+  assert.equal(reply.diagnostic, "Timed out after 1000ms")
+  assert.equal(readFileSync(marker, "utf8"), "in grace period", "worker escaped timeout cleanup")
+  assert.equal(atReturn, "in grace period", "runner returned before the worker handled SIGTERM")
 })
 
 // R2-Neon-D3-013: an existing .gen/calls.h was kept whatever it held, so the Zig suites fuzzed an old syscall table.
