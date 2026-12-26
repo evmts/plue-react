@@ -445,7 +445,12 @@ describe("the durable journal agrees with the Lean specification", () => {
       calls: [
         { t: "hold", owner: 0 },
         ...[0, 1, 2].map((sourceSeq): Call => ({
-          t: "emit", owner: 0, source: 0, sourceSeq, payload: "x", steal: null
+          t: "emit",
+          owner: 0,
+          source: 0,
+          sourceSeq,
+          payload: "x",
+          steal: null
         })),
         { t: "checkpoint", seq: 1, state: 1, owner: 0 },
         { t: "compact", upTo: 1, owner: 0 },

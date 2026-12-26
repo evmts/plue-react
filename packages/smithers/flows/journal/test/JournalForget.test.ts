@@ -14,50 +14,54 @@ const stack = SqlJournal.layer({ capacity: 16, overflow: "reject" }).pipe(
 
 for (const boundary of ["forget", "recall", "raw recall"] as const) {
   it.effect(`keeps a delayed recall from restoring an archived identity after ${boundary}`, () =>
-    Effect.scoped(Effect.gen(function*() {
-      const journal = yield* Journal
-      const sql = yield* SqlClient.SqlClient
-      const runId = RunId.make("late-recall")
-      const archived = new Input({
-        runId,
-        sourceId: SourceId.make("producer"),
-        sourceSeq: SourceSeq.make(0),
-        eventType: "step",
-        payload: "archived"
-      })
-      yield* journal.emitDurableUnfenced(archived)
-      expect(yield* journal.recorded!(archived)).toBe(true)
+    Effect.scoped(
+      Effect.gen(function*() {
+        const journal = yield* Journal
+        const sql = yield* SqlClient.SqlClient
+        const runId = RunId.make("late-recall")
+        const archived = new Input({
+          runId,
+          sourceId: SourceId.make("producer"),
+          sourceSeq: SourceSeq.make(0),
+          eventType: "step",
+          payload: "archived"
+        })
+        yield* journal.emitDurableUnfenced(archived)
+        expect(yield* journal.recorded!(archived)).toBe(true)
 
-      // SQL has committed and released the writer. Hold publication of the
-      // old snapshot until the reader learns that the run was truncated.
-      const committed = yield* Deferred.make<void>()
-      const resume = yield* Deferred.make<void>()
-      const delayed = yield* journal.transact(Effect.gen(function*() {
-        yield* journal.whenCommitted(Deferred.succeed(committed, undefined).pipe(
-          Effect.andThen(Deferred.await(resume))
-        ))
-        yield* journal.recall!(runId)
-      })).pipe(Effect.forkChild)
-      yield* Effect.gen(function*() {
-        yield* Deferred.await(committed)
-        yield* journal.transact(Effect.gen(function*() {
-          yield* sql`DELETE FROM flows_journal_events WHERE run_id = ${runId}`
-          yield* sql`INSERT INTO flows_journal_generations (run_id, generation, after_seq) VALUES (${runId}, 1, -1)`
-        }))
-        if (boundary === "forget") yield* JournalGeneration.forget([runId])
-        else if (boundary === "raw recall") yield* sql.withTransaction(journal.recall!(runId))
-        else yield* journal.recall!(runId)
+        // SQL has committed and released the writer. Hold publication of the
+        // old snapshot until the reader learns that the run was truncated.
+        const committed = yield* Deferred.make<void>()
+        const resume = yield* Deferred.make<void>()
+        const delayed = yield* journal.transact(Effect.gen(function*() {
+          yield* journal.whenCommitted(
+            Deferred.succeed(committed, undefined).pipe(
+              Effect.andThen(Deferred.await(resume))
+            )
+          )
+          yield* journal.recall!(runId)
+        })).pipe(Effect.forkChild)
+        yield* Effect.gen(function*() {
+          yield* Deferred.await(committed)
+          yield* journal.transact(Effect.gen(function*() {
+            yield* sql`DELETE FROM flows_journal_events WHERE run_id = ${runId}`
+            yield* sql`INSERT INTO flows_journal_generations (run_id, generation, after_seq) VALUES (${runId}, 1, -1)`
+          }))
+          if (boundary === "forget") yield* JournalGeneration.forget([runId])
+          else if (boundary === "raw recall") yield* sql.withTransaction(journal.recall!(runId))
+          else yield* journal.recall!(runId)
+          expect(yield* journal.recorded!(archived)).toBe(false)
+        }).pipe(Effect.ensuring(Deferred.succeed(resume, undefined)))
+        yield* Fiber.join(delayed)
         expect(yield* journal.recorded!(archived)).toBe(false)
-      }).pipe(Effect.ensuring(Deferred.succeed(resume, undefined)))
-      yield* Fiber.join(delayed)
-      expect(yield* journal.recorded!(archived)).toBe(false)
-      const replacement = new Input({ ...archived, payload: "replacement" })
-      expect(yield* journal.emitLossy(replacement)).toMatchObject({ _tag: "Accepted", seq: 0, sourceSeq: 0 })
-      yield* journal.flush
-      expect(yield* journal.recorded!(replacement)).toBe(true)
-      expect((yield* journal.entries({ runId, limit: 2 })).entries.map((entry) => entry.payload))
-        .toEqual(["replacement"])
-    }).pipe(Effect.provide(stack))))
+        const replacement = new Input({ ...archived, payload: "replacement" })
+        expect(yield* journal.emitLossy(replacement)).toMatchObject({ _tag: "Accepted", seq: 0, sourceSeq: 0 })
+        yield* journal.flush
+        expect(yield* journal.recorded!(replacement)).toBe(true)
+        expect((yield* journal.entries({ runId, limit: 2 })).entries.map((entry) => entry.payload))
+          .toEqual(["replacement"])
+      }).pipe(Effect.provide(stack))
+    ))
 }
 
 it.effect("forgets lossy identities and allocation floors after truncation without affecting another run", () =>

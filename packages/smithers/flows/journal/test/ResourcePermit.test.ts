@@ -232,11 +232,13 @@ for (const stalled of ["read", "claim", "activate"] as const) {
       yield* TestClock.adjust("100 millis")
       expect(yield* Deferred.isDone(entered)).toBe(true)
       const now = yield* Clock.currentTimeMillis
-      expect(yield* local.steal("slow", other, now, {
-        expectedOwner: owner,
-        checkedAtMs: now,
-        kind: "lease-expired"
-      })).toMatchObject({ _tag: "Rejected", reason: "owner_live" })
+      expect(
+        yield* local.steal("slow", other, now, {
+          expectedOwner: owner,
+          checkedAtMs: now,
+          kind: "lease-expired"
+        })
+      ).toMatchObject({ _tag: "Rejected", reason: "owner_live" })
       yield* Fiber.interrupt(body)
     }))
 }

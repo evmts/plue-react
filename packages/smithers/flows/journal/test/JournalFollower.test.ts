@@ -50,68 +50,76 @@ const gateFirstWrite = (reached: Deferred.Deferred<void>, release: Deferred.Defe
 
 describe("mixed-channel followers", () => {
   it.effect("retains pending reservations when recall first observes a peer's rewind", () =>
-    Effect.scoped(Effect.gen(function*() {
-      const sql = yield* SqlClient.SqlClient
-      const reached = yield* Deferred.make<void>()
-      const release = yield* Deferred.make<void>()
-      const reader = Context.get(
-        yield* Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
-          Layer.provide(gateFirstWrite(reached, release))
-        )),
-        Journal
-      )
-      const peer = Context.get(yield* Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" })), Journal)
-      const other = RunId.make("unrelated")
-      const implicit = (id: RunId, payload: number) =>
-        new Input({ runId: id, sourceId: input(0).sourceId, eventType: "event", payload })
-      yield* sql`INSERT INTO flows_journal_generations (run_id, generation, after_seq) VALUES (${runId}, 1, -1)`
-      yield* Effect.gen(function*() {
-        expect(yield* reader.emitLossy(implicit(runId, 0))).toMatchObject({ _tag: "Accepted", seq: 0, sourceSeq: 0 })
-        yield* Deferred.await(reached)
-        yield* reader.emitLossy(implicit(other, 0))
-        yield* reader.recall!(runId)
+    Effect.scoped(
+      Effect.gen(function*() {
+        const sql = yield* SqlClient.SqlClient
+        const reached = yield* Deferred.make<void>()
+        const release = yield* Deferred.make<void>()
+        const reader = Context.get(
+          yield* Layer.build(
+            SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
+              Layer.provide(gateFirstWrite(reached, release))
+            )
+          ),
+          Journal
+        )
+        const peer = Context.get(yield* Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" })), Journal)
+        const other = RunId.make("unrelated")
+        const implicit = (id: RunId, payload: number) =>
+          new Input({ runId: id, sourceId: input(0).sourceId, eventType: "event", payload })
+        yield* sql`INSERT INTO flows_journal_generations (run_id, generation, after_seq) VALUES (${runId}, 1, -1)`
+        yield* Effect.gen(function*() {
+          expect(yield* reader.emitLossy(implicit(runId, 0))).toMatchObject({ _tag: "Accepted", seq: 0, sourceSeq: 0 })
+          yield* Deferred.await(reached)
+          yield* reader.emitLossy(implicit(other, 0))
+          yield* reader.recall!(runId)
+          for (const id of [runId, other]) {
+            expect(yield* reader.emitLossy(implicit(id, 1))).toMatchObject({ _tag: "Accepted", seq: 1, sourceSeq: 1 })
+          }
+          // The same identity reaches SQL through a peer first. A recall
+          // must leave the reader's reservation pending until its own batch settles.
+          yield* peer.emitDurableUnfenced(input(0))
+          yield* reader.recall!(runId)
+          expect(yield* reader.emitLossy(input(0))).toMatchObject({ _tag: "Duplicate", status: "pending", seq: 0 })
+        }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)))
+        yield* reader.flush
+        expect(yield* reader.emitLossy(input(0))).toMatchObject({ _tag: "Duplicate", status: "committed", seq: 0 })
         for (const id of [runId, other]) {
-          expect(yield* reader.emitLossy(implicit(id, 1))).toMatchObject({ _tag: "Accepted", seq: 1, sourceSeq: 1 })
+          const page = yield* reader.entries({ runId: id, limit: 8 })
+          expect(page.entries.map(({ seq, sourceSeq, payload }) => [seq, sourceSeq, payload]))
+            .toEqual([[0, 0, 0], [1, 1, 1]])
         }
-        // The same identity reaches SQL through a peer first. A recall
-        // must leave the reader's reservation pending until its own batch settles.
-        yield* peer.emitDurableUnfenced(input(0))
-        yield* reader.recall!(runId)
-        expect(yield* reader.emitLossy(input(0))).toMatchObject({ _tag: "Duplicate", status: "pending", seq: 0 })
-      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)))
-      yield* reader.flush
-      expect(yield* reader.emitLossy(input(0))).toMatchObject({ _tag: "Duplicate", status: "committed", seq: 0 })
-      for (const id of [runId, other]) {
-        const page = yield* reader.entries({ runId: id, limit: 8 })
-        expect(page.entries.map(({ seq, sourceSeq, payload }) => [seq, sourceSeq, payload]))
-          .toEqual([[0, 0, 0], [1, 1, 1]])
-      }
-    }).pipe(Effect.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer)))))
+      }).pipe(Effect.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer)))
+    ))
 
   it.effect("coordinates pending implicit identities on a shared client before either batch commits", () =>
-    Effect.scoped(Effect.gen(function*() {
-      const reached = yield* Deferred.make<void>()
-      const release = yield* Deferred.make<void>()
-      const open = () =>
-        Effect.map(
-          Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
-            Layer.provide(gateFirstWrite(reached, release))
-          )),
-          (context) => Context.get(context, Journal)
-        )
-      const left = yield* open()
-      const right = yield* open()
-      const event = new Input({ runId, sourceId: input(0).sourceId, eventType: "sample", payload: 1 })
-      yield* Effect.gen(function*() {
-        expect((yield* left.emitLossy(event)).sourceSeq).toBe(0)
-        yield* Deferred.await(reached)
-        expect((yield* right.emitLossy(event)).sourceSeq).toBe(1)
-      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)))
-      yield* left.flush
-      yield* right.flush
-      const { entries } = yield* left.entries({ runId, limit: 8 })
-      expect(entries.map((entry) => entry.sourceSeq).sort()).toEqual([0, 1])
-    }).pipe(Effect.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer)))))
+    Effect.scoped(
+      Effect.gen(function*() {
+        const reached = yield* Deferred.make<void>()
+        const release = yield* Deferred.make<void>()
+        const open = () =>
+          Effect.map(
+            Layer.build(
+              SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
+                Layer.provide(gateFirstWrite(reached, release))
+              )
+            ),
+            (context) => Context.get(context, Journal)
+          )
+        const left = yield* open()
+        const right = yield* open()
+        const event = new Input({ runId, sourceId: input(0).sourceId, eventType: "sample", payload: 1 })
+        yield* Effect.gen(function*() {
+          expect((yield* left.emitLossy(event)).sourceSeq).toBe(0)
+          yield* Deferred.await(reached)
+          expect((yield* right.emitLossy(event)).sourceSeq).toBe(1)
+        }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)))
+        yield* left.flush
+        yield* right.flush
+        const { entries } = yield* left.entries({ runId, limit: 8 })
+        expect(entries.map((entry) => entry.sourceSeq).sort()).toEqual([0, 1])
+      }).pipe(Effect.provide(Layer.provideMerge(Migrations.layer, TestDatabase.layer)))
+    ))
 
   it.effect("orders a marker behind a queued answer without waiting on another run", () =>
     Effect.scoped(Effect.gen(function*() {
@@ -155,9 +163,11 @@ describe("mixed-channel followers", () => {
             Effect.scoped(Effect.gen(function*() {
               const filename = join(directory, "journal.sqlite")
               const open = () =>
-                Layer.build(SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
-                  Layer.provideMerge(migrated(filename))
-                ))
+                Layer.build(
+                  SqlJournal.layer({ capacity: 8, overflow: "reject" }).pipe(
+                    Layer.provideMerge(migrated(filename))
+                  )
+                )
               const first = yield* open()
               const reader = Context.get(first, Journal)
               const second = independent ? yield* open() : first

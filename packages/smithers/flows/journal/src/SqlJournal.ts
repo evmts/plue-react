@@ -693,7 +693,7 @@ export const make = (
     // (`packages/smithers/flows/database/docs/decisions/0001-run-writer-locks.md`).
     // A companion stream is a partition of its own.
     const writeRun = <A, E, R>(runId: RunId, effect: Effect.Effect<A, E, R>) =>
-      writer.write(flushing([runId], effect), { partition: runId })
+      writer.write(flushing(runId, effect), { partition: runId })
     const consensus = yield* Consensus
     const observer = yield* JournalTestObserver
     const digest = yield* JournalDigest
@@ -1685,8 +1685,9 @@ export const make = (
                   Effect.flatMap(generation(streamOptions.runId), (current) =>
                     current.generation === initial.generation
                       ? Effect.void
-                      : Effect.fail(error("lineage_changed", `run ${streamOptions.runId} was rewound. Restart replay.`))
-                  )
+                      : Effect.fail(
+                        error("lineage_changed", `run ${streamOptions.runId} was rewound. Restart replay.`)
+                      ))
                 ),
                 Effect.map((page) => {
                   const last = page.entries.at(-1)
@@ -2216,7 +2217,7 @@ export const make = (
       // A partitioned preflush can write even when the supplied body only
       // reads. PostgreSQL needs a real rollback target for that savepoint.
       writer.write(
-        options?.partition === undefined ? effect : flushing([options.partition], effect),
+        options?.partition === undefined ? effect : flushing(options.partition, effect),
         options?.partition === undefined ? options : { ...options, readOnly: false }
       ).pipe(
         Effect.catchIf(
@@ -2280,6 +2281,7 @@ export const make = (
           if (validated.sourceSeq !== undefined) return Effect.void
           // Another fiber may need this reservation while its caller owns
           // SQL. Once that transaction settles a peer can advance the floor.
+          // A raw SQL transaction has no managed hooks to expire this cache.
           const key = sourceKey(validated.runId, validated.sourceId)
           const expire = Effect.sync(() => {
             state.knownSourceSequences.delete(key)
@@ -2433,10 +2435,9 @@ export const make = (
     }
 
     /**
-     * Writes `runId`'s queued entries inside the caller's open transaction,
-     * in the order they were emitted and ahead of anything the transaction
-     * writes after: each owner's fence once, the run's sequence floor once,
-     * then one insert per entry, each allocated as `emitDurable` allocates.
+     * Checks each owner's fence once inside the caller's open transaction,
+     * then writes the admitted entries in emission order using the same
+     * allocation as `emitDurable`.
      *
      * An owner that lost the run loses what it queued: those entries can
      * never commit, so they are dropped and the write goes on without them.
@@ -2445,11 +2446,11 @@ export const make = (
      * and counted, then reported once by `flush`; it must not fail an
      * unrelated host write. SQL failures still roll back and keep the batch.
      */
-    const flushRun = (runId: string): Effect.Effect<void, JournalError | SqlError.SqlError> =>
+    const flushRun = (
+      runId: string,
+      batch: ReadonlyArray<DeferredEntry>
+    ): Effect.Effect<void, JournalError | SqlError.SqlError> =>
       Effect.gen(function*() {
-        // Enqueue replaces the array. Check, insert and retire exactly this
-        // snapshot, even if another owner enqueues while a guard is suspended.
-        const batch = deferred.get(runId) ?? []
         const owners: Array<OwnerId> = []
         const rejected: Array<OwnerId> = []
         for (const { owner } of batch) {
@@ -2508,24 +2509,20 @@ export const make = (
         yield* afterCommit(Effect.sync(() => discard(runId, (entry) => batch.includes(entry))), sql)
       })
 
-    /**
-     * Runs `effect`, inside an open write transaction, after writing the
-     * queued entries of `runIds` the transaction has not written yet.
-     */
+    /** Only a nonempty batch marks the run as flushed for nested writes. */
     const flushing = <A, E, R>(
-      runIds: ReadonlyArray<string>,
+      runId: string,
       effect: Effect.Effect<A, E, R>
     ): Effect.Effect<A, E | JournalError | SqlError.SqlError, R> =>
       Effect.gen(function*() {
         const flushed = yield* FlushedRuns
-        const due = runIds.filter((runId) => deferred.has(runId) && !flushed.has(journalKey + runId))
-        if (due.length === 0) return yield* effect
-        for (const runId of due) yield* flushRun(runId)
-        return yield* Effect.provideService(
-          effect,
-          FlushedRuns,
-          new Set([...flushed, ...due.map((runId) => journalKey + runId)])
-        )
+        // Enqueue replaces the array. Check, insert and retire exactly this
+        // snapshot, even if another owner enqueues while a guard is suspended.
+        const batch = deferred.get(runId)
+        const key = journalKey + runId
+        if (batch === undefined || flushed.has(key)) return yield* effect
+        yield* flushRun(runId, batch)
+        return yield* Effect.provideService(effect, FlushedRuns, new Set([...flushed, key]))
       })
 
     /** Commits every queued entry, one transaction per run. */
@@ -2792,7 +2789,7 @@ export const make = (
           compactOptions.runId,
           Effect.gen(function*() {
             yield* fenceGuard(compactOptions.runId, fence.owner)
-            yield* flushing([compactOptions.runId], Effect.void)
+            yield* flushing(compactOptions.runId, Effect.void)
             const upTo = compactOptions.upTo
             const rows = upTo === undefined
               ? yield* sql<CheckpointRow>`

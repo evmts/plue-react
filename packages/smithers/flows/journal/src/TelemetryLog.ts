@@ -513,9 +513,13 @@ export const snapshot = (options: Logger.Options<unknown>, settings: SnapshotOpt
   const bounded = settings.maximumBytes !== undefined
   // A fallback can outlive both the caller and its fiber. Give attribution
   // its own bounded copy even if the record budget or fiber was unusable.
-  const kept = () => snapshotAnnotations(settings.annotations ?? {}, {
-    text: operations, bytes: maximumSnapshotBytes, members: maximumSnapshotMembers, limit: maximumSnapshotBytes
-  })
+  const kept = () =>
+    snapshotAnnotations(settings.annotations ?? {}, {
+      text: operations,
+      bytes: maximumSnapshotBytes,
+      members: maximumSnapshotMembers,
+      limit: maximumSnapshotBytes
+    })
   try {
     const text = Context.get(options.fiber.context, TelemetryText)
     const span = Option.getOrUndefined(Context.getOption(options.fiber.context, Tracer.ParentSpan))

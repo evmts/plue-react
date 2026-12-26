@@ -110,37 +110,70 @@ const loseUnflushedEntry = (journal: Service, sql: SqlClient.SqlClient) =>
   })
 
 describe("SqlJournal.emitDeferred", () => {
+  it.effect("a nested write picks up an enqueue after the outer transaction found an empty queue", () =>
+    withJournal((journal, sql) =>
+      Effect.gen(function*() {
+        const changes = yield* journal.changes
+        const start = yield* Deferred.make<void>()
+        // This producer must not inherit the transaction. Inside it,
+        // emitDeferred would write immediately instead of queuing.
+        const producer = yield* Effect.forkChild(Effect.gen(function*() {
+          yield* Deferred.await(start)
+          if (journal.emitDeferred === undefined) return yield* Effect.die("SQL journal must support deferred writes")
+          yield* journal.emitDeferred(input(run, "queued"), owner)
+        }))
+        yield* journal.transact(
+          Effect.gen(function*() {
+            yield* Deferred.succeed(start, undefined)
+            yield* Fiber.join(producer)
+            expect(yield* committed(sql, run)).toEqual([])
+            yield* journal.emitDurable(input(run, "nested"), owner)
+            expect(yield* committed(sql, run)).toEqual(["0:queued", "1:nested"])
+            expect(yield* PubSub.remaining(changes)).toBe(0)
+          }),
+          { partition: run }
+        )
+        expect(yield* committed(sql, run)).toEqual(["0:queued", "1:nested"])
+        expect((yield* PubSub.takeUpTo(changes, 8)).map((event) => event.sourceId))
+          .toEqual(["source/queued", "source/nested"])
+        yield* journal.flush
+        expect((yield* Metric.value(JournalMetrics.durable.Duplicate)).count).toBe(0)
+      })
+    ))
+
   it.effect("guards only the batch present when flushing starts", () =>
-    Effect.scoped(Effect.gen(function*() {
-      const sql = yield* SqlClient.SqlClient
-      yield* Leases.hold(sql, run, successor)
-      const checked = yield* Deferred.make<void>()
-      const resume = yield* Deferred.make<void>()
-      const strategy = yield* SqlConsensus.make
-      const journal = yield* SqlJournal.make({ capacity: 8, overflow: "reject" }).pipe(
-        Effect.provideService(Consensus, {
-          ...strategy,
-          guard: (id, holder) =>
-            strategy.guard(id, holder).pipe(
-              Effect.tap(() => Deferred.succeed(checked, undefined)),
-              Effect.andThen(Deferred.await(resume))
-            )
-        })
-      )
-      const changes = yield* journal.changes
-      yield* journal.emitDeferred!(input(run, "valid"), successor)
-      const writing = yield* Effect.forkChild(journal.flush)
-      yield* Deferred.await(checked)
-      yield* journal.emitDeferred!(input(run, "displaced"), owner)
-      yield* journal.emitDeferred!(input(run, "later"), successor)
-      yield* Deferred.succeed(resume, undefined)
-      yield* Fiber.join(writing)
-      expect(yield* committed(sql, run)).toEqual(["0:valid"])
-      yield* journal.flush
-      expect(yield* committed(sql, run)).toEqual(["0:valid", "1:later"])
-      expect((yield* PubSub.takeUpTo(changes, 8)).map((event) => event.sourceId))
-        .toEqual(["source/valid", "source/later"])
-    }).pipe(Effect.provide(database))))
+    Effect.scoped(
+      Effect.gen(function*() {
+        const sql = yield* SqlClient.SqlClient
+        yield* Leases.hold(sql, run, successor)
+        const checked = yield* Deferred.make<void>()
+        const resume = yield* Deferred.make<void>()
+        const strategy = yield* SqlConsensus.make
+        const journal = yield* SqlJournal.make({ capacity: 8, overflow: "reject" }).pipe(
+          Effect.provideService(Consensus, {
+            ...strategy,
+            guard: (id, holder) =>
+              strategy.guard(id, holder).pipe(
+                Effect.tap(() => Deferred.succeed(checked, undefined)),
+                Effect.andThen(Deferred.await(resume))
+              )
+          })
+        )
+        const changes = yield* journal.changes
+        yield* journal.emitDeferred!(input(run, "valid"), successor)
+        const writing = yield* Effect.forkChild(journal.flush)
+        yield* Deferred.await(checked)
+        yield* journal.emitDeferred!(input(run, "displaced"), owner)
+        yield* journal.emitDeferred!(input(run, "later"), successor)
+        yield* Deferred.succeed(resume, undefined)
+        yield* Fiber.join(writing)
+        expect(yield* committed(sql, run)).toEqual(["0:valid"])
+        yield* journal.flush
+        expect(yield* committed(sql, run)).toEqual(["0:valid", "1:later"])
+        expect((yield* PubSub.takeUpTo(changes, 8)).map((event) => event.sourceId))
+          .toEqual(["source/valid", "source/later"])
+      }).pipe(Effect.provide(database))
+    ))
 
   for (const outcome of ["commit", "rollback"] as const) {
     it.effect(`settles a displaced owner's batch only on outer commit (${outcome})`, () =>
@@ -267,6 +300,7 @@ describe("SqlJournal.emitDeferred", () => {
           { partition: run }
         )
         expect(yield* committed(sql, run)).toEqual(["0:queued", "1:one", "2:two"])
+        expect((yield* Metric.value(JournalMetrics.durable.Duplicate)).count).toBe(0)
       })
     ))
 

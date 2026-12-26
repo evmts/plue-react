@@ -1221,7 +1221,11 @@ describe("@smthrs/journal fuzz security & codec invariants", () => {
           const bridgeCovered = isClean &&
             (cfg.controlMode === "valid" || (cfg.controlMode === "projectionGap" && cfg.includeGenBump))
           expect(ctrlRes.provenance.source).toBe(
-            cfg.controlMode === "missingBound" ? "legacy-observation" : bridgeCovered ? "events" : "unverified-observation"
+            cfg.controlMode === "missingBound"
+              ? "legacy-observation"
+              : bridgeCovered
+              ? "events"
+              : "unverified-observation"
           )
           expect(ctrlRes.view).toEqual(observed)
           if (bridgeCovered) expect(ctrlRes.provenance).toEqual(folded.provenance)
@@ -1230,9 +1234,12 @@ describe("@smthrs/journal fuzz security & codec invariants", () => {
         options
       )
     // Seed 20261127 shrank to a cancelled root with no recovery and a control gap.
-    assertFuzz(await Effect.runPromise(run({
-      replay: "fuzz1:WzEwLDYsZmFsc2UsMTQ0NzE4OTAzMiwiVkxUazVzN0MydkN2NlFCc2ZvSjZQdEZIOTJvSUgtUEVYWk91ZWx4OFhmU1ZVelpyVE83NC0wQ29ibWlTRXlqTnoxd2Q3TE91RlRBIiwzNDc2NTk0ODYyLCIiLFswLDAsMCwwXSwiUmV0dXJuZWRGYWxzZSJd"
-    })))
+    assertFuzz(
+      await Effect.runPromise(run({
+        replay:
+          "fuzz1:WzEwLDYsZmFsc2UsMTQ0NzE4OTAzMiwiVkxUazVzN0MydkN2NlFCc2ZvSjZQdEZIOTJvSUgtUEVYWk91ZWx4OFhmU1ZVelpyVE83NC0wQ29ibWlTRXlqTnoxd2Q3TE91RlRBIiwzNDc2NTk0ODYyLCIiLFswLDAsMCwwXSwiUmV0dXJuZWRGYWxzZSJd"
+      }))
+    )
     assertFuzz(await Effect.runPromise(run({ seed: seed + 5, executions: mediumExecutions })))
   })
 
@@ -2684,13 +2691,18 @@ describe("@smthrs/journal SqlJournal fuzz invariants", () => {
           options
         )
       // Seed 20261146 shrank to threshold two, lossy admission and a capture timeout.
-      assertFuzz(await Effect.runPromise(run({
-        replay: "fuzz1:WzMsMixmYWxzZSwyMzg2ODM1NDQ4LCJtMVVUcjVoZ0hwYTRydHZJaVVrRm1KWDNSUHciLDEwMDU0NzQxOCwiIixbMF0sIlByb3BlcnR5RXJyb3I6QHNtdGhycy9qb3VybmFsL0pvdXJuYWxFcnJvciJd"
-      })))
-      assertFuzz(await Effect.runPromise(run({
-        seed: seed + 24,
-        executions: process.env.SMITHERS_TEST_SQL === "postgres" ? 6 : 14
-      })))
+      assertFuzz(
+        await Effect.runPromise(run({
+          replay:
+            "fuzz1:WzMsMixmYWxzZSwyMzg2ODM1NDQ4LCJtMVVUcjVoZ0hwYTRydHZJaVVrRm1KWDNSUHciLDEwMDU0NzQxOCwiIixbMF0sIlByb3BlcnR5RXJyb3I6QHNtdGhycy9qb3VybmFsL0pvdXJuYWxFcnJvciJd"
+        }))
+      )
+      assertFuzz(
+        await Effect.runPromise(run({
+          seed: seed + 24,
+          executions: process.env.SMITHERS_TEST_SQL === "postgres" ? 6 : 14
+        }))
+      )
     },
     180_000
   )

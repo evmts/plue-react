@@ -180,18 +180,20 @@ describe("native execution fact fold", () => {
     const first = entry(root)
     const next = entry(root, 1)
     const decision = { ...next, payload: { decision: ["lease-reconfirmed"] } }
-    for (const invalid of [
-      decision,
-      { ...decision, generation: null },
-      { ...next, generation: null, payload: {} },
-      { ...next, generation: null, eventType: "flows.engine.interrupted", payload: {} },
-      { ...next, generation: -1 },
-      { ...next, generation: Number.NaN },
-      { ...next, generation: 0.5 },
-      { ...next, sequence: -1 },
-      { ...next, sequence: 0.5 },
-      { ...next, sequence: Number.MAX_SAFE_INTEGER }
-    ]) {
+    for (
+      const invalid of [
+        decision,
+        { ...decision, generation: null },
+        { ...next, generation: null, payload: {} },
+        { ...next, generation: null, eventType: "flows.engine.interrupted", payload: {} },
+        { ...next, generation: -1 },
+        { ...next, generation: Number.NaN },
+        { ...next, generation: 0.5 },
+        { ...next, sequence: -1 },
+        { ...next, sequence: 0.5 },
+        { ...next, sequence: Number.MAX_SAFE_INTEGER }
+      ]
+    ) {
       const inputs = [first, invalid]
       const folded = Facts.fold(inputs, "root", observed)
       expect(folded.provenance.source).toBe("unverified-observation")
@@ -212,13 +214,15 @@ describe("native execution fact fold", () => {
     const observed = { root, current: root }
     const first = bridge(entry(root))
     const next = bridge(entry(root, 1))
-    for (const change of [
-      { eventType: "" },
-      { eventType: "bad\u0000type" },
-      { sequence: Number.MAX_SAFE_INTEGER },
-      { sequence: -1 },
-      { generation: 1.5 }
-    ]) {
+    for (
+      const change of [
+        { eventType: "" },
+        { eventType: "bad\u0000type" },
+        { sequence: Number.MAX_SAFE_INTEGER },
+        { sequence: -1 },
+        { generation: 1.5 }
+      ]
+    ) {
       const invalid = { ...next, payload: { ...next.payload, ...change } }
       const events = [bound, first, invalid]
       expect(Facts.foldControl(events, "control", observed)?.provenance.source).toBe("unverified-observation")
