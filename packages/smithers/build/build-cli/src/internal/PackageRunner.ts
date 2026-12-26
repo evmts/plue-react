@@ -20,6 +20,7 @@ import * as GithubTarget from "@smthrs/targets/GithubTarget"
 import * as Input from "@smthrs/targets/Input"
 import * as JobKeeper from "@smthrs/targets/JobKeeper"
 import * as LlmLint from "@smthrs/targets/LlmLint"
+import type * as NodeTest from "@smthrs/targets/NodeTest"
 import type * as Reference from "@smthrs/targets/Reference"
 import type * as Secret from "@smthrs/targets/Secret"
 import * as Shell from "@smthrs/targets/Shell"
@@ -7287,8 +7288,12 @@ const executeWith = (
                 // redacted stream, including when the observer folds the failure into a summary.
                 failedTestKey = undefined
                 slowTests.delete(node.label)
+                // Node entrypoints can drive Vitest across multiple backends. Observe
+                // only recognized file timings, without changing the program's verdict.
+                const observeTimings = node.rule === "Vitest" ||
+                  (node.rule === "NodeTest" && (node.attrs as NodeTest.Attrs).runner.name === "entrypoint")
                 const output = OutputStream.make({
-                  onSlowestTest: node.rule === "Vitest" ? (sample) => slowTests.set(node.label, sample) : undefined,
+                  onSlowestTest: observeTimings ? (sample) => slowTests.set(node.label, sample) : undefined,
                   write: node.rule !== "Vitest" ? write : (stream, text) => {
                     write(stream, text)
                     if (failedTestKey === undefined && /^(?:FAIL |❯ |… failed test files)/.test(text.trimStart())) {

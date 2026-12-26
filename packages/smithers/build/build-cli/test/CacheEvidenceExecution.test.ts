@@ -144,6 +144,7 @@ const fixture = async (options: FixtureOptions = {}) => {
   await write(inPackage("config.json"), "{}\n")
   await write(inPackage("data.txt"), "data\n")
   await write(inPackage("README.md"), "unrelated\n")
+  await write(inPackage("matrix.sh"), `${options.behaviour ?? ""}\n`)
   await write(inPackage("case.test.ts"), `${verdict}${options.behaviour ?? ""}\n`)
   for (const tool of ["vitest", "vibelang", "eslint", "dprint"]) {
     await write(inPackage(`node_modules/.bin/${tool}`), "#!/bin/sh\nset -e\n. ./case.test.ts\n", 0o755)
@@ -188,6 +189,7 @@ const fixture = async (options: FixtureOptions = {}) => {
         )
       })
     }).provide(...deps, ...Object.values(groups)),
+    matrix: S.NodeTest({ runner: S.entrypoint(S.file("matrix.sh")), srcs: sources, cwd }),
     node: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: sources, cwd }),
     asserted: S.NodeTest({ runner: S.testRunner([S.file("case.test.ts")]), srcs: sources, cwd, cache: true }),
     check: S.Typecheck({
@@ -734,12 +736,31 @@ describe("a confined run", () => {
     expect(failed.logs.filter((line) => line.includes("run-output"))).toEqual(["//pkg:test: run-output"])
   })
 
-  posixIt("attributes the slowest test to Vitest alone", async () => {
+  posixIt("attributes the slowest test to Vitest but not a typecheck", async () => {
     const { report } = await fixture({ behaviour: "echo ' ✓ test/timed.test.ts (1 test) 1500ms'" })
     const row = (await report("test")).results.find((result) => result.label === "//pkg:test")!
     expect(row.slowestTest).toEqual({ key: createHash("sha256").update("test/timed.test.ts").digest("hex"), ms: 1500 })
     const other = (await report("check")).results.find((result) => result.label === "//pkg:check")!
     expect(other.slowestTest).toBeUndefined()
+  })
+
+  posixIt("records the longest Vitest file across a Node test matrix, but not the native Node runner", async () => {
+    const { report } = await fixture({
+      behaviour: [
+        "echo ' ✓ test/first.test.ts (1 test) 1010ms'",
+        "echo ' ✓ test/second.test.ts (2 tests) 2010ms' >&2",
+        "echo ' ✓ test/../outside.test.ts (1 test) 4010ms'"
+      ].join("\n")
+    })
+    const matrix = (await report("matrix")).results.find((result) => result.label === "//pkg:matrix")!
+    expect(matrix.status).toBe("ran")
+    expect(matrix.slowestTest).toEqual({
+      key: createHash("sha256").update("test/second.test.ts").digest("hex"),
+      ms: 2010
+    })
+    const native = (await report("node")).results.find((result) => result.label === "//pkg:node")!
+    expect(native.status).toBe("ran")
+    expect(native.slowestTest).toBeUndefined()
   })
 
   confinedIt("attributes a final Vitest failure to the verdict run alone", async () => {

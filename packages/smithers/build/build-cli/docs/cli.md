@@ -166,7 +166,10 @@ milliseconds. It overlaps the target duration. A previously remembered
 failure adds `, on an earlier run` to the storage reason and has no timer.
 Older receipts without a timer cannot establish the discarded duration.
 
-A Vitest result can include `slowestTest`. Its `key` is the lowercase
+Vitest targets and NodeTest entrypoints that emit Vitest file timings can
+include `slowestTest`. When an entrypoint runs several backends, the result
+identifies the longest single file run across them. The times for the same
+file on different backends stay separate. Its `key` is the lowercase
 SHA-256 hex digest of the package-relative path with forward slashes.
 Its `ms` is the longest file time of at least one second reported in the
 final attempt. Match the key against files in the tested revision. This
