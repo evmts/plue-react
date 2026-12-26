@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-409 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+412 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -200,6 +200,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **journal:** check contextual matches before serializing rule shapes ([693edf3856](https://github.com/smithersai/smithers/commit/693edf38563e5d6e6017d623f02b5a0b1d153efe))
+- **ci:** stop counting eligible Vitest files at the shard limit ([8d06a5a9c3](https://github.com/smithersai/smithers/commit/8d06a5a9c362017b6b2c4b993f109b5999d5497d))
 - **build-cli:** schedule bounded batches with a heap and reject malformed assertions ([3e70c1de6d](https://github.com/smithersai/smithers/commit/3e70c1de6d228d040a21af79b4f53e71868c1a74))
 - **ci:** reuse compiler state between app typechecks ([fc4aa05f68](https://github.com/smithersai/smithers/commit/fc4aa05f68cace0643454c669a5aed2a73a0ba27))
 - **ci:** reuse verified Build CLI batches and fix release checks ([32741963f1](https://github.com/smithersai/smithers/commit/32741963f1927ff5bda3815b688920bd635818e6))
@@ -333,6 +335,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(ci):** distinguish sibling and dotted paths in host program lookup ([40b69305db](https://github.com/smithersai/smithers/commit/40b69305db993118cb888098b24d7a9fee15021e))
 - **test(cli):** verify the integration checkpoint migration across database restarts ([f06bdea08d](https://github.com/smithersai/smithers/commit/f06bdea08d8c3926660d77fd5d856692cf8a5dd4))
 - **test:** regenerate the five reference fixture digests after Lean proof additions ([51e0056b1d](https://github.com/smithersai/smithers/commit/51e0056b1d4fc74252f14013ed2c65bfd6b66f61))
 - **flows:** keep pattern actions in reach and preserve the mobile canvas ([b246fac514](https://github.com/smithersai/smithers/commit/b246fac514e5f8c7d9e19b25946c3b0df56ab529))
