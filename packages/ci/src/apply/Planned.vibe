@@ -36,7 +36,8 @@ import type { NotReplayed } from "../contract/Inventory.vibe"
 import { type Failure, type GeneratedFile, writtenFiles } from "../contract/Parts.vibe"
 import { path as targetMapPath, TargetMap } from "../contract/TargetMap.vibe"
 import { inheritedEnvironmentNames } from "@smthrs/targets/Exec"
-import { ambientEnvironment } from "../replay/Environment.ts"
+import { resolveCoordinatorEntry } from "../replay/CoordinatorTrust.ts"
+import { ambientEnvironment, nodePath } from "../replay/Environment.ts"
 import { exec } from "../replay/Process.vibe"
 import { runGit } from "../inventory/HostGit.vibe"
 import { check } from "./Check.vibe"
@@ -295,6 +296,10 @@ export effect function refusals(
     // Its whole environment: what a step gets of the machine, a home of its own, and nothing else of the person's
     // but where compiled code is kept.
     const ambient = ambientEnvironment()
+    // Only the direct Node launcher knows how to keep its compiled code in a private, bounded directory.
+    // A new directory on each apply recompiles the CLI even when nothing changed. Other commands keep
+    // the disposable path. Plans, target results and homes are always private to this invocation.
+    const direct = smthrs.length === 2 && smthrs[0] === nodePath() && resolveCoordinatorEntry(smthrs) !== undefined
     const environment = {
       ...Object.fromEntries(inheritedEnvironmentNames.map((name) => [name, ambient[name]])),
       // Where VibeLang keeps compiled code, which holds no credential: without it every plan compiles Smithers
@@ -305,7 +310,8 @@ export effect function refusals(
       XDG_CONFIG_HOME: path.join(home, ".config"),
       XDG_DATA_HOME: path.join(home, ".local", "share"),
       XDG_STATE_HOME: path.join(home, ".local", "state"),
-      ...compiledCaches(cache, false)
+      ...(direct ? {} : compiledCaches(cache, false)),
+      ...(ambient["NODE_DISABLE_COMPILE_CACHE"] ? { NODE_DISABLE_COMPILE_CACHE: "1" } : {})
     }
     const [command, ...first] = smthrs
     /**

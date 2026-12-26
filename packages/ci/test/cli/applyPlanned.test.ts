@@ -15,7 +15,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import { planned, refusalOf, refusals } from "../../src/apply/Planned.vibe"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import type { Failure, GeneratedFile } from "../../src/contract/Parts.vibe"
@@ -128,14 +128,17 @@ describe("Smithers build's words for a refusal", () => {
 describe("the jobs Smithers build refuses", { timeout: 600_000 }, () => {
   const jobs = workflow([["good", "echo good"], ["bad", "echo bad"]])
 
-  it("are none when it plans every target, and nothing is written into the repository", async () => {
-    const root = repository({ ".github/workflows/ci.yml": jobs })
-    const files = await generated(root)
-    const found = await Effect.runPromise(
-      refusals([process.execPath, smthrs], root, files).pipe(
+  const planWith = (command: string, root: string, files: ReadonlyArray<GeneratedFile>) =>
+    Effect.runPromise(
+      refusals([process.execPath, command], root, files).pipe(
         Effect.provide(NodeServices.layer)
       ) as Effect.Effect<ReadonlyArray<unknown>, Failure>
     )
+
+  it("are none when it plans every target, and nothing is written into the repository", async () => {
+    const root = repository({ ".github/workflows/ci.yml": jobs })
+    const files = await generated(root)
+    const found = await planWith(smthrs, root, files)
     expect(found).toEqual([])
     expect(git(root, "status", "--porcelain")).toBe("")
   })
@@ -174,6 +177,55 @@ describe("the jobs Smithers build refuses", { timeout: 600_000 }, () => {
       job: "ci.yml:bad",
       reasons: [{ feature: "build-refused", detail: "link_input_refused: refused for the test [docs/x]" }]
     }])
+  })
+
+  it("lets only the direct CLI manage compiled code and always discards the plan and home", async () => {
+    const root = repository({ ".github/workflows/ci.yml": jobs })
+    const files = await generated(root)
+    const install = temporary("apply-planner-cli")
+    made.push(install)
+    mkdirSync(join(install, "bin"))
+    const command = join(install, "bin", "smithers.mjs")
+    const report = join(install, "report.json")
+    writeFileSync(
+      command,
+      [
+        "import { writeFileSync } from \"node:fs\"",
+        "const cache = process.argv[process.argv.indexOf('--cache-dir') + 1]",
+        "const { HOME, NODE_COMPILE_CACHE, NODE_DISABLE_COMPILE_CACHE } = process.env",
+        "const result = { cache, HOME, NODE_COMPILE_CACHE, NODE_DISABLE_COMPILE_CACHE }",
+        `writeFileSync(${JSON.stringify(report)}, JSON.stringify(result))`
+      ].join("\n")
+    )
+    const probe = async (name: string) => {
+      writeFileSync(join(install, "package.json"), JSON.stringify({ name }))
+      await planWith(command, root, files)
+      const result = JSON.parse(readFileSync(report, "utf8")) as {
+        readonly HOME: string
+        readonly cache: string
+        readonly NODE_COMPILE_CACHE?: string
+        readonly NODE_DISABLE_COMPILE_CACHE?: string
+      }
+      expect(existsSync(result.cache)).toBe(false)
+      expect(existsSync(result.HOME)).toBe(false)
+      return result
+    }
+    try {
+      vi.stubEnv("NODE_DISABLE_COMPILE_CACHE", undefined)
+      vi.stubEnv("NODE_COMPILE_CACHE", join(install, "ambient"))
+      const custom = await probe("custom-cli")
+      expect(custom.NODE_COMPILE_CACHE).toBe(join(custom.cache, "node-compile-cache"))
+      const direct = await probe("@smthrs/cli")
+      expect(direct.NODE_COMPILE_CACHE).toBeUndefined()
+      expect(direct.NODE_DISABLE_COMPILE_CACHE).toBeUndefined()
+      expect(direct.cache).not.toBe(custom.cache)
+      vi.stubEnv("NODE_DISABLE_COMPILE_CACHE", "1")
+      const disabled = await probe("@smthrs/cli")
+      expect(disabled.NODE_DISABLE_COMPILE_CACHE).toBe("1")
+      expect(disabled.NODE_COMPILE_CACHE).toBeUndefined()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it("are asked of the smthrs the replay's options name", async () => {

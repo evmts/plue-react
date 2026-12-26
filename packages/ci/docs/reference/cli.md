@@ -102,7 +102,11 @@ command can still omit jobs. When Smithers build refuses a job, it also drops
 the jobs that depend on it from the generated workflow. Review
 `.smithers/ci/NOT-REPRODUCED.txt` for reasons such as `build-refused`.
 Keep your existing checks required until you have compared coverage and results.
-`apply --check` plans the same way.
+`apply --check` plans the same way. Each invocation has its own temporary
+home and result cache. When Node runs the Smithers CLI directly, the launcher
+can reuse compiled JavaScript from its private temporary directory. Set
+`NODE_DISABLE_COMPILE_CACHE=1` to turn this off. Every invocation still
+checks the latest commit and plans the generated targets.
 
 `apply` writes those files and nothing else. It adds no line to your
 `.gitignore`: the cache is never in your checkout (see
