@@ -149999,6 +149999,11 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/smithers/migrate/dprint.json",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/smithers/migrate/test/fixtures/**",
         "exclude": []
       },
