@@ -1,0 +1,38 @@
+{
+  "name": "port-4414-workspace-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/run.mjs",
+    "crash": "node bench/crash.mjs points",
+    "crash:random": "node bench/crash.mjs random 40",
+    "crash:reload": "node bench/crash.mjs reload 40",
+    "crash:control": "ARMS=sabotage SUFFIX=-sabotage node bench/crash.mjs points",
+    "audit": "ARMS=workspace node bench/audit.mjs 20",
+    "together": "node bench/together.mjs",
+    "handover": "ARMS=journal,workspace node bench/handover.mjs 10",
+    "live": "node bench/live.mjs 20",
+    "scale": "node bench/scale.mjs 2000 7",
+    "cost": "node bench/cost.mjs",
+    "sync": "node bench/sync.mjs",
+    "tier": "ARMS=today node bench/tier.mjs",
+    "demo": "node demo/run.mjs"
+  },
+  "dependencies": {
+    "@journeyapps/wa-sqlite": "1.7.2",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/platform-browser": "1.0.0-rc.29",
+    "@smthrs/run-store": "1.0.0-rc.29",
+    "@zenfs/core": "2.9.0",
+    "@zenfs/dom": "1.2.14",
+    "effect": "4.1.1",
+    "just-bash": "3.6.5"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.1.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,68 @@
+{
+ "measuredAt": "2026-12-25T09:05:01.603Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "files": 2000,
+ "bytesPerFile": 4096,
+ "opens": 7,
+ "summary": {
+  "today": {
+   "firstReadMs": {
+    "median": 1005,
+    "min": 962,
+    "max": 1068
+   },
+   "workerReadyMs": {
+    "median": 1005,
+    "min": 963,
+    "max": 1068
+   },
+   "memoryMiB": {
+    "median": 323,
+    "min": 322,
+    "max": 325
+   },
+   "importMs": 12163,
+   "storedMiB": 11.8
+  },
+  "journal": {
+   "firstReadMs": {
+    "median": 807,
+    "min": 748,
+    "max": 842
+   },
+   "workerReadyMs": {
+    "median": 788,
+    "min": 729,
+    "max": 823
+   },
+   "memoryMiB": {
+    "median": 176,
+    "min": 175,
+    "max": 177
+   },
+   "importMs": 9462,
+   "storedMiB": 11.8
+  },
+  "workspace": {
+   "firstReadMs": {
+    "median": 461,
+    "min": 445,
+    "max": 483
+   },
+   "workerReadyMs": {
+    "median": 436,
+    "min": 423,
+    "max": 458
+   },
+   "memoryMiB": {
+    "median": 142,
+    "min": 141,
+    "max": 144
+   },
+   "importMs": 475,
+   "storedMiB": 28
+  }
+ },
+ "notExact": []
+}

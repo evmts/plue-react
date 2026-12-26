@@ -1,0 +1,485 @@
+{
+ "base": "4610240e6f75b58872a18c1364435d0aa4c5c5d7",
+ "packages": "@smthrs/* 1.0.0-rc.29, effect 4.1.1",
+ "machine": "node v26.15.1, 4 cores shared with other jobs",
+ "members": "Deterministic stand-ins that sleep. No model was called.",
+ "timed": [
+  {
+   "input": "agents",
+   "width": 4,
+   "members": 45,
+   "rounds": 5,
+   "arms": {
+    "today": {"makespanMs":{"median":9169,"min":8676,"max":9579},"firstFinishedMs":{"median":879,"min":483,"max":1020},"calls":45,"peakCalls":4,"peakOpenCards":4,"nodes":96,"databaseKiB":932},
+    "lanes": {"makespanMs":{"median":6032,"min":6007,"max":8505},"firstFinishedMs":{"median":1152,"min":1086,"max":3171},"calls":45,"peakCalls":4,"peakOpenCards":4,"nodes":187,"databaseKiB":1200},
+    "rolling": {"makespanMs":{"median":9958,"min":8766,"max":10900},"firstFinishedMs":{"median":4522,"min":3876,"max":5512},"calls":45,"peakCalls":4,"peakOpenCards":4,"nodes":1159,"databaseKiB":5932},
+    "capacity": {"makespanMs":{"median":4762,"min":4482,"max":5015},"firstFinishedMs":{"median":611,"min":452,"max":888},"calls":45,"peakCalls":4,"peakOpenCards":4,"nodes":49,"databaseKiB":724}
+   },
+   "capacitySavesAgainst": {"today":{"median":0.483,"min":0.453,"max":0.501},"lanes":{"median":0.25,"min":0.169,"max":0.438},"rolling":{"median":0.55,"min":0.474,"max":0.563}}
+  },
+  {
+   "input": "board",
+   "width": 4,
+   "members": 45,
+   "rounds": 5,
+   "arms": {
+    "today": {"makespanMs":{"median":21158,"min":18271,"max":23567},"firstFinishedMs":{"median":17699,"min":15012,"max":19300},"calls":135,"peakCalls":4,"peakOpenCards":45,"nodes":972,"databaseKiB":4452},
+    "lanes": {"makespanMs":{"median":11807,"min":11212,"max":15535},"firstFinishedMs":{"median":3705,"min":3092,"max":6596},"calls":135,"peakCalls":4,"peakOpenCards":4,"nodes":728,"databaseKiB":3652},
+    "rolling": {"makespanMs":{"median":17406,"min":14538,"max":22110},"firstFinishedMs":{"median":8018,"min":6545,"max":11277},"calls":135,"peakCalls":4,"peakOpenCards":4,"nodes":1700,"databaseKiB":9280},
+    "capacity": {"makespanMs":{"median":12986,"min":10390,"max":14513},"firstFinishedMs":{"median":4801,"min":2967,"max":6658},"calls":135,"peakCalls":4,"peakOpenCards":4,"nodes":590,"databaseKiB":2372}
+   },
+   "capacitySavesAgainst": {"today":{"median":0.394,"min":0.356,"max":0.431},"lanes":{"median":0.066,"min":-0.1,"max":0.108},"rolling":{"median":0.285,"min":0.216,"max":0.35}}
+  },
+  {
+   "input": "equal",
+   "width": 4,
+   "members": 32,
+   "rounds": 5,
+   "arms": {
+    "today": {"makespanMs":{"median":1798,"min":1516,"max":2259},"firstFinishedMs":{"median":660,"min":452,"max":1036},"calls":32,"peakCalls":4,"peakOpenCards":4,"nodes":67,"databaseKiB":768},
+    "lanes": {"makespanMs":{"median":2050,"min":1682,"max":2442},"firstFinishedMs":{"median":1063,"min":751,"max":1220},"calls":32,"peakCalls":4,"peakOpenCards":4,"nodes":135,"databaseKiB":948},
+    "rolling": {"makespanMs":{"median":5028,"min":3042,"max":6425},"firstFinishedMs":{"median":3293,"min":1901,"max":4854},"calls":32,"peakCalls":4,"peakOpenCards":4,"nodes":613,"databaseKiB":2912},
+    "capacity": {"makespanMs":{"median":1420,"min":1238,"max":1781},"firstFinishedMs":{"median":511,"min":309,"max":541},"calls":32,"peakCalls":4,"peakOpenCards":4,"nodes":36,"databaseKiB":656}
+   },
+   "capacitySavesAgainst": {"today":{"median":0.212,"min":0.081,"max":0.255},"lanes":{"median":0.271,"min":0.173,"max":0.31},"rolling":{"median":0.723,"min":0.542,"max":0.75}}
+  },
+  {
+   "input": "small",
+   "width": 4,
+   "members": 4,
+   "rounds": 5,
+   "arms": {
+    "today": {"makespanMs":{"median":321,"min":241,"max":339},"firstFinishedMs":{"median":203,"min":146,"max":209},"calls":4,"peakCalls":4,"peakOpenCards":4,"nodes":11,"databaseKiB":492},
+    "lanes": {"makespanMs":{"median":395,"min":288,"max":530},"firstFinishedMs":{"median":251,"min":180,"max":390},"calls":4,"peakCalls":4,"peakOpenCards":4,"nodes":23,"databaseKiB":524},
+    "rolling": {"makespanMs":{"median":313,"min":236,"max":346},"firstFinishedMs":{"median":186,"min":126,"max":210},"calls":4,"peakCalls":4,"peakOpenCards":4,"nodes":11,"databaseKiB":496},
+    "capacity": {"makespanMs":{"median":279,"min":242,"max":384},"firstFinishedMs":{"median":174,"min":142,"max":290},"calls":4,"peakCalls":4,"peakOpenCards":4,"nodes":8,"databaseKiB":492}
+   },
+   "capacitySavesAgainst": {"today":{"median":0.164,"min":-0.591,"max":0.245},"lanes":{"median":0.224,"min":-0.332,"max":0.473},"rolling":{"median":0.064,"min":-0.487,"max":0.16}}
+  },
+  {
+   "input": "empty64",
+   "width": 4,
+   "members": 64,
+   "rounds": 3,
+   "arms": {
+    "today": {"makespanMs":{"median":1081,"min":824,"max":1239},"firstFinishedMs":{"median":462,"min":413,"max":561},"calls":64,"peakCalls":1,"peakOpenCards":1,"nodes":131,"databaseKiB":1208},
+    "lanes": {"makespanMs":{"median":1663,"min":1363,"max":2165},"firstFinishedMs":{"median":935,"min":891,"max":1553},"calls":64,"peakCalls":1,"peakOpenCards":1,"nodes":263,"databaseKiB":1668},
+    "rolling": {"makespanMs":{"median":9308,"min":7845,"max":10709},"firstFinishedMs":{"median":6741,"min":5544,"max":8340},"calls":64,"peakCalls":1,"peakOpenCards":1,"nodes":2261,"databaseKiB":13780},
+    "capacity": {"makespanMs":{"median":832,"min":739,"max":1287},"firstFinishedMs":{"median":382,"min":338,"max":494},"calls":64,"peakCalls":1,"peakOpenCards":1,"nodes":68,"databaseKiB":828}
+   },
+   "capacitySavesAgainst": {"today":{"median":0.103,"min":-0.039,"max":0.231},"lanes":{"median":0.556,"min":0.056,"max":0.616},"rolling":{"median":0.906,"min":0.88,"max":0.911}}
+  },
+  {
+   "input": "empty256",
+   "width": 4,
+   "members": 256,
+   "rounds": 3,
+   "arms": {
+    "today": {"makespanMs":{"median":3830,"min":3577,"max":5107},"firstFinishedMs":{"median":1653,"min":1533,"max":1853},"calls":256,"peakCalls":1,"peakOpenCards":1,"nodes":515,"databaseKiB":6372},
+    "lanes": {"makespanMs":{"median":6616,"min":5467,"max":6895},"firstFinishedMs":{"median":3699,"min":3228,"max":3833},"calls":256,"peakCalls":1,"peakOpenCards":1,"nodes":1031,"databaseKiB":11852},
+    "capacity": {"makespanMs":{"median":3219,"min":3110,"max":3587},"firstFinishedMs":{"median":1528,"min":1457,"max":1610},"calls":256,"peakCalls":1,"peakOpenCards":1,"nodes":260,"databaseKiB":1864}
+   },
+   "capacitySavesAgainst": {"today":{"median":0.16,"min":0.131,"max":0.298},"lanes":{"median":0.48,"min":0.431,"max":0.513}}
+  },
+  {
+   "input": "targets",
+   "width": 5,
+   "members": 310,
+   "rounds": 3,
+   "arms": {
+    "today": {"makespanMs":{"median":33869,"min":33787,"max":34606},"firstFinishedMs":{"median":1886,"min":1838,"max":2458},"calls":310,"peakCalls":5,"peakOpenCards":5,"nodes":561,"databaseKiB":6804},
+    "lanes": {"makespanMs":{"median":34996,"min":34074,"max":35984},"firstFinishedMs":{"median":6036,"min":4772,"max":6300},"calls":310,"peakCalls":5,"peakOpenCards":5,"nodes":1248,"databaseKiB":13852},
+    "capacity": {"makespanMs":{"median":14089,"min":13718,"max":15252},"firstFinishedMs":{"median":2175,"min":1861,"max":2184},"calls":310,"peakCalls":5,"peakOpenCards":5,"nodes":314,"databaseKiB":2152}
+   },
+   "capacitySavesAgainst": {"today":{"median":0.583,"min":0.559,"max":0.595},"lanes":{"median":0.597,"min":0.564,"max":0.608}}
+  }
+ ],
+ "played": {
+  "fixed": {
+   "columns": ["input","width","members","floor","today","lanes","rolling","capacity"],
+   "rows": [
+    ["agents r94",2,45,5049,[7740,187,140],[5170,187,185],[5154,187,1168],[5154,187,49]],
+    ["agents r94",4,45,2524.5,[5254,119,96],[3953,119,187],[2873,119,1159],[2873,119,49]],
+    ["agents r94",8,45,1262.3,[4053,52,72],[2695,52,191],[1875,52,1129],[1875,52,49]],
+    ["agents r95",2,45,7662.5,[10968,172,140],[8744,172,185],[7717,172,1168],[7717,172,49]],
+    ["agents r95",4,45,3831.3,[7818,111,96],[4766,111,187],[3995,111,1159],[3995,111,49]],
+    ["agents r95",8,45,1915.6,[5171,111,72],[2645,111,191],[2349,111,1129],[2349,111,49]],
+    ["agents r95repl",2,45,2717,[3624,48,140],[3105,48,185],[2912,48,1168],[2912,48,49]],
+    ["agents r95repl",4,45,1358.5,[2549,47,96],[1979,47,187],[1749,47,1159],[1749,47,49]],
+    ["agents r95repl",8,45,679.3,[1724,47,72],[1383,47,191],[1174,47,1129],[1174,47,49]],
+    ["agents r97",2,45,2785.5,[3759,69,140],[2797,69,185],[2835,69,1168],[2835,69,49]],
+    ["agents r97",4,45,1392.8,[2700,50,96],[1473,50,187],[1604,50,1159],[1604,50,49]],
+    ["agents r97",8,45,696.4,[1900,50,72],[907,50,191],[953,50,1129],[953,50,49]],
+    ["agents r90n",2,45,2707.5,[3793,39,140],[3198,39,185],[2781,39,1168],[2781,39,49]],
+    ["agents r90n",4,45,1353.8,[2552,36,96],[2104,36,187],[1513,36,1159],[1513,36,49]],
+    ["agents r90n",8,45,676.9,[1541,36,72],[1060,36,191],[988,36,1129],[988,36,49]],
+    ["agent board",2,45,13155.5,[18520,14830,1104],[14716,280,726],[13229,280,1709],[13229,280,590]],
+    ["agent board",4,45,6577.8,[13070,10420,972],[7520,197,728],[7188,197,1700],[7188,197,590]],
+    ["agent board",8,45,3288.9,[8612,6762,900],[4540,197,732],[4348,197,1670],[4348,197,590]],
+    ["ci targets",4,310,248.9,[649.7,0.1,625],[291.1,0.1,1247],[271.2,0.1,49124],[271.2,0.1,314]],
+    ["ci targets",5,310,199.1,[570.8,0.1,561],[558.5,0.1,1248],[225.1,0.1,49118],[225.1,0.1,314]],
+    ["ci targets",8,310,124.4,[433,0.1,469],[166.2,0.1,1251],[154.8,0.1,49094],[154.8,0.1,314]],
+    ["ci tests",4,64,2531.6,[6540.4,2.5,131],[4670.9,2.5,263],[3772.7,2.5,2261],[3772.7,2.5,68]],
+    ["ci tests",8,64,1760.6,[5588.8,2.5,99],[3289.5,2.5,267],[2532.2,2.5,2231],[2532.2,2.5,68]],
+    ["equal calls",4,32,800,[800,100,67],[800,100,135],[800,100,613],[800,100,36]],
+    ["longest last",4,13,400,[700,100,32],[700,100,59],[700,100,119],[700,100,17]],
+    ["periodic",4,32,1040,[3200,40,67],[3200,40,135],[1240,40,613],[1240,40,36]],
+    ["equal calls",8,32,400,[400,100,51],[400,100,139],[400,100,583],[400,100,36]],
+    ["longest last",8,57,800,[1500,100,92],[1500,100,239],[1500,100,1783],[1500,100,61]],
+    ["periodic",8,64,680,[3200,40,99],[3200,40,267],[960,40,2231],[960,40,68]]
+   ]
+  },
+  "shuffled": [
+   {
+    "run": "r94",
+    "width": 2,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.268,"median":0.336,"p95":0.371},
+    "savedAgainstLanes": {"p5":-0.027,"median":0.099,"p95":0.23},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 47
+   },
+   {
+    "run": "r94",
+    "width": 4,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.434,"median":0.513,"p95":0.573},
+    "savedAgainstLanes": {"p5":-0.007,"median":0.187,"p95":0.361},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 25
+   },
+   {
+    "run": "r94",
+    "width": 8,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.479,"median":0.578,"p95":0.65},
+    "savedAgainstLanes": {"p5":-0.043,"median":0.245,"p95":0.446},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 32
+   },
+   {
+    "run": "r95",
+    "width": 2,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.244,"median":0.302,"p95":0.341},
+    "savedAgainstLanes": {"p5":-0.014,"median":0.067,"p95":0.19},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 55
+   },
+   {
+    "run": "r95",
+    "width": 4,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.402,"median":0.468,"p95":0.523},
+    "savedAgainstLanes": {"p5":-0.02,"median":0.142,"p95":0.306},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 26
+   },
+   {
+    "run": "r95",
+    "width": 8,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.457,"median":0.53,"p95":0.594},
+    "savedAgainstLanes": {"p5":-0.009,"median":0.207,"p95":0.378},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 24
+   },
+   {
+    "run": "r95repl",
+    "width": 2,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.199,"median":0.252,"p95":0.283},
+    "savedAgainstLanes": {"p5":-0.012,"median":0.073,"p95":0.163},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 33
+   },
+   {
+    "run": "r95repl",
+    "width": 4,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.306,"median":0.422,"p95":0.461},
+    "savedAgainstLanes": {"p5":-0.027,"median":0.169,"p95":0.299},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 29
+   },
+   {
+    "run": "r95repl",
+    "width": 8,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.306,"median":0.485,"p95":0.563},
+    "savedAgainstLanes": {"p5":-0.043,"median":0.221,"p95":0.421},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 41
+   },
+   {
+    "run": "r97",
+    "width": 2,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.209,"median":0.266,"p95":0.295},
+    "savedAgainstLanes": {"p5":-0.01,"median":0.062,"p95":0.173},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 38
+   },
+   {
+    "run": "r97",
+    "width": 4,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.361,"median":0.437,"p95":0.498},
+    "savedAgainstLanes": {"p5":-0.014,"median":0.138,"p95":0.289},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 33
+   },
+   {
+    "run": "r97",
+    "width": 8,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.424,"median":0.51,"p95":0.583},
+    "savedAgainstLanes": {"p5":-0.037,"median":0.182,"p95":0.399},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 33
+   },
+   {
+    "run": "r90n",
+    "width": 2,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.213,"median":0.265,"p95":0.294},
+    "savedAgainstLanes": {"p5":-0.008,"median":0.064,"p95":0.187},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 33
+   },
+   {
+    "run": "r90n",
+    "width": 4,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.348,"median":0.43,"p95":0.48},
+    "savedAgainstLanes": {"p5":-0.009,"median":0.145,"p95":0.298},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 24
+   },
+   {
+    "run": "r90n",
+    "width": 8,
+    "shuffles": 400,
+    "savedAgainstToday": {"p5":0.375,"median":0.505,"p95":0.578},
+    "savedAgainstLanes": {"p5":-0.043,"median":0.209,"p95":0.39},
+    "slowerThanToday": 0,
+    "slowerThanLanes": 43
+   }
+  ],
+  "ranked": {
+   "columns": ["run","width","order","today","lanes","capacity","savedAgainstToday"],
+   "rows": [
+    ["r94",4,"declared",5254,3953,2873,0.453],
+    ["r94",4,"history",5425,3617,2551,0.53],
+    ["r94",4,"perfect",3103,3103,2546,0.18],
+    ["r94",8,"declared",4053,2695,1875,0.537],
+    ["r94",8,"history",3719,2266,1540,0.586],
+    ["r94",8,"perfect",1853,1853,1281,0.309],
+    ["r95",4,"declared",7818,4766,3995,0.489],
+    ["r95",4,"history",7384,4595,3856,0.478],
+    ["r95",4,"perfect",4335,4335,3850,0.112],
+    ["r95",8,"declared",5171,2645,2349,0.546],
+    ["r95",8,"history",4153,3081,2020,0.514],
+    ["r95",8,"perfect",2382,2382,1942,0.185],
+    ["r95repl",4,"declared",2549,1979,1749,0.314],
+    ["r95repl",4,"history",2255,1573,1370,0.392],
+    ["r95repl",4,"perfect",1765,1765,1371,0.223],
+    ["r95repl",8,"declared",1724,1383,1174,0.319],
+    ["r95repl",8,"history",1469,1091,799,0.456],
+    ["r95repl",8,"perfect",1132,1132,705,0.377],
+    ["r97",4,"declared",2700,1473,1604,0.406],
+    ["r97",4,"history",2313,1838,1408,0.391],
+    ["r97",4,"perfect",1578,1578,1426,0.096],
+    ["r97",8,"declared",1900,907,953,0.498],
+    ["r97",8,"history",1468,1248,826,0.437],
+    ["r97",8,"perfect",912,912,715,0.216],
+    ["r90n",4,"declared",2552,2104,1513,0.407],
+    ["r90n",4,"history",2305,1921,1423,0.383],
+    ["r90n",4,"perfect",1647,1647,1370,0.168],
+    ["r90n",8,"declared",1541,1060,988,0.359],
+    ["r90n",8,"history",1458,1252,764,0.476],
+    ["r90n",8,"perfect",1018,1018,701,0.311]
+   ]
+  },
+  "boards": {"boards":3000,"slowerThanToday":0,"median":0.346,"worst":{"saved":0,"width":2,"rows":[[178,8,101],[66,5,12]]}},
+  "forecasts": [
+   {
+    "target": "r94",
+    "width": 4,
+    "makespan": {"p10":1867,"p50":2261,"p90":2617,"actual":2873,"inside":false},
+    "saved": {"p10":0.389,"p50":0.466,"p90":0.537,"actual":0.453,"inside":true}
+   },
+   {
+    "target": "r94",
+    "width": 8,
+    "makespan": {"p10":1162,"p50":1580,"p90":1740,"actual":1875,"inside":false},
+    "saved": {"p10":0.404,"p50":0.495,"p90":0.591,"actual":0.537,"inside":true}
+   },
+   {
+    "target": "r95",
+    "width": 4,
+    "makespan": {"p10":1642,"p50":2002,"p90":2401,"actual":3995,"inside":false},
+    "saved": {"p10":0.314,"p50":0.404,"p90":0.479,"actual":0.489,"inside":false}
+   },
+   {
+    "target": "r95",
+    "width": 8,
+    "makespan": {"p10":1035,"p50":1245,"p90":1662,"actual":2349,"inside":false},
+    "saved": {"p10":0.325,"p50":0.457,"p90":0.564,"actual":0.546,"inside":true}
+   },
+   {
+    "target": "r95repl",
+    "width": 4,
+    "makespan": {"p10":2129,"p50":2614,"p90":3034,"actual":1749,"inside":false},
+    "saved": {"p10":0.414,"p50":0.479,"p90":0.534,"actual":0.314,"inside":false}
+   },
+   {
+    "target": "r95repl",
+    "width": 8,
+    "makespan": {"p10":1294,"p50":1718,"p90":1860,"actual":1174,"inside":false},
+    "saved": {"p10":0.45,"p50":0.541,"p90":0.611,"actual":0.319,"inside":false}
+   },
+   {
+    "target": "r97",
+    "width": 4,
+    "makespan": {"p10":2163,"p50":2596,"p90":2982,"actual":1604,"inside":false},
+    "saved": {"p10":0.406,"p50":0.478,"p90":0.535,"actual":0.406,"inside":false}
+   },
+   {
+    "target": "r97",
+    "width": 8,
+    "makespan": {"p10":1321,"p50":1715,"p90":1857,"actual":953,"inside":false},
+    "saved": {"p10":0.44,"p50":0.537,"p90":0.61,"actual":0.498,"inside":true}
+   },
+   {
+    "target": "r90n",
+    "width": 4,
+    "makespan": {"p10":2196,"p50":2652,"p90":3003,"actual":1513,"inside":false},
+    "saved": {"p10":0.397,"p50":0.472,"p90":0.53,"actual":0.407,"inside":true}
+   },
+   {
+    "target": "r90n",
+    "width": 8,
+    "makespan": {"p10":1335,"p50":1736,"p90":1891,"actual":988,"inside":false},
+    "saved": {"p10":0.441,"p50":0.539,"p90":0.608,"actual":0.359,"inside":false}
+   }
+  ]
+ },
+ "scale": [
+  {"arm":"today","members":1996,"width":4,"engine":"memory","nodes":3995,"buildMs":377,"runMs":2308,"calls":1996,"peak":1,"settled":1996},
+  {"arm":"today","members":2000,"width":4,"engine":"memory","refused":"graph_too_deep"},
+  {"arm":"today","members":998,"width":2,"engine":"memory","nodes":2997,"buildMs":244,"runMs":1105,"calls":998,"peak":1,"settled":998},
+  {"arm":"today","members":1000,"width":2,"engine":"memory","refused":"graph_too_deep"},
+  {"arm":"lanes","members":1000,"width":4,"engine":"memory","nodes":4007,"buildMs":238,"runMs":1034,"calls":1000,"peak":1,"settled":1000},
+  {"arm":"lanes","members":2000,"width":4,"engine":"memory","refused":"graph_too_deep"},
+  {"arm":"capacity","members":2000,"width":4,"engine":"memory","nodes":2004,"buildMs":113,"runMs":1856,"calls":2000,"peak":1,"settled":2000},
+  {"arm":"capacity","members":5000,"width":4,"engine":"memory","nodes":5004,"buildMs":166,"runMs":5084,"calls":5000,"peak":1,"settled":5000},
+  {"arm":"rolling","members":100,"width":4,"engine":"memory","nodes":5339,"buildMs":107,"runMs":457,"calls":100,"peak":1,"settled":100},
+  {"arm":"rolling","members":200,"width":4,"engine":"memory","nodes":20689,"buildMs":603,"runMs":1339,"calls":200,"peak":1,"settled":200},
+  {"arm":"rolling","members":400,"width":4,"engine":"memory","nodes":81389,"buildMs":1519,"runMs":3795,"calls":400,"peak":1,"settled":400}
+ ],
+ "engineCost": {
+  "members": 1000,
+  "arms": [
+   {"arm":"today","rounds":7,"runMs":{"median":484,"min":472,"max":598}},
+   {"arm":"lanes","rounds":7,"runMs":{"median":603,"min":568,"max":643}},
+   {"arm":"capacity","rounds":7,"runMs":{"median":462,"min":440,"max":517}}
+  ],
+  "capacityOverToday": {"median":0.97,"min":0.74,"max":1.02}
+ },
+ "crash": {
+  "columns": [
+   "arm",
+   "engine",
+   "width",
+   "resumedWidth",
+   "finishedBeforeKill",
+   "inFlightAtKill",
+   "callsAfterResume",
+   "repeatedFinishedCalls",
+   "peakAfterResume",
+   "settled",
+   "sameRecord",
+   "refusedAs"
+  ],
+  "rows": [
+   ["today","sqlite",4,4,6,2,30,1,4,true,true,null],
+   ["rolling","sqlite",4,4,6,3,30,1,4,true,true,null],
+   ["today","sqlite",4,4,17,1,19,1,4,true,true,null],
+   ["rolling","sqlite",4,4,17,3,18,0,4,true,true,null],
+   ["rolling","sqlite",4,4,26,3,10,1,4,true,true,null],
+   ["today","sqlite",4,4,26,1,10,1,4,true,true,null],
+   ["rolling","sqlite",4,2,17,3,0,0,null,false,null,"plan_changed"],
+   ["today","sqlite",4,2,17,3,0,0,null,false,null,"plan_changed"],
+   ["rolling","sqlite",4,2,26,0,0,0,null,false,null,"plan_changed"],
+   ["today","sqlite",4,2,27,0,0,0,null,false,null,"plan_changed"],
+   ["rolling","memory",4,4,17,3,35,17,4,true,true,null],
+   ["today","memory",4,4,17,3,35,17,4,true,true,null],
+   ["capacity","sqlite",4,4,6,3,30,1,4,true,true,null],
+   ["lanes","sqlite",4,4,6,3,30,1,4,true,true,null],
+   ["capacity","sqlite",4,4,17,3,19,1,4,true,true,null],
+   ["lanes","sqlite",4,4,17,3,18,0,4,true,true,null],
+   ["capacity","sqlite",4,4,26,3,10,1,4,true,true,null],
+   ["lanes","sqlite",4,4,26,0,12,3,4,true,true,null],
+   ["capacity","sqlite",4,2,17,3,19,1,2,true,true,null],
+   ["lanes","sqlite",4,2,17,3,0,0,null,false,null,"plan_changed"],
+   ["capacity","sqlite",4,2,26,3,10,1,2,true,true,null],
+   ["lanes","sqlite",4,2,26,3,0,0,null,false,null,"plan_changed"],
+   ["capacity","memory",4,4,17,3,35,17,4,true,true,null],
+   ["lanes","memory",4,4,17,3,35,17,4,true,true,null]
+  ]
+ },
+ "faults": {
+  "applied": 17,
+  "noticed": 17,
+  "noticedBy": [
+   {
+    "fault": "region stops at the first sequence",
+    "failingTests": ["a bound inside a bound","bounds every call of a randomly nested plan, and settles as the open plan does"]
+   },
+   {
+    "fault": "calls already running are not counted",
+    "failingTests": ["answers for another width from the same plan","bounds every call of a randomly nested plan, and settles as the open plan does"]
+   },
+   {"fault":"narrower bound is not counted","failingTests":["keeps a narrower bound for some actions inside the wider one"]},
+   {
+    "fault": "one seat too many",
+    "failingTests": ["answers for another width from the same plan","bounds every call of a randomly nested plan, and settles as the open plan does"]
+   },
+   {
+    "fault": "an interrupted wait keeps its place",
+    "failingTests": ["fails as Bounded.all fails, and starts nothing after the failure","gives back the place of a race loser that never got a seat, and of one that did"]
+   },
+   {
+    "fault": "a cut call keeps its seat",
+    "failingTests": ["bounds every call of a randomly nested plan, and settles as the open plan does","bounds the calls a recovery makes"]
+   },
+   {
+    "fault": "half the calls slip past the bound",
+    "failingTests": ["bounds every call of a randomly nested plan, and settles as the open plan does","bounds the calls a recovery makes"]
+   },
+   {
+    "fault": "priority is ignored",
+    "failingTests": ["does not open a card while an open one could move","see priority: the last member goes first when it is ranked first"]
+   },
+   {"fault":"the host may raise a bound","failingTests":["lowers the bound on the host without touching the plan, and never raises it"]},
+   {"fault":"nested bounds are let through","failingTests":["a bound inside a bound"]},
+   {"fault":"child runs are let through","failingTests":["a separate run inside a bound"]},
+   {"fault":"rolling gate opens one early","failingTests":["costs each shape what its arithmetic says","over random boards with rejections"]},
+   {"fault":"lanes read back the wrong row","failingTests":["over random boards with rejections","settles as Bounded.all does and holds the bound"]},
+   {
+    "fault": "a rejected card loses its earlier columns",
+    "failingTests": ["over random boards with rejections","with card ids that read as object members, and a tagged error"]
+   },
+   {
+    "fault": "rejections come out in card order",
+    "failingTests": ["over random boards with rejections","with card ids that read as object members, and a tagged error"]
+   },
+   {"fault":"cards start in reverse","failingTests":["see priority: the last member goes first when it is ranked first"]},
+   {
+    "fault": "the forecast ignores data dependencies",
+    "failingTests": ["costs each shape what its arithmetic says","ends the calls of a real run in the order they really end, and is never the slower of the two"]
+   }
+  ]
+ }
+}

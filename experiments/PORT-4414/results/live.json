@@ -1,0 +1,89 @@
+{
+ "measuredAt": "2026-12-25T08:48:08.875Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "patienceMs": 2000,
+ "summary": {
+  "today": {
+   "visible": {
+    "edits of a file the tab has read": {
+     "writes": 20,
+     "seen": 20,
+     "medianMs": 8,
+     "p95Ms": 13
+    },
+    "new files": {
+     "writes": 20,
+     "seen": 0
+    }
+   },
+   "watch": {
+    "eventsHeard": 0,
+    "refused": "PlatformError: PermissionDenied: FileSystem.watch (watch): the browser backend does not support watch"
+   },
+   "bothWrite": {
+    "each": 100,
+    "refusedToPerson": 0,
+    "intactAfterReopening": {
+     "agent": 21,
+     "person": 100
+    }
+   }
+  },
+  "journal": {
+   "visible": {
+    "edits of a file the tab has read": {
+     "writes": 20,
+     "seen": 20,
+     "medianMs": 8,
+     "p95Ms": 13
+    },
+    "new files": {
+     "writes": 20,
+     "seen": 20,
+     "medianMs": 9,
+     "p95Ms": 21
+    }
+   },
+   "watch": {
+    "eventsHeard": 80
+   },
+   "bothWrite": {
+    "each": 100,
+    "refusedToPerson": 0,
+    "intactAfterReopening": {
+     "agent": 100,
+     "person": 100
+    }
+   }
+  },
+  "workspace": {
+   "visible": {
+    "edits of a file the tab has read": {
+     "writes": 20,
+     "seen": 20,
+     "medianMs": 4,
+     "p95Ms": 9
+    },
+    "new files": {
+     "writes": 20,
+     "seen": 20,
+     "medianMs": 4,
+     "p95Ms": 4
+    }
+   },
+   "watch": {
+    "eventsHeard": 41
+   },
+   "bothWrite": {
+    "each": 100,
+    "refusedToPerson": 0,
+    "intactAfterReopening": {
+     "agent": 100,
+     "person": 100
+    }
+   }
+  }
+ },
+ "notExact": []
+}

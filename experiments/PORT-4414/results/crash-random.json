@@ -1,0 +1,53 @@
+{
+ "measuredAt": "2026-12-25T07:52:28.849Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "mode": "random",
+ "steps": 10,
+ "summary": {
+  "today": {
+   "trials": 40,
+   "undisturbedStepMs": 180,
+   "exact": 22,
+   "runFailedForGood": 6,
+   "reportedSuccessButWrong": 12,
+   "appliedAnEditTwice": 11
+  },
+  "journal": {
+   "trials": 40,
+   "undisturbedStepMs": 249,
+   "exact": 40,
+   "runFailedForGood": 0,
+   "reportedSuccessButWrong": 0,
+   "appliedAnEditTwice": 0
+  },
+  "workspace": {
+   "trials": 40,
+   "undisturbedStepMs": 55,
+   "exact": 40,
+   "runFailedForGood": 0,
+   "reportedSuccessButWrong": 0,
+   "appliedAnEditTwice": 0
+  }
+ },
+ "notExact": [
+  {"arm":"today","edit":5,"after":20,"reload":false,"last":"mid:5","exact":false,"wrong":11,"twice":1,"ok":false,"value":"Cause([Fail(\"Error: \\\"TODO(5)\\\" is not in /repo/src/todo.ts exactly once\")])","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":6,"after":121,"reload":false,"last":"mid:6","exact":false,"wrong":4,"twice":4,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":4,"after":158,"reload":false,"last":"mid:5","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":9,"after":44,"reload":false,"last":"done:9","exact":false,"wrong":1,"twice":0,"ok":true,"first":"extra /repo/src/mod9.ts"},
+  {"arm":"today","edit":9,"after":60,"reload":false,"last":"done:9","exact":false,"wrong":1,"twice":0,"ok":true,"first":"extra /repo/src/mod9.ts"},
+  {"arm":"today","edit":0,"after":129,"reload":false,"last":"start:1","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":6,"after":45,"reload":false,"last":"start:6","exact":false,"wrong":11,"twice":1,"ok":false,"value":"Cause([Fail(\"SyntaxError: Unexpected end of JSON input\")])","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":6,"after":132,"reload":false,"last":"mid:7","exact":false,"wrong":5,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod7.ts): ENOENT: no su","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":6,"after":5,"reload":false,"last":"start:6","exact":false,"wrong":11,"twice":0,"ok":false,"value":"Cause([Fail(\"SyntaxError: Unexpected end of JSON input\")])","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":9,"after":100,"reload":false,"last":"done:9","exact":false,"wrong":1,"twice":0,"ok":true,"first":"extra /repo/src/mod9.ts"},
+  {"arm":"today","edit":7,"after":67,"reload":false,"last":"mid:7","exact":false,"wrong":5,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod7.ts): ENOENT: no su","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":4,"after":94,"reload":false,"last":"start:5","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":3,"after":153,"reload":false,"last":"mid:3","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/src/a3.ts"},
+  {"arm":"today","edit":2,"after":22,"reload":false,"last":"mid:2","exact":false,"wrong":13,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod2.ts): ENOENT: no su","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":1,"after":109,"reload":false,"last":"mid:1","exact":false,"wrong":4,"twice":4,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":1,"after":64,"reload":false,"last":"mid:1","exact":false,"wrong":2,"twice":2,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":4,"after":136,"reload":false,"last":"start:5","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":0,"after":27,"reload":false,"last":"start:0","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/CHANGELOG.md"}
+ ]
+}

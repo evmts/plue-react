@@ -1,0 +1,19 @@
+{
+ "measuredAt": "2026-12-25T07:54:13.113Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "steps": 10,
+ "summary": {
+  "workspace": {
+   "kills": 20,
+   "sound": 20,
+   "exactlyTheCommittedEdits": 20,
+   "controlsCaught": 20,
+   "committedEdits": [
+    2,
+    10
+   ]
+  }
+ },
+ "notExact": []
+}

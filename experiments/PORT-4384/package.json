@@ -1,0 +1,29 @@
+{
+  "name": "port-4384-change-sets",
+  "private": true,
+  "type": "module",
+  "description": "Prototype: rehearse an agent's connector program, approve the whole change once, settle it with proof.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "check": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test --test-concurrency=1 --test-reporter=spec 'test/*.test.ts'",
+    "demo": "node demo.ts",
+    "bench": "node bench/run.ts",
+    "bench:time": "node bench/run.ts --part time"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.1",
+    "@smthrs/engine": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/flows": "1.0.0-rc.29",
+    "@smthrs/harness": "1.0.0-rc.29",
+    "@smthrs/integrations": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "5.9.3"
+  }
+}

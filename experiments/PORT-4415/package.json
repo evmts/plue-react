@@ -1,0 +1,25 @@
+{
+  "name": "port-4415-one-file-flows",
+  "private": true,
+  "type": "module",
+  "engines": { "bun": ">=1.4.0" },
+  "scripts": {
+    "prepare-native": "bun scripts/prepare.ts",
+    "test": "bun scripts/prepare.ts && bun test ./test",
+    "check": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@smthrs/capability": "1.0.0-rc.29",
+    "@smthrs/database": "1.0.0-rc.29",
+    "@smthrs/flows": "1.0.0-rc.29",
+    "@smthrs/jj": "1.0.0-rc.29",
+    "@smthrs/kernel": "1.0.0-rc.29",
+    "@smthrs/platform-bun": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "typescript": "5.9.3"
+  }
+}

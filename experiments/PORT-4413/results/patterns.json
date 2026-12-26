@@ -1,0 +1,32 @@
+[
+  {
+    "name": "ScanFixVerify, 12 issues, 3 rounds",
+    "nodes": 268,
+    "first": {"history": 183099, "rows": 388515},
+    "rows": [
+      {"change": "nothing changed", "planDiff": {"added": 0, "removed": 0, "rekeyed": 263}, "history": {"edited": 0, "reissued": 43, "cascaded": 220, "adjusted": 0, "moved": 0}, "bytes": {"rows": 388515, "history": 13844}},
+      {"change": "verifier prompt", "planDiff": {"added": 0, "removed": 0, "rekeyed": 263}, "history": {"edited": 3, "reissued": 43, "cascaded": 217, "adjusted": 0, "moved": 0}, "bytes": {"rows": 388584, "history": 36474}},
+      {"change": "one more round", "planDiff": {"added": 86, "removed": 0, "rekeyed": 263}, "history": {"edited": 69, "reissued": 43, "cascaded": 151, "adjusted": 0, "moved": 0}, "bytes": {"rows": 573567, "history": 159722}}
+    ]
+  },
+  {
+    "name": "Kanban, 40 cards",
+    "nodes": 612,
+    "first": {"history": 397766, "rows": 799407},
+    "rows": [
+      {"change": "nothing changed", "planDiff": {"added": 0, "removed": 0, "rekeyed": 604}, "history": {"edited": 0, "reissued": 80, "cascaded": 524, "adjusted": 0, "moved": 0}, "bytes": {"rows": 799407, "history": 26950}},
+      {"change": "reviewer prompt", "planDiff": {"added": 0, "removed": 0, "rekeyed": 608}, "history": {"edited": 40, "reissued": 80, "cascaded": 488, "adjusted": 0, "moved": 0}, "bytes": {"rows": 800327, "history": 80044}},
+      {"change": "one more card", "planDiff": {"added": 23, "removed": 2, "rekeyed": 602}, "history": {"edited": 8, "reissued": 80, "cascaded": 514, "adjusted": 0, "moved": 0}, "bytes": {"rows": 833384, "history": 103282}}
+    ]
+  },
+  {
+    "name": "MapReduce, 60 shards",
+    "nodes": 158,
+    "first": {"history": 197755, "rows": 343399},
+    "rows": [
+      {"change": "nothing changed", "planDiff": {"added": 0, "removed": 0, "rekeyed": 149}, "history": {"edited": 0, "reissued": 61, "cascaded": 88, "adjusted": 0, "moved": 0}, "bytes": {"rows": 343399, "history": 9924}},
+      {"change": "reducer prompt", "planDiff": {"added": 0, "removed": 0, "rekeyed": 150}, "history": {"edited": 1, "reissued": 61, "cascaded": 88, "adjusted": 0, "moved": 0}, "bytes": {"rows": 343422, "history": 21600}},
+      {"change": "one more shard", "planDiff": {"added": 2, "removed": 0, "rekeyed": 158}, "history": {"edited": 127, "reissued": 0, "cascaded": 31, "adjusted": 0, "moved": 0}, "bytes": {"rows": 350910, "history": 195224}}
+    ]
+  }
+]

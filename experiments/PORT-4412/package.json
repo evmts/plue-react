@@ -1,0 +1,30 @@
+{
+  "name": "@smthrs-experiments/port-4412",
+  "private": true,
+  "type": "module",
+  "description": "Side-by-side experiment: three ways to run a plan's independent work at once",
+  "scripts": {
+    "build": "cc -O2 -Wall -Wextra -o native/observe native/observe.c",
+    "test": "node --test 'test/*.test.ts'",
+    "bench": "node bench/run.ts",
+    "demo": "node demo/demo.ts",
+    "check": "tsc",
+    "sweep": "node bench/sweep.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.1",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@smthrs/engine-store": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/kernel": "1.0.0-rc.29",
+    "@smthrs/run-store": "1.0.0-rc.29",
+    "@types/node": "26.6.12",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

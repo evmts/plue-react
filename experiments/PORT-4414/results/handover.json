@@ -1,0 +1,23 @@
+{
+ "measuredAt": "2026-12-25T07:52:25.804Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "steps": 10,
+ "summary": {
+  "journal": {
+   "handovers": 10,
+   "runExact": 10,
+   "personsEditsLandedOnce": 10,
+   "heardOfEveryPath": 9,
+   "watchIsHistory": "no history to compare with"
+  },
+  "workspace": {
+   "handovers": 10,
+   "runExact": 10,
+   "personsEditsLandedOnce": 10,
+   "heardOfEveryPath": 10,
+   "watchIsHistory": 10
+  }
+ },
+ "notExact": []
+}

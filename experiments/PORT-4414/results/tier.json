@@ -1,0 +1,22 @@
+{
+ "measuredAt": "2026-12-25T07:54:17.784Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "summary": {
+  "irreversible": {
+   "outcome": {
+    "ok": true,
+    "value": "edit 4"
+   },
+   "bodiesRun": 5
+  },
+  "compensable": {
+   "outcome": {
+    "ok": false,
+    "value": "Cause([Die(@smthrs/jj/JjError: not_installed: Jj.snapshot: jj is not available on this host)])"
+   },
+   "bodiesRun": 0
+  }
+ },
+ "notExact": []
+}

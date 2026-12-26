@@ -1,0 +1,162 @@
+{
+  "note": "milliseconds as [median, lowest, highest, samples]; load is the one-minute load average of the 4-core shared host as each process ended",
+  "runs": {
+    "cold, 9996 steps": {
+      "processes": 1,
+      "load": [],
+      "milliseconds": {
+        "shipped/process": [70229.8, 70229.8, 70229.8, 1],
+        "shipped/work": [69828.9, 69828.9, 69828.9, 1],
+        "shipped+brands/process": [14367.0, 14367.0, 14367.0, 1],
+        "shipped+brands/work": [13938.7, 13938.7, 13938.7, 1],
+        "faster/process": [1237.5, 1237.5, 1237.5, 1],
+        "faster/work": [902.6, 902.6, 902.6, 1],
+        "history/process": [398.5, 398.5, 398.5, 1],
+        "history/work": [74.4, 74.4, 74.4, 1],
+        "compile/process": [15420.8, 15420.8, 15420.8, 1],
+        "compile/work": [14680.9, 14680.9, 14680.9, 1],
+        "compile+brands/process": [4357.7, 4357.7, 4357.7, 1],
+        "compile+brands/work": [3521.7, 3521.7, 3521.7, 1]
+      }
+    },
+    "cold, 1006 steps": {
+      "processes": 3,
+      "load": [],
+      "milliseconds": {
+        "shipped/process": [7380.3, 6565.4, 8020.2, 3],
+        "shipped/work": [7017.7, 6109.1, 7439.2, 3],
+        "shipped+brands/process": [1894.9, 1855.1, 2034.1, 3],
+        "shipped+brands/work": [1542.8, 1365.3, 1656.2, 3],
+        "faster/process": [547.1, 457.8, 575.1, 3],
+        "faster/work": [186.9, 139.2, 200.2, 3],
+        "history/process": [513.6, 414.8, 742.2, 3],
+        "history/work": [38.0, 37.8, 44.0, 3],
+        "compile/process": [2250.8, 2038.5, 2327.5, 3],
+        "compile/work": [1828.9, 1596.5, 1896.0, 3],
+        "compile+brands/process": [1065.6, 922.2, 1143.3, 3],
+        "compile+brands/work": [514.4, 389.8, 575.2, 3]
+      }
+    },
+    "compare, 9996 steps": {
+      "processes": 6,
+      "load": [2.4, 2.1, 8.2, 1.3, 2.6, 5.8],
+      "milliseconds": {
+        "everything/shipped": [63124.4, 63124.4, 63124.4, 1],
+        "everything/faster": [1775.1, 1679.1, 1938.2, 5],
+        "everything/history": [903.5, 802.6, 972.6, 5],
+        "inserted/shipped": [58505.4, 58505.4, 58505.4, 1],
+        "inserted/faster": [823.1, 780.3, 993.8, 5],
+        "inserted/history": [87.1, 77.4, 99.2, 5],
+        "leaf/shipped": [69364.9, 59843.5, 76439.9, 3],
+        "leaf/faster": [918.3, 744.5, 1644.1, 15],
+        "leaf/history": [36.5, 27.6, 73.2, 15],
+        "root/shipped": [69312.3, 69312.3, 69312.3, 1],
+        "root/faster": [1772.4, 1641.7, 2290.6, 5],
+        "root/history": [542.7, 462.7, 634.8, 5]
+      }
+    },
+    "compare, 106 steps": {
+      "processes": 2,
+      "load": [7, 8.9],
+      "milliseconds": {
+        "again/shipped": [640.6, 563.0, 1104.3, 10],
+        "again/faster": [12.0, 8.0, 19.9, 10],
+        "again/history": [1.0, 0.7, 3.4, 10],
+        "leaf/shipped": [727.8, 621.0, 1338.8, 10],
+        "leaf/faster": [12.1, 7.8, 69.3, 10],
+        "leaf/history": [5.8, 2.6, 30.5, 10],
+        "inserted/shipped": [602.5, 556.2, 1125.0, 10],
+        "inserted/faster": [9.9, 7.9, 17.8, 10],
+        "inserted/history": [2.9, 2.2, 4.0, 10],
+        "priority/shipped": [706.1, 570.0, 1122.3, 10],
+        "priority/faster": [10.9, 8.2, 18.9, 10],
+        "priority/history": [2.7, 2.2, 5.6, 10],
+        "root/shipped": [670.9, 575.9, 1392.9, 10],
+        "root/faster": [19.0, 15.0, 48.1, 10],
+        "root/history": [6.4, 4.7, 17.7, 10],
+        "everything/shipped": [672.6, 581.9, 956.1, 10],
+        "everything/faster": [18.1, 16.1, 25.6, 10],
+        "everything/history": [9.6, 8.2, 14.1, 10],
+        "uncaptured/shipped": [826.3, 640.3, 1283.5, 10],
+        "uncaptured/faster": [14.6, 11.2, 36.8, 10],
+        "uncaptured/history": [4.3, 3.3, 13.1, 10]
+      }
+    },
+    "compare, 1006 steps": {
+      "processes": 3,
+      "load": [3.4, 2, 2.7],
+      "milliseconds": {
+        "again/shipped": [6422.0, 5703.0, 7521.6, 3],
+        "again/faster": [96.6, 69.5, 147.3, 15],
+        "again/history": [1.2, 0.8, 4.2, 15],
+        "leaf/shipped": [5952.3, 5885.7, 8253.9, 3],
+        "leaf/faster": [83.7, 76.3, 122.8, 15],
+        "leaf/history": [6.5, 4.6, 14.1, 15],
+        "inserted/shipped": [6179.6, 5922.1, 6573.1, 3],
+        "inserted/faster": [80.0, 72.0, 121.6, 15],
+        "inserted/history": [11.6, 9.0, 16.2, 15],
+        "priority/shipped": [5989.5, 5528.8, 7159.0, 3],
+        "priority/faster": [80.8, 71.5, 122.2, 15],
+        "priority/history": [2.6, 2.0, 4.7, 15],
+        "root/shipped": [6467.4, 6084.8, 6607.7, 3],
+        "root/faster": [165.4, 146.5, 210.4, 15],
+        "root/history": [39.1, 34.8, 59.0, 15],
+        "everything/shipped": [6181.4, 5813.4, 6509.5, 3],
+        "everything/faster": [151.5, 140.3, 220.5, 15],
+        "everything/history": [79.8, 74.8, 128.0, 15],
+        "uncaptured/shipped": [5938.9, 5345.7, 5991.0, 3],
+        "uncaptured/faster": [117.3, 103.8, 172.2, 15],
+        "uncaptured/history": [30.7, 24.3, 47.2, 15]
+      }
+    },
+    "review, 9996 steps": {
+      "processes": 1,
+      "load": [3.5],
+      "milliseconds": {
+        "record/shipped": [789.1, 789.1, 789.1, 1],
+        "answer/shipped": [31393.7, 31393.7, 31393.7, 1],
+        "total/shipped": [32182.8, 32182.8, 32182.8, 1],
+        "record/faster": [473.8, 473.8, 473.8, 1],
+        "answer/faster": [567.6, 567.6, 567.6, 1],
+        "total/faster": [1041.4, 1041.4, 1041.4, 1],
+        "record/history": [826.1, 826.1, 826.1, 1],
+        "answer/history": [44.0, 44.0, 44.0, 1],
+        "total/history": [870.1, 870.1, 870.1, 1]
+      }
+    },
+    "review, 1006 steps": {
+      "processes": 3,
+      "load": [5.2, 1.8, 2.3],
+      "milliseconds": {
+        "record/shipped": [64.7, 51.0, 106.7, 9],
+        "answer/shipped": [2956.7, 2651.4, 4379.8, 9],
+        "total/shipped": [3014.0, 2702.4, 4486.5, 9],
+        "record/faster": [63.3, 54.2, 78.7, 9],
+        "answer/faster": [44.7, 42.8, 69.5, 9],
+        "total/faster": [108.6, 98.1, 132.7, 9],
+        "record/history": [114.8, 91.1, 418.1, 9],
+        "answer/history": [7.2, 6.3, 14.0, 9],
+        "total/history": [121.6, 97.3, 428.6, 9]
+      }
+    },
+    "trace, 1006 steps": {
+      "processes": 3,
+      "load": [7.6, 1.2, 3],
+      "milliseconds": {
+        "editedOnce/10/shipped": [27785.4, 27520.3, 33448.1, 3],
+        "editedOnce/10/faster": [437.4, 400.8, 625.1, 9],
+        "editedOnce/10/history": [3.9, 2.7, 14.2, 9],
+        "editedOnce/50/faster": [2279.2, 2008.3, 2496.0, 9],
+        "editedOnce/50/history": [10.7, 8.2, 15.9, 9],
+        "neverEdited/10/faster": [399.9, 382.8, 543.7, 9],
+        "neverEdited/10/history": [3.0, 2.1, 4.0, 9],
+        "neverEdited/50/faster": [2126.3, 2001.9, 4376.1, 9],
+        "neverEdited/50/history": [9.0, 7.4, 14.0, 9],
+        "everyVersion/10/faster": [409.5, 401.9, 582.4, 9],
+        "everyVersion/10/history": [20.8, 15.4, 60.7, 9],
+        "everyVersion/50/faster": [2082.3, 1938.5, 3982.4, 9],
+        "everyVersion/50/history": [83.8, 73.7, 461.5, 9]
+      }
+    }
+  }
+}
