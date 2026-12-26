@@ -209,21 +209,25 @@ test("parseArguments takes one version and refuses a tag", () => {
 })
 
 /** Every optional step on, as a tree that tracks all of their inputs and outputs gets. */
-const everyStep = { bunLock: true, siteCliData: true, siteLlms: true, factoryProjection: true, targetIndex: true }
+const everyStep = { bunLock: true, siteCliData: true, siteCliReference: true, siteApiReference: true, siteLlms: true, factoryProjection: true, targetIndex: true }
 
-test("a cut writes both halves, refreshes both tracked lockfiles, regenerates the site CLI data, the llms bundle, the factory projection and the target index, and then verifies generated data, docs stamps and formatting", () => {
+test("a cut writes both halves, refreshes both tracked lockfiles, regenerates the site CLI data, references, the llms bundle, the factory projection and the target index, and then verifies generated data, docs stamps and formatting", () => {
   assert.deepEqual(steps("1.0.0", everyStep).map((step) => [step.command, ...step.args]), [
     [process.execPath, ".smithers/flows/release/set-release-version.mjs", "1.0.0"],
     [process.execPath, ".smithers/flows/release/generate-changelog.mjs", "--version", "1.0.0"],
     ["pnpm", "install", "--lockfile-only", "--ignore-scripts"],
     ["bun", "install", "--lockfile-only", "--ignore-scripts"],
     [process.execPath, "apps/site/scripts/gen-cli-data.mjs"],
+    [process.execPath, "apps/site/scripts/gen-cli-reference.mjs"],
+    [process.execPath, "apps/site/scripts/ingest-reference.mjs"],
     [process.execPath, "apps/site/scripts/generate-llms.mjs"],
     ["pnpm", "exec", "smthrs", "target", "//:factoryProjection", "--write"],
     ["pnpm", "exec", "smthrs", "target", "//:targetIndex", "--write"],
     [process.execPath, ".smithers/flows/release/set-release-version.mjs", "--check", "1.0.0"],
     [process.execPath, ".smithers/flows/release/generate-changelog.mjs", "--check", "--version", "1.0.0"],
     [process.execPath, "apps/site/scripts/gen-cli-data.mjs", "--check"],
+    [process.execPath, "apps/site/scripts/gen-cli-reference.mjs", "--check"],
+    [process.execPath, "apps/site/scripts/ingest-reference.mjs", "--check"],
     [process.execPath, "apps/site/scripts/generate-llms.mjs", "--check"],
     ["pnpm", "exec", "smthrs", "lint", "//:factoryProjection"],
     ["pnpm", "exec", "smthrs", "lint", "//:targetIndex"],
@@ -243,6 +247,19 @@ test("a cut writes both halves, refreshes both tracked lockfiles, regenerates th
     const without = steps("1.0.0", { ...everyStep, [option]: false })
     assert.equal(without.some((step) => step.args.includes(label)), false, `${option}: false drops ${label}`)
     assert.equal(without.some((step) => step.args.includes(option === "targetIndex" ? "//:factoryProjection" : "//:targetIndex")), true)
+  }
+})
+
+test("only tracked reference generators run, once to write and once to check", () => {
+  assert.deepEqual(steps("1.0.0"), steps("1.0.0", everyStep))
+  for (const [key, missing, kept] of [
+    ["siteCliReference", "gen-cli-reference", "ingest-reference"],
+    ["siteApiReference", "ingest-reference", "gen-cli-reference"]
+  ]) {
+    const plan = steps("1.0.0", { ...everyStep, [key]: false })
+    const calls = (script) => plan.filter((step) => step.args[0] === `apps/site/scripts/${script}.mjs`)
+    assert.equal(calls(missing).length, 0)
+    assert.deepEqual(calls(kept).map((step) => step.args.slice(1)), [[], ["--check"]])
   }
 })
 
@@ -417,18 +434,23 @@ test("--commit records the cut, tags it, and pushes nothing", () => {
  * A stand-in for the site's CLI data generator: it captures the CLI version
  * the cut just wrote, as the real one does through the CLI's help banner.
  */
-const siteGenerator = `import { readFileSync, writeFileSync } from "node:fs"
-const { version } = JSON.parse(readFileSync("packages/smithers/package.json", "utf8"))
+const siteGenerator = (source, field, output) => `import { readFileSync, writeFileSync } from "node:fs"
+const version = JSON.parse(readFileSync(${JSON.stringify(source)}, "utf8"))[${JSON.stringify(field)}]
 const text = JSON.stringify({ cli: version }, null, 2) + "\\n"
-const path = "apps/site/src/data/versions.json"
+const path = ${JSON.stringify(output)}
 if (!process.argv.includes("--check")) writeFileSync(path, text)
 else if (readFileSync(path, "utf8") !== text) { console.error("drift: " + path); process.exit(1) }
 `
 
 test("--commit regenerates the site CLI data from the bumped CLI, so the release's Site gate sees no drift", () => {
   withFixture((root) => {
-    write(root, "apps/site/scripts/gen-cli-data.mjs", siteGenerator)
+    const versions = "apps/site/src/data/versions.json"
+    write(root, "apps/site/scripts/gen-cli-data.mjs", siteGenerator("packages/smithers/package.json", "version", versions))
     write(root, "apps/site/src/data/versions.json", json({ cli: "0.1.0" }))
+    for (const name of ["gen-cli-reference", "ingest-reference"]) {
+      write(root, `apps/site/scripts/${name}.mjs`, siteGenerator(versions, "cli", `apps/site/${name}.json`))
+      write(root, `apps/site/${name}.json`, json({ cli: "0.1.0" }))
+    }
     git(root, ["add", "-A"])
     git(root, ["commit", "-q", "-m", "📝 docs(site): capture the CLI data"])
 
@@ -436,6 +458,11 @@ test("--commit regenerates the site CLI data from the bumped CLI, so the release
 
     assert.deepEqual(JSON.parse(readFileSync(join(root, "apps/site/src/data/versions.json"), "utf8")), { cli: "0.2.0" })
     const committed = git(root, ["show", "--pretty=format:", "--name-only", "HEAD"]).split("\n")
+    for (const name of ["gen-cli-reference", "ingest-reference"]) {
+      const path = `apps/site/${name}.json`
+      assert.ok(committed.includes(path))
+      assert.deepEqual(JSON.parse(readFileSync(join(root, path), "utf8")), { cli: "0.2.0" })
+    }
     assert.ok(committed.includes("apps/site/src/data/versions.json"))
     assert.deepEqual(dirtyPaths(root), [], "the regenerated data is in the release commit")
   })
