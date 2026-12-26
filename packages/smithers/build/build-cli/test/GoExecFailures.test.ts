@@ -288,6 +288,45 @@ const listPackage = async (files: Record<string, string>, extra: Record<string, 
 }
 
 describe.skipIf(process.platform === "win32")("planRule failures and argv", () => {
+  it("shares list probes within one measurement while hashing the current compiler inputs", async () => {
+    await listPackage({ "lib.go": "package lib", "lib_test.go": "package lib" })
+    const context = { ...host.context, lists: new Map() }
+    const attrs = { pkgs: ["./lib"] }
+    const first = await GoExec.planRule("Go.Packages", attrs, context, goPath())
+    const test = await GoExec.planRule("Go.Test", attrs, context, goPath())
+    expect(test.closureIdentity).toEqual(first.closureIdentity)
+    expect(test.readSet).toEqual(first.readSet)
+    expect(test.argv).toContain("-count=1")
+    expect(await host.calls()).toHaveLength(2)
+    await Fs.writeFile(NodePath.join(host.root, "pkg/lib/lib.go"), "package lib\nconst Change = 1")
+    const edited = await GoExec.planRule("Go.Test", attrs, context, goPath())
+    expect(edited.closureIdentity).not.toEqual(first.closureIdentity)
+    expect(await host.calls()).toHaveLength(2)
+    await GoExec.planRule("Go.Test", { ...attrs, env: { GOOS: "linux" } }, context, goPath())
+    expect(await host.calls()).toHaveLength(4)
+    await GoExec.planRule("Go.Test", { pkgs: ["./..."] }, context, goPath())
+    expect(await host.calls()).toHaveLength(5)
+    await listPackage({ "added.go": "package lib" })
+    const fresh = await GoExec.planRule("Go.Test", attrs, { ...context, lists: new Map() }, goPath())
+    expect(fresh.readSet).toContain("pkg/lib/added.go")
+    expect(await host.calls()).toHaveLength(7)
+    const signal = AbortSignal.abort()
+    await expect(GoExec.planRule("Go.Test", attrs, { ...context, signal }, goPath())).rejects.toThrow(/abort/i)
+  })
+
+  it("does not remember failed or malformed Go probes", async () => {
+    const context = { ...host.context, lists: new Map() }
+    const plan = () => GoExec.planRule("Go.Test", { pkgs: ["./lib"] }, context, goPath())
+    await host.set("list.exit", "1")
+    await expect(plan()).rejects.toThrow("failed")
+    await host.set("list.exit", "0")
+    await host.set("list.out", "{bad}")
+    await expect(plan()).rejects.toThrow("unparsable")
+    await listPackage({ "lib.go": "package lib" })
+    expect((await plan()).readSet).toContain("pkg/lib/lib.go")
+    expect(await host.calls()).toHaveLength(4)
+  })
+
   it("rejects a plan whose go list fails, naming the command and its stderr", async () => {
     await host.set("list.err", "pattern ./missing: directory not found")
     await host.set("list.exit", "1")

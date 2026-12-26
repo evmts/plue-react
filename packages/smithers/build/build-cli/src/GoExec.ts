@@ -44,6 +44,8 @@ export interface Context {
   /** Per-probe override in milliseconds; go list defaults to 60000, Nix to 300000. */
   readonly timeoutMs?: number | undefined
   readonly packagePath: string
+  /** Shared only by rules measuring the same unchanged tree. Never reuse across writes. */
+  readonly lists?: Map<string, ReadonlyArray<GoListRow>> | undefined
   /**
    * The workspace cache directory. When present, every `go` this plan starts
    * uses the compile cache inside it rather than the host's.
@@ -490,6 +492,22 @@ const jsonRows = (text: string): ReadonlyArray<GoListRow> => {
   return rows
 }
 
+// Keep the full go list invocation (including all validation), but do not retain
+// its transitive import tables or standard library metadata for the whole plan.
+const listInputs = (rows: ReadonlyArray<GoListRow>, deps: boolean): ReadonlyArray<GoListRow> => {
+  if (!deps) return rows.flatMap(({ ImportPath }) => ImportPath === undefined ? [] : [{ ImportPath }])
+  const inputs: Array<GoListRow> = []
+  for (const row of rows) {
+    if (row.Dir === undefined || row.Standard === true) continue
+    const files: Partial<Record<typeof compilerInputCollections[number], ReadonlyArray<string>>> = {}
+    for (const key of compilerInputCollections) {
+      if (row[key] !== undefined) files[key] = row[key]
+    }
+    inputs.push({ Dir: row.Dir, ...(row.Module === undefined ? {} : { Module: row.Module }), ...files })
+  }
+  return inputs
+}
+
 const listed = async (
   goPath: string,
   cwd: string,
@@ -502,15 +520,30 @@ const listed = async (
   // With no pattern, Go lists the current package rather than an empty set.
   if (patterns.length === 0) return []
   const args = ["list", ...(deps ? ["-deps"] : []), ...(tests ? ["-test"] : []), "-json", ...patterns]
+  const timeoutMs = context.timeoutMs ?? 60_000
+  // The executable, directory, flags and complete probe environment all shape
+  // the graph. Keep environment values out of the cache key's stored text.
+  const key = context.lists === undefined
+    ? undefined
+    : Text.sha256Hex(JSON.stringify([goPath, cwd, args, env, timeoutMs]))
+  if (key !== undefined) {
+    context.signal?.throwIfAborted()
+    const found = context.lists?.get(key)
+    if (found !== undefined) return found
+  }
   const output = await execFile(
     goPath,
     args,
     cwd,
     env,
-    { signal: context.signal, timeoutMs: context.timeoutMs ?? 60_000 }
+    { signal: context.signal, timeoutMs }
   )
   try {
-    return jsonRows(output)
+    const rows = jsonRows(output)
+    if (key === undefined) return rows
+    const inputs = listInputs(rows, deps)
+    context.lists?.set(key, inputs)
+    return inputs
   } catch (cause) {
     throw new GoListJsonError({
       message: `${goPath} ${args.join(" ")} in ${cwd} printed unparsable JSON: ${String(cause)}`,

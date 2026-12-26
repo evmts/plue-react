@@ -363,6 +363,8 @@ interface PlanContext {
   /** ImportClosure label → canonical result digest (plan-time, memoized). */
   /** Expanded crate sets, memoized per `S.Cargo.AppSet` label. */
   readonly crateSets: Map<string, ReadonlyArray<CrateRow>>
+  /** Successful Go package probes for this measurement of one workspace tree. */
+  readonly goLists: NonNullable<GoExec.Context["lists"]>
   readonly closureDigests: Map<string, string>
   /** ImportClosure label → computed closure result (plan-time, memoized). */
   readonly closureResults: Map<string, Compose.ClosureResult>
@@ -2709,6 +2711,7 @@ const visit = async (
           toolchain.push({ tag: "DestinationRelay", runtime: await binaryIdentity(toolContext, process.execPath) })
         }
         const plannedGo = await GoExec.planRule(rule, attrs as Record<string, unknown>, {
+          lists: context.goLists,
           signal: context.signal,
           root: context.root,
           packagePath,
@@ -4782,6 +4785,7 @@ const planContext = async (
     treeInputs: options.treeInputs ?? new Map(),
     walks: options.walks ?? Input.makeWalkCache(),
     crateSets: new Map(),
+    goLists: new Map(),
     closureDigests: new Map(),
     closureResults: new Map(),
     graphDigests: new Map(),
@@ -5139,6 +5143,7 @@ export const replanner = (
             treeInputs: new Map(),
             walks: Input.makeWalkCache(),
             crateSets: new Map(),
+            goLists: new Map(),
             closureDigests: new Map(),
             closureResults: new Map(),
             graphDigests: new Map()
