@@ -105798,6 +105798,14 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/ObservedJobExecution.test.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/TraceRecords.test.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/build/build-cli/test/MachineExecution.test.ts"
       },
       {

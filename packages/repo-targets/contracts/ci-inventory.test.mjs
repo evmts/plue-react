@@ -107,6 +107,14 @@ test("Build CLI file units include the nested fixture and share the observer sui
   const dir = "//packages/smithers/build/build-cli:"
   const suite = Target.metadata(targets.get(dir + "test"))
   const observer = Target.metadata(targets.get(dir + "testObserve"))
+  // Preserve every recorder case when the long execution suite is scheduled across files.
+  assert.deepEqual(observer.attrs.tests.map((input) => input.path).sort(), [
+    "test/MachineExecution.test.ts",
+    "test/ObserveSupervisor.test.ts",
+    "test/ObservedJobExecution.test.ts",
+    "test/ObservedReadsExecution.test.ts",
+    "test/TraceRecords.test.ts"
+  ])
   assert.equal(suite.attrs.units, "file")
   assert.ok(suite.attrs.tests.some((input) =>
     input._tag === "File" && input.path === "test/fixtures/target-body/test/value.test.ts"
