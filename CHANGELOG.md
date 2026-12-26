@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-427 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+430 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -63,6 +63,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** wait for action dispatch before signaling and verify gateway peer ranges ([89920c7717](https://github.com/smithersai/smithers/commit/89920c7717dcc69b782a87ccaa37ca6e3af089be))
+- **ci:** run both local CLI entries in the generated recorder job ([b1c6f337ca](https://github.com/smithersai/smithers/commit/b1c6f337ca1f329fbbe6f32281f545f464cac0c5))
 - **tui:** release stalled FIFO reads without a blocking cleanup shell ([ca3db5daed](https://github.com/smithersai/smithers/commit/ca3db5daed97766f2c3f2eeb8bd194da400214b9))
 - **harness:** register benchmark currency tests with both runners ([d1e2604b37](https://github.com/smithersai/smithers/commit/d1e2604b3782aa8c5a97c9206344ffdc7d0b64de))
 - **cache:** handle cancellation and observer failures when joining a restore ([b5edc75db2](https://github.com/smithersai/smithers/commit/b5edc75db2d7897c896ad49250111e9c69348730))
@@ -207,6 +209,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** reuse private launcher bytecode on repeated apply checks ([714b38a236](https://github.com/smithersai/smithers/commit/714b38a23605baa1acd4aca66b9ff5885fee83f3))
 - **ci:** declare registry lint rules and kernel test dependencies ([cf410d74a2](https://github.com/smithersai/smithers/commit/cf410d74a23d5065c2dc38dddac6eba8a0d20245))
 - **ci:** share the pinned Smithers install in generated Node jobs ([2df8139585](https://github.com/smithersai/smithers/commit/2df8139585c17b6da27c559725401a65a55446e5))
 - **tui:** track linked sources and fixtures in isolated CI checks ([ae01b6df56](https://github.com/smithersai/smithers/commit/ae01b6df56c6aa69016a01f236e42a2558a8ea08))
