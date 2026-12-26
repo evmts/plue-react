@@ -454,6 +454,29 @@ test("compact build output keeps diagnostic names and line breaks", async () => 
   assert.equal(commands.checkTarget17(), "an input with  two spaces")
 })
 
+// Match a single emitted tuple. The printer can wrap a row or put many
+// rows on one line. Never borrow the origin of a following entry.
+const buildTable = (text) => {
+  const entries = new Map()
+  const tuple = /\[\s*"([^"\n]+)"\s*,\s*\(\s*\)\s*=>\s*[^\[\]]+?,\s*__smthrsOriginMeta\(\s*"([^"\n]+)"\s*,\s*"([^"\n]+)"\s*\)\s*\]/g
+  // A line limit can split a string literal using a JS line continuation.
+  for (const [, specifier, owner, path] of text.replace(/\\\r?\n/g, "").matchAll(tuple)) {
+    entries.set(specifier, { owner, path })
+  }
+  return entries
+}
+
+test("build table checks bind a lazy import to its own origin across printer line breaks", () => {
+  const rows = buildTable(
+    '["missing",()=>load()],["com\\\npact",()=>init(),__smthrsOriginMeta("pkg","dist/a\\\r\n.js")],\n' +
+    '["spaced", () => (init(), load()),\n __smthrsOriginMeta("other", "dist/b.js")]'
+  )
+  assert.deepEqual([...rows], [
+    ["compact", { owner: "pkg", path: "dist/a.js" }],
+    ["spaced", { owner: "other", path: "dist/b.js" }]
+  ])
+})
+
 test("the lightweight build bundle is smaller, deterministic, and omits the unified command tree", { timeout: 600_000 }, async () => {
   const fullOutdir = mkdtempSync(join(tmpdir(), "smthrs-bundle-full-"))
   const firstOutdir = mkdtempSync(join(tmpdir(), "smthrs-bundle-build-a-"))
@@ -539,13 +562,15 @@ if (process.argv[2] === "session") {
 
 
     // Shared declaration packages resolve from the lightweight bundle's table with their published addresses.
+    const table = buildTable(fastText)
     for (const specifier of ["effect", "effect/Schema", "@smthrs/targets", "@smthrs/plan", "@smthrs/core", "@smthrs/flow", "@smthrs/registry/Prompt/jsx-runtime"]) {
-      assert.ok(fastText.includes(`[${JSON.stringify(specifier)}, () => `), `${specifier} is not in the build bundle's table`)
+      assert.ok(table.has(specifier), `${specifier} is not in the build bundle's table`)
     }
-    assert.match(fastText, /\["effect\/Schema", \(\) => [^\n]*__smthrsOriginMeta\("effect@[^"]+", "dist\/Schema\.js"\)\]/)
-    assert.match(fastText, /\["@smthrs\/targets", \(\) => [^\n]*__smthrsOriginMeta\("@smthrs\/targets", "dist\/esm\/[^"]+\.js"\)\]/)
-    const tableEntries = [...fastText.matchAll(/\["([^"]+)", \(\) => [^\n]*__smthrsOriginMeta\(/g)]
-    assert.ok(tableEntries.length > 500, `expected > 500 shared module entries, got ${tableEntries.length}`)
+    assert.match(table.get("effect/Schema").owner, /^effect@.+$/)
+    assert.equal(table.get("effect/Schema").path, "dist/Schema.js")
+    assert.equal(table.get("@smthrs/targets").owner, "@smthrs/targets")
+    assert.match(table.get("@smthrs/targets").path, /^dist\/esm\/.+\.js$/)
+    assert.ok(table.size > 500, `expected > 500 shared module entries, got ${table.size}`)
 
     // Shared targets and journal code import database and control helpers.
     // The unified entry and its optional command groups must stay out.
