@@ -5,10 +5,10 @@
  *
  * A record is written one line per path, sorted, after one line that holds
  * what the record says of the run as a whole, and compressed with gzip. It is
- * read back one line at a time from the compressed stream: the whole record
- * is never parsed as one value. A record whose bytes do not have its digest,
- * or whose lines are not the paths the entry counts, is no record: the step
- * runs again.
+ * parsed one line at a time, streaming larger records from the file.
+ * The whole record is never parsed as one value. A record whose bytes do
+ * not have its digest, or whose lines are not the paths the entry counts,
+ * is no record: the step runs again.
  *
  * @since 1.0.0
  */
@@ -330,8 +330,29 @@ export const read = async (
     if (!stats.isFile() || stats.size !== reference.bytes) return undefined
     const hash = createHash("sha256")
     const count = { bytes: 0 }
+    // Read one extra byte to detect growth. A positional read leaves the stream at zero
+    // if the file needs another read or expands beyond the small-record budget.
+    let small: Buffer | undefined
+    if (stats.size <= 16_384 && limits.bytes >= 128 * 1024) {
+      const bytes = Buffer.allocUnsafe(stats.size + 1)
+      const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0)
+      if (bytesRead === stats.size) {
+        const input = bytes.subarray(0, stats.size)
+        try {
+          small = Zlib.gunzipSync(input, { maxOutputLength: 128 * 1024 })
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ERR_BUFFER_TOO_LARGE") throw error
+        }
+        if (small !== undefined) {
+          hash.update(input)
+          count.bytes = input.length
+        }
+      }
+    }
     // A failure of any part ends every part: the loop below then fails, and the record is none.
-    const unpacked = piped(handle.createReadStream(), tap(hash, count), Zlib.createGunzip(), () => undefined)
+    const unpacked = small === undefined
+      ? piped(handle.createReadStream({ start: 0 }), tap(hash, count), Zlib.createGunzip(), () => undefined)
+      : [small]
     let head: Head | undefined
     const reads: Array<readonly [string, string] | readonly [string, string, string]> = []
     const lists: Array<ObservedReads.Record["lists"][number]> = []
@@ -357,7 +378,7 @@ export const read = async (
     let lineBytes = 0
     let unpackedBytes = 0
     try {
-      for await (const chunk of unpacked as AsyncIterable<Buffer>) {
+      for await (const chunk of unpacked as AsyncIterable<Buffer> | Array<Buffer>) {
         unpackedBytes += chunk.length
         if (unpackedBytes > limits.bytes) return undefined
         let start = 0
@@ -384,7 +405,7 @@ export const read = async (
       }
       if (lineBytes > 0 && !take(Buffer.concat(fragments, lineBytes).toString("utf8"))) return undefined
     } finally {
-      unpacked.destroy()
+      if (!Array.isArray(unpacked)) unpacked.destroy()
     }
     if (head === undefined || hash.digest("hex") !== reference.digest || count.bytes !== reference.bytes) {
       return undefined

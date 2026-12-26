@@ -240,6 +240,15 @@ describe("the records of reads in the content store", () => {
     expect(await RecordStore.read(cas, good, { bytes: 40, line: 1024 })).toBeUndefined()
     expect(await RecordStore.read(cas, good, { bytes: 4096, line: 8 })).toBeUndefined()
     expect(await RecordStore.read(cas, good, { bytes: 4096, line: 1024 })).toBeDefined()
+    expect(await RecordStore.read(cas, good, { bytes: RecordStore.readLimits.bytes, line: 8 })).toBeUndefined()
+    // A small compressed file can still need streaming. Restart at byte zero and keep the line limit.
+    const largeName = "€".repeat(60_000)
+    const large = await stored(`${head({ reads: 1, lists: 0 })}\n${row(largeName)}\n`, 1)
+    expect(large.bytes).toBeLessThan(16_384)
+    const size = Buffer.byteLength(row(largeName))
+    expect((await RecordStore.read(cas, large, { bytes: size + 1024, line: size }))?.reads)
+      .toEqual([[largeName, "f:00"]])
+    expect(await RecordStore.read(cas, large, { bytes: size + 1024, line: size - 1 })).toBeUndefined()
     // Split UTF-8 code points across gunzip chunks and count their bytes, including an unterminated last row.
     const name = "€".repeat(20_000)
     const longRow = row(name)
