@@ -1527,8 +1527,10 @@ describe("the temporary directory of a machine as /tmp", () => {
       const mounts = Machine.mountsOf(machine.tmp, sight, recorder)
       const names = Machine.inSight(mounts.map(([path]) => path)).map((entry) => Path.basename(entry)).sort()
       if ("bwrap" in host) {
-        const [command, ...args] = Machine.withOwnTmp(host.bwrap, machine, ["/bin/ls", "-A", "/tmp"], sight, recorder)
-        expect(execFileSync(command, args, { encoding: "utf8" }).trim().split("\n").sort()).toEqual(names)
+        // With TMPDIR outside /tmp the view may be empty. Preserve exact names, including whitespace.
+        const list = [process.execPath, "-p", "JSON.stringify(require('node:fs').readdirSync('/tmp').sort())"]
+        const [command, ...args] = Machine.withOwnTmp(host.bwrap, machine, list, sight, recorder)
+        expect(execFileSync(command, args, { encoding: "utf8" })).toBe(JSON.stringify(names) + "\n")
       } else {
         for (const name of names) await Fs.mkdir(Path.join(machine.tmp, name))
       }
