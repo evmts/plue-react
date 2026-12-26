@@ -432,6 +432,33 @@ describe("Local CI gate runner", () => {
     const run = (...args: string[]) =>
       spawnSync("bash", [".github/scripts/ci/cloud.group-probe.tmp.sh", ...args], { cwd: root, encoding: "utf8" })
 
+    test("the release gate uses one two-worker plan and each local shortcut still runs its own check", () => {
+      const targets = [
+        ["flows-pack-manifest", "packManifest"],
+        ["flows-changelog", "changelog"],
+        ["flows-release-cut", "releaseCut"],
+        ["flows-release-suite", "releaseSuite"],
+        ["flows-release-integrity", "releaseIntegrity"],
+        ["flows-npm-dedupe-unit", "npmDedupeUnit"],
+        ["flows-release-tools", "releaseTools"],
+        ["flows-release-steps", "releaseSteps"]
+      ] as const
+      const full = run("flows-release-tooling")
+      expect(full.status).toBe(0)
+      const labels = targets.map(([, target]) => `//.smithers/flows:${target}`)
+      expect(full.stdout.split("\n").filter((line) => line.startsWith("RAN exec smthrs"))).toEqual([
+        `RAN exec smthrs test ${labels.join(" ")} --jobs 2 --known-red .github/ci-known-red.json --verbose`
+      ])
+      for (const [gate, target] of targets) {
+        const result = run(gate)
+        expect(result.status).toBe(0)
+        for (const tool of ["js", "jj", "rust"]) expect(result.stdout).toContain(`BOOTSTRAP-${tool}`)
+        expect(result.stdout.split("\n").filter((line) => line.startsWith("RAN exec smthrs"))).toEqual([
+          `RAN exec smthrs test //.smithers/flows:${target} --known-red .github/ci-known-red.json --verbose`
+        ])
+      }
+    })
+
     test("the real docs lane checks published package content", () => {
       const result = run("docs")
       expect(result.stdout).toContain("RAN exec smthrs test //.smithers/flows:packageDocs")
