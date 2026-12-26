@@ -162,6 +162,7 @@ const labelFor = (key) => side.find(([id]) => id === key)?.[2] ?? key
 const ext = (path, label, cls = "") =>
   `<a class="${cls}" href="${esc(data.github + path)}" target="_blank" rel="noopener noreferrer">${label} ${ic("arrow-up-right", 13)}</a>`
 const project = () => esc(data.name.split("/").at(-1))
+let introFolded = false
 const count = (n) => `<span class="counter">${n}</span>`
 const isDark = () => document.body.classList.contains("night")
 function appearanceButton(compact = false) {
@@ -177,6 +178,7 @@ function setAppearance(dark) {
 }
 let initialDark = matchMedia("(prefers-color-scheme: dark)").matches
 try {
+  introFolded = localStorage.getItem("factory.introFolded") === "true"
   const saved = localStorage.getItem("factory.theme")
   if (saved) initialDark = saved === "night"
 } catch {
@@ -199,10 +201,10 @@ function shell() {
     .join("")
   app.innerHTML = `<header class="repohead">
  <div class="top row"><div class="row brandline">
- ${tiny("fold", "menu", "Repository menu")}${btn("goto:Code", '<img alt="Smithers" width="34" height="34" src="/icon.svg">', "smith-mark")}
+ ${tiny("fold", "menu", "Repository menu")}${btn("goto:Code", '<img alt="Smithers" width="40" height="40" src="/icon.svg">', "smith-mark")}
  <div class="row repo-path">${group}${btn("goto:Code", "<b>" + project() + "</b>")}</div></div>
- <div class="row header-actions">${btn("search", ic("search") + "<span>Type <kbd>/</kbd> to search</span>", "quick", "Search this repository")}
- ${btn("mcp", ic("plug") + "<span>Connect agent</span>", "outline agent-link", "Connect agent")}
+ <div class="row header-actions">${btn("search", ic("search") + "<span>Search repository</span><kbd>/</kbd>", "quick", "Search this repository")}
+ ${btn("mcp", ic("bot", 18) + "<span>Connect agent</span>", "outline agent-link", "Connect agent")}
  ${tiny("new", "plus", "New change")}${tiny("goto:Inbox", "inbox", "Review inbox")}
  ${appearanceButton(true)}${btn("config", doughnut(), "userdot", "Reviewer settings")}</div></div>
  <nav aria-label="Repository">${tabs}${btn("config", inline("settings", "Settings"))}</nav></header>
@@ -267,13 +269,16 @@ function examplePair() {
   }
 }
 function mythIntro(full = false) {
+  const folding = full
+    ? ""
+    : `<button type="button" class="fold-intro" data-do="intro" aria-expanded="${!introFolded}" aria-label="Mythical history introduction" title="${introFolded ? "Expand" : "Collapse"} introduction">${ic("chevron-down")}</button>`
   if (full && mode === "Git")
     return `<section class="myth-intro"><div><h2>${ic("git-commit-horizontal", 19)}Git history</h2><p>These commits record what actually happened. Switch to mythical history to see the rules behind the fixes. Editing those rules leaves Git untouched.</p>${titleLink("Show the rules", "mode:Mythical")}</div>${skyline()}</section>`
-  return `<section class="myth-intro">
-    <div><h2>${ic("layers-3", 19)}Mythical history</h2>
+  return `<section class="myth-intro${!full && introFolded ? " folded" : ""}">
+    ${folding}<div><h2>Mythical <span>history<svg viewBox="0 0 100 12" aria-hidden="true"><path d="M2 8Q34-1 96 3Q100 4 98 7Q54 5 4 11Q1 11 2 8Z"/></svg></span></h2>
     <p>Git records how you built it. Mythical history is how you’d build it again, knowing what you know now. Turn a fix into a rule that agents can rerun as the code changes.</p>
     <div class="row intro-links">${full ? titleLink("How it works", "explain") : titleLink("Explore the rules", "goto:Stack")}
-    ${examplePair() ? btn("example-run", "Compare two builds", "textlink") : full ? btn("commits", "View Git history", "textlink") : btn("explain", "How it works", "textlink")}</div></div>${skyline()}</section>`
+    ${examplePair() ? btn("example-run", inline("git-compare", "Compare two builds"), "textlink") : full ? btn("commits", "View Git history", "textlink") : btn("explain", "How it works", "textlink")}</div></div>${skyline()}</section>`
 }
 function explain() {
   show(
@@ -305,7 +310,7 @@ async function exampleRun() {
   const card = (r, list) =>
     btn(
       "run:" + r.request,
-      `<strong>${indicator(r.state)} ${r.state}</strong><code>${esc(rule(r).spec)}</code><span>${list.length} inputs · r${rule(r).rev}</span>`,
+      `<strong>${indicator(r.state)} ${r.state}</strong><code>${esc(rule(r).spec)}</code><span>${list.length} inputs · r${rule(r).rev}</span><span class="input-meter" aria-hidden="true"><i style="width:${(100 * list.length) / Math.max(a.length, b.length, 1)}%"></i></span>`,
       "compare-card " + r.state
     )
   show(
@@ -323,6 +328,14 @@ async function exampleRun() {
     true
   )
 }
+function stageStrip() {
+  const shortNames = { Specification: "Spec", Repository: "Repo" }
+  const buttons = stages.map(
+    ([name], i) =>
+      `<button type="button" data-do="stage:${i}" ${progress === i ? 'class="live" aria-current="step"' : ""} aria-label="${name}">${art(i)}<span>${shortNames[name] ?? name}</span></button>`
+  )
+  return `<div class="stage-strip" role="group" aria-label="Production flow">${buttons.join('<i aria-hidden="true"></i>')}</div>`
+}
 function sidebar(src) {
   const gitRoot = (p) => src.children?.some((c) => c.path === p)
   const total = src.languages.reduce((sum, [, n]) => sum + n, 0)
@@ -337,8 +350,9 @@ function sidebar(src) {
  ${gitRoot("README.md") ? browseButton("README.md", inline("book-open", "Readme")) : ""}
  ${gitRoot("LICENSE") ? browseButton("LICENSE", inline("book-marked", esc(src.about.license || "Repository") + " license")) : ""}
  ${btn("commits", inline("activity", "Activity"))}</section>
- <section><h2>${btn("goto:Factory", "Factory" + ic("chevron-right", 15))}${btn(live ? "run:" + live.request : "goto:Factory", indicator(live?.state || "Draft") + status(), "repo-status " + status())}</h2>
- ${live?.total ? `<p class="statline">${live.reused} of ${live.total} outputs reused</p>` : ""}
+ <section class="factory-info"><h2>${btn("goto:Factory", "Factory" + ic("chevron-right", 15))}${btn(live ? "run:" + live.request : "goto:Factory", indicator(live?.state || "Draft") + status(), "repo-status " + status())}</h2>
+ ${stageStrip()}
+ ${live?.total ? btn("run:" + live.request, inline("repeat-2", live.reused + " of " + live.total + " outputs reused"), "statline") : ""}
  ${refs ? btn("goto:Files", inline("git-compare", refs.length + " tracked files reproduced")) : ""}
  ${btn("goto:Inbox", ic("git-pull-request") + changes.filter((c) => c.state === "Review").length + " awaiting review")}
  ${btn("runall", inline("play", progress < 0 ? "Run factory" : "Running…"), "outline runbutton")}</section>
@@ -377,7 +391,7 @@ function sourceView(src) {
     const detail = child.kind === "commit" ? "Submodule" : dir ? "" : child.bytes.toLocaleString() + " B"
     return `<div class="source-row">${browseButton(child.path, (dir ? '<svg class="ico" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><path fill="#f8af32" d="M.6 3.6q0-1.2 1.2-1.2H6l1.7 1.8h6.5q1.2 0 1.2 1.2v7q0 1.2-1.2 1.2H1.8q-1.2 0-1.2-1.2Z"/><path fill="currentColor" d="M.6 6h14.8v6.4q0 1.2-1.2 1.2H1.8q-1.2 0-1.2-1.2Z"/></svg>' : ic("file", 16)) + "<span>" + esc(child.path.split("/").at(-1)) + "</span>", dir ? "dir" : "blob")}${msg}<small>${g ? age(g.at) : detail}</small></div>`
   }
-  const tree = `<div class="source-box"><div class="commitbar">${last ? `<span class="author-mark">${esc(last.author?.[0] || "G")}</span><b>${esc(last.author)}</b>${commitLink(last, safeTitle(last.title), "latest")}${commitLink(last, short(last.sha), "sha")}<small>${age(last.at)}</small>` : ""}${historyLink}</div>
+  const tree = `<div class="source-box"><div class="commitbar">${last ? `<span class="author-mark" aria-hidden="true">${esc(last.author?.[0] || "G")}</span><b>${esc(last.author)}</b>${commitLink(last, safeTitle(last.title), "latest")}${commitLink(last, short(last.sha), "sha")}<small>${age(last.at)}</small>` : ""}${historyLink}</div>
   ${!root ? browseButton(prev, ic("arrow-left") + "..", "uplink") : ""}
   ${src.children?.map(item).join("") || '<p class="no-files">No files in this tree</p>'}</div>`
   const body =
@@ -386,9 +400,9 @@ function sourceView(src) {
       : `<section class="source-box"><div class="commitbar"><b>${src.bytes.toLocaleString()} bytes</b><code>${short(src.oid)}</code>${src.notice ? "" : btn("copy:source-body", inline("copy", "Copy"), "outline source-copy")}</div>
   ${links.map((c) => btn("change:" + c.id, inline("layers-3", "Used by " + esc(c.title)), "usedby")).join("")}
   ${src.notice ? `<p class="no-files">${esc(src.notice)}</p>` : `<div class="source-code"><pre class="numbers" aria-hidden="true">${Array.from({ length: src.text.split("\n").length }, (_, i) => i + 1).join("\n")}</pre><pre id="source-body">${esc(src.text)}</pre></div>`}</section>`
-  return `<div class="repo-title row spread"><div class="row">${ic("book-marked", 19)}<h1>${project()}</h1><span class="local-badge">Local</span></div><div class="row">${btn("goto:Inbox", ic("git-pull-request") + "Reviews" + count(outstanding().length), "outline")}${btn("new", inline("plus", "New change"), "outline")}</div></div>
+  return `<div class="repo-title row spread"><div class="row">${ic("book-marked", 21)}<h1>${project()}</h1><span class="local-badge">Local</span></div><div class="row">${btn("goto:Inbox", ic("git-pull-request") + "Reviews" + count(outstanding().length), "outline")}${btn("new", inline("plus", "New change"), "outline")}</div></div>
   <div class="repo-layout ${root ? "" : "nested"}"><div class="repo-main">
-  <div class="source-tools row spread"><div class="row">${btn("branch", ic("git-branch") + esc(src.branch || short(src.base)) + ic("chevron-down", 14), "outline branchbtn")}${root ? btn("commits", inline("git-commit-horizontal", short(src.base)), "pinhash") : ""}</div>
+  <div class="source-tools row spread"><div class="row">${btn("branch", ic("git-branch") + esc(src.branch || short(src.base)) + ic("chevron-down", 14), "outline branchbtn")}${root && src.branch ? btn("commits", inline("git-commit-horizontal", short(src.base)), "pinhash") : ""}</div>
   <div class="row">${btn("findfile", ic("search") + "Go to file <kbd>t</kbd>", "outline gofile")}${btn("clone", ic("code-xml") + "Code" + ic("chevron-down", 14), "primary")}</div></div>
   ${root ? mythIntro() : `<div class="pathline">${browseButton("", project(), "textlink")} / ${dirs}</div>`}
   ${body}</div>${root ? sidebar(src) : ""}</div>`
@@ -971,6 +985,18 @@ async function action(key) {
   if (a === "browse") navigate("Code", decodeURIComponent(v))
   if (a === "commits") navigate("Stack", "", "Git")
   if (a === "findfile") await fileFinder()
+  if (a === "intro") {
+    introFolded = !introFolded
+    const toggle = $(".fold-intro")
+    toggle.closest(".myth-intro").classList.toggle("folded", introFolded)
+    toggle.setAttribute("aria-expanded", String(!introFolded))
+    toggle.title = (introFolded ? "Expand" : "Collapse") + " introduction"
+    try {
+      localStorage.setItem("factory.introFolded", String(introFolded))
+    } catch {
+      // Still remember the layout until this tab reloads.
+    }
+  }
   if (a === "explain") explain()
   if (a === "example-run") await exampleRun()
   if (a === "branch")

@@ -7,6 +7,7 @@ Consider an isolated test that fails because some files are missing. You could s
 ## Find your way around
 
 - **Code** opens the pinned Git snapshot. Open a directory, select a tracked file or press **t** to search paths. Source previews link back to rules that name the file as an input or witness. Browser history and reload preserve the selected path and tab. The local branch name or a matching main ref labels the snapshot. The commit ID identifies the exact input.
+- On **Code**, collapse the illustrated introduction with the chevron to make more room for files. The browser remembers this layout when local storage is available. **Mythical history** always shows the full introduction. In the **Factory** sidebar, select a stage to inspect what it does and open a recent run.
 - **Issues** and **Pull requests** open the original GitHub project when its remote is recognized. The local **Reviews** queue applies to Factory outputs.
 - **Mythical history** shows the rules in dependency order. Switch to **Git commits** to see the last 50 first-parent commits. Directory rows show the latest touch found in up to 1,000 local first-parent commits. Shallow boundaries and older changes can leave that column empty.
 - The initial appearance follows your system. Use the sun or moon in the header to switch appearances. The browser remembers your choice for this local address when storage is available. The skyline changes with the theme. Build status always appears separately as text.

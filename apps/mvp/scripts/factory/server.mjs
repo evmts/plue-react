@@ -28,14 +28,14 @@ const symbols = [
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Factory · Smithers</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head>
 <body><svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">${symbols}</svg>
-<template id="logo">${read(site + "mark.svg")}</template><div id="app">Opening Factory…</div><dialog id="modal"></dialog>
+<div id="app">Opening Factory…</div><dialog id="modal"></dialog>
 <div id="toast" role="status"></div><script type="module" src="/ui.js"></script></body></html>`
 const assets = new Map([
   ["/", ["text/html", page]],
   ["/style.css", ["text/css", read("web/style.css")]],
   ["/ui.js", ["text/javascript", read("web/ui.js")]],
   ["/art.js", ["text/javascript", read("web/art.js")]],
-  ["/icon.svg", ["image/svg+xml", read("../../../site/public/favicon.svg")]],
+  ["/icon.svg", ["image/svg+xml", read("web/mark.svg")]],
   ...["Geist", "GeistMono"].map((name) => [
     "/" + name + ".woff2",
     ["font/woff2", read(site + "fonts/" + name + ".woff2")]
