@@ -2,10 +2,6 @@
 
 Release candidate scope, host requirements and compatibility review are defined in the [library support policy](https://github.com/smithersai/smithers/blob/main/RELEASE_SUPPORT.md).
 
-This package declares `effect` as an exact `4.1.1` peer dependency. Install one
-`effect` release at that version so all Smithers packages share one Effect
-runtime.
-
 **Documentation:** https://github.com/smithersai/smithers/tree/main/packages/smithers/agent/registry/docs
 
 Answers the question "what flows does this project have" without running any of
@@ -42,18 +38,29 @@ JavaScript identity escapes and line continuations without evaluating source.
 
 ## Install
 
+Use Node.js 22.19.0 or later and a single `effect` runtime in the `^4.1.1` peer range.
+
 ```bash
-npm install @smthrs/registry@next effect
+npm install @smthrs/registry@next effect@^4.1.1 @effect/platform-node@^4.1.1
 ```
 
-`effect` is a peer dependency at exactly `4.1.1`. `@effect/platform-node`
-supplies the `FileSystem` and `Path` implementations the scan walks with; this
-package has no platform bindings of its own.
+`@effect/platform-node` supplies the filesystem and path services for the
+Node example. Hosts that supply their own services can omit it.
 
 ## List what a directory holds
 
-The API is Effect services and layers: build a `Registry` layer over the sources
-you want scanned, then run a program that asks that service for the catalog.
+In a fresh project, create `.smithers/flows/review/flow.mdx` with this content.
+
+```mdx
+---
+description: Review a change.
+capabilities: []
+---
+
+Check the diff.
+```
+
+Save the following as `list.mts` and run `node list.mts` from the project root.
 
 ```ts
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
@@ -86,10 +93,9 @@ const main = Effect.gen(function*() {
 await Effect.runPromise(main.pipe(Effect.provide(registry), Effect.orDie))
 ```
 
-```text
-review: Reviews a proposed change and reports concrete correctness and maintainability risks.
-skipped /repo/.smithers/flows/draft/flow.mdx: Markdown flows require a non-empty frontmatter description
-```
+The example prints `review: Review a change.`. If discovery reports
+`root_missing`, check that `.smithers/flows` exists relative to the directory
+where you ran Node.
 
 `list()` and `warnings()` both answer from one complete snapshot and touch no
 files. A malformed entry becomes a warning rather than a failure, because a
@@ -98,18 +104,22 @@ mid-edit.
 
 ## Public API
 
-The root entry point exports these namespaces; each is also importable from
-`@smthrs/registry/<Module>`.
+Import `Bundled` from the root with `import { Bundled } from "@smthrs/registry"`.
+The other namespaces below also have `@smthrs/registry/<Module>` subpaths.
 
 | Module              | What it owns                                                                                   |
 | ------------------- | ---------------------------------------------------------------------------------------------- |
+| `Bundled`           | Registers flows imported by a host without scanning the filesystem.                            |
 | `Descriptor`        | The serializable descriptor, body, schema, source, provenance, budget, and warning models.     |
 | `Disclosure`        | Projects descriptors to compact entries or Agent Skills XML.                                   |
 | `Discovery`         | Metadata-only source scanning over `FileSystem` and `Path`.                                    |
 | `Executable`        | Turns a discovered descriptor into a registered, engine-runnable `@smthrs/flow` flow.          |
 | `ExecutionSnapshot` | Persists an admitted executable's verified source closure and restores it by execution digest. |
+| `LoadGuard`         | Checks module loads at runtime when discovery cannot resolve them.                             |
 | `MarkdownFlow`      | Parses markdown metadata, loads prompt bodies lazily, and renders invocation prompts.          |
+| `ModuleFlow`        | Reads declarations from TypeScript or VibeLang source without running it.                      |
 | `Pack`              | Reads pack manifests, addresses their contents, and merges packs by origin.                    |
+| `Prompt`            | Compiles MDX prompts.                                                                          |
 | `Registry`          | Ordered discovery, lookup, visibility, lazy body loading, refresh, and warnings.               |
 | `RegistryError`     | Typed discovery and registry failures and their constructors.                                  |
 

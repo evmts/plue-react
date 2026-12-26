@@ -40,9 +40,14 @@ same way on a laptop and in CI, and a label is all a command needs.
 
 ## Install
 
-Install it alongside the binary that runs what it declares, beside the `effect`
-version `@smthrs/build-cli` depends on exactly. Both packages are on npm under
-the `next` tag.
+Install the published prerelease to inspect the target declarations.
+
+```sh
+pnpm add -D -E @smthrs/build-cli@next @smthrs/targets@next effect@4.1.1 --ignore-scripts
+```
+
+Keep the CLI and targets on matching versions. These pins describe this
+source revision, which can be ahead of npm.
 
 ```json
 {
@@ -54,8 +59,9 @@ the `next` tag.
 }
 ```
 
-It ships dual ESM/CommonJS output, targets Node.js 22.19.0 or later, and takes
-`effect` at exactly `4.1.1` as a peer dependency.
+The package ships ESM and CommonJS, declares Node.js 22.19.0 or later and
+accepts `effect` in the `^4.1.1` peer range. The workspace example below
+requires Node.js 26.15.1 or later.
 
 ## The shortest real example
 
@@ -66,7 +72,7 @@ root:
 // .smithers/WORKSPACE.ts
 import { Smithers as S } from "@smthrs/targets"
 
-const runtime = S.Runtime.Node({ version: ">=22.19.0" })
+const runtime = S.Runtime.Node({ version: ">=26.15.1" })
 
 export const Workspace = S.Workspace("demo", {
   repository: "git+https://example.invalid/demo.git",

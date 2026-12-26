@@ -49,12 +49,16 @@ npm install @smthrs/flow@next effect@^4.1.1
 
 Use Node.js 22.19.0 or later and a single `effect` runtime in the `^4.1.1` range.
 
-Running a flow adds an engine and a platform crypto service.
+To run the example, also install the engine, plan API and Node crypto service.
+
+```bash
+npm install @smthrs/engine@next @smthrs/plan@next @effect/platform-node@^4.1.1
+```
 
 ## Declare a flow and run it
 
-This program declares one recorded step, attaches its implementation, and runs
-the flow on the in-memory engine.
+Save this program as `digest.mts` and run `node digest.mts`. It executes the
+same flow twice with one execution ID and one in-memory engine.
 
 ```ts
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
@@ -82,11 +86,17 @@ const Digest = Flow.make("digest/Digest", {
   )
 })
 
+let calls = 0
+
 /** The code arrives separately, filed against the tag by `toLayer`. */
 const layer = Interpreter.layerWithImplementations(
   Digest,
   Summarize.toLayer(
-    ({ url }) => Effect.succeed(`A summary of ${url}.`),
+    ({ url }) =>
+      Effect.sync(() => {
+        calls++
+        return `A summary of ${url}.`
+      }),
     { implementationVersion: "summarize/v1" }
   )
 ).pipe(
@@ -94,19 +104,23 @@ const layer = Interpreter.layerWithImplementations(
   Layer.provideMerge(NodeCrypto.layer)
 )
 
-const main = Digest.execute(
+const run = Digest.execute(
   { url: "https://example.com/post" },
   { executionId: "digest-example-post" }
-).pipe(Effect.orDie, Effect.provide(layer))
+)
+const main = Effect.gen(function*() {
+  const first = yield* run
+  const replayed = yield* run
+  return { first, replayed, calls }
+}).pipe(Effect.orDie, Effect.provide(layer))
 
 console.log(await Effect.runPromise(main))
 ```
 
-Run it and the implementation runs once. Run the same execution id again and it
-does not: the engine finds the execution that already settled and answers with
-its recorded result. Swap `FlowEngine.layerMemory` for the SQLite-backed engine
-in `@smthrs/engine-store` and the same behavior survives a restart, with nothing
-above the swap changing.
+Both results contain `A summary of https://example.com/post.` and `calls` is
+`1`. The second execution reads the recorded result. Starting a new process
+creates a fresh in-memory engine. Use persistent storage from
+`@smthrs/engine-store` to replay across restarts.
 
 Forgetting an implementation is a compile error rather than a run that dies
 partway through. `Summarize.call(payload)` puts a requirement in the node's type,
@@ -168,8 +182,8 @@ No policy can verify that an author's semantic version declaration is complete.
 
 ## What is in the package
 
-Every namespace below is exported from the root and from a matching
-`@smthrs/flow/*` subpath.
+Import `JournalDecode`, `RunMetrics` and `SpanFailure` from the package root.
+The other namespaces below also have matching `@smthrs/flow/*` subpaths.
 
 | Namespace         | Role                                                                                    |
 | ----------------- | --------------------------------------------------------------------------------------- |
@@ -178,15 +192,22 @@ Every namespace below is exported from the root and from a matching
 | `Graph`           | Builds the plan a body describes, before any of it runs.                                |
 | `Interpreter`     | Drives that plan, and registers a flow with the runtime.                                |
 | `FlowRuntime`     | The execution port this package declares and an engine implements.                      |
+| `Deadline`        | Bounds a run from its first start, including time spent parked.                         |
 | `DurableDeferred` | A persisted promise a flow awaits across process restarts, completed by token.          |
 | `DurableClock`    | A timer that eventually completes a `DurableDeferred`.                                  |
 | `DurableQueue`    | Sends work to a persisted worker and awaits its result.                                 |
+| `ExternalJob`     | Tracks work on external workers through recorded actions and timers.                    |
 | `Sleep`           | The system timer, declared as an ordinary action.                                       |
 | `WaitFor`         | The system wait point, declared as an ordinary action.                                  |
 | `Poll`            | The durable poller: attempts as rounds, waits as durable timers.                        |
 | `Stall`           | The stall breaker: ends rounds whose tree, failing checks, or output held still.        |
 | `HumanTask`       | Asking a person something, with validation, re-asking, and a deadline.                  |
+| `Fault`           | Classifies failures and maps them to responses.                                         |
 | `RetryPolicy`     | Data describing when a runtime should retry a failed action.                            |
+| `SharedCache`     | Shares cached results across executions and refreshes stale values.                     |
+| `RunMetrics`      | Records run duration, steps, retries, waits and model calls.                            |
+| `SpanFailure`     | Reports the failure tag and token code without the message or stack.                    |
+| `JournalDecode`   | Diagnoses persisted data that a different build cannot decode.                          |
 | `StepIdentity`    | The one canonical derivation of ordinal step identity.                                  |
 
 ## Documentation

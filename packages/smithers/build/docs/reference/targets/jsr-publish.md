@@ -3,23 +3,23 @@ title: "JsrPublish"
 description: "Publishes a package to JSR."
 ---
 
-Publishes a package to JSR.
+Publishes a package to JSR. This `packages/greeter/PACKAGE.ts` uses the
+[root npm example](npm-publish.md) as its prerequisite. Both examples use
+dry runs. Set `package` to the name in the package's `jsr.json`.
 
 ```ts
 import { Smithers } from "@smthrs/targets"
-
-export const runtime = Smithers.Runtime.Node({ version: ">=22.19.0" })
-export const packageManager = Smithers.PackageManager.Pnpm({ version: "11.21.0", runtime })
+import { Package as release, packageManager } from "../../PACKAGE.ts"
 
 const publishJsr = Smithers.JsrPublish({
   packageManager,
   config: Smithers.file("//packages/greeter/jsr.json"),
   sources: [Smithers.glob("//packages/greeter/src/**/*.ts")],
-  package: "@smthrs/flow",
+  package: "@example/greeter",
   cliVersion: "0.13.4",
   allowDirty: false,
   dryRun: true
-}).provide(publish)
+}).provide(release.publish)
 
 export const Package = Smithers.Package({
   targets: { publishJsr }

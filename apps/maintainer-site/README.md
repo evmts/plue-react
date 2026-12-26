@@ -46,6 +46,14 @@ Code slices send `slice=<id>` to the file and outline endpoints. A slice’s `co
 
 The server also serves the built site at `/`. Set `PORT`, `QUEUE_DIR`, `MAINTAINER_SITE_REPO`, `MAINTAINER_SITE_GIFS`, `MAINTAINER_SITE_VIDEOS` or `MAINTAINER_SITE_OUT` to change where it listens and reads.
 
+Run these commands from the repository root after [workspace setup](../../CONTRIBUTING.md).
+The `test:queue` and `test:code` suites load Playwright from `apps/mvp`.
+Install its Chromium build before the first browser run or after upgrading Playwright.
+
+```sh
+pnpm --filter @smthrs/mvp exec playwright install chromium
+```
+
 ```sh
 pnpm --filter @smthrs/maintainer-site test         # renderer, server and outline tests
 pnpm --filter @smthrs/maintainer-site test:queue   # checks attachment selection and review-note context, then drives the queue by keyboard in Chromium; writes screenshots/queue-*.png

@@ -8,7 +8,7 @@ sidebar:
 ## Install the package
 
 ```bash
-npm install @smthrs/model@next effect
+npm install @smthrs/model@next effect@^4.1.1
 ```
 
 The `next` tag carries the 1.0 release candidates.
@@ -16,7 +16,7 @@ The `next` tag carries the 1.0 release candidates.
 ## Requirements
 
 - Node.js 22.19.0 or later, from the package's `engines` field.
-- `effect` `4.1.1`, declared as a peer dependency. Routes, streams, and
+- `effect` in the peer range `^4.1.1`. Routes, streams, and
   layers are all `Effect` values, so your package installs `effect` itself.
 - `@smthrs/capability` and `@smthrs/kernel` come along as dependencies of this
   package. You do not import them to make a call.
@@ -29,9 +29,9 @@ Import from the root entry point. It re-exports every module as a namespace:
 import { Model, ModelEvent, ModelRequest, Route } from "@smthrs/model"
 ```
 
-Each module is also exported on its own subpath, such as
-`@smthrs/model/Route`, for code that imported it that way before. New code
-imports the root.
+Use `import { ModelProxy } from "@smthrs/model"` for the HTTP proxy.
+`ModelProxy` is available only through the root. Other namespaces also have
+subpaths such as `@smthrs/model/Route`.
 
 Two subpath forms are blocked on purpose: `@smthrs/model/internal/*` and any
 nested `*/index`. `@smthrs/model/package.json` is exported for tooling that

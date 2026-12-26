@@ -8,17 +8,14 @@ sidebar:
 ## Install the package
 
 ```bash
-npm install @smthrs/registry@next effect
+npm install @smthrs/registry@next effect@^4.1.1
 ```
 
 The `next` tag carries the 1.0 release candidates.
 
-[`effect`](https://effect.website) is a peer dependency in the version
-`4.1.1`. Declare it yourself at that version: your own code imports
-`effect/Effect` and `effect/Layer` directly, and two copies of `effect` in one
-program are two sets of service tags. Everything else installs with the
-package: the `yaml` parser frontmatter is read with, and the `@smthrs/*`
-packages the descriptor model is built from.
+The [`effect`](https://effect.website) peer range is `^4.1.1`. Install a
+single compatible runtime so the registry and your program use the same
+Effect services. The package brings its parser and descriptor dependencies.
 
 The package requires Node.js 22.19.0 or later and ships as both ESM and
 CommonJS with TypeScript declarations.
@@ -31,8 +28,9 @@ The root entry point re-exports every module as a namespace:
 import { Descriptor, Discovery, Executable, Registry } from "@smthrs/registry"
 ```
 
-Each module is also importable from its own subpath, which is the form the
-[API reference](./api.md) uses in its examples:
+Use `import { Bundled } from "@smthrs/registry"` for host-imported flows.
+`Bundled` is available only through the root. Other namespaces also have
+subpaths, as shown in the [API reference](./api.md).
 
 ```ts
 import * as Discovery from "@smthrs/registry/Discovery"
@@ -50,7 +48,7 @@ The package itself has no platform bindings. `Discovery` is written against
 directory means providing an implementation of both:
 
 ```bash
-pnpm add @effect/platform-node @effect/platform-node-shared
+npm install @effect/platform-node@^4.1.1
 ```
 
 ```ts

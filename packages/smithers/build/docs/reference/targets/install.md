@@ -8,7 +8,7 @@ Produces `node_modules` for the declared package manager.
 ```ts
 import { Smithers } from "@smthrs/targets"
 
-export const runtime = Smithers.Runtime.Node({ version: ">=22.19.0" })
+export const runtime = Smithers.Runtime.Node({ version: ">=26.15.1" })
 export const packageManager = Smithers.PackageManager.Pnpm({ version: "11.21.0", runtime })
 
 const nodeModules = Smithers.Install({ packageManager })

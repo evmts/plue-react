@@ -12,7 +12,8 @@ import; and [`@smthrs/build-cli`](https://github.com/smithersai/smithers/tree/ma
 
 ## Requirements
 
-- Node.js 22.19.0 or newer, which is what the packages declare in `engines`.
+- The packages declare Node.js 22.19.0 or later in `engines`. Use Node.js
+  26.15.1 or later for the workspace and pnpm declarations below.
 - An npm-compatible package manager. Your workspace declaration names the one
   targets run their tools through: pnpm or Bun. The install flow
   runs under either; a Bun install needs Bun 1.4.1 or newer.
@@ -21,9 +22,18 @@ import; and [`@smthrs/build-cli`](https://github.com/smithersai/smithers/tree/ma
 
 ## Add the dependencies
 
-Declare the CLI and the authoring package as devDependencies of your workspace
-root. Both packages take `effect` as an exact `4.1.1` peer and are on npm under the
-`next` tag; npm selects one shared runtime.
+Install matching versions of the CLI and the authoring package at the
+workspace root. Both accept a shared `effect` runtime in the `^4.1.1` range.
+For the currently published prerelease, use the `next` tags.
+
+```sh
+pnpm add -D -E @smthrs/build-cli@next @smthrs/targets@next effect@4.1.1 --ignore-scripts
+```
+
+The flag skips dependency install scripts for this CLI check. When building
+a project, follow its policy for approving dependency scripts.
+
+The following pins describe this source revision, which can be ahead of npm.
 
 ```json
 {
@@ -75,7 +85,7 @@ workspace-relative directory. The workspace declaration names it:
 import { Smithers as S } from "@smthrs/targets"
 
 const packageJson = S.file("//package.json")
-const runtime = S.Runtime.Node({ version: ">=22.19.0" })
+const runtime = S.Runtime.Node({ version: ">=26.15.1" })
 const packageManager = S.PackageManager.Pnpm({ version: "11.21.0", runtime })
 
 export const Workspace = S.Workspace("demo", {

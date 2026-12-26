@@ -31,6 +31,9 @@ https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/evals/d
 
 ## Example
 
+Save this as `smoke.mts` and run `node smoke.mts` with Node.js 22.19.0
+or later. The executor runs locally without a model or API key.
+
 ```ts
 import { CaseExecutor, Runner, Suite } from "@smthrs/evals"
 import { Effect, Layer } from "effect"
@@ -54,7 +57,15 @@ const program = Effect.gen(function*() {
   })
   return yield* Runner.run(suite, { runId: "nightly-2026-01-01", at: "2026-01-01T00:00:00.000Z" })
 }).pipe(Effect.provide(Layer.succeed(CaseExecutor.CaseExecutor)(executor)))
+
+const run = await Effect.runPromise(program)
+const hello = run.cases[0]
+if (!hello?.execution) throw hello?.error ?? new Error("Missing hello execution")
+console.log(hello.execution.output)
 ```
+
+The script prints `Hello, Ada`. The case is ungraded because this suite has
+no scorer binding. A successful execution alone does not establish a passing score.
 
 `Runner.run` needs only `CaseExecutor`: scoring runs in process by default.
 Baselines, regression comparison, reports, and gates complete the loop;
