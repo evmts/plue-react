@@ -24,9 +24,9 @@ interruption: interrupt the fiber running the stream and the call stops.
 | `tool-call-delta` | `id`, `arguments`                                                 | One chunk of the JSON argument text.                                          |
 | `tool-call-end`   | `id`, `arguments?`                                                | Closes the call, repeating the full argument text when the provider sends it. |
 | `tool-result`     | `id`, `output`, `isError?`                                        | A harness's report of an executed call; not part of the settled message.      |
-| `usage`           | the `Usage` counters                                              | Token counts reported mid-stream.                                             |
+| `usage`           | the `Usage` counters                                              | Token counts and any charge reported by the provider.                         |
 | `retry`           | `attempt`, `code`, `delayMillis`, `elapsedMs?`, `httpStatus?`     | A bounded model-boundary retry, recorded for run reports.                     |
-| `settle`          | `stopReason`, `responseId?`, `servedTier?`, `timing?`, `itemIds?` | Ends the stream and states why.                                               |
+| `settle`          | `stopReason`, `responseId?`, `servedTier?`, `timing?`, `itemIds?` | Records why generation ended. Usage may still follow.                         |
 
 Parts correlate by `id`: deltas and the end event carry the `id` of the
 start event they belong to, so interleaved text, thinking, and tool calls
@@ -55,9 +55,11 @@ The folded `AssistantMessage` carries the reassembled content parts, the
 replays. Append it to the transcript as-is; the built-in lowerings know how
 to send it back.
 
-`usage` merges every `usage` event, later counters overwriting earlier ones
-field by field. Every counter is optional: a missing count is not a zero
-count.
+`usage` merges reports field by field. For example, if a Chat Completions
+chunk reports input tokens, cached tokens and cost, a later chunk with only
+an output count keeps all three values. An explicit zero replaces the
+previous value. Collect the full stream before reading the totals because a
+provider can send a final usage report after `settle`.
 
 ## React to deltas instead
 

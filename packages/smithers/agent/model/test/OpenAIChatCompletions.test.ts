@@ -485,6 +485,44 @@ describe("OpenAIChatCompletions.protocol.stream", () => {
     expect(error).toMatchObject({ code: "invalid_provider_output" })
   })
 
+  it("preserves partial usage until settlement and applies corrections field by field", () => {
+    const first = {
+      choices: [{ delta: { content: "hello" } }],
+      usage: { prompt_tokens: 11, completion_tokens: 1, prompt_tokens_details: { cached_tokens: 3 }, cost: 0.002 }
+    }
+    for (const details of [undefined, null, {}]) {
+      const events = replayData([
+        JSON.stringify(first),
+        JSON.stringify({
+          choices: [{ finish_reason: "stop" }],
+          usage: { completion_tokens: 4, total_tokens: 15, prompt_tokens_details: details }
+        })
+      ])
+      expect(events.filter((event) => event.type === "usage")).toEqual([{
+        type: "usage",
+        inputTokens: 11,
+        outputTokens: 4,
+        totalTokens: 15,
+        cachedInputTokens: 3,
+        costUsd: 0.002
+      }])
+    }
+  })
+
+  it("honors explicit zero corrections for cached tokens and cost", () => {
+    const events = replayData([
+      JSON.stringify({
+        choices: [{}],
+        usage: { prompt_tokens: 5, prompt_tokens_details: { cached_tokens: 3 }, cost: 0.002 }
+      }),
+      JSON.stringify({
+        choices: [{ finish_reason: "stop" }],
+        usage: { prompt_tokens_details: { cached_tokens: 0 }, cost: 0 }
+      })
+    ])
+    expect(Events.settledMessage(events).usage).toEqual({ inputTokens: 5, cachedInputTokens: 0, costUsd: 0 })
+  })
+
   it("reads the trailing usage-only chunk that follows the finish_reason chunk", () => {
     // Both Ollama and api.openai.com send one final choice-less chunk carrying
     // only `usage` after settlement, and nothing exercised that path.

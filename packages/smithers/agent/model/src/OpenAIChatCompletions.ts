@@ -300,6 +300,19 @@ export interface State {
 
 const TEXT_ID = "text-0"
 
+// Choice-bearing chunks can split a single usage report across the stream.
+// Preserve omitted counters until settlement, including the nested cache count.
+const mergeUsage = (previous: State["usage"], next: typeof ChunkUsage.Type): typeof ChunkUsage.Type => {
+  const details = previous?.prompt_tokens_details
+  return {
+    ...previous,
+    ...next,
+    ...(details?.cached_tokens !== undefined && next.prompt_tokens_details?.cached_tokens === undefined
+      ? { prompt_tokens_details: details }
+      : {})
+  }
+}
+
 const usageEvent = (usage: typeof ChunkUsage.Type | null | undefined): ModelEvent.ModelEvent | undefined =>
   usage === null || usage === undefined ? undefined : ModelEvent.ModelEvent.Usage({
     inputTokens: usage.prompt_tokens,
@@ -434,7 +447,7 @@ const stepEvent = (
   const events: Array<ModelEvent.ModelEvent> = []
   let current: State = {
     ...state,
-    ...(event.usage === undefined || event.usage === null ? {} : { usage: event.usage }),
+    ...(event.usage === undefined || event.usage === null ? {} : { usage: mergeUsage(state.usage, event.usage) }),
     ...(event.id == null ? {} : { responseId: event.id }),
     ...(event.service_tier === undefined || event.service_tier === null ? {} : { servedTier: event.service_tier })
   }
@@ -481,7 +494,7 @@ const stepEvent = (
     const terminal = settle(
       current,
       stopReason === "stop" && Object.keys(current.callIdByIndex).length > 0 ? "tool-calls" : stopReason,
-      usageEvent(event.usage ?? current.usage)
+      usageEvent(current.usage)
     )
     return { state: terminal.state, events: [...events, ...terminal.events] }
   }
