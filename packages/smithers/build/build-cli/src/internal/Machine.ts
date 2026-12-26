@@ -971,13 +971,22 @@ const copies = 64
 
 const inBatches = async <A>(items: ReadonlyArray<A>, each: (item: A) => Promise<void>): Promise<void> => {
   for (let start = 0; start < items.length; start += copies) {
-    await Promise.all(items.slice(start, start + copies).map(each))
+    const batch = items.slice(start, start + copies).map(each)
+    try {
+      await Promise.all(batch)
+    } catch (cause) {
+      // Let every operation finish before cleanup can discard a partially staged tree.
+      await Promise.allSettled(batch)
+      throw cause
+    }
   }
 }
 
 /** Copies one file or link. A file system that can share a file's blocks does, so the copy costs no space. */
 const copy = async (from: string, to: string): Promise<void> => {
-  const stats = await Fs.lstat(from)
+  // Probe each entry as we enqueue its copy. At most one batch of these short checks runs before
+  // yielding, and the copies themselves stay on the worker pool. A link can change since fresh().
+  const stats = NodeFs.lstatSync(from)
   if (stats.isSymbolicLink()) await Fs.symlink(await Fs.readlink(from), to)
   else await Fs.copyFile(from, to, NodeFs.constants.COPYFILE_FICLONE)
 }
@@ -1114,14 +1123,18 @@ const repository = async (root: string, tree: string, git: Git): Promise<void> =
  */
 export const stageFresh = async (root: string, tree: string, held: Fresh): Promise<void> => {
   await Fs.mkdir(tree, { recursive: true })
-  // Parents come before what they hold.
-  for (const directory of [...held.directories].sort()) {
-    await Fs.mkdir(NodePath.join(tree, ...directory.split("/")))
+  // Git can list children before parents. Finish each depth before starting the next, without
+  // making independent sibling directories wait on one another.
+  const levels: Array<Array<string>> = []
+  for (const directory of held.directories) {
+    const depth = directory.split("/").length - 1
+    const level = levels[depth] ??= []
+    level.push(directory)
   }
-  await inBatches(
-    [...held.files],
-    (name) => copy(NodePath.join(root, ...name.split("/")), NodePath.join(tree, ...name.split("/")))
-  )
+  for (const level of levels) {
+    if (level !== undefined) await inBatches(level, (name) => Fs.mkdir(NodePath.join(tree, name)))
+  }
+  await inBatches([...held.files], (name) => copy(NodePath.join(root, name), NodePath.join(tree, name)))
 }
 
 /**

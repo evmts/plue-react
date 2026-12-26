@@ -1060,6 +1060,35 @@ describe("making a machine", () => {
     expect(await Fs.readFile(Path.join(machine.tree, ".git", "HEAD"), "utf8")).toBe("ref: refs/heads/main\n")
   })
 
+  posixIt("stages wide trees in parent order and checks the current kind of each entry", async () => {
+    const root = await directory("source")
+    const tree = await directory("destination")
+    const names = Array.from({ length: 70 }, (_, index) => `packages/unit-${index}/src`)
+    await Promise.all(names.map((name) => write(root, `${name}/entry`, name)))
+    git(root, "init", "--quiet")
+    const held = await Machine.fresh(root, ".flows")
+    const last = Path.join(root, names[69]!, "entry")
+    await Fs.unlink(last)
+    await Fs.symlink("../../unit-0/src/entry", last)
+    await Machine.stageFresh(root, tree, held!)
+    expect((await Fs.readdir(Path.join(tree, "packages"))).length).toBe(70)
+    for (const name of names.slice(0, -1)) {
+      expect(await Fs.readFile(Path.join(tree, name, "entry"), "utf8")).toBe(name)
+    }
+    expect(await Fs.readlink(Path.join(tree, names[69]!, "entry"))).toBe("../../unit-0/src/entry")
+  })
+
+  it("rejects an incomplete directory inventory without copying any files", async () => {
+    const root = await directory("incomplete")
+    const tree = await directory("partial")
+    await write(root, "file", "not copied")
+    await expect(Machine.stageFresh(root, tree, {
+      directories: new Set(["missing/child"]),
+      files: new Set(["file"])
+    })).rejects.toMatchObject({ code: "ENOENT" })
+    expect(await Fs.readdir(tree)).toEqual([])
+  })
+
   posixIt("copies a fresh checkout: files with their modes, links as links, nothing ignored, no cache", async () => {
     const root = await checkout()
     await write(root, "src/a.txt", "a, edited and not committed\n")
