@@ -42,3 +42,10 @@ describe("Statements.runAll", () => {
     ([sql, expected]) => Effect.map(lasts(sql), (seen) => expect(seen).toEqual(expected))
   )
 })
+
+describe("Statements.isVacuum", () => {
+  it("ends a block comment at its first terminator", () => {
+    expect(Statements.isVacuum("/* outer /* inner */ vAcUuM")).toBe(true)
+    expect(Statements.isVacuum("/* outer /* inner */ SELECT 'VACUUM'")).toBe(false)
+  })
+})
