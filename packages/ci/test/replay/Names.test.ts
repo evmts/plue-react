@@ -10,8 +10,9 @@ import type { Failure, ReplayParts } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { Options, run } from "../../src/replay/index.vibe"
 import { bytesOf, notUtf8, unreadableName } from "../../src/replay/Names.ts"
-import { job, linkTargets, makeSmallRepository, smthrs } from "./fixture.ts"
-import { unconfined } from "./place.ts"
+import { stageRawName } from "./fileName.ts"
+import { job, linkTargets, makeSmallRepository, planner } from "./fixture.ts"
+import { offlineMac, unconfined } from "./place.ts"
 import { parts } from "./TestParts.vibe"
 
 const created: Array<string> = []
@@ -36,12 +37,7 @@ const latin1 = Buffer.from("caf\xe9.txt", "latin1")
 const holding = (name: Buffer): string => {
   const root = track(makeSmallRepository([job("runs", "sh a.sh")]))
   if (process.platform === "darwin" && name.equals(latin1)) {
-    // APFS refuses the name. Store its exact bytes in Git without a checkout.
-    const oid = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: root, input: "ok\n" }).toString().trim()
-    execFileSync("git", ["update-index", "-z", "--index-info"], {
-      cwd: root,
-      input: Buffer.concat([Buffer.from(`100644 ${oid}\t`), name, Buffer.from([0])])
-    })
+    stageRawName(root, name)
   } else {
     writeFileSync(Buffer.concat([Buffer.from(`${root}/`), name]), "ok\n")
     git(root, "add", "-A")
@@ -96,10 +92,11 @@ const replay = (root: string, commits: number) =>
     run({ root, commits, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(
       Effect.provide(Layer.provideMerge(
         Layer.succeed(Options, {
-          smthrs: [smthrs] as const,
+          smthrs: planner,
           reruns: 0,
-          prepare: (directory: string) => Effect.sync(() => linkTargets(directory)),
-          confine: unconfined
+          // The target uses Seatbelt itself. macOS refuses a second sandbox inside the replay.
+          ...(offlineMac() ? { confine: unconfined } : {}),
+          prepare: (directory: string) => Effect.sync(() => linkTargets(directory))
         }) as never,
         NodeServices.layer
       ))

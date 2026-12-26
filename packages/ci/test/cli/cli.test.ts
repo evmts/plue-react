@@ -1,20 +1,22 @@
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { existsSync, realpathSync, writeFileSync } from "node:fs"
+import { existsSync, writeFileSync } from "node:fs"
 import { basename, posix, win32 } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { insideOf, lineOf, shown } from "../../src/cli/Cli.vibe"
 import { layer } from "../../src/cli/Host.vibe"
 import { main } from "../../src/cli/main.vibe"
 import { parts as onMain } from "../../src/cli/parts.vibe"
-import { exitCodes, failureExitCodes, flags } from "../../src/contract/Command.vibe"
+import { exitCodes, failureExitCodes } from "../../src/contract/Command.vibe"
 import { changesMachine, ci as ciOf, Inventory } from "../../src/contract/Inventory.vibe"
 import { type Failure, type GeneratedFile, writtenFiles } from "../../src/contract/Parts.vibe"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import * as TargetMap from "../../src/contract/TargetMap.vibe"
 import { unjailed } from "../../src/replay/Jail.ts"
 import { cannotRecord } from "../../src/replay/Reads.vibe"
-import { fullDisk, generated, inProcess } from "./inProcess.vibe"
+import { stageRawName } from "../replay/fileName.ts"
+import { commandFixture, decode, pathsOf, stepScripts } from "./commandFixture.ts"
+import { fullDisk, generated } from "./inProcess.vibe"
 import { parts } from "./parts.vibe"
 import {
   bin,
@@ -22,44 +24,13 @@ import {
   commit,
   git,
   head,
-  type Outcome,
   passingJustfile,
-  program,
   read,
-  recorder,
-  remove,
-  repository,
-  skipBecause,
   snapshot,
   spawn,
   spawnWith,
-  temporary,
   workspace
 } from "./repo.ts"
-
-/** Read literal and shared script fragments without evaluating the generated declaration. */
-const stepScripts = (source: string) => {
-  const shared = new Map(
-    [...source.matchAll(/^const (_s\d+) = (".*")$/gm)].map(([, name, value]) =>
-      [name!, JSON.parse(value!) as string] as const
-    )
-  )
-  return [...source.matchAll(/^const (step\d+) = [\s\S]*?^\}\)$/gm)].map(([step]) => {
-    const expression = /^\s*shell: (.+),$/m.exec(step)?.[1]
-    if (expression === undefined) throw new Error("Missing step shell")
-    const parts = expression.startsWith("[") ? expression.slice(1, -"].join(\"\")".length) : expression
-    const fragments = parts.match(/"(?:[^"\\]|\\.)*"|_s\d+/g) ?? []
-    const expected = fragments.length === 1 ? fragments[0] : `[${fragments.join(", ")}].join("")`
-    if (expression !== expected) throw new Error("Unexpected generated shell expression")
-    const shell = fragments.map((part) => {
-      if (part.startsWith("\"")) return JSON.parse(part) as string
-      const value = shared.get(part)
-      if (value === undefined) throw new Error(`Unknown shell fragment ${part}`)
-      return value
-    }).join("")
-    return { step, shell }
-  })
-}
 
 type Chosen = typeof parts
 
@@ -68,415 +39,8 @@ const hostNotes = [unjailed("x").split(": ")[0], cannotRecord("x").split(" (")[0
   `smithers-ci: ${words}`
 )
 
-const made: Array<string> = []
-const keep = (path: string): string => {
-  made.push(path)
-  return path
-}
-afterAll(() => made.forEach(remove))
-
-/** No judge key and an empty home: no signed-in model either, so a judgment fails `model-unavailable`. */
-const environment = { HOME: keep(temporary("home")), PATH: process.env["PATH"] }
+const { environment, keep, repo, runIn, scratch } = commandFixture()
 const host = layer(environment)
-
-const repo = (subjects?: ReadonlyArray<string>): string => keep(repository(subjects))
-const scratch = (): string => keep(temporary("scratch"))
-
-const runIn = async (args: ReadonlyArray<string>, root: string, chosen: Chosen, faulty?: typeof fullDisk) => {
-  const sink = recorder()
-  const code = await inProcess(args, root, chosen, sink.service as never, environment, faulty)
-  return { code, stdout: sink.stdout(), stderr: sink.stderr() } satisfies Outcome
-}
-
-const ways = {
-  "in process": (args: ReadonlyArray<string>, root: string): Promise<Outcome> => runIn(args, root, parts),
-  "as a process": (args: ReadonlyArray<string>, root: string): Promise<Outcome> => spawn(program, args, root)
-}
-
-/** What a replay is asked for unless the flags say otherwise. */
-const measuring = { trial: true, applied: true, warm: true, reruns: 1, stallMinutes: 10 }
-
-const commandNames = ["", "apply", "inventory", "replay"] as const
-const flagNames = Object.keys(flags) as ReadonlyArray<keyof typeof flags>
-const sample = (flag: keyof typeof flags, out: string): ReadonlyArray<string> =>
-  ({
-    commits: ["--commits", "2"],
-    mode: ["--mode", "fast"],
-    jobs: ["--jobs", "3"],
-    cache: ["--cache", "https://cache.example.invalid"],
-    job: ["--job", "justfile:test"],
-    variant: ["--variant", "node=22", "--job", "justfile:test", "--no-apply-check"],
-    targets: ["--targets", "//packages/ci/..."],
-    out: ["--out", out],
-    json: ["--json"],
-    "allow-root": ["--allow-root"],
-    check: ["--check"],
-    "allow-docker": ["--allow-docker"],
-    "no-trial": ["--no-trial"],
-    "no-apply-check": ["--no-apply-check"],
-    cold: ["--cold"],
-    reruns: ["--reruns", "3"],
-    "stall-minutes": ["--stall-minutes", "5"]
-  })[flag]
-
-const requestOf = (stderr: string): unknown => JSON.parse(/replay request: (.*)/.exec(stderr)?.[1] ?? "null")
-
-const decode = <S extends Schema.Top>(schema: S, stdout: string) =>
-  Schema.decodeUnknownSync(schema as never)(JSON.parse(stdout)) as S["Type"]
-
-const pathsOf = (files: ReadonlyArray<GeneratedFile>): ReadonlyArray<string> => files.map((file) => file.path).sort()
-
-describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
-  describe.concurrent("contract 7: commands, flags and exit codes", () => {
-    it("prints help for every command and exits 0", async () => {
-      const help = await exec(["--help"], repo())
-      expect(help.code).toBe(exitCodes.ok)
-      for (const name of ["apply", "inventory", "replay"]) expect(help.stdout).toContain(name)
-      // The default command's help lists its own flags; a flag of one command alone is in that command's help.
-      for (const flag of flagNames) {
-        const on: ReadonlyArray<string> = flags[flag].on
-        expect(help.stdout.includes(`--${flag}`), `--${flag}`).toBe(on.includes(""))
-      }
-      expect(help.stdout).toContain("Writes nothing to the repository.")
-      expect(help.stdout).toContain("How many past commits to replay. Default: 1.")
-      expect(help.stdout).not.toContain("--version")
-      expect(help.stdout).not.toContain("--completions")
-    })
-
-    for (const command of commandNames.filter((name) => name !== "")) {
-      it(`lists exactly the flags of ${command} in its help`, async () => {
-        const help = await exec([command, "-h"], repo())
-        expect(help.code).toBe(exitCodes.ok)
-        for (const flag of flagNames) {
-          const on: ReadonlyArray<string> = flags[flag].on
-          expect(help.stdout.includes(`--${flag}`), `--${flag}`).toBe(on.includes(command))
-        }
-      })
-    }
-
-    for (const command of commandNames) {
-      for (const flag of flagNames) {
-        const on: ReadonlyArray<string> = flags[flag].on
-        const accepted = on.includes(command)
-        const where = command === "" ? "the default command" : command
-        it(`${accepted ? "accepts" : "refuses with exit 2"} --${flag} on ${where}`, async () => {
-          const args = [...(command === "" ? [] : [command]), ...sample(flag, `${scratch()}/report.html`)]
-          // apply JSON is a preview. Refusal without --check is exercised by apply.test.ts.
-          if (command === "apply" && flag === "json") args.push("--check")
-          const outcome = await exec(args, repo())
-          // A fresh repository has none of the generated files, so the check finds them missing.
-          if (accepted) {
-            expect(outcome.code, outcome.stderr).toBe(args.includes("--check") ? exitCodes.mismatch : exitCodes.ok)
-          } else {
-            expect(outcome.code).toBe(exitCodes.usage)
-            expect(outcome.stdout).toBe("")
-            expect(outcome.stderr).toContain(`--${flag}`)
-            expect(outcome.stderr.trim().split("\n")).toHaveLength(1)
-          }
-        })
-      }
-    }
-
-    const refusals: ReadonlyArray<[string, ReadonlyArray<string>, string]> = [
-      ["an unknown flag", ["--bogus"], "--bogus"],
-      ["an unknown flag after a command", ["replay", "--bogus"], "--bogus"],
-      ["an unknown command", ["deploy"], "deploy"],
-      ["an extra argument", ["apply", "now"], "now"],
-      ["--version, which contract 7 does not have", ["--version"], "--version"],
-      ["--commits 0", ["--commits", "0"], "1 or more"],
-      ["--commits that is not a number", ["--commits", "many"], "--commits"],
-      ["--jobs 0", ["replay", "--jobs", "0"], "1 or more"],
-      ["--stall-minutes 0", ["--stall-minutes", "0"], "a number of minutes above 0"],
-      ["--reruns -1", ["--reruns", "-1"], "0 or more"],
-      ["a --mode outside normal, fast and both", ["--mode", "slow"], "slow"],
-      ["a --cache that is not a URL", ["--cache", "cache"], "http or https URL"],
-      ["a --cache that is not http", ["apply", "--cache", "ftp://cache.example.invalid"], "http or https URL"],
-      ["an empty --out", ["--out", ""], "a file path"],
-      ["a --targets that names no pattern", ["replay", "--targets", " , "], "Smithers build patterns"]
-    ]
-    for (const [what, args, named] of refusals) {
-      it(`exits 2 with one line on ${what}`, async () => {
-        const root = repo()
-        const before = snapshot(root)
-        const outcome = await exec(args, root)
-        expect(outcome.code).toBe(exitCodes.usage)
-        expect(outcome.stdout).toBe("")
-        expect(outcome.stderr).toContain(named)
-        expect(outcome.stderr).toContain("smithers-ci --help")
-        expect(outcome.stderr.trim().split("\n")).toHaveLength(1)
-        expect(changed(before, snapshot(root))).toEqual([])
-      })
-    }
-  })
-
-  describe.concurrent("the default command", () => {
-    it("prints the report and leaves the repository byte-identical", async () => {
-      const root = repo()
-      const files = writtenFiles(await generated(root, parts, environment))
-      const before = snapshot(root)
-      const outcome = await exec([], root)
-      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-      expect(outcome.stdout).toContain("× faster")
-      expect(outcome.stdout).toContain("1 commit · 0 mismatches")
-      expect(outcome.stdout).toContain(
-        `smithers-ci apply would write ${files.length} files. This run wrote nothing to the repository.`
-      )
-      expect(requestOf(outcome.stderr)).toEqual({ root, commits: 1, modes: ["normal"], ...measuring })
-      expect(changed(before, snapshot(root))).toEqual([])
-    })
-
-    it("prints a replay report that decodes with --json, and still writes nothing", async () => {
-      const root = repo()
-      const before = snapshot(root)
-      const outcome = await exec(["--json"], root)
-      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-      const report = decode(ReplayReport, outcome.stdout)
-      expect(report.commits).toHaveLength(1)
-      expect(report.fastWallMs).toBeUndefined()
-      expect(changed(before, snapshot(root))).toEqual([])
-    })
-
-    it("passes every replay flag to the replay and writes the page outside the repository", async () => {
-      const root = repo()
-      const page = `${scratch()}/pages/report.html`
-      const before = snapshot(root)
-      const cache = "https://cache.example.invalid"
-      const patterns = "//packages/ci/..., //apps/site:check,"
-      const args = ["--commits", "2", "--mode", "both", "--jobs", "3", "--cache", cache, "--targets", patterns]
-      const outcome = await exec([
-        ...args,
-        "--no-trial",
-        "--no-apply-check",
-        "--cold",
-        "--reruns",
-        "0",
-        "--stall-minutes",
-        "2.5",
-        "--out",
-        page,
-        "--json",
-        "--allow-docker"
-      ], root)
-      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-      expect(requestOf(outcome.stderr)).toEqual({
-        root,
-        trial: false,
-        warm: false,
-        reruns: 0,
-        stallMinutes: 2.5,
-        commits: 2,
-        modes: ["normal", "fast"],
-        jobs: 3,
-        cache,
-        targets: ["//packages/ci/...", "//apps/site:check"],
-        allowDocker: true
-      })
-      const report = decode(ReplayReport, outcome.stdout)
-      expect(report.commits).toHaveLength(2)
-      expect(report.fastWallMs).toBe(100)
-      expect(report.comparison).toMatchObject({ commits: 2, baselineMedianMs: 1000 })
-      expect(report.replayElapsedMs).toBeGreaterThanOrEqual(0)
-      expect(read(page)).toContain("<!doctype html>")
-      expect(outcome.stderr).toContain(`smithers-ci: wrote ${page}`)
-      expect(changed(before, snapshot(root))).toEqual([])
-    })
-
-    it("asks for fast mode alone with --mode fast", async () => {
-      const root = repo()
-      const outcome = await exec(["--mode", "fast"], root)
-      expect(outcome.code).toBe(exitCodes.ok)
-      expect(requestOf(outcome.stderr)).toEqual({ root, commits: 1, modes: ["fast"], ...measuring })
-    })
-
-    it("resolves a relative --out against the repository, the one file it writes", async () => {
-      const root = repo()
-      const before = snapshot(root)
-      const outcome = await exec(["--out", "report.html"], root)
-      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-      expect(changed(before, snapshot(root))).toEqual(["report.html"])
-    })
-
-    it("exits 1 when a replayed commit mismatches its baseline", async () => {
-      const outcome = await exec([], repo(["first", "second [mismatch]"]))
-      expect(outcome.code).toBe(exitCodes.mismatch)
-      expect(outcome.stdout.startsWith("✗ 1 mismatch")).toBe(true)
-    })
-  })
-
-  describe.concurrent("replay", () => {
-    it("prints the replay report", async () => {
-      const outcome = await exec(["replay", "--commits", "1"], repo())
-      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-      expect(outcome.stdout).toContain("1 commit · 0 mismatches")
-      expect(outcome.stdout).not.toContain("apply would write")
-    })
-
-    it("prints the document with --json and exits 1 on a mismatch", async () => {
-      const outcome = await exec(["replay", "--json"], repo(["only [mismatch]"]))
-      expect(outcome.code).toBe(exitCodes.mismatch)
-      expect(decode(ReplayReport, outcome.stdout).mismatches).toBe(1)
-      expect(decode(ReplayReport, outcome.stdout).comparison).toBeNull()
-    })
-  })
-
-  describe.concurrent("inventory", () => {
-    it("prints the jobs and their commands", async () => {
-      const root = repo()
-      const before = snapshot(root)
-      const outcome = await exec(["inventory"], root)
-      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-      expect(outcome.stdout.split("\n").slice(1)).toEqual([
-        "toolchain just (justfile)",
-        "job justfile:build (justfile justfile)",
-        "  $ zig build",
-        "job justfile:test (justfile justfile, needs justfile:build)",
-        "  $ zig build test",
-        "  $ zig build check",
-        "job justfile:ci (justfile justfile, needs justfile:test)",
-        ""
-      ])
-      expect(changed(before, snapshot(root))).toEqual([])
-    })
-
-    it("prints an inventory that decodes with --json", async () => {
-      const outcome = await exec(["inventory", "--json"], repo())
-      expect(outcome.code).toBe(exitCodes.ok)
-      expect(decode(Inventory, outcome.stdout).jobs.map((job) => job.id)).toEqual([
-        "justfile:build",
-        "justfile:test",
-        "justfile:ci"
-      ])
-    })
-
-    it("says why a step that runs a script of several commands stays one step", async () => {
-      const root = keep(temporary("scripts"))
-      git(root, "init", "--quiet", "--initial-branch=main")
-      commit(root, "base", {
-        ".github/workflows/ci.yml": [
-          "on: [push]",
-          "jobs:",
-          "  check:",
-          "    runs-on: ubuntu-latest",
-          "    steps:",
-          "      - uses: actions/checkout@v4",
-          "      - run: node -e 0",
-          "      - run: npm run check",
-          "      - run: npm run build",
-          "  timed:",
-          "    runs-on: ubuntu-latest",
-          "    steps:",
-          "      - uses: actions/checkout@v4",
-          "      - run: npm run check",
-          "        timeout-minutes: 5",
-          "  first:",
-          "    runs-on: ubuntu-latest",
-          "    steps:",
-          "      - uses: actions/checkout@v4",
-          "      - run: npm run check",
-          "      - run: node -e 0",
-          ""
-        ].join("\n"),
-        "package.json": JSON.stringify({
-          name: "fixture",
-          scripts: {
-            check: "npm run lint && npm run types",
-            lint: "node -e 0",
-            types: "node -e 0",
-            prebuild: "node -e 0",
-            build: "npm run lint && npm run types"
-          }
-        })
-      })
-      const listed = await exec(["inventory"], root)
-      expect(listed.code, listed.stderr).toBe(exitCodes.ok)
-      const lines = listed.stdout.split("\n")
-      /** The lines of a job, after its heading. */
-      const job = (name: string): ReadonlyArray<string> => {
-        const rest = lines.slice(lines.findIndex((line) => line.startsWith(`job ci.yml:${name} `)) + 1)
-        const end = rest.findIndex((line) => line.startsWith("job "))
-        return (end < 0 ? rest : rest.slice(0, end)).filter((line) => !line.startsWith("  unsupported "))
-      }
-      // A script that is split says nothing: the step is listed as the repository wrote it.
-      expect(job("check")).toEqual([
-        "  $ node -e 0",
-        "  $ npm run check",
-        "  $ npm run build",
-        "    stays one step: the script has the hook `prebuild`, which the package manager runs with it"
-      ])
-      // A time limit is for the whole script: five minutes for each of its scripts would be another limit.
-      expect(job("timed")).toEqual([
-        "  $ npm run check",
-        "    stays one step: the step has a time limit, which is for the whole script"
-      ])
-      // A job's first step starts the place its steps leave values for each other in.
-      expect(job("first").filter((line) => line !== "")).toEqual([
-        "  $ npm run check",
-        "    stays one step: the step is the first of its job and others follow it, and what it leaves for them is " +
-        "kept for the whole script",
-        "  $ node -e 0"
-      ])
-      const document = decode(Inventory, (await exec(["inventory", "--json"], root)).stdout)
-      // The scripts of `package.json` are listed too; the workflow's jobs are the CI.
-      const workflow = document.jobs.filter((entry) => entry.source === "github-actions")
-      expect(workflow.map((entry) => entry.steps.map((step) => [step.command, step.whole?.feature]))).toEqual([
-        [["node -e 0", undefined], ["npm run check", undefined], ["npm run build", "script-hook"]],
-        [["npm run check", "script-limit"]],
-        [["npm run check", "script-first"], ["node -e 0", undefined]]
-      ])
-      // The CI `apply` writes has one step per script of the chain, each after the one before it.
-      const applied = await exec(["apply"], root)
-      expect(applied.code, applied.stderr).toBe(exitCodes.ok)
-      const written = read(`${root}/.smithers/WORKSPACE.smithers`)
-      const stepsOf = stepScripts(written)
-      const shells = stepsOf.map(({ shell }) => shell)
-      const path = "PATH=\"$PWD/node_modules/.bin:$PATH\""
-      const lint = shells.findIndex((shell) => shell.includes(`${path} npm run lint`))
-      const types = shells.findIndex((shell) => shell.includes(`${path} npm run types`))
-      expect(lint).toBeGreaterThan(0)
-      expect(types).toBe(lint + 1)
-      expect(stepsOf[types]?.step).toContain(`data: [step${lint}]`)
-      // Only the chain that was split is run link by link: every other step runs the command the repository wrote.
-      expect(shells.filter((shell) => shell.includes(path))).toHaveLength(2)
-      expect(shells.filter((shell) => shell.includes("npm run check"))).toHaveLength(2)
-      expect(shells.filter((shell) => shell.includes("npm run build"))).toHaveLength(1)
-    })
-
-    it("exits 3 with one line outside a repository", async () => {
-      const directory = scratch()
-      const outcome = await exec(["inventory"], directory)
-      expect(outcome).toEqual({
-        code: exitCodes.unsupported,
-        stdout: "",
-        // The directory as the system names it: macOS's temporary directory is under a link, /var to /private/var.
-        stderr: `smithers-ci: inventory: ${realpathSync(directory)} is not a git repository with a commit\n`
-      })
-    })
-  })
-
-  describe.concurrent("apply", () => {
-    it("writes exactly the generated files", async () => {
-      const root = repo()
-      const files = writtenFiles(await generated(root, parts, environment, "https://cache.example.invalid"))
-      expect(files.find((file) => file.path.endsWith("smithers-ci.yml"))?.content).toContain("cache.example.invalid")
-      const before = snapshot(root)
-      const outcome = await exec(["apply", "--cache", "https://cache.example.invalid"], root)
-      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
-      expect(files.length).toBeGreaterThan(0)
-      expect(changed(before, snapshot(root))).toEqual([...pathsOf(files)].sort())
-      for (const file of files) expect(read(`${root}/${file.path}`)).toBe(file.content)
-      for (const file of files) expect(outcome.stdout).toContain(`wrote ${file.path}\n`)
-      expect(outcome.stdout).not.toContain(".gitignore")
-      expect(outcome.stdout).toContain(`smithers-ci: wrote ${files.length} files`)
-      // A second apply writes the same files over its own and has nothing to add to .gitignore.
-      const applied = snapshot(root)
-      const again = await exec(["apply", "--cache", "https://cache.example.invalid"], root)
-      expect(again.code, again.stderr).toBe(exitCodes.ok)
-      expect(again.stdout).not.toContain(".gitignore")
-      expect(again.stdout).toContain(`smithers-ci: wrote ${files.length} files`)
-      expect(changed(applied, snapshot(root))).toEqual([])
-    })
-  })
-})
 
 describe.concurrent("smithers-ci on main's parts, as the installed program", () => {
   it("prints help without loading the Redis client", async () => {
@@ -503,17 +67,16 @@ describe.concurrent("smithers-ci on main's parts, as the installed program", () 
     expect((await spawn(bin, ["--bogus"], repo())).code).toBe(exitCodes.usage)
   })
 
-  it("exits 3 with one line naming the file when a replayed commit holds a name that is not UTF-8", async (context) => {
+  it("exits 3 with one line naming the file when a replayed commit holds a name that is not UTF-8", async () => {
     const root = repo()
     // The Latin-1 bytes of "café.txt". Smithers build reads every name of a checkout as UTF-8 and stops at this one.
-    try {
-      writeFileSync(Buffer.from(`${root}/caf\xe9.txt`, "latin1"), "ok\n")
-    } catch (error) {
-      // APFS, and any file system that keeps names as UTF-8, refuses the name: no repository here can hold it.
-      if ((error as NodeJS.ErrnoException).code !== "EILSEQ") throw error
-      skipBecause(context, "this file system refuses a file name that is not UTF-8 (EILSEQ)")
+    const name = Buffer.from("caf\xe9.txt", "latin1")
+    if (process.platform === "darwin") {
+      stageRawName(root, name)
+    } else {
+      writeFileSync(Buffer.concat([Buffer.from(root + "/"), name]), "ok\n")
+      git(root, "add", "--all")
     }
-    git(root, "add", "--all")
     git(root, "commit", "--quiet", "--message", "latin-1")
     const head = git(root, "rev-parse", "--short=7", "HEAD").trim()
     const outcome = await spawn(bin, ["replay", "--commits", "1", "--mode", "normal"], root)
