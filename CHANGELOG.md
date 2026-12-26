@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-426 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+427 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -207,6 +207,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** declare registry lint rules and kernel test dependencies ([cf410d74a2](https://github.com/smithersai/smithers/commit/cf410d74a23d5065c2dc38dddac6eba8a0d20245))
 - **ci:** share the pinned Smithers install in generated Node jobs ([2df8139585](https://github.com/smithersai/smithers/commit/2df8139585c17b6da27c559725401a65a55446e5))
 - **tui:** track linked sources and fixtures in isolated CI checks ([ae01b6df56](https://github.com/smithersai/smithers/commit/ae01b6df56c6aa69016a01f236e42a2558a8ea08))
 - **cli:** reduce the bytes loaded and fingerprinted by the build bundle ([36de920071](https://github.com/smithersai/smithers/commit/36de92007100157bb3ec58bd06e13ff20a479af3))
