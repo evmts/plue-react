@@ -459,6 +459,32 @@ describe("Local CI gate runner", () => {
       }
     })
 
+    test("repository and app checks share one plan and remain individually runnable", () => {
+      const targets = [
+        ["debugger-tests", "//apps/debugger:test"],
+        ["flows-fixtures", "//.smithers/flows:fixtures"],
+        ["flows", "//.smithers/flows:pack"],
+        ["canary-tests", "//apps/sh:canaryTest"],
+        ["flows-egress", "//.smithers/flows:egress"],
+        ["flows-coding-host-size", "//.smithers/flows:codingHostSize"],
+        ["flows-repository", "//.smithers/flows:repository"]
+      ] as const
+      const check = (gate: string, args: string, needsJj: boolean) => {
+        const result = run(gate)
+        expect(result.status).toBe(0)
+        expect(result.stdout.match(/^BOOTSTRAP-\w+$/gm)).toEqual(
+          needsJj ? ["BOOTSTRAP-js", "BOOTSTRAP-jj"] : ["BOOTSTRAP-js"]
+        )
+        expect(result.stdout.split("\n").filter((line) => line.startsWith("RAN exec smthrs"))).toEqual([
+          `RAN exec smthrs test ${args} --known-red .github/ci-known-red.json --verbose`
+        ])
+      }
+      check("repository-tests", targets.map(([, label]) => label).join(" ") + " --jobs 2", true)
+      for (const [gate, label] of targets) {
+        check(gate, label, gate === "flows-repository" || gate === "flows-fixtures")
+      }
+    })
+
     test("the real docs lane checks published package content", () => {
       const result = run("docs")
       expect(result.stdout).toContain("RAN exec smthrs test //.smithers/flows:packageDocs")
