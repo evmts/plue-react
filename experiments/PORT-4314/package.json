@@ -1,0 +1,16 @@
+{
+  "name": "port-4314-provable-review-exam",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test test/exam.test.ts",
+    "demo": "node demo.ts",
+    "compare": "node compare.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "5.9.3"
+  }
+}

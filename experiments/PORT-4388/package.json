@@ -1,0 +1,14 @@
+{
+  "name": "port-4388-live-list",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "test:browser": "node --test test/browser/*.test.ts",
+    "test:faults": "node test/faults.ts",
+    "bench": "node bench/run.ts bench",
+    "bench:adverse": "node bench/run.ts adverse",
+    "bench:engine": "node bench/engine.ts",
+    "demo": "node bench/run.ts demo"
+  }
+}

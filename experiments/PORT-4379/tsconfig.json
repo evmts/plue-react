@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ESNext"],
+    "types": ["node"],
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "effect": ["../../packages/smithers/agent/chain/node_modules/effect/dist/index.d.ts"],
+      "quickjs-emscripten-core": ["../../packages/smithers/agent/chain/node_modules/quickjs-emscripten-core/dist/index.d.ts"],
+      "@jitl/quickjs-singlefile-browser-release-sync": [
+        "../../packages/smithers/agent/chain/node_modules/@jitl/quickjs-singlefile-browser-release-sync/dist/index.d.mts"
+      ],
+      "chain:*": ["../../packages/smithers/agent/chain/src/*.ts"]
+    }
+  },
+  "include": ["src", "test", "bench", "demo.ts"]
+}

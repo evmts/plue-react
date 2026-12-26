@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What runs again?</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #f4f5f1; --card: #ffffff; --line: #b3b9ae; --link: #c9cec4; --ink: #1b211c; --quiet: #586159;
+  --run: #b4460f; --run-soft: #fbe6da; --run-ink: #8f370b;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #141915; --card: #1f2620; --line: #56605a; --link: #37403a; --ink: #edf1ea; --quiet: #a3aea4;
+    --run: #f0905a; --run-soft: #45271a; --run-ink: #ffb68e; }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0 }
+body { display: grid; grid-template-columns: 372px minmax(0, 1fr); background: var(--ground); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; overflow: hidden }
+aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--card) }
+header { padding: 18px 20px 14px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) auto; align-items: center }
+h1 { font: 600 17px/1.25 ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin: 0; overflow-wrap: anywhere }
+header small { color: var(--quiet); font-size: 13px; display: block; margin-top: 2px }
+button, input { font: inherit; color: inherit }
+button { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer }
+button:hover { border-color: var(--ink) }
+:focus-visible { outline: 2px solid var(--run); outline-offset: 2px }
+.modes { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr }
+.modes button { border-radius: 6px 0 0 6px }
+.modes button + button { border-radius: 0 6px 6px 0; margin-left: -1px }
+.modes [aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink) }
+#bad { margin: 0 20px 14px; color: var(--run-ink) }
+#hint { margin: 0; padding: 0 20px 18px; color: var(--quiet) }
+#answer { padding: 0 20px 18px }
+#which { font: 600 14px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin: 0; overflow-wrap: anywhere }
+#because { margin: 2px 0 12px; color: var(--quiet) }
+#counts { display: flex; flex-wrap: wrap; white-space: nowrap; gap: 2px 16px; margin: 0 0 14px; padding: 0; list-style: none; align-items: baseline }
+#counts b { font-size: 21px; line-height: 1.1; font-weight: 600; margin-right: 5px; font-variant-numeric: tabular-nums }
+#counts li:first-child b { font-size: 34px; color: var(--run) }
+dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 16px }
+dt { color: var(--quiet) }
+dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.find { padding: 0 20px 10px }
+#find { width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); padding: 7px 10px }
+#find::placeholder { color: var(--quiet); opacity: 1 }
+#steps { flex: 1; min-height: 0; overflow: auto; position: relative; border-top: 1px solid var(--line) }
+#steps:focus-visible { outline-offset: -2px }
+#rows { position: relative }
+.row { position: absolute; left: 0; right: 0; height: 44px; padding: 4px 20px 4px 16px; border-left: 4px solid transparent; cursor: pointer; display: grid; align-content: center }
+.row b { font: 500 13px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace }
+.row span { font-size: 12px; line-height: 1.35; color: var(--quiet) }
+.row b, .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.row[data-state="1"] { border-left-color: var(--run) }
+.row[data-state="2"] { border-left: 4px dotted var(--run) }
+.row[data-state="1"] span, .row[data-state="2"] span { color: var(--run-ink) }
+.row[data-state="4"] b { color: var(--quiet) }
+.row:hover { background: var(--ground) }
+.row[data-picked] { background: var(--ink) }
+.row[data-picked] b, .row[data-picked][data-state] span { color: var(--card) }
+.row[aria-selected="true"]:not([data-picked]) { box-shadow: inset 0 0 0 2px var(--ink) }
+#none { padding: 14px 20px; margin: 0; color: var(--quiet) }
+main { position: relative; min-width: 0; min-height: 0 }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none }
+.zoom { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 6px }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+@media (max-width: 760px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 36fr) minmax(0, 64fr) }
+  main { order: -1 }
+  aside { border-right: 0; border-top: 1px solid var(--line) }
+  header { padding: 12px 16px 10px; gap: 10px } #answer, #hint { padding: 0 16px 12px } .find { padding: 0 16px 8px } .row { padding-left: 12px }
+  #counts li:first-child b { font-size: 28px } #counts { margin-bottom: 8px }
+}
+</style>
+</head>
+<body>
+<aside>
+  <header>
+    <div><h1 id="title"></h1><small id="size"></small></div>
+    <button id="open">Open</button>
+    <input id="file" type="file" multiple hidden accept=".jsonl,.json,.ndjson">
+    <div class="modes" role="group" aria-label="What to do"><button data-mode="edit" aria-pressed="true">Change a step</button><button data-mode="retry" aria-pressed="false">Retry from a step</button></div>
+  </header>
+  <p id="bad" role="alert" hidden></p>
+  <p id="hint">Open a run’s log.</p>
+  <section id="answer" aria-label="What runs again" hidden>
+    <h2 id="which"></h2><p id="because"></p>
+    <ul id="counts"><li><b id="n-run"></b>run again</li><li><b id="n-maybe"></b>might</li><li><b id="n-reuse"></b>reused</li></ul>
+    <dl id="range"><dt>Time</dt><dd id="time"></dd><dt>Cost</dt><dd id="cost"></dd><dt>Outside effects</dt><dd id="effects"></dd></dl>
+  </section>
+  <div class="find"><input id="find" type="search" placeholder="Find a step" aria-label="Find a step" autocomplete="off"></div>
+  <div id="steps" role="listbox" aria-label="Steps" aria-multiselectable="true" tabindex="0"><div id="rows" role="presentation"></div><p id="none" hidden>No step matches.</p></div>
+</aside>
+<main><canvas id="map" aria-hidden="true"></canvas>
+  <div class="zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div></main>
+<p class="said" id="said" role="status"></p>
+<!--example-->
+<script>/*app*/</script>
+</body>
+</html>

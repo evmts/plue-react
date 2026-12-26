@@ -1,0 +1,27 @@
+{
+  "name": "port-4382-runahead",
+  "private": true,
+  "type": "module",
+  "description": "Runahead cell engine for @smthrs/harness: an experiment, not a published package.",
+  "scripts": {
+    "prepare-arms": "node prepare.mjs",
+    "test": "node --test test/*.test.ts",
+    "bench": "node bench.ts",
+    "demo": "node demo.ts"
+  },
+  "dependencies": {
+    "@babel/parser": "8.1.8",
+    "@babel/types": "8.1.8",
+    "@effect/platform-node": "4.1.1",
+    "@smthrs/agent": "1.0.0-rc.29",
+    "@smthrs/capability": "1.0.0-rc.29",
+    "@smthrs/engine": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/harness": "1.0.0-rc.29",
+    "@smthrs/model": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/registry": "1.0.0-rc.29",
+    "effect": "4.1.1",
+    "zembed": "0.6.0"
+  }
+}

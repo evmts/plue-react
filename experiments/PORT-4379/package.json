@@ -1,0 +1,12 @@
+{
+  "name": "port-4379-causal-chain",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Experiment: agent runs keyed by what a call did, not where it sat in a script",
+  "scripts": {
+    "test": "node --import ./src/resolve.mjs --test test/*.test.ts",
+    "demo": "node --import ./src/resolve.mjs demo.ts",
+    "bench": "node --import ./src/resolve.mjs bench/compare.ts"
+  }
+}

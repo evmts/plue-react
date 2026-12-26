@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Search a whole repository</title>
+<style>
+  :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif }
+  body { max-width: 78rem; margin: 1.5rem auto; padding: 0 1rem }
+  form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center }
+  input[type=search] { font: inherit; padding: .4rem .6rem; flex: 1 1 16rem }
+  button { font: inherit; padding: .35rem .7rem }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1.5rem }
+  h2 { font-size: 1rem; margin-bottom: 0 }
+  ol { list-style: none; padding: 0; font: 12px/1.6 ui-monospace, monospace }
+  li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+</style>
+<h1>Search a whole repository</h1>
+<p id="state" role="status">Loading</p>
+<form id="form">
+  <label for="word">Find</label>
+  <input id="word" type="search" autocomplete="off" spellcheck="false">
+  <label><input id="cut" type="checkbox"> Provider unavailable</label>
+  <button id="move" type="button">Move to the newest commit</button>
+</form>
+<main>
+  <section aria-labelledby="a"><h2 id="a">Server grep, a request per letter</h2><p id="grep-state" role="status"></p><ol id="grep"></ol></section>
+  <section aria-labelledby="b"><h2 id="b">Snapshot, in this page</h2><p id="snapshot-state" role="status"></p><ol id="snapshot"></ol></section>
+</main>
+<script type="module" src="/demo/page.ts"></script>
+</html>

@@ -1,0 +1,105 @@
+{
+  "apiVersion": 1,
+  "id": "acme-fleet",
+  "version": "0.1.0",
+  "title": "Fleet",
+  "description": "Every agent run of the repository, live: the first-party Fleet runs table, written as data.",
+  "requires": { "api": "^1.0.0" },
+  "capabilities": [],
+  "uses": ["app/navigate"],
+  "$defs": {
+    "None": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "acme-fleet/runs",
+        "title": "Fleet",
+        "scope": "repository",
+        "path": "",
+        "sizes": ["full"],
+        "minimum": "maintainer",
+        "reads": ["core/agent-runs"],
+        "render": {
+          "kind": "blocks",
+          "blocks": [
+            {
+              "type": "list",
+              "query": "core/agent-runs",
+              "label": "Agent runs",
+              "key": "key",
+              "empty": "No agent runs",
+              "times": ["queuedAt", "claimedAt", "lastEventAt", "endedAt"],
+              "words": {
+                "state": {
+                  "stalled": { "word": "Stalled", "tone": "bad" },
+                  "queued": { "word": "Waiting", "tone": "warn" },
+                  "stopping": { "word": "Stopping", "tone": "warn" },
+                  "working": { "word": "Working", "tone": "run" },
+                  "failed": { "word": "Failed", "tone": "bad" },
+                  "stopped": { "word": "Stopped", "tone": "muted" },
+                  "done": { "word": "Done", "tone": "ok" },
+                  "retried": { "word": "Retried", "tone": "muted" }
+                }
+              },
+              "search": ["title", "agent", "runner", "number"],
+              "filters": [
+                { "field": "state", "label": "State" },
+                { "field": "agent", "label": "Agent" }
+              ],
+              "groups": [
+                { "field": "state", "label": "State" },
+                { "field": "agent", "label": "Agent" }
+              ],
+              "sort": [
+                { "by": "state", "first": ["stalled", "queued", "stopping", "working"] },
+                { "by": "queuedAt", "dir": "desc" }
+              ],
+              "counts": [
+                { "label": "working", "where": [{ "field": "state", "in": ["working", "stopping"] }] },
+                { "label": "waiting", "where": [{ "field": "state", "in": ["queued"] }] },
+                { "label": "stalled", "where": [{ "field": "state", "in": ["stalled"] }] }
+              ],
+              "columns": [
+                { "label": "Run", "text": ["T{number} {title}", "T{number}", "{agent}"], "sort": "number" },
+                { "label": "Agent", "text": "{agent}", "sort": "agent" },
+                { "label": "Runner", "text": "{runner}" },
+                { "label": "Account", "text": "{accountLabel}" },
+                { "label": "Time", "span": { "from": ["claimedAt", "queuedAt"], "to": "endedAt" }, "align": "end" },
+                { "label": "Last event", "text": "{lastEventAt|ago}", "align": "end", "sort": "lastEventAt" },
+                {
+                  "label": "Usage",
+                  "text": [
+                    "{contextTokens|tokens} tok · {costUsd|usd}",
+                    "{contextTokens|tokens} tok",
+                    "{costUsd|usd}",
+                    "unreported"
+                  ],
+                  "align": "end",
+                  "sort": "contextTokens"
+                },
+                {
+                  "label": "State",
+                  "text": ["{state|word} · {reason}", "{state|word}"],
+                  "tone": "state",
+                  "sort": "state"
+                }
+              ]
+            }
+          ]
+        },
+        "events": [
+          {
+            "name": "open",
+            "payload": { "$ref": "#/$defs/None" },
+            "flow": "app/navigate",
+            "args": { "to": "$item.key" }
+          }
+        ]
+      }
+    ],
+    "keybindings": [
+      { "key": "enter", "event": "open", "when": "view == acme-fleet/runs && item.number && !focus.input" }
+    ]
+  }
+}
