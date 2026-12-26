@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-421 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+423 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -206,6 +206,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **tui:** track linked sources and fixtures in isolated CI checks ([ae01b6df56](https://github.com/smithersai/smithers/commit/ae01b6df56c6aa69016a01f236e42a2558a8ea08))
+- **cli:** reduce the bytes loaded and fingerprinted by the build bundle ([36de920071](https://github.com/smithersai/smithers/commit/36de92007100157bb3ec58bd06e13ff20a479af3))
 - **build:** share Go package probes within one tree measurement ([037812ad72](https://github.com/smithersai/smithers/commit/037812ad726ab8d8b88ab85ade7b4f99414bd61a))
 - **ci:** reject non-test paths before checking Vitest exclusions ([43bf207174](https://github.com/smithersai/smithers/commit/43bf207174d214db60025d5557ee255b8300e92f))
 - **journal:** check contextual matches before serializing rule shapes ([693edf3856](https://github.com/smithersai/smithers/commit/693edf38563e5d6e6017d623f02b5a0b1d153efe))
