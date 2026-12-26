@@ -64,6 +64,10 @@ describe("the files flow every host binds", () => {
     const lines = listingValue("acme/app", "big", many).split("\n")
     expect(lines).toHaveLength(LISTING_VALUE_CAP + 2)
     expect(lines.at(-1)).toBe("… and 3 more (the card lists them all)")
+    expect(listingValue("acme/app", "big", many, true).split("\n").slice(-2)).toEqual([
+      "… and 3 more on the card",
+      "(The directory has more entries than one listing shows.)"
+    ])
   })
 
   test("a listing is one Files card, addressed and sorted, that the card schema accepts", () => {

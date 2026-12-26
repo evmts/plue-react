@@ -101,7 +101,9 @@ export const listingValue = (
     return entry.kind === "dir" ? `${name}/` : name
   })
   const rest = entries.length - shown.length
-  if (rest > 0) shown.push(`… and ${rest} more (the card lists them all)`)
+  if (rest > 0) {
+    shown.push(truncated ? `… and ${rest} more on the card` : `… and ${rest} more (the card lists them all)`)
+  }
   if (truncated) shown.push("(The directory has more entries than one listing shows.)")
   return `${label}:\n${shown.join("\n")}`
 }

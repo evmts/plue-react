@@ -455,10 +455,9 @@ const namesCredential = (value: unknown): boolean =>
       Object.entries(value).some(([name, field]) => credentialField.test(name) || namesCredential(field))
 
 /**
- * Validates fields a host adds to generation request bodies. Evaluation plans refuse this field. A provider's or
- * gateway's extension, such as routing preferences (`{ "providerOptions": { "gateway": { "order": ["cerebras"] } } }`
- * on the Vercel AI Gateway). A JSON object of at most {@link MODEL_EXTRA_BODY_MAX_BYTES} bytes, with no field named
- * for a credential; the protocol's own fields always win.
+ * Validates provider and gateway extensions to generation requests, such as routing preferences.
+ * Evaluation plans refuse this field. The JSON object is limited to {@link MODEL_EXTRA_BODY_MAX_BYTES}
+ * bytes and may contain no field named for a credential. The protocol's own fields always win.
  *
  * @since 1.0.0
  * @category schemas
@@ -1573,7 +1572,7 @@ export interface ModelPlan extends ResolvedModelEndpoint {
   readonly protocol: ModelProtocol
   readonly modelId: string
   readonly credential: string
-  /** Fields added to every request body ({@link ModelExtraBodySchema}); absent, none. */
+  /** Optional fields added to generation requests. See {@link ModelExtraBodySchema}. */
   readonly extraBody?: z.infer<typeof ModelExtraBodySchema> | undefined
 }
 

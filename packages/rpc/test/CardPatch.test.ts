@@ -38,7 +38,10 @@ describe("agents shallow patches", () => {
     expect(CardSchema.safeParse({ ...base, kind: "agents", payload }).success).toBe(false)
   })
 
-  test.each([[host, cloud], [cloud, host]])("changing inventory requires replacing the payload", (from, to) => {
+  test.each([
+    { from: host, to: cloud },
+    { from: cloud, to: host }
+  ])("changing inventory requires replacing the payload: %j", ({ from, to }) => {
     const existing = { ...base, kind: "agents", payload: from }
     expect(CardSchema.parse(existing)).toEqual(existing)
     const patch = decodeUpdate(to)
