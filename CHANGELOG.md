@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-355 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+357 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -321,6 +321,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- Refresh the projected targets dependency example for rc.30 ([279c45b4c7](https://github.com/smithersai/smithers/commit/279c45b4c7e33dffc0314fe860c66262eb0c86f5))
+- Synchronize the CLI version in the generated full documentation ([2cfc28ad77](https://github.com/smithersai/smithers/commit/2cfc28ad776d00dabd4b210e715fecfeb7444a2e))
 - Refresh target index and CLI reference and apply package formatting ([4a59669d19](https://github.com/smithersai/smithers/commit/4a59669d1917b308d8a586a6b6d10d2d2bf04ff6))
 - Distinguish files omitted from a card from entries beyond the directory limit ([debfd2c962](https://github.com/smithersai/smithers/commit/debfd2c962ce0bf766aba9161c4feb943807ac80))
 - Keep RPC model plans, card updates and journal cursors consistent with their consumers ([892b6987de](https://github.com/smithersai/smithers/commit/892b6987ded9ddc88d76360ce10bc05731f0fd6c))
