@@ -52,7 +52,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-455 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+458 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -79,6 +79,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** honor stop while loading a saved benchmark ([878adcac2a](https://github.com/smithersai/smithers/commit/878adcac2ab72a7a32eab5ade916adafe2c13806))
 - **ci:** verify the installed Docker checker and both replay policies ([192cd47af6](https://github.com/smithersai/smithers/commit/192cd47af6ca72aefee848c4357570174887d526))
 - **ci:** sync the Build CLI compiler inputs in the target index ([5539b346ee](https://github.com/smithersai/smithers/commit/5539b346eeb28e18c1445dd81ad95a92a0b5d4e3))
 - **ci:** declare the CommonJS compiler inputs for Build CLI tests ([45a6c713c9](https://github.com/smithersai/smithers/commit/45a6c713c96b4f99fde66a5083442c41b8d0c947))
@@ -236,6 +237,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** avoid rescanning all pending checks for each dispatch ([1d23fb88ec](https://github.com/smithersai/smithers/commit/1d23fb88ec2333e2496106f47183edee240ab56c))
+- **ci:** reuse changed path groups when ingesting predictive history ([2d083e0cae](https://github.com/smithersai/smithers/commit/2d083e0caeffc3958b5a49445dff14f8c5ce90f5))
 - **ci:** share predictive calibration sweeps across recall goals ([b95b0d1b04](https://github.com/smithersai/smithers/commit/b95b0d1b049af6e79e956516fb71545c65986e7b))
 - **cli:** shrink the build bundle by packing optional API viewer assets ([5c41400496](https://github.com/smithersai/smithers/commit/5c41400496bdddb6350f653ef619a4a6367deca3))
 - **build:** reduce repeated directory checks and frozen file key work ([d644bf1d02](https://github.com/smithersai/smithers/commit/d644bf1d02a3dcdf1094902ae5b9cbfd396e36b9))
