@@ -656,6 +656,49 @@ describe("what a step on a machine leaves, where no target of this build waits f
 })
 
 describe("an observed target on a machine", () => {
+  tracedIt("scans the toolchain for a machine or a home observation but skips a workspace-only hit", async () => {
+    const tools = await Fs.realpath(await Fs.mkdtemp(Path.join("/var/tmp", "smithers-tools-")))
+    temporary.push(tools)
+    const { run, write } = await fixture(
+      () => ({
+        files: on("job", "grep -q a a.txt"),
+        home: on("job", "test ! -e ~/.absent")
+      }),
+      undefined,
+      [tools]
+    )
+    const host = executionServicesLive.sandboxHost()
+    let scans = 0
+    let broken = false
+    const services: ExecutionServices = {
+      ...executionServicesLive,
+      sandboxHost: () => ({
+        ...host,
+        entries: (directory) => {
+          if (directory === tools) {
+            if (broken) throw new Error("cannot scan the tools")
+            scans += 1
+          }
+          return host.entries?.(directory)
+        }
+      })
+    }
+    const check = async (label: string, status: string, expected: number): Promise<void> => {
+      scans = 0
+      expect(await run([label], services)).toEqual({ [label]: status })
+      expect(scans).toBe(expected)
+    }
+    await check("files", "ran", 1)
+    await check("files", "hit", 0)
+    await write("a.txt", "a, changed\n")
+    await check("files", "ran", 1)
+    await check("home", "ran", 1)
+    await check("home", "hit", 1)
+    broken = true
+    await expect(run(["home"], services)).rejects.toThrow("cannot scan the tools")
+    await check("files", "hit", 0)
+  })
+
   tracedIt("answers directory reads without copying a checkout whose source permissions differ", async () => {
     const { logs, made, root, run } = await fixture(() => ({
       reads: on("job", "stat . docs > /dev/null && grep -q a a.txt")

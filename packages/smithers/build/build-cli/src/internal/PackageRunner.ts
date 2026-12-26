@@ -1175,20 +1175,31 @@ const executeWith = (
     const keptForWorkflow = (node: PackageNode): boolean =>
       node.machine !== undefined && !("problem" in wantedMachines) && wantedMachines.has(node.machine)
     let machineStart: Promise<Machine.Start> | undefined
+    let linkFailure: { readonly cause: unknown } | undefined
     /** What every machine of this build starts from, asked of git and of the host once. */
-    const startOf = (): Promise<Machine.Start> =>
+    const startOf = (deferLinks = false): Promise<Machine.Start> =>
       machineStart ??= (async () => {
         const real = NodeFs.realpathSync(root)
+        const held = await Machine.fresh(real, cacheDirectory)
+        const path = hostEnvironment["PATH"]
+        const host = services.sandboxHost()
+        const homeTemplate = hostEnvironment[Machine.homeVariable]
+        const start = { root: real, cacheDirectory, held, kept: machinesKept!, homeTemplate }
+        const resolve = () => Machine.homeLinks(ExecSandbox.toolchain(path, real, host).privateLinks)
+        if (!deferLinks || homeTemplate !== undefined) return { ...start, links: resolve() }
+        let links: Machine.Start["links"]
         return {
-          root: real,
-          cacheDirectory,
-          held: await Machine.fresh(real, cacheDirectory),
-          kept: machinesKept!,
-          homeTemplate: hostEnvironment[Machine.homeVariable],
+          ...start,
           // A version manager's home is put where its shims look for it under the machine's home.
-          links: Machine.homeLinks(
-            ExecSandbox.toolchain(hostEnvironment["PATH"], real, services.sandboxHost()).privateLinks
-          )
+          get links() {
+            try {
+              return links ??= resolve()
+            } catch (cause) {
+              // A file probe may treat a failed measurement as absence. Fail the request in that case too.
+              linkFailure = { cause }
+              throw cause
+            }
+          }
         }
       })()
     /** The machine a target names, made when the first of its targets has to run; nothing for a target that names none. */
@@ -4549,8 +4560,13 @@ const executeWith = (
         const real = yield* joined(async () => NodeFs.realpathSync(root))
         // A machine is made only for a target that has to run. Until then its record is held against what the
         // machine would start with: a fresh checkout, an empty home and an empty temporary directory.
-        if (machinesKept !== undefined) unmade = Machine.unmade(yield* joined(startOf), stateOf)
-        if (machinesKept !== undefined) commitFiles = (yield* joined(startOf)).held?.files
+        const whole = kept.size === planned.workList.length && !("problem" in wantedMachines) &&
+          wantedMachines.size === 0
+        const start = machinesKept === undefined ? undefined : yield* joined(() => startOf(whole))
+        if (start !== undefined) {
+          unmade = Machine.unmade(start, stateOf)
+          commitFiles = start.held?.files
+        }
         /** A dependency that runs nothing, as a group of files does, holds nobody back. */
         const still = (label: string): boolean => kept.has(label) || byLabel.get(label)?.rule === "Filegroup"
         const manifestCache = new Map<string, ObservedManifest.Manifest | undefined>()
@@ -4687,6 +4703,12 @@ const executeWith = (
             ids?.has(record.id!) === true && record.running === true
           )
           if (running !== undefined) runningBy.set(node.label, running)
+        }
+        if (linkFailure !== undefined) return yield* Effect.fail(linkFailure.cause)
+        // Freeze the shared home before any scheduled command can change the host. Only skip the
+        // PATH scan when the whole request was answered without inspecting or retaining a home.
+        if (whole && start !== undefined && kept.size !== planned.workList.length) {
+          yield* joined(async () => start.links)
         }
         return kept
       })

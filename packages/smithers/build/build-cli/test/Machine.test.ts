@@ -1022,6 +1022,30 @@ describe("the host as a machine that is not made yet would find it", () => {
     expect(measured(Path.join(root, "node_modules/dep/index.js"))).toMatch(/^f:/)
   })
 
+  posixIt("resolves a bare home's tool links once and only for a home observation", async () => {
+    const root = await checkout()
+    const kept = await directory("kept")
+    const target = await directory("tool")
+    const machine = Machine.named(kept, root, "job")
+    let calls = 0
+    const view = Machine.unmade({
+      root,
+      cacheDirectory: ".flows",
+      held: undefined,
+      kept,
+      get links() {
+        calls += 1
+        return [{ path: ".tool", target }]
+      }
+    })
+    expect(view.measured(root)).toBe("d")
+    expect(view.io.readdir(machine.tmp)).toEqual([])
+    expect(calls).toBe(0)
+    expect(view.measured(Path.join(machine.home, ".tool"))).toBe(`l:${target}`)
+    expect(view.io.readdir(machine.home)).toEqual([".tool"])
+    expect(calls).toBe(1)
+  })
+
   posixIt("has in a machine's home the template and the links it will start with", async () => {
     const root = await checkout()
     const kept = await directory("kept")

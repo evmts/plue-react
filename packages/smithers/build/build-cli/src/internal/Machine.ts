@@ -753,7 +753,6 @@ export const unmade = (
 ): { readonly measured: (path: string) => string; readonly io: ObservedReads.Io } => {
   setViewCache(start)
   const { cacheDirectory, held, kept, root } = start
-  const links = start.links ?? []
   const inWorkspace = (name: string): boolean =>
     held === undefined || name === "" || held.files.has(name) || held.directories.has(name) ||
     under(name, cacheDirectory) || under(name, ".git")
@@ -774,9 +773,13 @@ export const unmade = (
   }
   const template = start.homeTemplate
   // A link never replaces what the template holds.
-  const placed = links.filter((link) => template === undefined || !there(NodePath.join(template, link.path)))
+  // Snapshot template collisions now. With no template a workspace-only hit never needs the toolchain.
+  let placed = template === undefined
+    ? undefined
+    : (start.links ?? []).filter((link) => !there(NodePath.join(template, link.path)))
   /** A path of a machine's home, from the home. */
   const inHome = (name: string): Found => {
+    placed ??= [...(start.links ?? [])]
     const link = placed.find((each) => under(name, each.path))
     if (link !== undefined) {
       return name === link.path ? { link: link.target } : { at: link.target + name.slice(link.path.length) }
