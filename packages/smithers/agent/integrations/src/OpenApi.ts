@@ -634,7 +634,7 @@ const operationFlow = (
       const base = HttpClientRequest.make(method.toUpperCase() as "GET")(url, { headers })
       const request = input.body === undefined
         ? base
-        : HttpClientRequest.bodyText(base, JSON.stringify(input.body), headers["content-type"]!)
+        : HttpClientRequest.bodyText(base, JSON.stringify(input.body), headers["content-type"])
       const http = forCredentials(yield* HttpClient.HttpClient)
       return yield* http.execute(request).pipe(
         Effect.provideService(HttpClient.TracerDisabledWhen, () => true),

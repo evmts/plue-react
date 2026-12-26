@@ -205,6 +205,39 @@ describe("RateLimit limit responses", () => {
 })
 
 describe("RateLimit concurrency", () => {
+  // Wake one millisecond late, keeping the limiter and its timers on the same test clock.
+  const lateWake = <A, E>(effect: Effect.Effect<A, E>) =>
+    Effect.flatMap(Clock.Clock, (clock) =>
+      Effect.provideService(effect, Clock.Clock, {
+        ...clock,
+        sleep: (duration: Duration.Duration) => clock.sleep(Duration.millis(Duration.toMillis(duration) + 1))
+      }))
+
+  it("releases a write booking when spacing wakes past the permit deadline", async () => {
+    const starts: Array<number> = []
+    await run(Effect.gen(function*() {
+      const rate = yield* limiter({ maxConcurrent: 1, writeSpacingMs: 1_000 }, "1 second")
+      yield* call(rate, "POST", starts)
+      const exit = yield* after(lateWake(Effect.exit(call(rate, "POST", starts))), 1_001)
+      expect(failure(exit).details).toMatchObject({ reason: "concurrency", retryAt: new Date(1_000).toISOString() })
+      expect(yield* rate.earliestStart(1, "/repos/o/r")).toBe(1_001)
+      yield* after(call(rate, "POST", starts), "1 second")
+    }))
+    expect(starts).toEqual([0, 1_001])
+  })
+
+  it("returns the sole permit when a rate-limit pause wakes past the deadline", async () => {
+    const starts: Array<number> = []
+    await run(Effect.gen(function*() {
+      const rate = yield* limiter({ maxConcurrent: 1 }, "1 second")
+      yield* call(rate, "GET", starts, { limited: true, headers: { "retry-after": "1" } })
+      const exit = yield* after(lateWake(Effect.exit(call(rate, "GET", starts))), 1_001)
+      expect(failure(exit).details).toMatchObject({ reason: "concurrency", retryAt: new Date(1_001).toISOString() })
+      yield* after(call(rate, "GET", starts), "1 second")
+    }))
+    expect(starts).toEqual([0, 1_001])
+  })
+
   it("spaces actual starts after two bookings waited behind a long read", async () => {
     const starts: Array<number> = []
     await run(Effect.gen(function*() {

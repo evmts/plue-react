@@ -231,6 +231,27 @@ it.effect("a callback nine minutes in cannot extend the original connection dead
     expect(f.revoked).toHaveLength(2)
   })
 })
+it.effect("revokes a consumed legacy consent at the original request deadline, exactly once", () => effect {
+  const store = try Broker.memoryStore()
+  // Older stores kept the consent live past the original request's expiry.
+  const f = try fixtureWith({
+    ...store,
+    insert: (key, binding, value, expires) =>
+      store.insert(key, binding, value, key.startsWith("consent/") ? expires + 60_000 : expires),
+  })
+  const location = try f.broker.callback(f.state, "code", f.start.cookie)
+  const consent = new URL(location).searchParams.get("consent")!
+  const browser = try f.broker.consentCookie(consent)
+  try TestClock.adjust(Broker.REQUEST_TTL)
+  const answer = try Effect.result(f.broker.consent(consent, "connect", browser))
+  const replay = try Effect.result(f.broker.consent(consent, "connect", browser))
+  try Effect.try(() => {
+    expect(answer._tag).toBe("Failure")
+    expect(replay._tag).toBe("Failure")
+    expect(f.installed).toEqual([])
+    expect(f.revoked).toHaveLength(1)
+  })
+})
 it.effect("an unanswered consent's token is revoked by the next callback once the consent expires", () => effect {
   const f = try atConsent()
   try TestClock.adjust("11 minutes")

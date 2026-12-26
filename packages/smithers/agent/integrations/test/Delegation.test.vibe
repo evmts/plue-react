@@ -599,6 +599,26 @@ it.live("the site client signs, calls the one route, and maps every answer", () 
   })
 })
 
+it.effect("an unreadable success leaves a write unknown and its receipt lookup unavailable", () => effect {
+  const site = try Delegation.site({ origin, brokerOrigin, secret })
+  const keyed = site.keyed(7, "d".repeat(43), create)
+  let requests = 0
+  const http = HttpClient.make((request) => effect {
+    requests += 1
+    const truncated = HttpServerResponse.text("{", { status: 200, contentType: "application/json" })
+    return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(truncated))
+  })
+  provide HttpClient.HttpClient = http {
+    const write = try Effect.result(keyed.perform(key))
+    const lookup = try Effect.result(keyed.find(key))
+    try Effect.try(() => {
+      expect(write._tag === "Failure" && write.failure.reason).toBe("unknown")
+      expect(lookup._tag === "Failure" && lookup.failure.reason).toBe("unavailable")
+      expect(requests).toBe(2)
+    })
+  }
+})
+
 it.effect("a delegated read keeps its query: a read at a commit reads that commit", () => effect {
   const f = try fixture()
   // The site's network reaches the broker's own route; the broker's GitHub records each path it is asked for.

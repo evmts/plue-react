@@ -260,7 +260,11 @@ export const make = (options: Options): SyncAdapter => {
           ? position
           : { since: position.since, page: 1 }
       const cursor: Cursor = reset ? initial(true, perPage) : {
-        ...decoded, v: 2, perPage, issues: resume(decoded.issues), comments: resume(decoded.comments)
+        ...decoded,
+        v: 2,
+        perPage,
+        issues: resume(decoded.issues),
+        comments: resume(decoded.comments)
       }
       const repository = yield* client.request("GET", `/repos/${path}`, undefined, { schema: Repository })
       const retrievedAtMs = yield* Effect.clockWith((clock) => clock.currentTimeMillis)

@@ -167,8 +167,12 @@ describe("finishing a request", () => {
     }
     for (const remaining of ["0", "1"]) {
       state = finish(state, T0, {
-        resource: "core", limited: false, headers: headers({
-          "x-ratelimit-limit": "2", "x-ratelimit-remaining": remaining, "x-ratelimit-reset": resetIn(60000)
+        resource: "core",
+        limited: false,
+        headers: headers({
+          "x-ratelimit-limit": "2",
+          "x-ratelimit-remaining": remaining,
+          "x-ratelimit-reset": resetIn(60000)
         })
       }, limits).state
     }
@@ -195,6 +199,37 @@ describe("finishing a request", () => {
     expect(finish(lost.state, T0, { resource: "core", limited: false }, limits).state.budgets["core"]?.remaining).toBe(
       4999
     )
+  })
+
+  it("refunds unanswered requests without spending another request's reservation", () => {
+    const lost = { resource: "core", limited: false }
+    // The legacy shape has a limit but no confirmed count.
+    const legacy: State = {
+      ...emptyState,
+      budgets: { core: { limit: 2, remaining: 0, resetAt: T0 + 60_000 } },
+      inFlight: { core: 2 }
+    }
+    const refunded = finish(legacy, T0, lost, limits).state
+    expect(refunded.inFlight).toEqual({ core: 1 })
+    expect(refunded.budgets["core"]?.remaining).toBe(1)
+
+    // GitHub confirmed only one unit while two other requests were still outstanding.
+    const confirmed = finish({ ...emptyState, inFlight: { core: 3 } }, T0, {
+      resource: "core",
+      limited: false,
+      headers: headers({
+        "x-ratelimit-limit": "2",
+        "x-ratelimit-remaining": "1",
+        "x-ratelimit-reset": resetIn(60_000)
+      })
+    }, limits).state
+    const first = finish(confirmed, T0, lost, limits).state
+    expect(first.inFlight).toEqual({ core: 1 })
+    expect(begin(first, T0, "core").admitted).toBe(false)
+    const last = finish(first, T0, lost, limits).state
+    expect(last.inFlight).toEqual({ core: 0 })
+    expect(last.budgets["core"]?.remaining).toBe(1)
+    expect(begin(last, T0, "core").admitted).toBe(true)
   })
 
   it("subtracts the requests still in flight from GitHub's count", () => {
@@ -330,7 +365,8 @@ describe("the earliest start", () => {
   })
 
   it.each([[0, 601000], [1, 600000], [2, 600000], [3, 1000], [4, 1000]])(
-    "accounts for the final read with %i units left", (remaining, delay) => {
+    "accounts for the final read with %i units left",
+    (remaining, delay) => {
       const state = { ...emptyState, budgets: { core: { limit: 10, remaining, resetAt: T0 + 600000 } } }
       expect(earliestStart(state, T0, 2, "core", DEFAULT_LIMITS)).toBe(T0 + delay)
       expect(state.writes).toEqual([])

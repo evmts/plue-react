@@ -260,13 +260,18 @@ export const createOnBranch = (
       }
     }, { schema: GraphQLAnswer })
     const commit = answer.data?.createCommitOnBranch?.commit
-    if (commit && SHA.test(commit.oid) && !answer.errors?.length) return commit.oid
-    if (commit || !answer.errors?.length) {
-      return yield* Effect.fail(new IntegrationError("delivery-failed", "GitHub did not confirm the commit.", {
-        graphql: true, outcomeUnknown: true, retryable: false
-      }))
+    const errors = answer.errors ?? []
+    if (commit && SHA.test(commit.oid) && errors.length === 0) return commit.oid
+    if (commit || errors.length === 0) {
+      return yield* Effect.fail(
+        new IntegrationError("delivery-failed", "GitHub did not confirm the commit.", {
+          graphql: true,
+          outcomeUnknown: true,
+          retryable: false
+        })
+      )
     }
-    const stale = (answer.errors ?? []).some(isStale)
+    const stale = errors.some(isStale)
     return yield* Effect.fail(
       new IntegrationError(
         "delivery-failed",

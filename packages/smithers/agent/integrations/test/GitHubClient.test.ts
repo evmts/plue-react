@@ -362,9 +362,12 @@ describe("GitHubClient over a real HTTP server", () => {
     expect(read.reason).toBe("decode-failed")
     expect(read.details?.["outcomeUnknown"]).toBeUndefined()
     for (const retryUnsafeWrites of [false, true]) {
-      const write = await Effect.runPromise(Effect.flip(client().request("POST", "/items", {}, {
-        schema, retryUnsafeWrites
-      })))
+      const write = await Effect.runPromise(Effect.flip(
+        client().request("POST", "/items", {}, {
+          schema,
+          retryUnsafeWrites
+        })
+      ))
       expect(write.details).toMatchObject({ outcomeUnknown: true, retryable: retryUnsafeWrites })
     }
   })
@@ -421,8 +424,9 @@ describe("GitHubClient over a real HTTP server", () => {
     expect(page.truncated).toBe(false)
   })
 
-  it.each(['</items?page=2>; rel="next"', '</items?after=end>; rel="last"'])(
-    "refuses an indeterminate count for %s", async (link) => {
+  it.each(["</items?page=2>; rel=\"next\"", "</items?after=end>; rel=\"last\""])(
+    "refuses an indeterminate count for %s",
+    async (link) => {
       fixture = await startFixture((_request, response) => json(response, 200, [{ id: 1 }], { link }))
       const error = await Effect.runPromise(Effect.flip(client().count("/items")))
       expect(error.details).toMatchObject({ incomplete: true })

@@ -183,6 +183,32 @@ it.effect("refuses a review that gained a file, an author or a truncated listing
   }
 })
 
+it.effect("isolates a failed review's stale notification from the surrounding reader", () => effect {
+  const fault = try Effect.try(() => faultingTransport(() => ({ status: 503, body: { message: "Unavailable" } })))
+  const bypassed: Array<boolean | undefined> = []
+  // An upstream that reports an old copy on failure must not change the caller's observation.
+  const upstream = HttpClient.make((request) => effect {
+    const reader = try GitHub.ReadCache.Stale
+    bypassed.push(reader.bypass)
+    try reader.mark(10)
+    return try fault.transport.execute(request)
+  })
+  const cached = try GitHub.ReadCache.make({ store: try GitHub.ReadCache.memoryStore(), upstream })
+  provide HttpClient.HttpClient = cached {
+    const observed = try GitHub.ReadCache.observeStale(effect {
+      const outer = try GitHub.ReadCache.Stale
+      try outer.mark(20)
+      return try Effect.result(GitHub.Proposals.documentReview("project", "language", 1)
+        |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.test")(%))
+    })
+    try Effect.try(() => {
+      expect(bypassed).toEqual([true])
+      expect(observed.stale).toBe(20)
+      expect(observed.value._tag === "Failure" && observed.value.failure.details?.status).toBe(503)
+    })
+  }
+})
+
 it.effect("fails a review read GitHub itself failed", () => effect {
   const fault = try Effect.try(() => faultingTransport(() => ({ status: 500, body: { message: "boom" } })))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {

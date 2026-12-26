@@ -177,9 +177,15 @@ describe("AddLabels", () => {
 
   it("refuses a truncated label list before posting", async () => {
     github = await startGitHub()
-    const { transport } = faultingTransport(({ method }) => method === "GET" ? {
-      status: 200, body: [], headers: { link: `<${github!.fixture.origin}/next>; rel="next"` }
-    } : undefined)
+    const { transport } = faultingTransport(({ method }) =>
+      method === "GET" ?
+        {
+          status: 200,
+          body: [],
+          headers: { link: `<${github!.fixture.origin}/next>; rel="next"` }
+        } :
+        undefined
+    )
     const client = gitHubLayerOver(transport, { token: "t", apiBaseUrl: github.fixture.origin })
     const failure = await rejected(
       runAction(Actions.AddLabels, { owner: "o", repo: "r", issueNumber: 7, labels: ["Bug"] }, client)
@@ -390,7 +396,10 @@ describe("UpsertComment", () => {
     expect(sticky.outcome).toBe("unchanged")
     expect(github.comments).toHaveLength(1)
     const failure = await rejected(runAction(Actions.CommentOnIssue, {
-      owner: "o", repo: "r", issueNumber: 7, body: "another"
+      owner: "o",
+      repo: "r",
+      issueNumber: 7,
+      body: "another"
     }))
     expect(failure).toMatchObject({ outcomeUnknown: true, retryable: false })
     expect(github.comments).toHaveLength(2)

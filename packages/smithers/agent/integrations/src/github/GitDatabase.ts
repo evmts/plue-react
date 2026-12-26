@@ -324,8 +324,10 @@ export const make = (
                 }
               }
             }, { schema: UpdateAnswer }).pipe(Effect.result)
-            if (sent._tag === "Failure" &&
-              (sent.failure.details?.["rateLimited"] === true || sent.failure.reason === "rate-limited")) {
+            if (
+              sent._tag === "Failure" &&
+              (sent.failure.details?.["rateLimited"] === true || sent.failure.reason === "rate-limited")
+            ) {
               return yield* Effect.fail(fromIntegration("updateRefs")(sent.failure))
             }
             const delay = sent._tag === "Failure" ? waitOf(sent.failure.details) : undefined
@@ -352,7 +354,8 @@ export const make = (
                     undefined,
                     delay
                   )
-                  : error)
+                  : error
+              )
             )
             const at = (ref: string) => now.find((value) => value.ref === ref)!.oid
             if (updates.every((update) => at(update.ref) === update.after)) return
@@ -361,7 +364,11 @@ export const make = (
               return yield* fail("conflict", "updateRefs", "a ref no longer holds its old value", moved)
             }
             return yield* Effect.fail(Repository.repositoryError(
-              "unavailable", "updateRefs", "GitHub refused or lost the update; no ref moved", undefined, delay
+              "unavailable",
+              "updateRefs",
+              "GitHub refused or lost the update; no ref moved",
+              undefined,
+              delay
             ))
           })
         )

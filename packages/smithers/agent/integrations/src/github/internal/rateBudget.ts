@@ -328,7 +328,8 @@ export const finish = (
   const remaining = numeric(headers, "x-ratelimit-remaining")
   const resetSeconds = numeric(headers, "x-ratelimit-reset")
   const resetAt = resetSeconds === undefined ? undefined : Math.min(resetSeconds * 1000, now + limits.maxPauseMs)
-  const inFlight = { ...state.inFlight, [outcome.resource]: Math.max((state.inFlight[outcome.resource] ?? 0) - 1, 0) }
+  const stillInFlight = Math.max((state.inFlight[outcome.resource] ?? 0) - 1, 0)
+  const inFlight = { ...state.inFlight, [outcome.resource]: stillInFlight }
   let budgets = state.budgets
   if (limit !== undefined && remaining !== undefined && resetAt !== undefined && resetAt > now) {
     const previous = currentBudget(state, now, resource)
@@ -342,7 +343,10 @@ export const finish = (
       budgets = {
         ...budgets,
         [resource]: {
-          limit, resetAt, window, confirmed,
+          limit,
+          resetAt,
+          window,
+          confirmed,
           remaining: Math.max(confirmed - (inFlight[resource] ?? 0), 0)
         }
       }
@@ -353,11 +357,14 @@ export const finish = (
     if (previous !== undefined) {
       budgets = {
         ...budgets,
-        [outcome.resource]: { ...previous, remaining: Math.min(
-          previous.remaining + 1,
-          previous.limit,
-          Math.max(0, (previous.confirmed ?? previous.limit) - (inFlight[outcome.resource] ?? 0))
-        ) }
+        [outcome.resource]: {
+          ...previous,
+          remaining: Math.min(
+            previous.remaining + 1,
+            previous.limit,
+            Math.max(0, (previous.confirmed ?? previous.limit) - stillInFlight)
+          )
+        }
       }
     }
   }

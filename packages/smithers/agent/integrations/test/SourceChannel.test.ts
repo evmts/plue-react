@@ -58,19 +58,24 @@ describe("Channel.fromSource", () => {
     const seen = recorded()
     const door = Channel.fromSource({ name: "chat", route: Channel.startFlow("triage") })
     const update = event(31, { payload: { z: 1, a: 2 } })
-    const again = await withChannels(Effect.gen(function*() {
-      yield* register(door)
-      const channels = yield* Channels.Channels
-      // Seed the real coordinator using the previous envelope serializer.
-      const { receivedAtMs: _, ...legacy } = update
-      yield* Effect.provideService(door.ingest(update), Channels.Channels, {
-        ...channels,
-        ingest: (request) => channels.ingest({
-          ...request, raw: { ...request.raw, body: new TextEncoder().encode(JSON.stringify(legacy)) }
+    const again = await withChannels(
+      Effect.gen(function*() {
+        yield* register(door)
+        const channels = yield* Channels.Channels
+        // Seed the real coordinator using the previous envelope serializer.
+        const { receivedAtMs: _, ...legacy } = update
+        yield* Effect.provideService(door.ingest(update), Channels.Channels, {
+          ...channels,
+          ingest: (request) =>
+            channels.ingest({
+              ...request,
+              raw: { ...request.raw, body: new TextEncoder().encode(JSON.stringify(legacy)) }
+            })
         })
-      })
-      return yield* door.ingest(update)
-    }), seen)
+        return yield* door.ingest(update)
+      }),
+      seen
+    )
     expect(again._tag).toBe("AlreadyApplied")
     expect(seen.calls).toEqual(["plan", "run"])
   })
@@ -78,12 +83,18 @@ describe("Channel.fromSource", () => {
   it("deduplicates nested object order while retaining array order and values", async () => {
     const seen = recorded()
     const door = Channel.fromSource({ name: "chat", route: Channel.startFlow("triage") })
-    const receipts = await withChannels(Effect.gen(function*() {
-      yield* register(door)
-      return yield* Effect.forEach([
-        { b: 2, a: [1, 2] }, { a: [1, 2], b: 2 }, { a: [2, 1], b: 2 }, { a: [1, 2], b: 3 }
-      ], (nested) => door.ingest(event(3, { payload: { nested } })))
-    }), seen)
+    const receipts = await withChannels(
+      Effect.gen(function*() {
+        yield* register(door)
+        return yield* Effect.forEach([
+          { b: 2, a: [1, 2] },
+          { a: [1, 2], b: 2 },
+          { a: [2, 1], b: 2 },
+          { a: [1, 2], b: 3 }
+        ], (nested) => door.ingest(event(3, { payload: { nested } })))
+      }),
+      seen
+    )
     expect(receipts.map((r) => r._tag)).toEqual(["Accepted", "AlreadyApplied", "Conflict", "Conflict"])
     expect(seen.calls).toEqual(["plan", "run"])
   })

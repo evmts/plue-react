@@ -522,9 +522,15 @@ describe("execute", () => {
   })
 
   it("treats HEAD content length as representation metadata", async () => {
-    const list = build({ openapi: "3.1.0", paths: { "/file": {
-      head: { operationId: "headFile" }, get: { operationId: "getFile" }
-    } } })
+    const list = build({
+      openapi: "3.1.0",
+      paths: {
+        "/file": {
+          head: { operationId: "headFile" },
+          get: { operationId: "getFile" }
+        }
+      }
+    })
     const { client } = transport(() => new Response(null, { headers: { "content-length": "5000000" } }))
     expect(await run(byId(list, "headFile"), {}, client)).toEqual({ status: 200, body: null })
     expect(await runFailure(byId(list, "getFile"), {}, client)).toMatchObject({ code: "response_too_large" })

@@ -384,18 +384,21 @@ export const fromSource = (config: SourceConfig): SourceDoor => {
     }).pipe(
       Effect.flatMap(({ legacy, canonical }) =>
         Effect.flatMap(Channels, (channels) => {
-          const deliver = (text: string) => channels.ingest({
-            channel: config.name,
-            raw: {
-              body: sourceEncoder.encode(text),
-              headers: { [SOURCE_PASS_HEADER]: pass, [SOURCE_RECEIVED_HEADER]: String(event.receivedAtMs) },
-              idempotencyKey: event.dedupeKey
-            }
-          })
+          const deliver = (text: string) =>
+            channels.ingest({
+              channel: config.name,
+              raw: {
+                body: sourceEncoder.encode(text),
+                headers: { [SOURCE_PASS_HEADER]: pass, [SOURCE_RECEIVED_HEADER]: String(event.receivedAtMs) },
+                idempotencyKey: event.dedupeKey
+              }
+            })
           // A pre-upgrade receipt may fingerprint the original insertion
           // order. Only an exact match at the same durable key can adopt it.
-          return Effect.flatMap(deliver(canonical), (receipt) =>
-            receipt._tag === "Conflict" && canonical !== legacy ? deliver(legacy) : Effect.succeed(receipt))
+          return Effect.flatMap(
+            deliver(canonical),
+            (receipt) => receipt._tag === "Conflict" && canonical !== legacy ? deliver(legacy) : Effect.succeed(receipt)
+          )
         }).pipe(Effect.mapError(controlFailure))
       ),
       Effect.withSpan("integrations.source.ingest", { attributes: { "smithers.channel": config.name } })

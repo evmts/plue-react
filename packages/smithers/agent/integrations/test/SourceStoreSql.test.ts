@@ -97,6 +97,52 @@ const commitPage = (externalIds: ReadonlyArray<string>, cursor: string) =>
     }))
 
 describe("SourceStore (SQLite) transactions", () => {
+  it("uses retrieval time when a legacy record has no observation time", async () => {
+    const result = await run(Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      const store = yield* SourceStore
+      yield* store.apply([record({ text: "current", retrievedAtMs: 2_000 })])
+      yield* sql`UPDATE smithers_integration_records SET observed_at_ms = NULL
+        WHERE connection_id = 'team-chat' AND external_id = 'm-1'`
+      const delayed = yield* store.apply([record({ text: "delayed", retrievedAtMs: 1_500 })])
+      const before = Option.getOrThrow(yield* store.get("team-chat", "m-1")).record
+      const newer = yield* store.apply([record({ text: "newer", retrievedAtMs: 2_500 })])
+      const after = Option.getOrThrow(yield* store.get("team-chat", "m-1")).record
+      return { delayed, before, newer, after }
+    }))
+    expect(result.delayed.unchanged).toBe(1)
+    expect(result.before).toMatchObject({ text: "current", retrievedAtMs: 2_000 })
+    expect(result.newer.updated).toBe(1)
+    expect(result.after).toMatchObject({ text: "newer", retrievedAtMs: 2_500 })
+  })
+
+  it("rejects a zero-row checkpoint update as a lost claim and accepts a fresh attempt", async () => {
+    const result = await run(Effect.gen(function*() {
+      const sql = yield* SqlClient.SqlClient
+      const store = yield* SourceStore
+      yield* commitPage(["before"], "c0")
+      // Reproduce the row count of a competing revision change after the stream read.
+      yield* Dialect.trigger(sql, {
+        name: "skip_checkpoint",
+        table: "smithers_integration_streams",
+        event: "BEFORE UPDATE",
+        ignore: true
+      })
+      const failure = yield* Effect.flip(commitPage(["next"], "c1"))
+      const checkpoint = yield* store.checkpoint("team-chat", "c-general")
+      const next = yield* store.get("team-chat", "next")
+      yield* TestDatabase.dropTrigger(sql, "skip_checkpoint")
+      const retried = yield* commitPage(["next"], "c1")
+      return { failure, checkpoint, next, retried, after: yield* store.checkpoint("team-chat", "c-general") }
+    }))
+    expect(result.failure.reason).toBe("delivery-failed")
+    expect(result.failure.details).toMatchObject({ retryable: true })
+    expect(result.checkpoint).toEqual({ cursor: "c0", revision: 1 })
+    expect(Option.isNone(result.next)).toBe(true)
+    expect(result.retried.inserted).toBe(1)
+    expect(result.after).toEqual({ cursor: "c1", revision: 2 })
+  })
+
   // A deliberately failing write inside the page's transaction: the first
   // record is written, the second aborts. Nothing of the page, and not its
   // cursor, may survive.
@@ -275,7 +321,9 @@ describe("SourceStore (SQLite) durability and migrations", () => {
       const poll = yield* (yield* CursorStore).get("ops:bot")
       yield* (yield* CursorStore).set("ops:bot", "42")
       yield* store.commit({
-        connectionId: "ops", stream: "bot", provider: "example",
+        connectionId: "ops",
+        stream: "bot",
+        provider: "example",
         changes: { records: [], reset: false, done: true, cursor: "next" }
       })
       yield* store.apply([record({ text: "A", retrievedAtMs: 1000 }), record({ text: "A", retrievedAtMs: 3000 })])

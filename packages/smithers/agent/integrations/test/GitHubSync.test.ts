@@ -286,15 +286,21 @@ const contract = (name: string, layer: Layer.Layer<SourceStore>) => {
 
     it("restarts the boundary if the page size changes or the cursor predates page sizes", async () => {
       const server = await serve({
-        repository: { id: REPO_ID, private: true }, issues: [issue(1, 10), issue(2, 10), issue(3, 10)],
-        comments: [], rateLimited: 0
+        repository: { id: REPO_ID, private: true },
+        issues: [issue(1, 10), issue(2, 10), issue(3, 10)],
+        comments: [],
+        rateLimited: 0
       })
       const result = await run(Effect.gen(function*() {
         const original = adapterFor(server.origin, { perPage: 2, fullListing: true })
         const paused = yield* runSync({ adapter: original, maxPages: 2 })
         const adapter = adapterFor(server.origin)
         const legacy = yield* adapter.changes(JSON.stringify({
-          v: 1, phase: "issues", full: true, issues: { since: since(9), page: 2 }, comments: { since: null, page: 1 }
+          v: 1,
+          phase: "issues",
+          full: true,
+          issues: { since: since(9), page: 2 },
+          comments: { since: null, page: 1 }
         }))
         return { paused, legacy, resumed: yield* runSync({ adapter }) }
       }))

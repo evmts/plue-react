@@ -16,7 +16,7 @@ import { withWriteMarker } from "../src/github/Issues.ts"
 import * as Pulls from "../src/github/Pulls.ts"
 import * as Refs from "../src/github/Refs.ts"
 import { type Fixture, json, startFixture } from "./Fixture.ts"
-import { gitHubLayer } from "./Http.ts"
+import { faultingTransport, gitHubLayer, gitHubLayerOver } from "./Http.ts"
 
 type Raw = Record<string, unknown>
 
@@ -507,6 +507,34 @@ describe("Commits", () => {
     }
   })
 
+  it("recognizes a stale refusal only when the response contains no commit", async () => {
+    const stale = { type: "STALE_DATA", message: "Branch moved" }
+    for (
+      const { body, outcomeUnknown } of [
+        { body: { data: null, errors: [{ message: "Commit failed" }, stale] }, outcomeUnknown: false },
+        { body: { data: { createCommitOnBranch: { commit: { oid: OTHER } } }, errors: [stale] }, outcomeUnknown: true },
+        { body: { data: { createCommitOnBranch: { commit: { oid: "short" } } } }, outcomeUnknown: true }
+      ]
+    ) {
+      const fault = faultingTransport(() => ({ status: 200, body }))
+      const client = gitHubLayerOver(fault.transport, { token: "fixture", apiBaseUrl: "https://api.github.test" })
+      const refused = await Effect.runPromise(
+        Effect.flip(Commits.createOnBranch("o", "r", {
+          branch: "t1",
+          expectedHeadOid: BASE,
+          headline: "Update",
+          additions: [],
+          deletions: ["README.md"]
+        })).pipe(Effect.provide(client))
+      )
+      expect(refused.reason).toBe("delivery-failed")
+      expect(refused.details).toMatchObject({ graphql: true, outcomeUnknown, retryable: false })
+      if (outcomeUnknown) expect(refused.details?.["stale"]).toBeUndefined()
+      else expect(refused.details).toMatchObject({ stale: true, status: 409 })
+      expect(fault.handled.map(({ method, path }) => [method, path])).toEqual([["POST", "/graphql"]])
+    }
+  })
+
   it("leaves a lost answer unknown; the branch read back shows whether it landed", async () => {
     await startGitHub()
     await run(Refs.createBranch("o", "r", { name: "t1", sha: BASE }))
@@ -598,7 +626,7 @@ describe("Commits", () => {
 })
 
 describe("Commits.mergeInto", () => {
-  it.each(["", "null", '{"sha":""}'])("refuses a 201 with no merge receipt (%s)", async (body) => {
+  it.each(["", "null", "{\"sha\":\"\"}"])("refuses a 201 with no merge receipt (%s)", async (body) => {
     const fixture = await startGitHub()
     const head = await branchWithCommit("topic")
     fixture.mergeBody = body
@@ -963,13 +991,16 @@ describe("Pulls", () => {
     })
     const unknown = await failure(Pulls.markReady("o", "r", "PR_404"))
     expect(unknown.details).toMatchObject({ status: 422, graphql: true, retryable: false })
-    for (const answer of [
-      { data: null },
-      { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: true } } } }
-    ]) {
+    for (
+      const answer of [
+        { data: null },
+        { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: true } } } }
+      ]
+    ) {
       github!.graphqlAnswer = answer
       expect((await failure(Pulls.markReady("o", "r", opened.node_id))).details).toMatchObject({
-        outcomeUnknown: true, retryable: true
+        outcomeUnknown: true,
+        retryable: true
       })
     }
     expect((await failure(Pulls.markReady("o", "r", "not a node id"))).reason).toBe("invalid-config")

@@ -374,11 +374,12 @@ const emptyStream: StreamState = { generation: 0, sweeping: false, revision: 0, 
 
 const checkpointOf = ({ cursor, revision }: StreamState): Checkpoint => ({ cursor, revision })
 
-const stalePage = () => new IntegrationError(
-  "delivery-failed",
-  "Another sync advanced this stream while the page was being read.",
-  { retryable: true }
-)
+const stalePage = () =>
+  new IntegrationError(
+    "delivery-failed",
+    "Another sync advanced this stream while the page was being read.",
+    { retryable: true }
+  )
 
 interface StreamState extends Checkpoint {
   readonly generation: number
@@ -435,8 +436,10 @@ const applyAll = (
       const decision = decide(current, candidate, revokedNow)
       if (decision !== "keep") {
         yield* tables.write({ record: candidate, revoked: revokedNow, stream: current?.stored.stream ?? null })
-      } else if (current !== undefined && candidate.retrievedAtMs > current.observedAtMs &&
-        SourceRecord.compare(current.stored.record, candidate) === 0) {
+      } else if (
+        current !== undefined && candidate.retrievedAtMs > current.observedAtMs &&
+        SourceRecord.compare(current.stored.record, candidate) === 0
+      ) {
         // Preserve the reference timestamp while fencing out delayed observations.
         yield* tables.observe(candidate)
       }
@@ -503,8 +506,10 @@ const commitPage = (
 ): Effect.Effect<CommitReport, IntegrationError> =>
   Effect.gen(function*() {
     const previous = yield* tables.stream(page.connectionId, page.stream)
-    if (page.expected !== undefined &&
-      (previous.revision !== page.expected.revision || previous.cursor !== page.expected.cursor)) {
+    if (
+      page.expected !== undefined &&
+      (previous.revision !== page.expected.revision || previous.cursor !== page.expected.cursor)
+    ) {
       return yield* Effect.fail(stalePage())
     }
     const generation = previous.generation + (page.changes.reset ? 1 : 0)
@@ -615,8 +620,7 @@ const memoryTables = (draft: MemoryState): Tables => ({
       draft.records.set(key, { ...row, stored: { ...row.stored, stream }, seenGeneration: generation })
     }),
   markers: (connectionId) => Effect.sync(() => new Set(draft.revocations.get(connectionId) ?? [])),
-  stream: (connectionId, stream) =>
-    Effect.sync(() => draft.streams.get(pair(connectionId, stream)) ?? emptyStream),
+  stream: (connectionId, stream) => Effect.sync(() => draft.streams.get(pair(connectionId, stream)) ?? emptyStream),
   setStream: (connectionId, stream, state) =>
     Effect.sync(() => void draft.streams.set(pair(connectionId, stream), state)),
   sweep: (connectionId, stream, generation, nowMs) =>
@@ -738,8 +742,10 @@ export const makeMemory: Effect.Effect<SourceStore> = Effect.gen(function*() {
           (markers.has(WILDCARD) || (containerId !== undefined && markers.has(containerId)))
       }),
     checkpoint: (connectionId, stream) =>
-      Effect.map(Ref.get(state), (current) =>
-        checkpointOf(current.streams.get(pair(connectionId, stream)) ?? emptyStream)),
+      Effect.map(
+        Ref.get(state),
+        (current) => checkpointOf(current.streams.get(pair(connectionId, stream)) ?? emptyStream)
+      ),
     cursor: (connectionId, stream) =>
       Effect.map(Ref.get(state), (current) => current.streams.get(pair(connectionId, stream))?.cursor ?? null),
     commit: (page) =>

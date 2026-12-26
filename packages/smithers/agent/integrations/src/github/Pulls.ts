@@ -502,9 +502,13 @@ export const markReady = (
     const ready = answer.data?.markPullRequestReadyForReview
     if (ready?.pullRequest.isDraft === false && !answer.errors?.length) return
     if (ready || !answer.errors?.length) {
-      return yield* Effect.fail(new IntegrationError("delivery-failed", "GitHub did not confirm readiness.", {
-        graphql: true, outcomeUnknown: true, retryable: true
-      }))
+      return yield* Effect.fail(
+        new IntegrationError("delivery-failed", "GitHub did not confirm readiness.", {
+          graphql: true,
+          outcomeUnknown: true,
+          retryable: true
+        })
+      )
     }
     return yield* Effect.fail(
       new IntegrationError("delivery-failed", "GitHub refused to mark the pull request ready.", {
@@ -568,9 +572,13 @@ export const updateBranch = (
       return { headSha: pullRequest.headRefOid }
     }
     if (pullRequest || !answer.errors?.length) {
-      return yield* Effect.fail(new IntegrationError("delivery-failed", "GitHub did not confirm the branch update.", {
-        graphql: true, outcomeUnknown: true, retryable: false
-      }))
+      return yield* Effect.fail(
+        new IntegrationError("delivery-failed", "GitHub did not confirm the branch update.", {
+          graphql: true,
+          outcomeUnknown: true,
+          retryable: false
+        })
+      )
     }
     const type = answer.errors?.[0]?.type
     return yield* Effect.fail(

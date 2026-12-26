@@ -286,12 +286,15 @@ export const GitHubClient: Context.Service<GitHubClient, GitHubClient> = Context
 export const isRateLimitResponse = (status: number, headers: Headers, body: unknown, path?: string): boolean => {
   // GraphQL can refuse the whole operation with HTTP 200. Partial data
   // might include an applied mutation, so never infer a refusal from it.
-  if ((status === 200 || status === 403) && path?.endsWith("/graphql") &&
+  if (
+    (status === 200 || status === 403) && path?.endsWith("/graphql") &&
     typeof body === "object" && body !== null && (!("data" in body) || body.data === null) &&
-    "errors" in body && Array.isArray(body.errors) && body.errors.some((error: unknown) =>
+    "errors" in body && Array.isArray(body.errors) &&
+    body.errors.some((error: unknown) =>
       isRateLimitResponse(403, headers, error) ||
       (typeof error === "object" && error !== null && "type" in error && error.type === "RATE_LIMITED")
-    )) return true
+    )
+  ) return true
   if (status === 429) return true
   if (status !== 403) return false
   if (headers.get("x-ratelimit-remaining") === "0") return true
@@ -710,17 +713,19 @@ const build = (
       Effect.flatMap(({ json, status }) => {
         const schema = options?.schema
         if (schema === undefined) return Effect.succeed(json)
-        const invalid = (cause?: unknown) => integrationError(
-          "decode-failed",
-          `GitHub response for ${method} ${path} failed schema validation.`,
-          {
-            method, path,
-            ...(UNSAFE_METHODS.includes(method)
-              ? { status, outcomeUnknown: true, retryable: options?.retryUnsafeWrites === true }
-              : {})
-          },
-          { cause }
-        )
+        const invalid = (cause?: unknown) =>
+          integrationError(
+            "decode-failed",
+            `GitHub response for ${method} ${path} failed schema validation.`,
+            {
+              method,
+              path,
+              ...(UNSAFE_METHODS.includes(method)
+                ? { status, outcomeUnknown: true, retryable: options?.retryUnsafeWrites === true }
+                : {})
+            },
+            { cause }
+          )
         if (options?.nullOnlyOn204 && json === null && status !== 204) return Effect.fail(invalid())
         return (Schema.decodeUnknownEffect(schema)(json) as Effect.Effect<unknown, unknown>).pipe(
           Effect.mapError(invalid)
@@ -774,10 +779,13 @@ const build = (
       const items = Array.isArray(page.json) ? page.json : page.json === null ? [] : [page.json]
       const link = page.headers.get("link")
       const last = lastPageNumber(link)
-      if ((nextPageUrl(link) !== null && (last === null || last < 2)) ||
-        (last === null && linkTarget(link, "last") !== null)) {
+      if (
+        (nextPageUrl(link) !== null && (last === null || last < 2)) ||
+        (last === null && linkTarget(link, "last") !== null)
+      ) {
         return yield* Effect.fail(integrationError("poll-failed", "GitHub did not supply an exact count.", {
-          incomplete: true, retryable: false
+          incomplete: true,
+          retryable: false
         }))
       }
       const total = last ?? items.length

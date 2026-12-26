@@ -42,5 +42,4 @@ export const listOpenIssueTitles = (
  * @returns The sync report, including its committed cursor.
  * @since 1.0.0
  */
-export const syncPages = (adapter: Core.Sync.SyncAdapter, maxPages: number) =>
-  Core.Sync.runSync({ adapter, maxPages })
+export const syncPages = (adapter: Core.Sync.SyncAdapter, maxPages: number) => Core.Sync.runSync({ adapter, maxPages })

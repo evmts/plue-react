@@ -464,7 +464,9 @@ describe("pull, issue, comment and review", () => {
       await run(Issues.createComment("o", "r", 7, "x"))
       await run(Pulls.createReview("o", "r", 7, { commitId: BASE, event: "COMMENT", body: "x" }))
       await run(Pulls.createPull("o", "r", {
-        head: "smithers/t1-fix", base: "main", title: "t",
+        head: "smithers/t1-fix",
+        base: "main",
+        title: "t",
         body: n === 0 || n === RECONCILE_PAGES ? Issues.withWriteMarker("x", KEY) : "x"
       }))
     }

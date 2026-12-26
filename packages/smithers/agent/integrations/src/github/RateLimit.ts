@@ -210,12 +210,15 @@ export const make = (options: {
           // Bound acquisition only. Once started, the exchange owns its own deadline.
           return yield* Effect.uninterruptibleMask((restore) =>
             Effect.gen(function*() {
-              yield* restore(permits.take(1).pipe(Effect.timeoutOrElse({
-                duration: Duration.millis(remaining),
-                orElse: () => Effect.fail(rateLimited(deadline, "concurrency", method, path))
-              })))
+              yield* restore(
+                permits.take(1).pipe(Effect.timeoutOrElse({
+                  duration: Duration.millis(remaining),
+                  orElse: () => Effect.fail(rateLimited(deadline, "concurrency", method, path))
+                }))
+              )
               return yield* restore(waited).pipe(Effect.ensuring(Effect.asVoid(permits.release(1))))
-            }))
+            })
+          )
         })
 
         const waited = Effect.gen(function*() {
