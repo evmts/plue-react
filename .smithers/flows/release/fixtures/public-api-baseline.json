@@ -1469,7 +1469,7 @@
         "internal/RecordStore.d.ts": "5ec742ef7f5f9c326c555b447051496f3d0d3a285b2b2f114058b4b81b39118e",
         "internal/RecordedCalls.d.ts": "4488e2306269622ca8f01321f31bc644e4768822e42045740019000637ba9a13",
         "internal/RemoteCacheCircuit.d.ts": "623ade40c8d16df24a4df944d520507358a317c879d03d16a6cfa5991352e38d",
-        "internal/RemoteCacheEconomics.d.ts": "d9a361e27cf3d881aa3d1ed064ea92b58cb7c209f1ca05e687d2b3619e323a4f",
+        "internal/RemoteCacheEconomics.d.ts": "647bbe0485af126d062556092b27ae63be06d10c38b6a90b3c072ab0bbf28d99",
         "internal/RemoteCacheTelemetry.d.ts": "5d215d5faad6499f7a15f12962f09b50dc98995ee33a94ef843c66d4840d2006",
         "internal/RemoteCacheTransport.d.ts": "ed065156ed4c04f6bf612a3cc0035c54c1bb49d86606920f8267a79ef2f4e51a",
         "internal/RemoteCi.d.ts": "ac95e8858573cbb3c769c06cacdde485d89aed195669ac7960eabde40774d34f",
