@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-431 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+434 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** keep parallel jobs out of retry histories and reuse policy checks ([f2c75d1e9f](https://github.com/smithersai/smithers/commit/f2c75d1e9f75280403373591edd75d6559ec54e4))
 - **ci:** wait for action dispatch before signaling and verify gateway peer ranges ([89920c7717](https://github.com/smithersai/smithers/commit/89920c7717dcc69b782a87ccaa37ca6e3af089be))
 - **ci:** run both local CLI entries in the generated recorder job ([b1c6f337ca](https://github.com/smithersai/smithers/commit/b1c6f337ca1f329fbbe6f32281f545f464cac0c5))
 - **tui:** release stalled FIFO reads without a blocking cleanup shell ([ca3db5daed](https://github.com/smithersai/smithers/commit/ca3db5daed97766f2c3f2eeb8bd194da400214b9))
@@ -210,6 +211,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** bound sandbox contention and overlap isolated CLI replays ([8de7f2268f](https://github.com/smithersai/smithers/commit/8de7f2268f29a02ba84408f96d50020a0a2b0c0b))
+- **ci:** skip fast scoring on clean histories and reuse age weights ([91be73bc85](https://github.com/smithersai/smithers/commit/91be73bc85a5bc295d359e1ccceb8e06c4c6cd3c))
 - **ci:** reuse private launcher bytecode on repeated apply checks ([714b38a236](https://github.com/smithersai/smithers/commit/714b38a23605baa1acd4aca66b9ff5885fee83f3))
 - **ci:** declare registry lint rules and kernel test dependencies ([cf410d74a2](https://github.com/smithersai/smithers/commit/cf410d74a23d5065c2dc38dddac6eba8a0d20245))
 - **ci:** share the pinned Smithers install in generated Node jobs ([2df8139585](https://github.com/smithersai/smithers/commit/2df8139585c17b6da27c559725401a65a55446e5))
