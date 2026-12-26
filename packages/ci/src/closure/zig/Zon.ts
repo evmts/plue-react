@@ -39,6 +39,7 @@ class Stop {
 const identifier = /[A-Za-z_][A-Za-z0-9_]*/y
 const number = /-?(?:0x[0-9a-fA-F_]+|[0-9][0-9_]*(?:\.[0-9_]+)?(?:[eE][+-]?[0-9]+)?)/y
 const space = /(?:\s+|\/\/[^\n]*)*/y
+const stringDelimiter = /["\\\n]/g
 const escapes: Readonly<Record<string, string>> = { n: "\n", r: "\r", t: "\t", "\\": "\\", "\"": "\"", "'": "'" }
 
 const reader = (text: string) => {
@@ -50,16 +51,16 @@ const reader = (text: string) => {
 
   const skip = (): void => {
     space.lastIndex = at
-    space.exec(text)
+    space.test(text)
     at = space.lastIndex
   }
 
   const match = (pattern: RegExp): string | undefined => {
     pattern.lastIndex = at
-    const found = pattern.exec(text)
-    if (found === null) return undefined
+    if (!pattern.test(text)) return undefined
+    const start = at
     at = pattern.lastIndex
-    return found[0]
+    return text.slice(start, at)
   }
 
   const take = (token: string): boolean => {
@@ -78,14 +79,14 @@ const reader = (text: string) => {
   const string = (): string => {
     let out = ""
     for (;;) {
+      stringDelimiter.lastIndex = at
+      const end = stringDelimiter.test(text) ? stringDelimiter.lastIndex - 1 : text.length
+      out += text.slice(at, end)
+      at = end
       const next = text[at]
       if (next === undefined || next === "\n") return stop("an unfinished string")
       at += 1
       if (next === "\"") return out
-      if (next !== "\\") {
-        out += next
-        continue
-      }
       const kind = text[at]
       at += 1
       if (kind === "x") {

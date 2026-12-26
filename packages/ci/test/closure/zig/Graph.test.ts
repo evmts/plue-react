@@ -223,6 +223,58 @@ describe("Graph.grouped", () => {
     expect(Graph.grouped(graph, 1)).toEqual([])
   })
 
+  it("walks a shared compile cycle at most twice even with many named leaves", () => {
+    const leaves = Array.from({ length: 200 }, (_, i) => top(i + 1, [201]))
+    const named = [top(0, leaves.map((step) => step.index)), ...leaves]
+    let visits = 0
+    const shared = {
+      ...top(201, []),
+      kind: "compile",
+      get deps() {
+        visits++
+        return [202]
+      }
+    }
+    const graph = {
+      steps: [...named, shared, top(202, [201])],
+      named: new Map(named.map((step) => [step.name, step.index]))
+    }
+    expect(Graph.grouped(graph, 0)).toEqual(leaves.map((step) => step.name))
+    expect(visits).toBeLessThanOrEqual(2)
+  })
+
+  it("propagates sharing through a compile step to a run or source update", () => {
+    const named = new Map([["all", 0], ["a", 1], ["b", 2]])
+    const steps = [top(0, [1, 2]), top(1, [3, 3]), top(2, [3]), { ...top(3, [4]), kind: "compile" }]
+    for (const kind of ["run", "update_source_files"]) {
+      const graph = { named, steps: [...steps, { ...run(4), kind }] }
+      expect(Graph.grouped(graph, 0)).toEqual([])
+      // Reaching the same write twice within one leaf is harmless.
+      graph.steps[2] = top(2, [])
+      expect(Graph.grouped(graph, 0)).toEqual(["a", "b"])
+    }
+  })
+
+  it("rejects unclear dependencies below a leaf and missing named steps", () => {
+    const named = new Map([["all", 0], ["a", 1], ["b", 2]])
+    const steps = [top(0, [1, 2]), top(1, [3]), top(2, [])]
+    expect(Graph.grouped({ named, steps: [...steps, { ...run(3), open: ["unknown"] }] }, 0)).toEqual([])
+    expect(Graph.grouped({ named, steps: steps.slice(0, 2) }, 0)).toEqual([])
+  })
+
+  it("ignores dangling edges in hand-built graphs just as reach does", () => {
+    const named = new Map([["all", 0], ["a", 1], ["b", 2]])
+    const steps = [top(0, [1, 2]), top(1, [7]), top(2, [])]
+    expect(Graph.grouped({ named, steps }, 0)).toEqual(["a", "b"])
+    // read marks a dangling edge open, preventing a split of an actual configuration.
+    const parsed = graph(`.{ .top_level_steps = .{ .all = 0, .a = 1, .b = 2 }, .steps = .{
+      .{ .name = "all", .deps = .{ 1, 2 }, .extended = .{ .flags = .{ .tag = .top_level } } },
+      .{ .name = "a", .deps = .{ 7 }, .extended = .{ .flags = .{ .tag = .top_level } } },
+      .{ .name = "b", .deps = .{}, .extended = .{ .flags = .{ .tag = .top_level } } },
+    } }`) as Graph.Graph
+    expect(Graph.grouped(parsed, 0)).toEqual([])
+  })
+
   it("opens 30,000 nested groups in dependency order and emits each leaf once", () => {
     const depth = 30_000
     const leaves = Array.from({ length: depth + 1 }, (_, index) => top(depth + index, []))

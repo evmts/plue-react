@@ -79,6 +79,15 @@ describe("Zon.parse", () => {
     expect(refusal(".{ 1")).toBe("a comma was expected at 4")
   })
 
+  it("keeps string and token positions independent across escapes and failed reads", () => {
+    const path = "β/".repeat(4096)
+    expect(refusal(`"${path}`)).toBe(`an unfinished string at ${path.length + 1}`)
+    expect(value(`\uFEFF.{ .file = "${path}\\x41\\nend", // a name\n .n = 12 }`))
+      .toEqual({ file: `${path}A\nend`, n: 12 })
+    expect(refusal(`"${path}\n"`)).toBe(`an unfinished string at ${path.length + 1}`)
+    expect(value("\"\"")).toBe("")
+  })
+
   it("refuses nesting deeper than the runtime can follow", () => {
     expect(refusal(".{".repeat(200_000))).toBe("nested too deeply at 0")
   })

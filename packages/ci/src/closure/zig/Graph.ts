@@ -164,18 +164,6 @@ export const read = (configuration: Zon.Zon): Graph | undefined => {
   return { steps, named }
 }
 
-const reachable = (graph: Graph, index: number): Set<number> => {
-  const seen = new Set<number>()
-  const queue = [index]
-  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    const found = graph.steps[next]
-    if (found === undefined || seen.has(next)) continue
-    seen.add(next)
-    for (const dep of found.deps) queue.push(dep)
-  }
-  return seen
-}
-
 /**
  * The step itself and every step it depends on, in index order.
  *
@@ -185,8 +173,15 @@ const reachable = (graph: Graph, index: number): Set<number> => {
  * @since 0.1.0
  */
 export const reach = (graph: Graph, index: number): ReadonlyArray<Step> => {
-  const seen = reachable(graph, index)
-  return graph.steps.filter((candidate) => seen.has(candidate.index))
+  const seen = new Uint8Array(graph.steps.length)
+  const pending = [index]
+  for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
+    const found = graph.steps[at]
+    if (found === undefined || seen[at] === 1) continue
+    seen[at] = 1
+    for (const dep of found.deps) pending.push(dep)
+  }
+  return graph.steps.filter((candidate) => seen[candidate.index] === 1)
 }
 
 /**
@@ -222,34 +217,49 @@ export const find = (graph: Graph, name: string): Step | undefined => {
  * @since 0.1.0
  */
 export const grouped = (graph: Graph, index: number): ReadonlyArray<string> => {
+  const root = graph.steps[index]
+  if (root === undefined || root.kind !== "top_level" || root.deps.length === 0) return []
+  const names = new Map<number, string>()
+  for (const [name, at] of graph.named) names.set(at, name)
+  if (!names.has(index)) return []
+
   const unclear = (step: Step) => step.open.some((reason) => reason !== "a command Zig reruns every time")
-  if (reach(graph, index).some(unclear)) return []
-  const names = new Map([...graph.named].map(([name, at]) => [at, name]))
-  const group = (at: number): ReadonlyArray<number> | undefined => {
-    const found = graph.steps[at]
-    if (found === undefined || found.kind !== "top_level" || !names.has(at) || found.deps.length === 0) return undefined
-    return found.deps.every((dep) => names.has(dep)) ? found.deps : undefined
-  }
-  const roots = group(index)
-  if (roots === undefined) return []
-  const pending = [...roots].reverse()
-  const seen = new Set([index])
+  const pending = [index]
+  const seen = new Uint8Array(graph.steps.length)
   const inside: Array<string> = []
   for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
-    if (seen.has(at)) continue
-    seen.add(at)
-    const deps = group(at)
-    if (deps === undefined) inside.push(names.get(at)!)
-    else for (let i = deps.length - 1; i >= 0; i--) pending.push(deps[i]!)
+    if (seen[at] === 1) continue
+    seen[at] = 1
+    const step = graph.steps[at]
+    if (step === undefined || unclear(step)) return []
+    if (step.kind === "top_level" && step.deps.length > 0 && step.deps.every((dep) => names.has(dep))) {
+      for (let i = step.deps.length - 1; i >= 0; i--) pending.push(step.deps[i]!)
+    } else inside.push(names.get(at)!)
   }
   if (inside.length < 2) return []
-  const exclusive = new Set<number>()
+
+  // Each leaf gets a positive number. On a second leaf's visit the whole
+  // dependency subtree is shared. Follow it once more to catch runs and
+  // source writes at any depth, then no later leaf needs to walk it again.
+  const shared = -1
+  const owner = new Int32Array(graph.steps.length)
+  let leaf = 0
   for (const name of inside) {
-    for (const at of reachable(graph, graph.named.get(name)!)) {
-      const step = graph.steps[at]!
-      if (step.kind !== "run" && step.kind !== "update_source_files") continue
-      if (exclusive.has(step.index)) return []
-      exclusive.add(step.index)
+    leaf++
+    pending.push(graph.named.get(name)!)
+    for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
+      const held = owner[at]
+      if (held === leaf || held === shared) continue
+      const step = graph.steps[at]
+      if (step === undefined) continue
+      if (held === 0) {
+        if (unclear(step)) return []
+        owner[at] = leaf
+      } else {
+        if (step.kind === "run" || step.kind === "update_source_files") return []
+        owner[at] = shared
+      }
+      for (const dep of step.deps) pending.push(dep)
     }
   }
   return inside
