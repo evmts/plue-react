@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-395 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+400 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -305,6 +305,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📝 Documentation
 
+- **build:** cover the files measured by pnpm and Bun installs ([0b78276ed0](https://github.com/smithersai/smithers/commit/0b78276ed0f03736397b0b2c42d3326a8d688fd4))
+- test GitHub write recovery and keep command and site guides in sync ([8cc0361cc0](https://github.com/smithersai/smithers/commit/8cc0361cc00f45fe9fed1331d4aa7bd45c679afb))
 - use public model imports and explain the in-memory replay boundary ([c54cb398e8](https://github.com/smithersai/smithers/commit/c54cb398e875e1536900c5e695c8585a82c360ca))
 - align Effect peer guidance with all 53 published manifests ([51eb4d7732](https://github.com/smithersai/smithers/commit/51eb4d7732c40ed162f70f5329f21e6bbef3a621))
 - **effect-electric:** record batch validation and release notes ([11dfdacd0b](https://github.com/smithersai/smithers/commit/11dfdacd0b73ff3eb99bd3251cf1e777c63120d9))
@@ -327,6 +329,9 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(release):** verify the model export guide and plan valid memory and edit calls ([135e4042be](https://github.com/smithersai/smithers/commit/135e4042bead2debf9b0ee36080e308fa01fc09e))
+- **test:** cover zero budgets, journal permissions and flow placement replacement ([35e85f20c0](https://github.com/smithersai/smithers/commit/35e85f20c0fd80096ec51e00678f1e4a79960d25))
+- **test:** prove merge queue ordering and retry, lease, option and promise invariants ([4611cb82b3](https://github.com/smithersai/smithers/commit/4611cb82b3e9c49bb23f6a5fb1396d6968425685))
 - **test:** prove package invariants for replay, parsing and scheduling ([62ea6e6e0c](https://github.com/smithersai/smithers/commit/62ea6e6e0c77c216a46bc39463841aca37ebc155))
 - **test:** retain the published board when an image fails validation ([6382e398b9](https://github.com/smithersai/smithers/commit/6382e398b9aff9a164a6152ded2a776a6c2d9139))
 - **test:** cover link decoding, evaluation fixtures, budgets and provenance ([c5b6d5bf20](https://github.com/smithersai/smithers/commit/c5b6d5bf200b2d881b778a5180525f59f4999e72))
