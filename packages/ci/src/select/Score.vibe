@@ -171,7 +171,28 @@ export const layer = Interpreter.layerWithImplementations(ScoreFlow, ScoreBatch.
  */
 export type Host = Evaluator.Evaluator | FlowRuntime.FlowRuntime | Digest | SecureRandom
 
-const cacheKey = (features: Features) => JSON.stringify([Scoring.classifier(1).digest, Scoring.stateOf([features])])
+/** One call can lock, look up and store the same answer. Only the batch size changes the questions. */
+const questionKeys = () => {
+  const digests = new Map<number, string>()
+  const questions = (items: ReadonlyArray<Features>) => {
+    let digest = digests.get(items.length)
+    if (digest === undefined) {
+      digest = Scoring.classifier(items.length).digest
+      digests.set(items.length, digest)
+    }
+    return JSON.stringify([digest, Scoring.stateOf(items)])
+  }
+  // Index by the raw features, not the shortened text the judge sees. The latter stays in the stored key.
+  const keys = new Map<string, string>()
+  const cacheKey = (features: Features, key = Scoring.keyOf(features)) => {
+    const held = keys.get(key)
+    if (held !== undefined) return held
+    const value = questions([features])
+    keys.set(key, value)
+    return value
+  }
+  return { cacheKey, questions }
+}
 
 /**
  * One score per row, from 0 to 1, with a one-line reason.
@@ -187,21 +208,22 @@ const cacheKey = (features: Features) => JSON.stringify([Scoring.classifier(1).d
  */
 export effect function score(rows: ReadonlyArray<Row>) {
   const kept = try Kept
-  const work = scoreWith(rows, kept)
+  const names = questionKeys()
+  const work = scoreWith(rows, kept, names)
   // Concurrent callers sharing a cache acquire matching feature locks in the same order.
   if (kept.locks === undefined) return try work
   const locks = kept.locks
-  const keys = [...new Set(rows.map((row) => cacheKey(row.features)))].sort()
+  const keys = [...new Set(rows.map((row) => names.cacheKey(row.features)))].sort()
   return try keys.reduce((effect, key) => locks(key).withPermits(1)(effect), work)
 }
 
-effect function scoreWith(rows: ReadonlyArray<Row>, kept: Kept.Shape) {
+effect function scoreWith(rows: ReadonlyArray<Row>, kept: Kept.Shape, names: ReturnType<typeof questionKeys>) {
   const known = new Map<string, Scoring.Reading>()
   const unanswered: Array<Row> = []
   for (const row of rows) {
     const key = Scoring.keyOf(row.features)
     if (known.has(key)) continue
-    const reading = try kept.get(cacheKey(row.features))
+    const reading = try kept.get(names.cacheKey(row.features, key))
     if (reading === undefined) unanswered.push(row)
     else known.set(key, reading)
   }
@@ -210,7 +232,7 @@ effect function scoreWith(rows: ReadonlyArray<Row>, kept: Kept.Shape) {
     // Every batch settles before any failure is reported, so one failed batch never cuts another off mid-request.
     const settled = try Effect.forEach(
       asked,
-      (items) => Effect.result(ScoreFlow.execute({ items, questions: JSON.stringify([Scoring.classifier(items.length).digest, Scoring.stateOf(items)]) })),
+      (items) => Effect.result(ScoreFlow.execute({ items, questions: names.questions(items) })),
       { concurrency: Scoring.concurrency }
     )
     const answered: Array<ReadonlyArray<Scoring.Reading>> = []
@@ -219,7 +241,7 @@ effect function scoreWith(rows: ReadonlyArray<Row>, kept: Kept.Shape) {
       answered.push(batch.success)
     }
     for (const [batch, items] of asked.entries()) {
-      for (const [item, features] of items.entries()) try kept.set(cacheKey(features), answered[batch]![item]!)
+      for (const [item, features] of items.entries()) try kept.set(names.cacheKey(features), answered[batch]![item]!)
     }
     return Scoring.scoresOf(rows, asked, answered, known)
   }

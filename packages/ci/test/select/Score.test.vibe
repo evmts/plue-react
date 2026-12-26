@@ -5,7 +5,7 @@ import { WebCrypto } from "@smthrs/crypto"
 import { FlowEngine } from "@smthrs/engine"
 import { Evaluator } from "@smthrs/model"
 import * as Selection from "../../src/contract/Selection.vibe"
-import { asked as answered, layer, layerAsked, layerKept, score, ScoreFlow } from "../../src/select/Score.vibe"
+import { asked as answered, Kept, layer, layerAsked, layerKept, score, ScoreFlow } from "../../src/select/Score.vibe"
 import { unavailable } from "../../src/select/Failure.vibe"
 import * as Scoring from "../../src/select/Scoring.vibe"
 import { row } from "./support.vibe"
@@ -48,6 +48,32 @@ describe("score", () => {
         ])
         expect(asked).toEqual({ requests: 1, questions: 4 })
         expect(Selection.select(scores.filter((each) => each.commit === "c1"), { scoreCutoff: 0.5, countCutoff: 0 })).toEqual(["//a:test"])
+      })
+    }
+  })
+
+  it.live("keeps one answer per judge input across batches and explains each original row", () => effect {
+    const seen: Asked = { requests: 0, questions: 0 }
+    const plain = row("c1", "//a:test", false, { extensions: [".a b"] })
+    const escaped = row("c2", "//b:test", false, { extensions: [".a\nb"] })
+    const distinct = Array.from({ length: Scoring.batchSize * 2 }, (_, testCount) =>
+      row("c1", "//t" + testCount + ":test", false, { testCount })
+    )
+    const rows = [plain, ...distinct, escaped]
+    const digest = Scoring.classifier(1).digest
+    const key = (entry: typeof plain) => JSON.stringify([digest, Scoring.stateOf([entry.features])])
+    provide host(judge(seen)), layerKept {
+      const kept = try Kept
+      try kept.set(key(plain), { score: 0.1, fact: "kind" })
+      const first = try score(rows)
+      const stored = try kept.get(key(distinct[Scoring.batchSize]!))
+      const again = try score(rows)
+      try Effect.try(() => {
+        expect(stored).toEqual({ score: 0, fact: "none" })
+        expect(first[0]).toEqual({ commit: "c1", target: "//a:test", score: 0.1, reason: "Only .a b files changed." })
+        expect(first.at(-1)).toEqual({ commit: "c2", target: "//b:test", score: 0.1, reason: "Only .a\\u000ab files changed." })
+        expect(again).toEqual(first)
+        expect(seen).toEqual({ requests: 2, questions: distinct.length * 2 })
       })
     }
   })
