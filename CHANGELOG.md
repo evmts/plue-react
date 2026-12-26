@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-491 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+492 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -85,6 +85,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **ci:** report Vitest file timings from Node test entrypoints ([57fbb912a9](https://github.com/smithersai/smithers/commit/57fbb912a95222242459cc89bb45e0840a769a55))
 - **ci:** mirror grouped release tests in the local runner ([e1415f2ee8](https://github.com/smithersai/smithers/commit/e1415f2ee899c5d3084917c5a5bf30e0bd804308))
 - **build-cli:** keep stream types portable and record reviewed retry diagnostics ([91bc85da0d](https://github.com/smithersai/smithers/commit/91bc85da0d18e6ecd07efd5be75d5c1a0cfbe026))
 - **build-cli:** preserve unread cache responses and infer the stream reader across Node and Bun ([11474812c8](https://github.com/smithersai/smithers/commit/11474812c82d40f4ec5305c113d88481481d4ac8))
