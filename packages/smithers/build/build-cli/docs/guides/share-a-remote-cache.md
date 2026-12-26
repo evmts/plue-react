@@ -145,9 +145,23 @@ under 1 MiB. Complete legacy local results remain usable above remote limits.
 
 To compare keys across machines, run the same pattern with `--plan` on both
 and diff the key previews, or set `SMTHRS_DEBUG_KEYS=<file>` to append every
-node's full key material to a file. The usual culprits are in `ambient`: a
-different Node version, platform, or architecture, or a different lockfile
-digest.
+node's full key material to a file. Check `ambient` for differences in Node
+version, platform, architecture, lockfile digest or build implementation
+fingerprint.
+
+## Check whether a slow cache recovered
+
+Set `SMITHERS_CACHE_TELEMETRY=json` to get a summary when the cache closes.
+Check `counts.adaptiveSkips` for restores that exceeded the predicted cost
+cutoff and `counts.budgetExceeded` for restores that ran out of time. By
+default the cutoff is 95% of the estimated local execution time.
+`activeRemoteWallTimeMs` counts overlapping requests once.
+
+By default, after eight consecutive skips Smithers allows one retry within
+the remaining time budget. When the caller supplies a target, label and
+execution estimate, skips for that action count across changing keys even
+before the first local timing sample. Without a complete action identity,
+each key keeps its own count. Reuse still requires a matching cache entry.
 
 ## Related
 

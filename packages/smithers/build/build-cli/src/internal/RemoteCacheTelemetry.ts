@@ -326,10 +326,9 @@ export const createTelemetryCollector = (
     return row
   }
 
-  const safeLog = (line: string): void => {
-    if (config.log === undefined) return
+  const safeLog = (log: (line: string) => void, line: string): void => {
     try {
-      config.log(line)
+      log(line)
     } catch {
       // Operator logging must never fail cache operations.
     }
@@ -434,21 +433,29 @@ export const createTelemetryCollector = (
     recordTargetOutcome: (entry) => {
       if (!config.enabled) return
       const row = targetRow(entry.target, entry.label)
-      if (entry.outcome === "local_hit") row.localHits += 1
-      else if (entry.outcome === "remote_hit") {
-        row.remoteHits += 1
-        row.restoreMs += entry.durationMs ?? 0
-        row.bytesDownloaded += entry.bytesDownloaded ?? 0
-      } else if (entry.outcome === "adaptive_skip") {
-        row.adaptiveSkips += 1
-        row.estimatedMsSaved += entry.estimatedMsSaved ?? 0
-      } else if (entry.outcome === "budget_exceeded") {
-        row.budgetExceeded += 1
-        row.restoreMs += entry.durationMs ?? 0
-      } else if (entry.outcome === "slower_than_local") {
-        row.slowerThanLocalHits += 1
-      } else if (entry.outcome === "execution") {
-        row.observedExecutionMs += entry.durationMs ?? 0
+      switch (entry.outcome) {
+        case "local_hit":
+          row.localHits += 1
+          break
+        case "remote_hit":
+          row.remoteHits += 1
+          row.restoreMs += entry.durationMs ?? 0
+          row.bytesDownloaded += entry.bytesDownloaded ?? 0
+          break
+        case "adaptive_skip":
+          row.adaptiveSkips += 1
+          row.estimatedMsSaved += entry.estimatedMsSaved ?? 0
+          break
+        case "budget_exceeded":
+          row.budgetExceeded += 1
+          row.restoreMs += entry.durationMs ?? 0
+          break
+        case "slower_than_local":
+          row.slowerThanLocalHits += 1
+          break
+        case "execution":
+          row.observedExecutionMs += entry.durationMs ?? 0
+          break
       }
     },
     emit: (event) => {
@@ -463,6 +470,7 @@ export const createTelemetryCollector = (
       if (!config.enabled || config.log === undefined || loggedSlowLines >= maxOperatorLines) return
       loggedSlowLines += 1
       safeLog(
+        config.log,
         `smthrs: remote cache restore for ${label} took ${Math.round(restoreMs)}ms ` +
           `(recent local run ${Math.round(expectedExecMs)}ms)`
       )
@@ -471,17 +479,18 @@ export const createTelemetryCollector = (
       if (!config.enabled || config.log === undefined || loggedSlowLines >= maxOperatorLines) return
       loggedSlowLines += 1
       const verb = kind === "adaptive_skip" ? "skipped slow remote restore" : "cancelled remote restore after budget"
-      safeLog(`smthrs: ${verb} for ${label} (${detail})`)
+      safeLog(config.log, `smthrs: ${verb} for ${label} (${detail})`)
     },
     snapshot,
     emitCloseSummary: () => {
       if (!config.enabled || config.log === undefined) return
       const data = snapshot()
       if (config.json) {
-        safeLog(JSON.stringify({ kind: "smithers-cache-telemetry", ...data }))
+        safeLog(config.log, JSON.stringify({ kind: "smithers-cache-telemetry", ...data }))
         return
       }
       safeLog(
+        config.log,
         `smthrs: cache telemetry transport=${data.transport} wall=${data.wallTimeMs}ms ` +
           `remoteWall=${data.activeRemoteWallTimeMs}ms workerLookup=${data.summedLookupTimeMs}ms ` +
           `hits=${data.counts.localHits}local/${data.counts.remoteHits}remote misses=${data.counts.misses} ` +

@@ -703,6 +703,34 @@ describe("per-caller outputsPresent verified workspace fast path", () => {
 })
 
 describe("adaptive restore-vs-rerun cost, bounded waits, and persisted economics", () => {
+  it("retries a recovered endpoint across new keys before any local execution sample", async () => {
+    const root = await workspace()
+    const boundary = await Fs.realpath(root)
+    const cacheBase = NodePath.join(boundary, ".flows")
+    await Fs.mkdir(cacheBase)
+    const costs = await openEconomicsStore({
+      boundary,
+      cacheBase,
+      endpointKey: endpointIdentifier(endpoint),
+      policy: defaultAdaptiveRestoreOptions
+    })
+    costs.recordMetadataLatency(8_000)
+    costs.recordMetadataLatency(8_000)
+    await costs.flush()
+
+    const { cache } = await open(root, { adaptiveRestore: { probeEverySkips: 2 }, telemetry: true })
+    const hints = { target: "Build", label: "//pkg:compile", expectedExecutionMs: 4_000 }
+    const recovered = buildResult("third", [], hints.target, hints.label)
+    remoteEntry(recovered)
+    expect(await cache.get("first", hints)).toBeNull()
+    expect(await cache.get("second", hints)).toBeNull()
+    expect(await cache.get("other", { ...hints, label: "//pkg:lint" })).toBeNull()
+    expect(exchanges).toEqual([])
+    expect(await cache.get("third", hints)).toEqual(recovered)
+    expect(exchanges.map((request) => request.path)).toEqual(["/ac/third"])
+    expect(cache.telemetry?.().counts).toMatchObject({ adaptiveSkips: 3, remoteHits: 1 })
+  })
+
   it("keeps a local-only lookup off the wire even when the same key exists remotely", async () => {
     const entry = buildResult("on-server", [])
     remoteEntry(entry)

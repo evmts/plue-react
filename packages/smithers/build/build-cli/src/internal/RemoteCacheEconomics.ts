@@ -335,47 +335,47 @@ const decodePersistedState = (candidate: unknown): PersistedState => {
 
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true })
 
+// Keep the two measurements separate. A concurrent writer can replace the file
+// between lookup and open, or truncate it before the bounded read completes.
+interface FileMeasurements {
+  readonly beforeOpen: (path: string) => Promise<NodeFs.BigIntStats>
+  readonly afterOpen: (handle: Fs.FileHandle) => Promise<NodeFs.BigIntStats>
+}
+
+const measurements: FileMeasurements = {
+  beforeOpen: (path) => Fs.lstat(path, { bigint: true }),
+  afterOpen: (handle) => handle.stat({ bigint: true })
+}
+
 const readPersistedState = async (
   boundary: string,
   filePath: string,
+  files: FileMeasurements,
   skipConfinementCheck = false
 ): Promise<PersistedState> => {
   if (!skipConfinementCheck && !await isConfinedPath(boundary, filePath)) return emptyState()
-  let stat: NodeFs.BigIntStats
   try {
-    stat = await Fs.lstat(filePath, { bigint: true })
-  } catch {
-    return emptyState()
-  }
-  if (!stat.isFile() || stat.size > BigInt(maxEconomicsFileBytes) || stat.nlink !== 1n) return emptyState()
-  let handle: Fs.FileHandle
-  try {
-    handle = await Fs.open(
+    const stat = await files.beforeOpen(filePath)
+    if (!stat.isFile() || stat.size > BigInt(maxEconomicsFileBytes) || stat.nlink !== 1n) return emptyState()
+    await using handle = await Fs.open(
       filePath,
       NodeFs.constants.O_RDONLY | optionalOpenFlag("O_NOFOLLOW") | optionalOpenFlag("O_NONBLOCK")
     )
-  } catch {
-    return emptyState()
-  }
-  try {
-    const opened = await handle.stat({ bigint: true })
+    const opened = await files.afterOpen(handle)
     if (
-      !opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino ||
-      opened.size > BigInt(maxEconomicsFileBytes)
+      !opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino || opened.nlink !== 1n ||
+      opened.size !== stat.size
     ) return emptyState()
     const bytes = Buffer.allocUnsafe(Number(opened.size))
     let total = 0
     while (total < bytes.length) {
       const { bytesRead } = await handle.read(bytes, total, bytes.length - total, total)
-      if (bytesRead === 0) break
+      if (bytesRead === 0) return emptyState()
       total += bytesRead
     }
-    const text = utf8Decoder.decode(bytes.subarray(0, total))
-    return decodePersistedState(JSON.parse(text) as unknown)
+    return decodePersistedState(JSON.parse(utf8Decoder.decode(bytes)) as unknown)
   } catch {
     return emptyState()
-  } finally {
-    await handle.close().catch(() => undefined)
   }
 }
 
@@ -396,10 +396,9 @@ const trimToNewest = <A extends { readonly updatedAtMs: number }>(
 ): number => {
   // Records made in one millisecond tie, so the later insertion counts as newer.
   const entries = Object.entries(records).map(([id, entry], order) => ({ id, updatedAtMs: entry.updatedAtMs, order }))
-  if (entries.length <= limit) return entries.length
   entries.sort((a, b) => b.updatedAtMs - a.updatedAtMs || b.order - a.order)
   for (const { id } of entries.slice(limit)) delete records[id]
-  return limit
+  return Math.min(entries.length, limit)
 }
 
 const mergeTables = <A extends { readonly updatedAtMs: number }>(
@@ -481,10 +480,12 @@ export const openEconomicsStore = async (options: {
   readonly boundary: string
   readonly endpointKey: string | undefined
   readonly policy: NormalizedAdaptiveRestoreOptions
+  readonly measurements?: FileMeasurements
 }): Promise<CacheEconomicsStore> => {
+  const files = options.measurements ?? measurements
   const filePath = NodePath.join(options.cacheBase, "economics.json")
   const state: PersistedState = options.policy.persist
-    ? await readPersistedState(options.boundary, filePath)
+    ? await readPersistedState(options.boundary, filePath, files)
     : emptyState()
   const pendingMisses = new Map<string, number>()
   let dirty = false
@@ -585,11 +586,43 @@ export const openEconomicsStore = async (options: {
     return expectedExecutionFromProfiles(lookupKeyProfile(key), lookupActionProfile(target, label), undefined)
   }
 
+  // A caller can supply an execution estimate before we have a local sample.
+  // Count skips for that action from the first new key, including across commits.
+  const slowRestorePlan = (
+    key: string,
+    identity: Pick<RestoreCostHints, "target" | "label">,
+    profiles: { readonly key: KeyProfile | undefined; readonly action: ActionProfile | undefined },
+    cost: Omit<RestorePlan, "action" | "probe">,
+    missingArtifacts = 0
+  ): RestorePlan => {
+    const now = Date.now()
+    const { key: k, action: a } = profiles
+    dirty = true
+    if (Math.max(k?.skipStreak ?? 0, a?.skipStreak ?? 0) >= options.policy.probeEverySkips) {
+      for (const profile of [k, a]) {
+        if (profile === undefined) continue
+        profile.skipStreak = 0
+        profile.updatedAtMs = now
+      }
+      return { ...cost, action: "proceed", probe: true }
+    }
+    const entry = k ?? getOrCreateKey(key, now)
+    entry.lastDecision = "skipped_slow_restore"
+    entry.artifactCount = Math.max(entry.artifactCount, missingArtifacts)
+    entry.skipStreak += 1
+    entry.updatedAtMs = now
+    if (identity.target !== undefined && identity.label !== undefined) {
+      const action = a ?? getOrCreateAction(identity.target, identity.label, now)
+      action.skipStreak += 1
+      action.updatedAtMs = now
+    }
+    return { ...cost, action: "skip_slow_restore", probe: false }
+  }
+
   const computeBudgetMs = (
     expectedExec: number | undefined,
     explicitMaxWait: number | undefined
   ): number | undefined => {
-    if (options.policy.mode !== "enforce") return explicitMaxWait
     if (expectedExec === undefined) return explicitMaxWait
     const adaptive = Math.max(
       options.policy.minWaitMs,
@@ -639,7 +672,7 @@ export const openEconomicsStore = async (options: {
     const run = async (): Promise<void> => {
       dirty = false
       if (!await isConfinedPath(options.boundary, filePath)) return
-      const disk = await readPersistedState(options.boundary, filePath, true)
+      const disk = await readPersistedState(options.boundary, filePath, files, true)
       const merged: PersistedState = {
         version: 1,
         endpoints: mergeTables(disk.endpoints, state.endpoints, maxPersistedEndpoints),
@@ -650,20 +683,20 @@ export const openEconomicsStore = async (options: {
       if (Buffer.byteLength(text, "utf8") > maxEconomicsFileBytes) return
       const dir = NodePath.dirname(filePath)
       const temp = NodePath.join(dir, `.economics.${process.pid.toString(36)}.${randomUUID()}.tmp`)
-      let renamed = false
       try {
         const handle = await Fs.open(temp, "wx", 0o600)
         try {
-          await handle.writeFile(text, "utf8")
-        } finally {
-          await handle.close()
+          // Close before rename, including on hosts that forbid moving an open file.
+          {
+            await using writer = handle
+            await writer.writeFile(text, "utf8")
+          }
+          await Fs.rename(temp, filePath)
+        } catch {
+          await Fs.rm(temp, { force: true })
         }
-        await Fs.rename(temp, filePath)
-        renamed = true
       } catch {
-        // Advisory economics persistence never fails a cache operation.
-      } finally {
-        if (!renamed) await Fs.rm(temp, { force: true }).catch(() => undefined)
+        // A failed open or cleanup is advisory and must never fail a build.
       }
     }
     flushing = run().finally(() => {
@@ -693,8 +726,7 @@ export const openEconomicsStore = async (options: {
       // A repeated miss refreshes its insertion order without taking another slot.
       pendingMisses.delete(id)
       if (pendingMisses.size >= maxPendingMisses) {
-        const oldest = pendingMisses.keys().next().value
-        if (oldest !== undefined) pendingMisses.delete(oldest)
+        pendingMisses.delete(pendingMisses.keys().next().value!)
       }
       pendingMisses.set(id, atMs)
     },
@@ -877,39 +909,12 @@ export const openEconomicsStore = async (options: {
         ep !== undefined && ep.metadataSamples >= 2 && ep.metadataLatencyMs !== undefined &&
         ep.metadataLatencyMs > threshold
       ) {
-        // Rotating among known keys must still allow the action to probe for recovery.
-        const streak = Math.max(k?.skipStreak ?? 0, a?.skipStreak ?? 0)
-        if (streak >= options.policy.probeEverySkips) {
-          if (k !== undefined) k.skipStreak = 0
-          if (a !== undefined) a.skipStreak = 0
-          dirty = true
-          return {
-            action: "proceed",
-            budgetMs,
-            expectedExecutionMs: expectedExec,
-            predictedRestoreMs: ep.metadataLatencyMs,
-            estimatedBytes,
-            probe: true
-          }
-        }
-        const now = Date.now()
-        const keyEntry = getOrCreateKey(key, now)
-        keyEntry.lastDecision = "skipped_slow_restore"
-        keyEntry.skipStreak += 1
-        keyEntry.updatedAtMs = now
-        if (a !== undefined) {
-          a.skipStreak += 1
-          a.updatedAtMs = now
-        }
-        dirty = true
-        return {
-          action: "skip_slow_restore",
+        return slowRestorePlan(key, hints, { key: k, action: a }, {
           budgetMs,
           expectedExecutionMs: expectedExec,
           predictedRestoreMs: ep.metadataLatencyMs,
-          estimatedBytes,
-          probe: false
-        }
+          estimatedBytes
+        })
       }
 
       // Case 2: this exact key previously failed budget or was skipped with remote blobs.
@@ -924,37 +929,12 @@ export const openEconomicsStore = async (options: {
         const downloadEst = estimateDownloadMs(k.artifactCount, estimatedBytes, currentConcurrency, ep, k, a) ?? 0
         const totalPredicted = metaEst + downloadEst
         if (totalPredicted > threshold) {
-          const streak = Math.max(k.skipStreak, a?.skipStreak ?? 0)
-          if (streak >= options.policy.probeEverySkips) {
-            k.skipStreak = 0
-            if (a !== undefined) a.skipStreak = 0
-            dirty = true
-            return {
-              action: "proceed",
-              budgetMs,
-              expectedExecutionMs: expectedExec,
-              predictedRestoreMs: totalPredicted,
-              estimatedBytes,
-              probe: true
-            }
-          }
-          const now = Date.now()
-          k.lastDecision = "skipped_slow_restore"
-          k.skipStreak += 1
-          k.updatedAtMs = now
-          if (a !== undefined) {
-            a.skipStreak += 1
-            a.updatedAtMs = now
-          }
-          dirty = true
-          return {
-            action: "skip_slow_restore",
+          return slowRestorePlan(key, hints, { key: k, action: a }, {
             budgetMs,
             expectedExecutionMs: expectedExec,
             predictedRestoreMs: totalPredicted,
-            estimatedBytes,
-            probe: false
-          }
+            estimatedBytes
+          })
         }
       }
 
@@ -1050,38 +1030,12 @@ export const openEconomicsStore = async (options: {
       }
 
       if (hasEvidence && totalPredicted !== undefined && totalPredicted > threshold) {
-        const streak = Math.max(k?.skipStreak ?? 0, a?.skipStreak ?? 0)
-        if (streak >= options.policy.probeEverySkips) {
-          if (k !== undefined) k.skipStreak = 0
-          if (a !== undefined) a.skipStreak = 0
-          dirty = true
-          return {
-            action: "proceed",
-            budgetMs: remainingBudget,
-            expectedExecutionMs: expectedExec,
-            predictedRestoreMs: totalPredicted,
-            estimatedBytes,
-            probe: true
-          }
-        }
-        const now = Date.now()
-        const keyEntry = getOrCreateKey(key, now)
-        keyEntry.lastDecision = "skipped_slow_restore"
-        keyEntry.artifactCount = Math.max(keyEntry.artifactCount, missingArtifacts)
-        keyEntry.skipStreak += 1
-        keyEntry.updatedAtMs = now
-        const actionEntry = getOrCreateAction(target, label, now)
-        actionEntry.skipStreak += 1
-        actionEntry.updatedAtMs = now
-        dirty = true
-        return {
-          action: "skip_slow_restore",
+        return slowRestorePlan(key, { target, label }, { key: k, action: a }, {
           budgetMs: remainingBudget,
           expectedExecutionMs: expectedExec,
           predictedRestoreMs: totalPredicted,
-          estimatedBytes,
-          probe: false
-        }
+          estimatedBytes
+        }, missingArtifacts)
       }
 
       return {
