@@ -85,3 +85,23 @@ describe("capability journal golden vectors", () => {
     expect(recovered).toMatchObject({ requestId: "r1", tier: "sealed", capability })
   })
 })
+
+it("round trips a permission request without a runId through the journal schema", () => {
+  const required = PermissionRequired.new({
+    requestId: "r1",
+    capability,
+    tier: "sealed",
+    meta: {}
+  })
+  const payload = {
+    _tag: "@smthrs/capability/PermissionRequired",
+    code: "permission_required",
+    requestId: "r1",
+    capability: { action: "fs:read", resource: "/a" },
+    tier: "sealed",
+    meta: {}
+  }
+
+  expect(Schema.encodeUnknownSync(PermissionRequired)(required)).toStrictEqual(payload)
+  expect(Equal.equals(Schema.decodeUnknownSync(PermissionRequired)(payload), required)).toBe(true)
+})
