@@ -58,7 +58,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-505 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+506 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -444,6 +444,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- **test(build-cli):** exercise sparse graph selection and cache evidence boundaries ([608ca26b5d](https://github.com/smithersai/smithers/commit/608ca26b5dd7e10fd97536c2cc07dbe0ec25909d))
 - **revert(ci):** retain preflight behavior after mixed onboarding results ([4f1c328267](https://github.com/smithersai/smithers/commit/4f1c328267d05d3f6412acc604bd11116eea3195))
 - **test(release):** verify integration checkpoints in installed packages ([6ecc68ae43](https://github.com/smithersai/smithers/commit/6ecc68ae436a3356560589466e622f379d756b12))
 - **test(model):** verify live tool fragments, final usage and aborted turns over HTTP ([bb92a35ca7](https://github.com/smithersai/smithers/commit/bb92a35ca70831dc419c9dc7d071f7fbf9bb291c))
