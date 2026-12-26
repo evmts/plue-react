@@ -2,9 +2,8 @@
 
 Release candidate scope, host requirements and compatibility review are defined in the [library support policy](https://github.com/smithersai/smithers/blob/main/RELEASE_SUPPORT.md).
 
-This package declares `effect` as an exact `4.1.1` peer dependency. Install one
-`effect` release at that version so all Smithers packages share one Effect
-runtime.
+The `effect` peer range is `^4.1.1`. This workspace tests `4.1.1`.
+Use one copy of `effect` across the application so services share a runtime.
 
 **Documentation:** https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/observability/docs
 
@@ -22,7 +21,7 @@ Send an Effect program's logs, metrics, and traces to an OpenTelemetry collector
 npm install @smthrs/observability@next effect
 ```
 
-Node.js 22.19.0 or later. Effect services are identified by module identity, so install one `effect` release, at exactly `4.1.1`.
+Node.js 22.19.0 or later. Effect services are identified by module identity, so install one `effect` release in the range `^4.1.1`.
 
 The default install supports the root, `Otlp`, `Otel`, and `Resource`. It
 installs `@effect/opentelemetry@4.1.1` and requires the

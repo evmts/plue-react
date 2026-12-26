@@ -13,8 +13,8 @@ npm install @smthrs/testing@next effect
 
 The `next` tag carries the 1.0 release candidates.
 
-[`effect`](https://effect.website) is a required peer dependency in the version
-`4.1.1`. Two copies of `effect` in one program are two sets of service
+[`effect`](https://effect.website) is a required peer dependency in the range
+`^4.1.1`. Two copies of `effect` in one program are two sets of service
 tags, so the package takes `effect` from your project and never installs its
 own.
 

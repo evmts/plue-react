@@ -14,8 +14,8 @@ npm install @smthrs/database@next effect
 The `next` tag carries the 1.0 release candidates. The storage packages listed
 below are the worked examples of everything on this page.
 
-`effect` is a required peer at exactly `4.1.1`. The SQLite adapter is an
-optional peer, needed by `node/NodeDatabase` and
+`effect` is a required peer in the range `^4.1.1`. Install the SQLite
+adapter for `node/NodeDatabase` and
 `test/TestDatabase`, including the verification example below. Install it,
 at the same version as your `effect`, when selecting either subpath:
 
@@ -27,7 +27,7 @@ Bun uses its bundled SQLite client and configuration types; it needs no
 `@effect/sql-sqlite-bun` peer.
 
 The root needs no SQLite adapter. `PostgresDatabase`, on the root, needs the
-optional `@effect/sql-pg@4.1.1` peer at the same version, passed in as its `driver`.
+`@effect/sql-pg` at the same version as `effect`, passed in as its `driver`.
 Mixing two copies
 of `effect` splits the `SqlClient` service identity, and a writer built against
 one copy cannot see a client provided from the other.

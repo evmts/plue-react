@@ -16,11 +16,12 @@ against it. Nothing is stubbed but the storage.
 - A project with the test dependencies installed:
 
   ```bash
-  npm install --save-dev @smthrs/testing@next vitest@5.0.0 @effect/vitest effect
+  npm install --save-dev @smthrs/testing@next vitest@5.0.0 @effect/vitest@4.1.1 effect@4.1.1
   ```
 
-Both `effect` packages are peers at exactly `4.1.1`. [Installation](./installation.md)
-says why.
+The required `effect` peer range is `^4.1.1`. For the Vitest adapter,
+install the `@effect/vitest` release matching your `effect` version.
+See [Installation](./installation.md) for the tested versions.
 
 ## Register the suite
 

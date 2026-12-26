@@ -2,9 +2,8 @@
 
 Release candidate scope, host requirements and compatibility review are defined in the [library support policy](https://github.com/smithersai/smithers/blob/main/RELEASE_SUPPORT.md).
 
-This package declares `effect` as an exact `4.1.1` peer dependency. Install one
-`effect` release at that version so all Smithers packages share one Effect
-runtime.
+The `effect` peer range is `^4.1.1`. This workspace tests `4.1.1`.
+Use one copy of `effect` across the application so services share a runtime.
 
 **Documentation:** https://github.com/smithersai/smithers/tree/main/packages/smithers/agent/memory/docs
 
@@ -26,7 +25,7 @@ npm install @smthrs/memory@next effect
 Name `@next`: npm's `latest` tag still carries the `0.x` line, the previous
 generation of the package, which has a different API.
 
-It needs Node.js 22.19.0 or later and `effect` `4.1.1` as a peer. The full
+It needs Node.js 22.19.0 or later and `effect@^4.1.1` as a peer. The full
 requirements, and the two packages a file-backed store adds, are on the
 [installation page](https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/memory/docs/installation.md).
 
