@@ -18,6 +18,7 @@ import {
   buildFastBundle,
   buildOwnedModules,
   buildOwnedPackages,
+  buildPrinting,
   dependencyChains,
   externalPackages,
   inliningRefusal,
@@ -436,6 +437,21 @@ test("package.json declares and packs both precompiled bundles", () => {
   assert.equal(manifest.smthrs?.buildBundle, "./dist/bundle-build/bin.js")
   assert.ok(manifest.files.includes("bin/**/*.mjs"))
   assert.ok(manifest.files.includes("dist/**/*.js"))
+})
+
+test("compact build output keeps diagnostic names and line breaks", async () => {
+  const contents = Array.from({ length: 64 }, (_, i) =>
+    `export function checkTarget${i}() {
+      return "an input with  two spaces"
+    }`
+  ).join("\n")
+  const { outputFiles } = await build({ stdin: { contents }, format: "esm", write: false, ...buildPrinting })
+  const code = outputFiles[0].text
+  assert.ok(code.length < contents.length)
+  assert.ok(code.trim().split("\n").length > 1)
+  const commands = await import(`data:text/javascript,${encodeURIComponent(code)}`)
+  assert.equal(commands.checkTarget17.name, "checkTarget17")
+  assert.equal(commands.checkTarget17(), "an input with  two spaces")
 })
 
 test("the lightweight build bundle is smaller, deterministic, and omits the unified command tree", { timeout: 600_000 }, async () => {

@@ -635,6 +635,10 @@ const fatalWarnings = new Set(["require-resolve-not-external", "unsupported-requ
 const defaultFullOutdir = resolve(packageRoot, "dist/bundle")
 const defaultBuildOutdir = resolve(packageRoot, "dist/bundle-build")
 
+// Every build invocation reads and fingerprints the executor, including cache hits.
+// Keep identifier names for diagnostics and break long lines for error excerpts.
+export const buildPrinting = { minifyWhitespace: true, lineLimit: 240 }
+
 const emitBundle = async ({ entrySource, packages, modules, outdir, logLevel, label }) => {
   const { owners, owned } = ownedSpecifiers(packages, modules)
   const result = await build({
@@ -646,6 +650,7 @@ const emitBundle = async ({ entrySource, packages, modules, outdir, logLevel, la
     platform: "node",
     target: "node22",
     ...nodeResolution,
+    ...(entrySource === buildEntrySource ? buildPrinting : {}),
     banner: { js: banner },
     metafile: true,
     write: false,
@@ -665,7 +670,7 @@ const emitBundle = async ({ entrySource, packages, modules, outdir, logLevel, la
   for (const file of result.outputFiles) {
     const used = new Set()
     const text = file.text
-      .replace(/__smthrsOriginMeta\(("(?:[^"\\]|\\.)*"),\s*/g, (call, key) => {
+      .replace(/__smthrsOriginMeta\s*\(\s*("(?:[^"\\]|\\.)*")\s*,\s*/g, (call, key) => {
         used.add(JSON.parse(key))
         return call
       })
