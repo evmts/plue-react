@@ -11,6 +11,10 @@ Release scope and compatibility are defined in the [library support policy](http
 
 ## GitHub
 
+This example posts a real comment each time it runs. Replace `OWNER` and
+`REPO` and choose a test issue before running it. If GitHub loses the
+response, check the issue before trying again.
+
 ```ts
 import { GitHub } from "@smthrs/integrations"
 import { Effect } from "effect"
@@ -37,7 +41,10 @@ API base URLs require HTTPS, except on loopback. The client never follows a redi
 environment, such as a Worker, passes the token in the config or an `env`
 record.
 
-Use `GitHub.Actions.CommentOnIssue` inside a flow to journal its result.
+The [quickstart](docs/quickstart.md) uses `GitHub.Actions.CommentOnIssue` to record
+the result of a step. Its in-memory journal disappears when the layer closes.
+For replay across restarts, use [persistent storage](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/engine-store/docs/quickstart.md).
+
 `AddLabels`, `UpsertComment`, `CheckRun`, and `LinkPullRequest` provide keyed
 write-back actions, which the flow engine retries durably, waiting a rate
 limit's `Retry-After`; the clients never retry. Ambiguous writes report

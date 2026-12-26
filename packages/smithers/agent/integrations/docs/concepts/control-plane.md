@@ -9,7 +9,7 @@ A webhook door is library code, not a server setting: a provider builds a
 `@smthrs/control` `Channel`, the application registers it with `Channels`,
 and `Channels.ingest` runs the delivery. This page explains the contract that
 channel binding enforces, because every guarantee the adapters have sits on
-it. For the coordinator's own API, see [the control API](/api/control).
+it. For the coordinator's own API, see [the control API](https://github.com/smithersai/smithers/blob/main/packages/smithers/control/docs/api.md).
 
 ## The fixed order
 

@@ -355,6 +355,20 @@ describe("UpsertComment", () => {
     expect(github.comments.map((comment) => comment.body)).toEqual(["<!-- smithers:key=run-1 -->\nWorking"])
   })
 
+  it("updates a matching comment even when later pages are out of reach", async () => {
+    github = await startGitHub()
+    github.endlessComments = true
+    github.comments.push({
+      id: 5,
+      url: "u5",
+      body: "<!-- smithers:key=run-1 -->\nEarlier",
+      user: { login: "smithers", type: "User" }
+    })
+    const result = await runAction(Actions.UpsertComment, payload)
+    expect(result).toMatchObject({ outcome: "updated", id: 5 })
+    expect(github.writes()).toEqual(["PATCH /repos/o/r/issues/comments/5"])
+  })
+
   it("edits the same comment on the next upsert, and leaves it when unchanged", async () => {
     github = await startGitHub()
     await runAction(Actions.UpsertComment, payload)

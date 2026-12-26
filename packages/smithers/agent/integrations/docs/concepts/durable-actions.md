@@ -5,12 +5,17 @@ sidebar:
   order: 3
 ---
 
-A client is an ordinary Effect service. An action is what makes one of its
-calls a step of a durable flow: a plan can name it, the journal can record
-its result, and a restart replays the recorded result instead of posting a
-second comment. For the underlying vocabulary of flows, actions, and plans,
-see [flows, actions, and plans](/docs/concepts/flows-actions-plans/) and
-[the flow API](/api/flow).
+An action makes a client call a step in a flow. Once a step's result is
+recorded, the engine can replay it for the same execution. The
+[quickstart](../quickstart.md) builds a fresh `FlowEngine.layerMemory` each
+time, so running it again can post a second comment. For replay after a
+restart, reopen the [same persistent store](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/engine-store/docs/quickstart.md)
+with the same execution ID and inputs.
+
+GitHub can accept a write before the engine records the result. In that
+case check GitHub before repeating an unkeyed write, even with a persistent
+store. See [flows and actions](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/flow/docs/concepts/flows-and-actions.md)
+and [the flow API](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/flow/docs/api.md).
 
 ## Declaration, call, layer
 
@@ -45,9 +50,8 @@ retries an unkeyed one on its own.
 
 The clients never repeat a request. Every retry is the flow engine's: the
 `retryPolicy` of the step that made the call decides whether there is another
-attempt, and its attempt count is durable, so a process that dies between
-attempts resumes on the next one instead of starting over. What the client
-owns is the classification that policy reads:
+attempt. A persistent engine records the attempt count so a restart can
+resume the retry schedule. The client classifies the failure for that policy.
 
 - A rate limit is `retryable` for every method. A refused request was not
   performed, so repeating it is safe. The server's `Retry-After`, or for an
@@ -74,10 +78,11 @@ one after a rate limit, a lost answer, or a process that died mid-step. One
 write reaches GitHub at most three times:
 
 - `AddLabels` adds only the labels the issue lacks.
-- `UpsertComment` finds its comment by a hidden `<!-- smithers:key=... -->`
-  first line and edits it. Without a `key` the comment is the running
-  execution's, so each run keeps one progress comment and never takes over
-  another run's; a `key` is for a domain key recorded before the write.
+- `UpsertComment` matches both the hidden first line `<!-- smithers:key=... -->`
+  and the author. Pass `author: { login }` for a user token or
+  `author: { appId }` for an installation token. Omit `key` to keep one
+  progress comment per execution. To share one across runs, supply a stable
+  key recorded before the write.
 - `CheckRun` requires the authenticated App’s numeric `appId`, finds its run
   by that App and `external_id`, and updates it; without a `key`,
   the running execution's run of that name. Writing check runs needs a GitHub

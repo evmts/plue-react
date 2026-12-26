@@ -99,7 +99,7 @@ MCP lists Incur's four discovery tools (`search_tools`, `get_tool_details`,
 | `script save --id --source [--note]` | Checks and compiles; a changed text that compiles is a new revision, otherwise diagnostics with line numbers. |
 | `script open --id [--revision]` | Source and revision history. |
 | `script list` | Scripts, latest revision, run counts. |
-| `script run --id [--revision] [--input '<json>'] [--wait true]` | Starts a durable run; returns the run id at once. |
+| `script run --id [--revision] [--input '<json>'] [--wait true]` | Starts a durable run and returns its ID and current status. See `--wait` below. |
 | `run list [--script] [--limit]` | Runs started here, newest first. |
 | `run show --run` | Stack, steps with source lines, attempts, result, failure, journal. A step's `childRunId` opens the child. |
 | `run cancel --run` | Asks the engine to cancel. |
@@ -108,6 +108,11 @@ MCP lists Incur's four discovery tools (`search_tools`, `get_tool_details`,
 | `script skill list`, `script skill open --name [--revision]`, `script skill run --name [--input] [--wait true]`, `script skill remove --name` | The rest of a skill's life. `skills` alone is Incur's own command. |
 | `ui set --enabled` | The UI switch. |
 | `doctor` | URL, engine, counts, what scripts may reach. No secret. |
+
+By default, `script run` and `script skill run` return after starting the run.
+With `--wait true`, they poll for up to 120 seconds. If the run is still
+pending or running, check it with `run show --run <runId>`. Starting the
+script again creates a new run.
 
 ## The UI
 
