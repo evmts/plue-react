@@ -39,7 +39,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-419 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+421 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -63,6 +63,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 🐛 Bug fixes
 
+- **harness:** register benchmark currency tests with both runners ([d1e2604b37](https://github.com/smithersai/smithers/commit/d1e2604b3782aa8c5a97c9206344ffdc7d0b64de))
 - **cache:** handle cancellation and observer failures when joining a restore ([b5edc75db2](https://github.com/smithersai/smithers/commit/b5edc75db2d7897c896ad49250111e9c69348730))
 - **cache:** protect earlier restores while probing transfer capacity ([c25f8ac499](https://github.com/smithersai/smithers/commit/c25f8ac4993fcd655b93f606793ad3dfc20d03bb))
 - **ci:** isolate close predictive reruns and reuse audited history ([a45929a5fd](https://github.com/smithersai/smithers/commit/a45929a5fdaa98bdf6507a1e6ef4d765ca62fb14))
@@ -205,6 +206,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **build:** share Go package probes within one tree measurement ([037812ad72](https://github.com/smithersai/smithers/commit/037812ad726ab8d8b88ab85ade7b4f99414bd61a))
 - **ci:** reject non-test paths before checking Vitest exclusions ([43bf207174](https://github.com/smithersai/smithers/commit/43bf207174d214db60025d5557ee255b8300e92f))
 - **journal:** check contextual matches before serializing rule shapes ([693edf3856](https://github.com/smithersai/smithers/commit/693edf38563e5d6e6017d623f02b5a0b1d153efe))
 - **ci:** stop counting eligible Vitest files at the shard limit ([8d06a5a9c3](https://github.com/smithersai/smithers/commit/8d06a5a9c362017b6b2c4b993f109b5999d5497d))
