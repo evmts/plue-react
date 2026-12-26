@@ -83,10 +83,35 @@ describe("surelyRunFiles", () => {
     expect(surelyRunFiles({ cwd: "pkg", testFiles: files })).toEqual(["pkg/test/a.test.ts", "pkg/src/distance.test.ts"])
     expect(surelyRunFiles({ cwd: "", testFiles: ["dist/a.test.ts", "a.test.ts"] })).toEqual(["a.test.ts"])
   })
+
+  it("checks whole directories and only the final config name relative to the suite", () => {
+    const kept = [
+      "dist/distinct/t.test.ts",
+      "dist/sub/.gitkeep/t.test.ts",
+      "dist/vite.config.ts/t.test.ts",
+      "dist/sub/myvite.config.test.ts"
+    ]
+    const skipped = ["dist/sub/.idea/t.test.ts", "dist/sub/cypress/t.test.ts", "dist/sub/vitest.config.test.ts"]
+    expect(surelyRunFiles({ cwd: "dist", testFiles: [...kept, ...skipped] })).toEqual(kept)
+  })
 })
 
 describe("shardVitestStep", () => {
   const suite = recognized(["vitest", "run", "--passWithNoTests"], testFiles(32))
+
+  it("counts only eligible files and stops when the shard count cannot grow", () => {
+    const plan = { wrapperManager: undefined, parallel: true }
+    const files = [...testFiles(260, "dist"), ...testFiles(255)]
+    const split = () => shardVitestStep(step("vitest run"), { ...suite, testFiles: files }, plan)
+    expect(split()).toHaveLength(8)
+    files.push("last.test.ts")
+    Object.defineProperty(files, files.length, {
+      get() {
+        throw new Error("read past the shard limit")
+      }
+    })
+    expect(split()).toHaveLength(16)
+  })
 
   it("splits a direct run into shards that run at once and share Vitest's results cache", () => {
     const parts = shardVitestStep(

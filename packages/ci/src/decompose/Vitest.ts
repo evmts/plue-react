@@ -660,11 +660,18 @@ export const splitVitestStep = (
 const shardFiles = 8
 // The most shards one step becomes. Each runs Vitest once more when every shard has to run again.
 const shardLimit = 16
+// Beyond the final threshold in shardCountFor, additional files cannot change the plan.
+const shardLimitFiles = shardLimit * Math.max(shardFiles, shardLimit)
 
 // Vitest 1 to 3 leave these out by default and Vitest 4 runs them, so a file here is not surely one Vitest runs.
-const versionExcludedSegment = new Set(["dist", "cypress", ".idea", ".git", ".cache", ".output", ".temp"])
-const versionExcludedConfig =
-  /^(?:karma|rollup|webpack|vite|vitest|jest|ava|babel|nyc|cypress|tsup|build|eslint|prettier)\.config\./
+// Match whole directory segments. A config prefix excludes only the final file name.
+const versionExcluded =
+  /(?:^|\/)(?:(?:dist|cypress|\.(?:idea|git|cache|output|temp))\/|(?:karma|rollup|webpack|vite|vitest|jest|ava|babel|nyc|cypress|tsup|build|eslint|prettier)\.config\.[^/]*$)/
+
+const surelyRuns = (cwd: string): (file: string) => boolean => {
+  const offset = cwd === "" ? 0 : cwd.length + 1
+  return (file) => !versionExcluded.test(file.slice(offset))
+}
 
 /**
  * The test files of `target` that every Vitest release from 1 on runs: the
@@ -674,14 +681,8 @@ const versionExcludedConfig =
  * @since 1.0.0
  * @throws {never}
  */
-export const surelyRunFiles = (target: Pick<RecognizedVitest, "cwd" | "testFiles">): ReadonlyArray<string> => {
-  const prefix = target.cwd === "" ? "" : `${target.cwd}/`
-  return target.testFiles.filter((file) => {
-    const segments = file.slice(prefix.length).split("/")
-    const name = segments.pop()!
-    return !segments.some((segment) => versionExcludedSegment.has(segment)) && !versionExcludedConfig.test(name)
-  })
-}
+export const surelyRunFiles = (target: Pick<RecognizedVitest, "cwd" | "testFiles">): ReadonlyArray<string> =>
+  target.testFiles.filter(surelyRuns(target.cwd))
 
 /**
  * How many shards a suite of `files` test files becomes: the largest power
@@ -739,7 +740,13 @@ export const shardVitestStep = (
   if (target.shard !== undefined || target.coverage.mode !== "disabled" || plan.wrapperManager === "nub") {
     return undefined
   }
-  const count = shardCountFor(surelyRunFiles(target).length)
+  const runs = surelyRuns(target.cwd)
+  let files = 0
+  for (const file of target.testFiles) {
+    if (runs(file)) files += 1
+    if (files === shardLimitFiles) break
+  }
+  const count = shardCountFor(files)
   if (count < 2 || step.command.includes(">")) return undefined
   const active = commands(step.command)?.filter((command) => !isInertLine(command))
   const only = active?.length === 1 ? active[0] : undefined
