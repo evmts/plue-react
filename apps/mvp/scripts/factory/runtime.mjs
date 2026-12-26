@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { Action, Interpreter } from "@smthrs/flows"
-import { NodeRuntime } from "@smthrs/platform-node"
 import { Effect, Layer, References } from "effect"
-import flow, { producer } from "../../../../.smithers/flows/factory/flow.ts"
 import { digest } from "./repository.mjs"
 
 const source = ["recipe.ts", "flow.ts"].map((file) =>
@@ -22,7 +19,16 @@ export const implementation = digest(
   ])
 )
 
-export function execute(repo, fn) {
+export async function execute(repo, fn) {
+  // Opening the store needs the implementation digest, but only a build needs
+  // the flow engine. Workspace flows use .vibe sources, installed hosts use JS.
+  if (import.meta.resolve("@smthrs/flows").endsWith(".ts")) await import("vibelang/register")
+  const [{ Action, Interpreter }, { NodeRuntime }, { default: flow, producer }] = await Promise.all([
+    import("@smthrs/flows"),
+    import("@smthrs/platform-node"),
+    import("../../../../.smithers/flows/factory/flow.ts")
+  ])
+
   let invoked = 0
   const layers = Interpreter.layer(flow).pipe(
     Layer.provideMerge(
